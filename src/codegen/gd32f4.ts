@@ -316,13 +316,13 @@ void MG_ADC0_Init(void)
     rcu_periph_clock_enable(RCU_GPIO${pin.port});
     rcu_periph_clock_enable(RCU_${adc});
     gpio_mode_set(GPIO${pin.port}, GPIO_MODE_ANALOG, GPIO_PUPD_NONE, GPIO_PIN_${pin.index});
-    adc_deinit(${adc});
-    adc_mode_config(ADC_MODE_FREE);
+    adc_deinit();
+    adc_clock_config(ADC_ADCCK_PCLK2_DIV4);
     adc_special_function_config(${adc}, ADC_SCAN_MODE, DISABLE);
     adc_data_alignment_config(${adc}, ADC_DATAALIGN_RIGHT);
     adc_channel_length_config(${adc}, ADC_REGULAR_CHANNEL, 1U);
-    adc_regular_channel_config(${adc}, 0U, ADC_CHANNEL_${channel}, ADC_SAMPLETIME_55POINT5);
-    adc_external_trigger_config(${adc}, ADC_REGULAR_CHANNEL, DISABLE);
+    adc_regular_channel_config(${adc}, 0U, ADC_CHANNEL_${channel}, ADC_SAMPLETIME_56);
+    adc_external_trigger_config(${adc}, ADC_REGULAR_CHANNEL, EXTERNAL_TRIGGER_DISABLE);
     adc_enable(${adc});
     for (volatile uint32_t i = 0; i < 1000U; ++i) { __NOP(); }
     adc_calibration_enable(${adc});
