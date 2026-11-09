@@ -129,7 +129,9 @@ function mainSource(r: ResolvedProject): string {
   const port = output?.port ?? 'A';
   const pin = output?.index ?? 0;
   const hasUart = (r.uarts ?? []).length > 0;
-  const hasTimer = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => name === 'TIM2' && cfg.mode === 'Enabled');
+  const timerEntry = Object.entries(r.file.peripherals ?? {}).find(([name, cfg]) => /^(TIM|TIMER)\d+$/.test(name) && cfg.mode === 'Enabled');
+  const hasTimer = Boolean(timerEntry);
+  const timerName = timerEntry ? (/^TIMER/.test(timerEntry[0]) ? timerEntry[0] : `TIMER${Number(timerEntry[0].slice(3)) - 1}`) : '';
   const hasNvic = (r.file.nvic?.core ?? []).some((entry) => entry.enabled);
   const hasAdc = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^ADC\d+$/.test(name) && cfg.mode === 'Enabled');
   const hasDma = Object.entries(r.file.peripherals ?? {}).some(([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0);
@@ -156,7 +158,7 @@ function mainSource(r: ResolvedProject): string {
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
-    ...(hasTimer ? ['    MG_TIMER2_Init();'] : []),
+    ...(hasTimer ? [`    MG_${timerName}_Init();`] : []),
     ...(hasNvic ? ['    MG_NVIC_Init();'] : []),
     ...(hasAdc ? ['    MG_ADC0_Init();'] : []),
     ...(hasDma ? ['    MG_DMA_Init();'] : []),
@@ -229,19 +231,19 @@ void MG_UART1_Init(void)
 
 function timerFiles(r: ResolvedProject): GeneratedFile[] {
   const entries = Object.entries(r.file.peripherals ?? {}).filter(
-    ([instance, cfg]) => /^TIM\d+$/.test(instance) && cfg.mode === 'Enabled',
+    ([instance, cfg]) => /^(TIM|TIMER)\d+$/.test(instance) && cfg.mode === 'Enabled',
   );
   if (entries.length === 0) return [];
   const [instance, cfg] = entries[0]!;
   const params = (cfg.params ?? {}) as Record<string, unknown>;
   const prescaler = Number(params.prescaler ?? 0);
   const period = Number(params.counterPeriod ?? 999);
-  const timer = instance.replace(/^TIM/, 'TIMER');
+  const timer = /^TIMER/.test(instance) ? instance : `TIMER${Number(instance.slice(3)) - 1}`;
   return [
     {
       path: 'Core/Inc/mg_timer.h',
       ownership: 'generated',
-      content: '#ifndef MG_TIMER_H\n#define MG_TIMER_H\nvoid MG_TIMER2_Init(void);\n#endif\n',
+      content: `#ifndef MG_TIMER_H\n#define MG_TIMER_H\nvoid MG_${timer}_Init(void);\n#endif\n`,
     },
     {
       path: 'Core/Src/mg_timer.c',
@@ -249,7 +251,7 @@ function timerFiles(r: ResolvedProject): GeneratedFile[] {
       content: `#include "gd32f10x.h"
 #include "mg_timer.h"
 
-void MG_TIMER2_Init(void)
+void MG_${timer}_Init(void)
 {
     timer_parameter_struct initpara;
     timer_oc_parameter_struct ocpara;

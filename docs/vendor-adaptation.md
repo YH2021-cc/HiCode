@@ -321,3 +321,37 @@ GD32F103RC + GD32F10X_HD
 GD32F103C8 CMake/MDK：通过
 GD32F103RC CMake/MDK：通过
 ```
+
+
+### GD32F1 全外设验证（官方命名）
+
+工程使用 GD32 官方编号：
+
+```text
+USART0
+TIMER1
+SPI0
+I2C0
+ADC0
+DAC
+IWDG
+RTC
+```
+
+生成结果：
+
+```text
+mg_uart.c  → USART0
+mg_timer.c → TIMER1
+mg_spi.c   → SPI0
+```
+
+CMake 全模块编译通过；MDK 全模块：
+
+```text
+Code=6072
+RO-data=276
+RW-data=0
+ZI-data=16544
+0 Error(s)
+```

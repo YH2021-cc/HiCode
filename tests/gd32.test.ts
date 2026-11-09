@@ -62,11 +62,11 @@ describe('GD32 vendor backend', () => {
     const files = renderGd32Project(timerProject);
     const timer = files.find((file) => file.path === 'Core/Src/mg_timer.c')?.content ?? '';
     const main = files.find((file) => file.path === 'Core/Src/main.c')?.content ?? '';
-    expect(timer).toContain('timer_init(TIMER2, &initpara)');
+    expect(timer).toContain('timer_init(TIMER1, &initpara)');
     expect(timer).toContain('initpara.prescaler = 71U');
     expect(timer).toContain('initpara.period = 999U');
     expect(timer).toContain('TIMER_OC_MODE_PWM0');
-    expect(main).toContain('MG_TIMER2_Init()');
+    expect(main).toContain('MG_TIMER1_Init()');
   });
 
   it('生成 GD32 NVIC 代码', () => {
