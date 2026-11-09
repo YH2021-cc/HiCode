@@ -632,6 +632,12 @@ export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
     ...rtcFiles(r),
     ...clockFiles(r),
   ];
+  const present = new Set(common.map((file) => file.path));
+  for (const name of ['uart','timer','nvic','adc','dma','dac','spi','wdg','i2c','rtc','clock']) {
+    if (!present.has(`Core/Src/mg_${name}.c`)) {
+      common.push({ path: `Core/Src/mg_${name}.c`, ownership: 'generated', content: `void MG_${name.toUpperCase()}_Init(void) {}\n` });
+    }
+  }
   const generated = new Set(common.map((file) => file.path));
   const moduleDrivers: Record<string, string[]> = {
     uart: ['gd32f4xx_usart.c'], timer: ['gd32f4xx_timer.c'], nvic: [], adc: ['gd32f4xx_adc.c'], dma: ['gd32f4xx_dma.c'],
