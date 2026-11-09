@@ -171,9 +171,10 @@ program
   .description('用 CMake + arm-none-eabi-gcc 编译已生成的工程')
   .requiredOption('-p, --project <file>', '工程文件')
   .option('-o, --out <dir>', '生成目录（相对工程文件）')
-  .action(async (opts: { project: string; out?: string }) => {
+  .option('--packs <dir>', '器件包根目录')
+  .action(async (opts: { project: string; out?: string; packs?: string }) => {
     try {
-      const r = await load(opts.project);
+      const r = await load(opts.project, opts.packs);
       const projectDir = dirname(resolve(opts.project));
       const outDir = resolve(projectDir, opts.out ?? r.file.codegen?.outputDir ?? 'generated');
 

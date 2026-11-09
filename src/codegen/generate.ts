@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../core/types.js';
 import { resolveVendorAdapter } from '../vendor/registry.js';
+import { renderGd32Project } from './gd32.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
 
@@ -1503,6 +1504,9 @@ function renderMainHeader(model: CodegenModel): string {
 
 export function renderProject(r: ResolvedProject): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
+  if (r.file.device.pack.startsWith('gd.gd32f10x')) {
+    return renderGd32Project(r);
+  }
   if (!adapter) {
     throw new GenerateError(
       `未找到 ${r.device.vendor} / ${r.file.device.pack} 的代码生成后端；请安装对应 Vendor Adapter。`,

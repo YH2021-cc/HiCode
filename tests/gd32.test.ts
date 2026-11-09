@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { renderGd32Project } from '../src/codegen/gd32.js';
+import type { ResolvedProject } from '../src/core/types.js';
+
+describe('GD32 vendor backend', () => {
+  const project = {
+    file: {
+      name: 'gd32-demo',
+      device: { id: 'gd.gd32f10x/GD32F103C8', package: 'LQFP48', pack: 'gd.gd32f10x@0.1.0' },
+      sdk: { adapter: 'gd32-spl', path: '', mode: 'copy' },
+      toolchain: { id: 'cmake-gcc', compiler: 'gcc' },
+      pins: {},
+      peripherals: {},
+    },
+    pins: [
+      { name: 'PA0', port: 'A', index: 0, signal: 'GPIO_Output', label: 'LED', mode: 'gpio-out' },
+      { name: 'PA1', port: 'A', index: 1, signal: 'GPIO_Input', label: 'KEY', mode: 'gpio-in' },
+    ],
+  } as unknown as ResolvedProject;
+
+  it('生成 GD32 main.h 引脚宏和 main.c', () => {
+    const files = renderGd32Project(project);
+    const mainH = files.find((file) => file.path === 'Core/Inc/main.h')?.content ?? '';
+    const mainC = files.find((file) => file.path === 'Core/Src/main.c')?.content ?? '';
+    expect(mainH).toContain('#define LED_Pin GPIO_PIN_0');
+    expect(mainH).toContain('#define KEY_Pin GPIO_PIN_1');
+    expect(mainC).toContain('rcu_periph_clock_enable(RCU_GPIOA)');
+    expect(mainC).toContain('gpio_init(GPIOA, GPIO_MODE_OUT_PP');
+    expect(files.some((file) => file.path === 'Core/Src/startup_gd32f10x_md.s')).toBe(true);
+    expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(true);
+  });
+
+  it('生成 GD32 启动向量和链接脚本', () => {
+    const files = renderGd32Project(project);
+    const startup = files.find((file) => file.path.endsWith('.s'))?.content ?? '';
+    const linker = files.find((file) => file.path.endsWith('.ld'))?.content ?? '';
+    expect(startup).toContain('g_pfnVectors');
+    expect(startup).toContain('SystemInit');
+    expect(linker).toContain('FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 64K');
+    expect(linker).toContain('RAM (xrw)  : ORIGIN = 0x20000000, LENGTH = 20K');
+  });
+});
