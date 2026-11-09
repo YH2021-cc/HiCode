@@ -154,6 +154,15 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_I2C0_Init()');
   });
 
+  it('生成 GD32 RTC 代码', () => {
+    const rtcProject = { ...project, file: { ...project.file, peripherals: { RTC: { mode: 'Enabled', params: {} } } } } as unknown as ResolvedProject;
+    const files = renderGd32Project(rtcProject);
+    const rtc = files.find((file) => file.path === 'Core/Src/mg_rtc.c')?.content ?? '';
+    expect(rtc).toContain('rtc_prescaler_set(32767U)');
+    expect(rtc).toContain('RCU_LXTAL');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_RTC_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
