@@ -121,6 +121,7 @@ function mainSource(r: ResolvedProject): string {
   const hasAdc = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^ADC\d+$/.test(name) && cfg.mode === 'Enabled');
   const hasDma = Object.entries(r.file.peripherals ?? {}).some(([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0);
   const hasDac = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^DAC/.test(name) && cfg.mode === 'Enabled');
+  const hasSpi = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^SPI\d+$/.test(name) && cfg.mode === 'Enabled');
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
@@ -130,6 +131,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasAdc ? ['#include "mg_adc.h"'] : []),
     ...(hasDma ? ['#include "mg_dma.h"'] : []),
     ...(hasDac ? ['#include "mg_dac.h"'] : []),
+    ...(hasSpi ? ['#include "mg_spi.h"'] : []),
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
@@ -138,6 +140,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasAdc ? ['    MG_ADC0_Init();'] : []),
     ...(hasDma ? ['    MG_DMA_Init();'] : []),
     ...(hasDac ? ['    MG_DAC_Init();'] : []),
+    ...(hasSpi ? ['    MG_SPI0_Init();'] : []),
   ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
 ${includes}
@@ -391,6 +394,42 @@ void MG_DAC_Init(void)
   ];
 }
 
+function spiFiles(r: ResolvedProject): GeneratedFile[] {
+  const entry = Object.entries(r.file.peripherals ?? {}).find(([name, cfg]) => /^SPI\d+$/.test(name) && cfg.mode === 'Enabled');
+  if (!entry) return [];
+  const [instance] = entry;
+  const spi = instance.replace(/^SPI/, 'SPI');
+  const pins = ['SCK', 'MISO', 'MOSI'].map((suffix) => r.pins.find((pin) => pin.signal === `${instance}_${suffix}`));
+  if (pins.some((pin) => !pin)) return [];
+  return [
+    { path: 'Core/Inc/mg_spi.h', ownership: 'generated', content: '#ifndef MG_SPI_H\n#define MG_SPI_H\nvoid MG_SPI0_Init(void);\n#endif\n' },
+    {
+      path: 'Core/Src/mg_spi.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_spi.h"
+
+void MG_SPI0_Init(void)
+{
+    spi_parameter_struct initpara;
+${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpio_init(GPIO${pin!.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin!.index});`).join('\n')}
+    rcu_periph_clock_enable(RCU_${spi});
+    spi_struct_para_init(&initpara);
+    initpara.device_mode = SPI_MASTER;
+    initpara.trans_mode = SPI_TRANSMODE_FULLDUPLEX;
+    initpara.frame_size = SPI_FRAMESIZE_8BIT;
+    initpara.nss = SPI_NSS_SOFT;
+    initpara.endian = SPI_ENDIAN_MSB;
+    initpara.clock_polarity_phase = SPI_CK_PL_LOW_PH_1EDGE;
+    initpara.prescale = SPI_PSC_8;
+    spi_init(${spi}, &initpara);
+    spi_enable(${spi});
+}
+`,
+    },
+  ];
+}
+
 function mdkProject(r: ResolvedProject): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
@@ -416,6 +455,8 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>mg_dma.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dma.c</FilePath></File>
           <File><FileName>gd32f10x_dac.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_dac.c</FilePath></File>
           <File><FileName>mg_dac.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dac.c</FilePath></File>
+          <File><FileName>gd32f10x_spi.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_spi.c</FilePath></File>
+          <File><FileName>mg_spi.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_spi.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -437,13 +478,14 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n#include "gd32f10x_dac.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n#include "gd32f10x_dac.h"\n#include "gd32f10x_spi.h"\n' },
     ...uartFiles(r),
     ...timerFiles(r),
     ...nvicFiles(r),
     ...adcFiles(r),
     ...dmaFiles(r),
     ...dacFiles(r),
+    ...spiFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -484,7 +526,9 @@ add_executable(${target}
   Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c
   Core/Src/mg_dma.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c
-  Core/Src/mg_dac.c)
+  Core/Src/mg_dac.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_spi.c
+  Core/Src/mg_spi.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -512,6 +556,8 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/inc/gd32f10x_dma.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dma.h'],
     ['Device/Firmware/Peripherals/src/gd32f10x_adc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_dac.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dac.h'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_spi.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_spi.h'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_spi.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_spi.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_dac.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_dma.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],

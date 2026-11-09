@@ -117,6 +117,19 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_DAC_Init()');
   });
 
+  it('生成 GD32 SPI 代码', () => {
+    const spiProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PA5', port: 'A', index: 5, signal: 'SPI0_SCK', mode: 'af' }, { name: 'PA6', port: 'A', index: 6, signal: 'SPI0_MISO', mode: 'af' }, { name: 'PA7', port: 'A', index: 7, signal: 'SPI0_MOSI', mode: 'af' }],
+      file: { ...project.file, peripherals: { SPI0: { mode: 'Enabled', params: {} } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(spiProject);
+    const spi = files.find((file) => file.path === 'Core/Src/mg_spi.c')?.content ?? '';
+    expect(spi).toContain('spi_init(SPI0, &initpara)');
+    expect(spi).toContain('SPI_PSC_8');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_SPI0_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
