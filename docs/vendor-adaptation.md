@@ -228,3 +228,25 @@ PLL 公式按官方示例：HXTAL=8 MHz、PLLM=4，PLLIN=2 MHz，VCO=PLLIN×PLLN
 ```
 
 封装后缀解析规则调整为“最后两位字母中取封装位”，例如 `GD32F407IG` → `I`（BGA176），`GD32F450ZG` → `Z`（LQFP144）。
+
+
+### 补充核验：SRAM 与 F1 主频
+
+- [GD32F405xx Datasheet Rev2.7](https://www.gigadevice.com.cn/Public/Uploads/uploadfile/files/20250315/GD32F405xxDatasheet_Rev2.7.pdf)
+- [GD32F407xx Datasheet Rev2.9](https://www.gigadevice.com.cn/Public/Uploads/uploadfile/files/20250315/GD32F407xxDatasheet_Rev2.9.pdf)
+- [GD32F10x 产品页](https://www.gd32mcu.com/cn/product/m3)
+
+核验结果：
+
+| 项目 | 官方值 | 修正 |
+| --- | --- | --- |
+| GD32F405/407 SRAM | 192 KB | 导入时覆盖为 196608 字节 |
+| GD32F450 SRAM | 192 KB | 保持 196608 字节 |
+| GD32F10x 最高主频 | 108 MHz | 与 Pack 默认值一致 |
+
+生成链接脚本已随之更新，例如：
+
+```text
+GD32F407IG_FLASH.ld → RAM LENGTH = 192K
+GD32F450ZG_FLASH.ld → RAM LENGTH = 192K
+```

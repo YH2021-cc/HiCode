@@ -48,6 +48,12 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   B: { name: 'LQFP208', pinCount: 208 },
 };
 
+function officialRam(name: string, fallback: number): number {
+  const upper = name.toUpperCase();
+  if (/^GD32F4(05|07)/.test(upper)) return 196_608;
+  return fallback;
+}
+
 function officialMaxClock(name: string, fallback: number): number {
   const upper = name.toUpperCase();
   if (/^GD32F4(03|05|07)/.test(upper)) return 168_000_000;
@@ -109,7 +115,7 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
         fpu: core === 'cortex-m4' || core === 'cortex-m7' ? true : false,
         nvicPrioBits: 4,
       },
-      memory: { flash: Math.max(1, flash), ram: Math.max(1, ram) },
+      memory: { flash: Math.max(1, flash), ram: officialRam(name, Math.max(1, ram)) },
       packages,
       source,
     });
