@@ -104,6 +104,19 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_DMA_Init()');
   });
 
+  it('生成 GD32 DAC 代码', () => {
+    const dacProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PA4', port: 'A', index: 4, signal: 'DAC_OUT1', mode: 'analog' }],
+      file: { ...project.file, peripherals: { DAC: { mode: 'Enabled', params: {} } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(dacProject);
+    const dac = files.find((file) => file.path === 'Core/Src/mg_dac.c')?.content ?? '';
+    expect(dac).toContain('dac_enable(DAC0)');
+    expect(dac).toContain('dac_data_set(DAC0, DAC_ALIGN_12B_R');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_DAC_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);

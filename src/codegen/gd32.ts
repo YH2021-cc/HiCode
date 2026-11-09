@@ -120,6 +120,7 @@ function mainSource(r: ResolvedProject): string {
   const hasNvic = (r.file.nvic?.core ?? []).some((entry) => entry.enabled);
   const hasAdc = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^ADC\d+$/.test(name) && cfg.mode === 'Enabled');
   const hasDma = Object.entries(r.file.peripherals ?? {}).some(([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0);
+  const hasDac = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^DAC/.test(name) && cfg.mode === 'Enabled');
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
@@ -128,6 +129,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasNvic ? ['#include "mg_nvic.h"'] : []),
     ...(hasAdc ? ['#include "mg_adc.h"'] : []),
     ...(hasDma ? ['#include "mg_dma.h"'] : []),
+    ...(hasDac ? ['#include "mg_dac.h"'] : []),
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
@@ -135,6 +137,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasNvic ? ['    MG_NVIC_Init();'] : []),
     ...(hasAdc ? ['    MG_ADC0_Init();'] : []),
     ...(hasDma ? ['    MG_DMA_Init();'] : []),
+    ...(hasDac ? ['    MG_DAC_Init();'] : []),
   ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
 ${includes}
@@ -355,6 +358,39 @@ void MG_DMA_Init(void)
   ];
 }
 
+function dacFiles(r: ResolvedProject): GeneratedFile[] {
+  const entry = Object.entries(r.file.peripherals ?? {}).find(([name, cfg]) => /^DAC/.test(name) && cfg.mode === 'Enabled');
+  if (!entry) return [];
+  const pin = r.pins.find((candidate) => /DAC_OUT/.test(candidate.signal ?? ''));
+  if (!pin) return [];
+  return [
+    {
+      path: 'Core/Inc/mg_dac.h',
+      ownership: 'generated',
+      content: '#ifndef MG_DAC_H\n#define MG_DAC_H\nvoid MG_DAC_Init(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_dac.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_dac.h"
+
+void MG_DAC_Init(void)
+{
+    rcu_periph_clock_enable(RCU_GPIO${pin.port});
+    rcu_periph_clock_enable(RCU_DAC);
+    gpio_init(GPIO${pin.port}, GPIO_MODE_AIN, 0U, GPIO_PIN_${pin.index});
+    dac_deinit();
+    dac_output_buffer_enable(DAC0);
+    dac_trigger_disable(DAC0);
+    dac_enable(DAC0);
+    dac_data_set(DAC0, DAC_ALIGN_12B_R, 0U);
+}
+`,
+    },
+  ];
+}
+
 function mdkProject(r: ResolvedProject): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
@@ -378,6 +414,8 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>mg_adc.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_adc.c</FilePath></File>
           <File><FileName>gd32f10x_dma.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_dma.c</FilePath></File>
           <File><FileName>mg_dma.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dma.c</FilePath></File>
+          <File><FileName>gd32f10x_dac.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_dac.c</FilePath></File>
+          <File><FileName>mg_dac.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dac.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -399,12 +437,13 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n#include "gd32f10x_dac.h"\n' },
     ...uartFiles(r),
     ...timerFiles(r),
     ...nvicFiles(r),
     ...adcFiles(r),
     ...dmaFiles(r),
+    ...dacFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -443,7 +482,9 @@ add_executable(${target}
   Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c
   Core/Src/mg_adc.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c
-  Core/Src/mg_dma.c)
+  Core/Src/mg_dma.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c
+  Core/Src/mg_dac.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -470,6 +511,8 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/inc/gd32f10x_adc.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_adc.h'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_dma.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dma.h'],
     ['Device/Firmware/Peripherals/src/gd32f10x_adc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_dac.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dac.h'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_dac.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_dma.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
     ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
