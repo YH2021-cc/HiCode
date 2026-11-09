@@ -76,6 +76,7 @@ packs/vendor.family/
 - `--svd` 解析外设基地址与中断
 - `--pinmux <json>` 导入引脚与复用表
 - 导入的器件包可被 `loadPack` 和 `resolveProject` 加载
+- 新品牌安装后会自动出现在开始页品牌列表（按 pack ID 前缀动态生成）
 - `generic` 时钟图求解器（固定源 / mux / div，PLL 暂需厂商 adapter）
 
 完整命令：

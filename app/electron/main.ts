@@ -213,13 +213,27 @@ async function appInfo(): Promise<AppInfo> {
     .slice(0, 8);
 
   const has = (prefix: string) => packs.some((p) => p.installed && p.id.startsWith(`${prefix}.`));
+  const brandMap = new Map(BRANDS.map((brand) => [brand.id, { ...brand, available: has(brand.id) }]));
+  const palette = ['#22c55e', '#f59e0b', '#a78bfa', '#06b6d4', '#ef4444', '#84cc16'];
+  for (const pack of packs.filter((item) => item.installed && item.kind === 'device')) {
+    const prefix = pack.id.split('.')[0]!;
+    if (!brandMap.has(prefix)) {
+      brandMap.set(prefix, {
+        id: prefix,
+        name: pack.vendor || pack.name,
+        subtitle: pack.name,
+        color: palette[brandMap.size % palette.length]!,
+        available: true,
+      });
+    }
+  }
 
   return {
-    brands: BRANDS.map((b) => ({ ...b, available: has(b.id) })),
+    brands: [...brandMap.values()],
     packs,
     devices: devices.sort((a, b) => b.name.localeCompare(a.name)),
     recents,
-    version: '0.1.0',
+    version: '1.0.0',
     packageDir,
   };
 }

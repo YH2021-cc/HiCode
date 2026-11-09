@@ -184,6 +184,8 @@ scripts/            构建、验证、导入与截图脚本
 ```bash
 npm run mg -- import-cmsis-pack \
   --pdsc path/to/Vendor.pdsc \
+  --svd path/to/Vendor.svd \
+  --pinmux path/to/Vendor.pinmux.json \
   --pack-id vendor.family \
   --name "Vendor Family" \
   --out packs/vendor.family
