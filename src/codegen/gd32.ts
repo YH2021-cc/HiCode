@@ -125,6 +125,7 @@ function mainSource(r: ResolvedProject): string {
   const hasWdg = r.file.peripherals?.IWDG?.mode === 'Enabled' || r.file.peripherals?.WWDG?.mode === 'Enabled';
   const hasI2c = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^I2C\d+$/.test(name) && cfg.mode === 'Enabled');
   const hasRtc = r.file.peripherals?.RTC?.mode === 'Enabled';
+  const hasClock = r.clock?.sysclk === 108_000_000;
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
@@ -138,6 +139,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasWdg ? ['#include "mg_wdg.h"'] : []),
     ...(hasI2c ? ['#include "mg_i2c.h"'] : []),
     ...(hasRtc ? ['#include "mg_rtc.h"'] : []),
+    ...(hasClock ? ['#include "mg_clock.h"'] : []),
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
@@ -150,6 +152,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasWdg ? ['    MG_WDG_Init();'] : []),
     ...(hasI2c ? ['    MG_I2C0_Init();'] : []),
     ...(hasRtc ? ['    MG_RTC_Init();'] : []),
+    ...(hasClock ? ['    MG_Clock_Init();'] : []),
   ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
 ${includes}
@@ -528,6 +531,33 @@ void MG_RTC_Init(void)
   ];
 }
 
+function clockFiles(r: ResolvedProject): GeneratedFile[] {
+  return [
+    { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: '#ifndef MG_CLOCK_H\n#define MG_CLOCK_H\nvoid MG_Clock_Init(void);\n#endif\n' },
+    {
+      path: 'Core/Src/mg_clock.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_clock.h"
+
+void MG_Clock_Init(void)
+{
+    rcu_osci_on(RCU_HXTAL);
+    rcu_osci_stab_wait(RCU_HXTAL);
+    rcu_predv0_config(RCU_PREDV0_DIV2);
+    rcu_pll_config(RCU_PLLSRC_HXTAL, RCU_PLL_MUL27);
+    rcu_osci_on(RCU_PLL_CK);
+    rcu_osci_stab_wait(RCU_PLL_CK);
+    rcu_system_clock_source_config(RCU_CKSYSSRC_PLL);
+    rcu_ahb_clock_config(RCU_AHB_CKSYS_DIV1);
+    rcu_apb1_clock_config(RCU_APB1_CKAHB_DIV2);
+    rcu_apb2_clock_config(RCU_APB2_CKAHB_DIV1);
+}
+`,
+    },
+  ];
+}
+
 function mdkProject(r: ResolvedProject): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
@@ -563,6 +593,7 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>gd32f10x_rtc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rtc.c</FilePath></File>
           <File><FileName>gd32f10x_pmu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_pmu.c</FilePath></File>
           <File><FileName>mg_rtc.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_rtc.c</FilePath></File>
+          <File><FileName>mg_clock.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_clock.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -595,6 +626,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
     ...watchdogFiles(r),
     ...i2cFiles(r),
     ...rtcFiles(r),
+    ...clockFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -645,7 +677,8 @@ add_executable(${target}
   Core/Src/mg_i2c.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_rtc.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_pmu.c
-  Core/Src/mg_rtc.c)
+  Core/Src/mg_rtc.c
+  Core/Src/mg_clock.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,

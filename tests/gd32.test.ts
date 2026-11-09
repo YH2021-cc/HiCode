@@ -164,6 +164,11 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_RTC_Init()');
   });
 
+  it('生成 GD32 时钟文件', () => {
+    const files = renderGd32Project(project);
+    expect(files.find((file) => file.path === 'Core/Src/mg_clock.c')?.content).toContain('RCU_PLL_MUL27');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);

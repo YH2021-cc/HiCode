@@ -98,7 +98,7 @@ npm run mg -- import-cmsis-pack \
 
 ## 真实品牌验证（GD32F10x）
 
-GD32 USART、TIM、NVIC、ADC、DMA、DAC、SPI、IWDG/WWDG、I2C、RTC 已生成；大部分通过 CMake 编译。
+GD32 USART、TIM、NVIC、ADC、DMA、DAC、SPI、IWDG/WWDG、I2C、RTC、时钟初始化已生成；全部通过 CMake 编译。
 
 GD32 已完成 CMake 与 MDK 最小工程编译：
 
