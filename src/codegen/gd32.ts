@@ -88,6 +88,19 @@ SECTIONS
 }
 `;
 
+function startupForF1(r: ResolvedProject): string {
+  const flash = r.device?.memory?.flash ?? 64 * 1024;
+  if (flash > 512 * 1024) return 'startup_gd32f10x_xd.s';
+  if (flash > 128 * 1024) return 'startup_gd32f10x_hd.s';
+  return 'startup_gd32f10x_md.s';
+}
+
+function linkerForF1(r: ResolvedProject): string {
+  const flash = Math.max(1, Math.round((r.device?.memory?.flash ?? 64 * 1024) / 1024));
+  const ram = Math.max(1, Math.round((r.device?.memory?.ram ?? 20 * 1024) / 1024));
+  return LINKER.replace('LENGTH = 64K', `LENGTH = ${flash}K`).replace('LENGTH = 20K', `LENGTH = ${ram}K`);
+}
+
 function pinsOf(r: ResolvedProject): Array<{ name: string; port: string; index: number; label?: string }> {
   return r.pins.map((pin) => ({ name: pin.name, port: pin.port, index: pin.index, label: pin.label }));
 }
@@ -558,7 +571,7 @@ void MG_Clock_Init(void)
   ];
 }
 
-function mdkProject(r: ResolvedProject): string {
+function mdkProject(r: ResolvedProject, startupName: string, deviceName: string, density: string): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
   const include = '.\\Core\\Inc;.\\Drivers\\GD32F10x\\Include;.\\Drivers\\GD32F10x\\Firmware\\inc;.\\Drivers\\CMSIS\\Include';
@@ -566,7 +579,7 @@ function mdkProject(r: ResolvedProject): string {
         <Group><GroupName>Application</GroupName><Files>
           <File><FileName>main.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\main.c</FilePath></File>
           <File><FileName>system_gd32f10x.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Source\\system_gd32f10x.c</FilePath></File>
-          <File><FileName>startup_gd32f10x_md.s</FileName><FileType>2</FileType><FilePath>.\\startup_gd32f10x_md.s</FilePath></File>
+          <File><FileName>${startupName}</FileName><FileType>2</FileType><FilePath>.\\${startupName}</FilePath></File>
         </Files></Group>
         <Group><GroupName>GD32</GroupName><Files>
           <File><FileName>gd32f10x_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_gpio.c</FilePath></File>
@@ -598,20 +611,25 @@ function mdkProject(r: ResolvedProject): string {
       </Groups>`;
   return template
     .replace('<TargetName>Target 1</TargetName>', `<TargetName>${target}</TargetName>`)
-    .replace('<Device>STM32F103C8</Device>', '<Device>GD32F103C8</Device>')
+    .replace('<Device>STM32F103C8</Device>', `<Device>${deviceName}</Device>`)
     .replace('<Vendor>STMicroelectronics</Vendor>', '<Vendor>GigaDevice</Vendor>')
     .replace('<PackID>Keil.STM32F1xx_DFP.2.2.0</PackID>', '<PackID>GigaDevice.GD32F10x_DFP.2.0.2</PackID>')
     .replace('<PackURL>http://www.keil.com/pack/</PackURL>', '<PackURL>https://www.keil.com/pack/</PackURL>')
     .replace(/<RegisterFile>[^<]*<\/RegisterFile>/, '<RegisterFile>Device\\Include\\gd32f10x.h</RegisterFile>')
     .replace(/<SFDFile>[^<]*<\/SFDFile>/, '<SFDFile>SVD\\GD32F10x\\GD32F10x_MD.svd</SFDFile>')
     .replace('<OutputName>Project</OutputName>', `<OutputName>${target}</OutputName>`)
-    .replace('<Define>USE_STDPERIPH_DRIVER</Define>', '<Define>USE_STDPERIPH_DRIVER,GD32F10X_MD</Define>')
+    .replace('<Define>USE_STDPERIPH_DRIVER</Define>', `<Define>USE_STDPERIPH_DRIVER,${density}</Define>`)
     .replace(/<IncludePath>[^<]*<\/IncludePath>/g, `<IncludePath>${include}</IncludePath>`)
     .replace(/\s*<Groups>[\s\S]*?<\/Groups>/, `\n${groups}`);
 }
 
 export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
+  const startupName = startupForF1(r);
+  const deviceName = (r.device?.id ?? 'GD32F103C8').split('/').pop() ?? 'GD32F103C8';
+  const linkerName = `${deviceName}_FLASH.ld`;
+  const linker = linkerForF1(r);
+  const density = (r.device?.memory?.flash ?? 64 * 1024) > 512 * 1024 ? 'GD32F10X_XD' : (r.device?.memory?.flash ?? 64 * 1024) > 128 * 1024 ? 'GD32F10X_HD' : 'GD32F10X_MD';
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
@@ -628,16 +646,41 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
     ...rtcFiles(r),
     ...clockFiles(r),
   ];
+  const present = new Set(common.map((file) => file.path));
+  for (const name of ['uart','timer','nvic','adc','dma','dac','spi','wdg','i2c','rtc','clock']) {
+    if (!present.has(`Core/Src/mg_${name}.c`)) {
+      common.push({ path: `Core/Src/mg_${name}.c`, ownership: 'generated', content: `void MG_${name.toUpperCase()}_Init(void) {}\n` });
+    }
+  }
+  const generated = new Set(common.map((file) => file.path));
+  const moduleDrivers: Record<string, string[]> = {
+    uart: ['gd32f10x_usart.c'], timer: ['gd32f10x_timer.c'], nvic: [], adc: ['gd32f10x_adc.c'],
+    dma: ['gd32f10x_dma.c'], dac: ['gd32f10x_dac.c'], spi: ['gd32f10x_spi.c'],
+    wdg: ['gd32f10x_fwdgt.c', 'gd32f10x_wwdgt.c'], i2c: ['gd32f10x_i2c.c'],
+    rtc: ['gd32f10x_rtc.c', 'gd32f10x_pmu.c'],
+  };
+  const sourceList = [
+    'Core/Src/main.c', `Core/Src/${startupName}`, 'Drivers/GD32F10x/Source/system_gd32f10x.c',
+    'Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c',
+    'Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c',
+    'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c',
+    ...Object.entries(moduleDrivers).filter(([name]) => generated.has(`Core/Src/mg_${name}.c`)).flatMap(([name, drivers]) => [
+      ...drivers.map((driver) => `Drivers/GD32F10x/Firmware/src/${driver}`),
+      `Core/Src/mg_${name}.c`,
+    ]),
+    ...(generated.has('Core/Src/mg_clock.c') ? ['Core/Src/mg_clock.c'] : []),
+  ].join('\n  ');
+
   if (r.file.toolchain.id === 'mdk') {
     return [
       ...common,
-      { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r) },
+      { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r, startupName, deviceName, density) },
     ];
   }
   return [
     ...common,
-    { path: 'Core/Src/startup_gd32f10x_md.s', ownership: 'generated', content: STARTUP },
-    { path: 'GD32F103C8Tx_FLASH.ld', ownership: 'generated', content: LINKER },
+    { path: `Core/Src/${startupName}`, ownership: 'generated', content: STARTUP },
+    { path: linkerName, ownership: 'generated', content: linker },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: 'set(CMAKE_SYSTEM_NAME Generic)\nset(CMAKE_C_COMPILER arm-none-eabi-gcc)\nset(CMAKE_ASM_COMPILER arm-none-eabi-gcc)\nset(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n' },
     {
       path: 'CMakeLists.txt',
@@ -649,37 +692,12 @@ set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 project(${target} C ASM)
 set(CMAKE_C_STANDARD 11)
-set(CMAKE_C_FLAGS "-mcpu=cortex-m3 -mthumb -O2 -ffunction-sections -fdata-sections -DGD32F10X_MD -DUSE_STDPERIPH_DRIVER")
+set(CMAKE_C_FLAGS "-mcpu=cortex-m3 -mthumb -O2 -ffunction-sections -fdata-sections -D${density} -DUSE_STDPERIPH_DRIVER")
 set(CMAKE_ASM_FLAGS "-mcpu=cortex-m3 -mthumb")
 include_directories(Core/Inc Drivers/GD32F10x/Include Drivers/GD32F10x/Firmware/inc Drivers/CMSIS/Include)
 add_executable(${target}
-  Core/Src/main.c Core/Src/startup_gd32f10x_md.s Drivers/GD32F10x/Source/system_gd32f10x.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_timer.c
-  Core/Src/mg_uart.c
-  Core/Src/mg_timer.c
-  Core/Src/mg_nvic.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c
-  Core/Src/mg_adc.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c
-  Core/Src/mg_dma.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c
-  Core/Src/mg_dac.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_spi.c
-  Core/Src/mg_spi.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_fwdgt.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_wwdgt.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_i2c.c
-  Core/Src/mg_wdg.c
-  Core/Src/mg_i2c.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_rtc.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_pmu.c
-  Core/Src/mg_rtc.c
-  Core/Src/mg_clock.c)
-target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
+  ${sourceList})
+target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/${linkerName} -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
     },
@@ -722,6 +740,9 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/src/gd32f10x_dma.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
     ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
+    ['Device/Source/ARM/startup_gd32f10x_hd.s', 'startup_gd32f10x_hd.s'],
+    ['Device/Source/ARM/startup_gd32f10x_xd.s', 'startup_gd32f10x_xd.s'],
+    ['Device/Source/ARM/startup_gd32f10x_cl.s', 'startup_gd32f10x_cl.s'],
   ];
   const cmsis = `${repoRoot}/packages/st.spl.f1/Libraries/CMSIS/Include`;
   pairs.push(
