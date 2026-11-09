@@ -9,11 +9,15 @@ import { renderProject } from './codegen/generate.js';
 import { planSdkFiles } from './codegen/sdk.js';
 import { writeFiles } from './codegen/writer.js';
 import { buildProject, findNinja } from './toolchain/build.js';
+import { readCmsisPdsc, toPackDraft } from './vendor/cmsis-pack.js';
+import { writeVendorPack } from './vendor/import.js';
+import { readSvd } from './vendor/svd.js';
+import { readPinMux } from './vendor/pinmux.js';
 import { detectTooling, flash, probe, type FlashRunner } from './toolchain/flash.js';
 import { formatHz } from './solver/clock.js';
 import type { Diagnostic, ProjectFile, ResolvedProject } from './core/types.js';
 
-const VERSION = '0.1.0';
+const VERSION = '1.0.0';
 
 const program = new Command();
 program
@@ -66,6 +70,37 @@ program
     try {
       const r = await load(opts.project, opts.packs);
       printPins(r);
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
+  .command('import-cmsis-pack')
+  .description('从 CMSIS-Pack .pdsc 导入器件包（第一阶段：器件目录）')
+  .requiredOption('--pdsc <file>', 'CMSIS-Pack .pdsc 文件')
+  .requiredOption('--pack-id <id>', '目标包 ID，例如 gd.gd32f1')
+  .requiredOption('--out <dir>', '输出器件包目录')
+  .option('--name <name>', '包显示名称')
+  .option('--sdk-adapter <id>', '厂商 SDK 适配器 ID', 'generic')
+  .option('--svd <file>', 'CMSIS-SVD 文件（外设/中断）')
+  .option('--pinmux <file>', '厂商引脚复用 JSON')
+  .action(async (opts: { pdsc: string; packId: string; out: string; name?: string; sdkAdapter: string; svd?: string; pinmux?: string }) => {
+    try {
+      const imported = await readCmsisPdsc(opts.pdsc);
+      const peripherals = opts.svd ? await readSvd(opts.svd) : undefined;
+      const pinmux = opts.pinmux ? await readPinMux(opts.pinmux) : undefined;
+      if (imported.length === 0) throw new Error('未在 .pdsc 中找到 <device>');
+      const draft = toPackDraft(imported, {
+        packId: opts.packId,
+        displayName: opts.name,
+        sdkAdapter: opts.sdkAdapter,
+        peripherals,
+        pinmux,
+      });
+      await writeVendorPack(draft, resolve(opts.out));
+      console.log(`✓ 导入 ${draft.devices.length} 个器件 → ${resolve(opts.out)}`);
+      for (const warning of draft.warnings) console.warn(`  ! ${warning}`);
     } catch (error) {
       fail(error);
     }

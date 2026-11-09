@@ -27,6 +27,10 @@ export function solveClock(
     return solveF1Clock(spec, target, hse, opts.overrides);
   }
 
+  if (spec.solver === 'generic') {
+    return solveGenericClock(spec, hse, opts.overrides);
+  }
+
   const pllNode = spec.nodes.find((n) => n.type === 'pll');
   const ahbNode = spec.nodes.find((n) => n.id === 'AHB');
   const apb1Node = spec.nodes.find((n) => n.id === 'APB1');
@@ -160,6 +164,86 @@ export function solveClock(
  * STM32F1 PLL：PLLCLK = HSE × PLLMUL（PLLMUL 2..16），SYSCLK 最大 72 MHz。
  * F1 没有 F4 的 M/P/Q，因此单独建模；USB 由 PLLCLK/1.5 得到 48 MHz。
  */
+function solveGenericClock(
+  spec: ClockSpec,
+  hse: number,
+  overrides: ClockOverrides = {},
+): { solution?: ClockSolution; diagnostics: Diagnostic[] } {
+  const diagnostics: Diagnostic[] = [];
+  const sources = new Map(spec.sources.map((source) => [source.id, source]));
+  const nodes = new Map(spec.nodes.map((node) => [node.id, node]));
+  const cache = new Map<string, number>();
+  let chosenSource: 'HSE' | 'HSI' = overrides.source === 'HSI' ? 'HSI' : 'HSE';
+
+  const sourceHz = (id: string): number | undefined => {
+    const source = sources.get(id);
+    if (!source) return undefined;
+    if (id === 'HSE') return hse;
+    return typeof source.freq === 'number' ? source.freq : source.default;
+  };
+
+  const resolve = (id: string): number | undefined => {
+    if (cache.has(id)) return cache.get(id);
+    const direct = sourceHz(id);
+    if (direct) {
+      cache.set(id, direct);
+      return direct;
+    }
+    const node = nodes.get(id);
+    if (!node) return undefined;
+    let value: number | undefined;
+    if (node.type === 'mux') {
+      for (const candidate of node.inputs ?? []) {
+        value = resolve(candidate);
+        if (value) { if (candidate === 'HSI' || candidate === 'HSE') chosenSource = candidate; break; }
+      }
+    } else if (node.type === 'div') {
+      const base = node.input ? resolve(node.input) : undefined;
+      const divs = node.div ?? [1];
+      const requested = id === 'AHB' || id === 'HCLK' ? overrides.ahbDiv : id === 'APB1' ? overrides.apb1Div : id === 'APB2' ? overrides.apb2Div : undefined;
+      const div = requested && divs.includes(requested) ? requested : divs[0]!;
+      if (base) value = base / div;
+    } else if (node.type === 'fixed') {
+      const out = Number(node.out?.hz ?? node.out?.freq ?? node.params?.hz ?? 0);
+      if (out > 0) value = out;
+    } else if (node.type === 'gate') {
+      value = node.input ? resolve(node.input) : undefined;
+    } else if (node.type === 'pll') {
+      diagnostics.push({ severity: 'error', code: 'CLOCK_GENERIC_PLL', message: '通用时钟图暂不支持 PLL 节点，请提供厂商 clock adapter' });
+    }
+    if (value !== undefined) cache.set(id, value);
+    return value;
+  };
+
+  const sysclk = resolve('SYSCLK') ?? resolve('SYS') ?? sourceHz(chosenSource);
+  if (!sysclk) {
+    return { diagnostics: [...diagnostics, { severity: 'error', code: 'CLOCK_GENERIC_SYSCLK', message: '通用时钟图无法解析 SYSCLK' }] };
+  }
+  const hclk = resolve('HCLK') ?? resolve('AHB') ?? sysclk;
+  const pclk1 = resolve('PCLK1') ?? resolve('APB1') ?? hclk;
+  const pclk2 = resolve('PCLK2') ?? resolve('APB2') ?? hclk;
+  const source = chosenSource === 'HSI' ? 'HSI' : 'HSE';
+  return {
+    solution: {
+      source,
+      inputHz: source === 'HSI' ? (sourceHz('HSI') ?? hse) : hse,
+      pll: { m: 1, n: 1, p: 1, q: 1 },
+      vcoInHz: hse,
+      vcoOutHz: sysclk,
+      sysclk,
+      hclk,
+      pclk1,
+      pclk2,
+      usbHz: null,
+      ahbDiv: 1,
+      apb1Div: 1,
+      apb2Div: 1,
+      flashLatency: lookupFlashLatency(spec, hclk),
+    },
+    diagnostics,
+  };
+}
+
 function solveF1Clock(
   spec: ClockSpec,
   target: number,

@@ -2,6 +2,7 @@ import nunjucks from 'nunjucks';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../core/types.js';
+import { resolveVendorAdapter } from '../vendor/registry.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
 
@@ -1501,6 +1502,12 @@ function renderMainHeader(model: CodegenModel): string {
 }
 
 export function renderProject(r: ResolvedProject): GeneratedFile[] {
+  const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
+  if (!adapter) {
+    throw new GenerateError(
+      `未找到 ${r.device.vendor} / ${r.file.device.pack} 的代码生成后端；请安装对应 Vendor Adapter。`,
+    );
+  }
   const model = buildModel(r);
   const env = new nunjucks.Environment(
     new nunjucks.FileSystemLoader(r.templatesRoot, { noCache: true }),

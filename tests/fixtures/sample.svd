@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<device schemaVersion="1.1">
+  <name>ACME103C8</name>
+  <peripherals>
+    <peripheral>
+      <name>USART2</name>
+      <baseAddress>0x40004400</baseAddress>
+      <interrupt><name>USART2_IRQn</name><value>38</value></interrupt>
+    </peripheral>
+    <peripheral>
+      <name>TIM2</name>
+      <baseAddress>0x40000000</baseAddress>
+      <interrupt><name>TIM2_IRQn</name><value>28</value></interrupt>
+    </peripheral>
+  </peripherals>
+</device>

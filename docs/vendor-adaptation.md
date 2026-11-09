@@ -1,0 +1,147 @@
+# 其他品牌自动适配路线
+
+MGCode 不再按品牌写 UI，也不按型号逐颗补代码。新品牌通过 **Vendor Adapter + Pack** 接入。
+
+## 总体分层
+
+```text
+CMSIS-Pack / 厂商 XML / SVD
+              ↓
+        Device Importer
+              ↓
+    Pack（器件 / 引脚 / 时钟 / 模板）
+              ↓
+    Pin Solver + Clock Solver
+              ↓
+        Codegen Model
+              ↓
+ SDK Backend + Project Backend
+              ↓
+      CMake / MDK / IAR
+```
+
+## 阶段 1：器件目录自动导入（已完成）
+
+新增：
+
+```text
+src/vendor/types.ts         厂商适配契约
+src/vendor/cmsis-pack.ts    .pdsc 解析器
+src/vendor/import.ts        器件包写出
+```
+
+命令：
+
+```bash
+npm run mg -- import-cmsis-pack \
+  --pdsc path/to/Vendor.pdsc \
+  --pack-id vendor.family \
+  --name "Vendor Family" \
+  --out packs/vendor.family
+```
+
+自动生成：
+
+```text
+packs/vendor.family/
+├─ pack.json
+├─ devices/
+│  ├─ DEVICE1.json
+│  └─ DEVICE2.json
+└─ clock/generic.json
+```
+
+已解析：
+
+- 器件名
+- 厂商
+- 系列 / 子系列
+- Cortex 内核
+- 最高频率
+- Flash / RAM
+- 封装名与引脚数
+
+当前导入结果标记为：
+
+```json
+"coverage": "partial"
+```
+
+原因是 CMSIS-Pack 本身不包含完整引脚复用表，也不包含厂商时钟树的全部语义。
+
+## 阶段 2：引脚复用与时钟适配（基础已完成）
+
+已实现：
+
+- `--svd` 解析外设基地址与中断
+- `--pinmux <json>` 导入引脚与复用表
+- 导入的器件包可被 `loadPack` 和 `resolveProject` 加载
+- `generic` 时钟图求解器（固定源 / mux / div，PLL 暂需厂商 adapter）
+
+完整命令：
+
+```bash
+npm run mg -- import-cmsis-pack \
+  --pdsc Vendor.pdsc \
+  --svd Vendor.svd \
+  --pinmux Vendor.pinmux.json \
+  --pack-id vendor.family \
+  --out packs/vendor.family
+```
+
+尚未实现：
+
+1. SVD 寄存器/位域与外设驱动的自动生成。
+2. 厂商 clock graph 和 PLL 语义；当前 generic solver 只支持固定源、mux、div。
+3. 厂商 SDK 的启动文件、链接脚本和源文件布局。
+
+## 阶段 3：SDK 与工程后端
+
+待实现（当前 `renderProject` 会在没有 Vendor Adapter 时明确拒绝，避免误用 ST 模板）：
+
+```text
+StSplBackend
+VendorSplBackend
+HalBackend
+LlBackend
+```
+
+以及：
+
+```text
+CmakeProjectBackend
+MdkProjectBackend
+IarProjectBackend
+```
+
+新品牌只实现自己的 SDK Backend，不再修改通用生成器。
+
+## 阶段 4：第二个品牌端到端验证
+
+选择一个 CMSIS-Pack 品牌：
+
+- 导入 `.pdsc`
+- 导入 SVD
+- 导入 pinmux
+- 提供 clock graph
+- 实现 SDK backend
+- 跑通：
+
+```text
+选择芯片
+→ 引脚配置
+→ 时钟配置
+→ 生成代码
+→ CMake
+→ MDK
+→ 编译
+```
+
+通过后再复制到第三个品牌。
+
+## 当前边界
+
+- 阶段 1 只保证器件目录和基础元数据可自动导入。
+- CMSIS-Pack 不能单独提供引脚复用与厂商时钟树语义。
+- 在阶段 2/3 完成前，导入的器件不能直接用于完整代码生成。
+- STM32F1/F4 现有流程不受影响。

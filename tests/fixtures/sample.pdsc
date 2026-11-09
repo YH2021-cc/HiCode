@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package schemaVersion="1.7.0">
+  <vendor>Acme Semiconductor</vendor>
+  <devices>
+    <family Dfamily="ACME F1" Dvendor="Acme:1">
+      <subFamily DsubFamily="ACME103">
+        <device Dname="ACME103C8" Dfamily="ACME F1" DsubFamily="ACME103" Dvendor="Acme:1" Dcore="Cortex-M3" Dclock="72000000">
+          <memory name="IROM1" size="64k" start="0x08000000"/>
+          <memory name="IRAM1" size="20k" start="0x20000000"/>
+          <package name="LQFP48"/>
+        </device>
+        <device Dname="ACME103RB" Dfamily="ACME F1" DsubFamily="ACME103" Dvendor="Acme:1" Dcore="Cortex-M3" Dclock="72000000">
+          <memory name="IROM1" size="128k" start="0x08000000"/>
+          <memory name="IRAM1" size="32k" start="0x20000000"/>
+          <package name="LQFP64"/>
+        </device>
+      </subFamily>
+    </family>
+  </devices>
+</package>

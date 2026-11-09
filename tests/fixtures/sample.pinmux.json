@@ -1,0 +1,11 @@
+{
+  "devices": {
+    "ACME103C8": {
+      "LQFP48": [
+        { "number": 1, "name": "PA0", "port": "A", "index": 0, "type": "io", "caps": ["analog"], "mux": [{ "signal": "USART2_CTS", "af": "AF" }, { "signal": "ADC1_IN0", "af": "ANALOG" }] },
+        { "number": 2, "name": "PA1", "port": "A", "index": 1, "type": "io", "mux": [{ "signal": "USART2_RTS", "af": "AF" }] },
+        { "number": 3, "name": "PA2", "port": "A", "index": 2, "type": "io", "mux": [{ "signal": "USART2_TX", "af": "AF" }] }
+      ]
+    }
+  }
+}

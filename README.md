@@ -177,8 +177,23 @@ scripts/            构建、验证、导入与截图脚本
 
 ---
 
+## 其他品牌接入
+
+第一阶段已提供 CMSIS-Pack 器件导入：
+
+```bash
+npm run mg -- import-cmsis-pack \
+  --pdsc path/to/Vendor.pdsc \
+  --pack-id vendor.family \
+  --name "Vendor Family" \
+  --out packs/vendor.family
+```
+
+自动生成器件包、器件目录和基础元数据。引脚复用、时钟图和厂商 SDK 后端按阶段补齐，详见 [厂商适配路线](docs/vendor-adaptation.md)。
+
 ## 相关文档
 
+- [厂商适配路线](docs/vendor-adaptation.md)
 - [设计说明书](docs/MGCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
 - [实施路线图](docs/MGCode-实施路线图.md)
 - [烧录说明](docs/flashing.md)
