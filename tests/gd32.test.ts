@@ -79,6 +79,19 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_NVIC_Init()');
   });
 
+  it('生成 GD32 ADC 代码', () => {
+    const adcProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PA0', port: 'A', index: 0, signal: 'ADC0_IN0', mode: 'analog' }],
+      file: { ...project.file, peripherals: { ADC0: { mode: 'Enabled', params: {} } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(adcProject);
+    const adc = files.find((file) => file.path === 'Core/Src/mg_adc.c')?.content ?? '';
+    expect(adc).toContain('adc_deinit(ADC0)');
+    expect(adc).toContain('ADC_CHANNEL_0');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_ADC0_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
