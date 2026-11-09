@@ -96,6 +96,19 @@ npm run mg -- import-cmsis-pack \
 2. 厂商 clock graph 和 PLL 语义；当前 generic solver 只支持固定源、mux、div。
 3. 厂商 SDK 的启动文件、链接脚本和源文件布局。
 
+## 真实品牌验证（GD32F10x）
+
+使用 `GigaDevice.GD32F10x_DFP.2.0.2.pack` 验证阶段 1/2：
+
+```text
+.pdsc 导入：106 个 GD32F10x 器件
+SVD：37 个外设/中断
+pinmux：GD32F103C8 LQFP48 共 48 引脚
+工程 resolve：通过
+```
+
+该器件的 `sdk.adapter` 为 `gd32-spl`；目前能完成器件/引脚/时钟解析，但代码生成仍需要 GD32 SDK Backend。
+
 ## 阶段 3：SDK 与工程后端
 
 待实现（当前 `renderProject` 会在没有 Vendor Adapter 时明确拒绝，避免误用 ST 模板）：

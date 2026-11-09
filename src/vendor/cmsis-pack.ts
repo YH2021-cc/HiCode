@@ -38,6 +38,16 @@ export function parseByteSize(value: string | undefined): number {
   return Math.round(base * ({ k: 1024, m: 1024 ** 2, g: 1024 ** 3, t: 1024 ** 4 }[suffix as 'k' | 'm' | 'g' | 't'] ?? 1));
 }
 
+const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
+  T: { name: 'LQFP36', pinCount: 36 },
+  C: { name: 'LQFP48', pinCount: 48 },
+  R: { name: 'LQFP64', pinCount: 64 },
+  V: { name: 'LQFP100', pinCount: 100 },
+  Z: { name: 'LQFP144', pinCount: 144 },
+  I: { name: 'LQFP176', pinCount: 176 },
+  B: { name: 'LQFP208', pinCount: 208 },
+};
+
 export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDevice[] {
   const devices: ImportedDevice[] = [];
   for (const match of xml.matchAll(/<device\b([^>]*)>([\s\S]*?)<\/device>/g)) {
@@ -45,14 +55,24 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
     const body = match[2] ?? '';
     const name = attr(attrs, 'Dname');
     if (!name) continue;
-    const coreName = (attr(attrs, 'Dcore') ?? attr(body, 'Dcore') ?? 'Cortex-M0').toLowerCase();
+    const before = xml.slice(0, match.index);
+    const familyStart = before.lastIndexOf('<family');
+    const familyClose = before.lastIndexOf('</family>');
+    const familyAttrs = familyStart > familyClose ? before.slice(familyStart).split('>')[0] ?? '' : '';
+    const subStart = before.lastIndexOf('<subFamily');
+    const subClose = before.lastIndexOf('</subFamily>');
+    const subBlock = subStart > subClose ? xml.slice(subStart, xml.indexOf('</subFamily>', subStart)) : '';
+    const familyBlock = familyStart > familyClose ? xml.slice(familyStart, xml.indexOf('</family>', familyStart)) : '';
+    const processor = (familyBlock.match(/<processor\b([^>]*)\/?>(?!\s*<\/processor>)/)?.[1] ?? '')
+      + (subBlock.match(/<processor\b([^>]*)\/?>(?!\s*<\/processor>)/)?.[1] ?? '');
+    const coreName = (attr(attrs, 'Dcore') ?? attr(processor, 'Dcore') ?? attr(body, 'Dcore') ?? 'Cortex-M0').toLowerCase();
     const core = CORE_MAP[coreName] ?? 'cortex-m0';
-    const clock = Number(attr(attrs, 'Dclock') ?? attr(attrs, 'DmaxClock') ?? 0);
+    const clock = Number(attr(attrs, 'Dclock') ?? attr(processor, 'Dclock') ?? attr(attrs, 'DmaxClock') ?? 0);
     let flash = 0;
     let ram = 0;
     for (const memory of body.matchAll(/<memory\b([^>]*)\/?>/g)) {
       const memoryAttrs = memory[1] ?? '';
-      const memoryName = (attr(memoryAttrs, 'name') ?? '').toUpperCase();
+      const memoryName = (attr(memoryAttrs, 'name') ?? attr(memoryAttrs, 'id') ?? '').toUpperCase();
       const size = parseByteSize(attr(memoryAttrs, 'size'));
       if (/IROM|FLASH|ROM/.test(memoryName)) flash = Math.max(flash, size);
       if (/IRAM|RAM/.test(memoryName)) ram = Math.max(ram, size);
@@ -65,12 +85,16 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
       const pinCountMatch = packageName.match(/(\d+)/);
       packages.push({ name: packageName, pinCount: pinCountMatch ? Number(pinCountMatch[1]) : undefined });
     }
-    if (packages.length === 0) packages.push({ name: 'Package', pinCount: undefined });
+    if (packages.length === 0) {
+      const code = name.match(/([A-Z])(\d+)$/i)?.[1]?.toUpperCase();
+      const known = code ? PACKAGE_CODES[code] : undefined;
+      packages.push(known ? { name: known.name, pinCount: known.pinCount } : { name: 'Package', pinCount: undefined });
+    }
     devices.push({
       name,
-      family: attr(attrs, 'Dfamily') ?? attr(body, 'Dfamily') ?? 'Unknown',
-      subFamily: attr(attrs, 'DsubFamily'),
-      vendor: attr(attrs, 'Dvendor') ?? 'Unknown',
+      family: attr(attrs, 'Dfamily') ?? attr(familyAttrs, 'Dfamily') ?? 'Unknown',
+      subFamily: attr(attrs, 'DsubFamily') ?? attr(subBlock.split('>')[0] ?? '', 'DsubFamily'),
+      vendor: attr(attrs, 'Dvendor') ?? attr(familyAttrs, 'Dvendor') ?? 'Unknown',
       core: {
         arch: core,
         maxClockHz: clock > 0 ? clock : 1,
