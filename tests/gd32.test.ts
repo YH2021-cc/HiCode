@@ -65,6 +65,7 @@ describe('GD32 vendor backend', () => {
     expect(timer).toContain('timer_init(TIMER2, &initpara)');
     expect(timer).toContain('initpara.prescaler = 71U');
     expect(timer).toContain('initpara.period = 999U');
+    expect(timer).toContain('TIMER_OC_MODE_PWM0');
     expect(main).toContain('MG_TIMER2_Init()');
   });
 

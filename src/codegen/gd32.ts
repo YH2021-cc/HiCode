@@ -236,6 +236,7 @@ function timerFiles(r: ResolvedProject): GeneratedFile[] {
 void MG_TIMER2_Init(void)
 {
     timer_parameter_struct initpara;
+    timer_oc_parameter_struct ocpara;
     rcu_periph_clock_enable(RCU_${timer});
     timer_struct_para_init(&initpara);
     initpara.prescaler = ${prescaler}U;
@@ -245,6 +246,13 @@ void MG_TIMER2_Init(void)
     initpara.clockdivision = TIMER_CKDIV_DIV1;
     initpara.repetitioncounter = 0U;
     timer_init(${timer}, &initpara);
+    timer_channel_output_struct_para_init(&ocpara);
+    ocpara.outputstate = TIMER_CCX_ENABLE;
+    ocpara.ocpolarity = TIMER_OC_POLARITY_HIGH;
+    timer_channel_output_config(${timer}, TIMER_CH_0, &ocpara);
+    timer_channel_output_pulse_value_config(${timer}, TIMER_CH_0, 500U);
+    timer_channel_output_mode_config(${timer}, TIMER_CH_0, TIMER_OC_MODE_PWM0);
+    timer_auto_reload_shadow_enable(${timer});
     timer_enable(${timer});
 }
 `,
