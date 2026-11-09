@@ -358,22 +358,20 @@ static uint8_t uart_rx_buffer[64];
 
 void MG_DMA_Init(void)
 {
-    dma_parameter_struct dma_init_struct;
+    dma_single_data_parameter_struct dma_init_struct;
     rcu_periph_clock_enable(RCU_DMA${controller.endsWith('1') ? '1' : '0'});
     dma_deinit(${controller}, DMA_CH${channel});
-    dma_struct_para_init(&dma_init_struct);
-    dma_init_struct.direction = DMA_PERIPHERAL_TO_MEMORY;
-    dma_init_struct.memory_addr = (uint32_t)uart_rx_buffer;
+    dma_init_struct.direction = DMA_PERIPH_TO_MEMORY;
+    dma_init_struct.memory0_addr = (uint32_t)uart_rx_buffer;
     dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
-    dma_init_struct.memory_width = DMA_MEMORY_WIDTH_8BIT;
     dma_init_struct.number = sizeof(uart_rx_buffer);
     dma_init_struct.periph_addr = (uint32_t)&USART_DATA(${instance});
     dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
-    dma_init_struct.periph_width = DMA_PERIPHERAL_WIDTH_8BIT;
+    dma_init_struct.periph_memory_width = DMA_PERIPH_WIDTH_8BIT;
+    dma_init_struct.circular_mode = DMA_CIRCULAR_MODE_DISABLE;
     dma_init_struct.priority = DMA_PRIORITY_LOW;
-    dma_init(${controller}, DMA_CH${channel}, &dma_init_struct);
-    dma_circulation_disable(${controller}, DMA_CH${channel});
-    dma_memory_to_memory_disable(${controller}, DMA_CH${channel});
+    dma_single_data_mode_init(${controller}, DMA_CH${channel}, dma_init_struct);
+    dma_channel_subperipheral_select(${controller}, DMA_CH${channel}, DMA_SUBPERI4);
     dma_channel_enable(${controller}, DMA_CH${channel});
 }
 `,
@@ -516,7 +514,7 @@ function rtcFiles(r: ResolvedProject): GeneratedFile[] {
 
 void MG_RTC_Init(void)
 {
-    rcu_periph_clock_enable(RCU_BKPI);
+    rtc_parameter_struct rtc_initpara;
     rcu_periph_clock_enable(RCU_PMU);
     pmu_backup_write_enable();
     rcu_osci_on(RCU_LXTAL);
@@ -524,9 +522,13 @@ void MG_RTC_Init(void)
     rcu_rtc_clock_config(RCU_RTCSRC_LXTAL);
     rcu_periph_clock_enable(RCU_RTC);
     rtc_register_sync_wait();
-    rtc_configuration_mode_enter();
-    rtc_prescaler_set(32767U);
-    rtc_configuration_mode_exit();
+    rtc_init_mode_enter();
+    rtc_initpara.factor_asyn = 127U;
+    rtc_initpara.factor_syn = 255U;
+    rtc_initpara.am_pm = RTC_AM;
+    rtc_initpara.display_format = RTC_24HOUR;
+    rtc_init(&rtc_initpara);
+    rtc_init_mode_exit();
 }
 `,
     },
