@@ -435,7 +435,6 @@ void MG_SPI0_Init(void)
 ${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpio_mode_set(GPIO${pin!.port}, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO_PIN_${pin!.index});
     gpio_output_options_set(GPIO${pin!.port}, GPIO_OTYPE_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin!.index});`).join('\n')}
     rcu_periph_clock_enable(RCU_${spi});
-    spi_struct_para_init(&initpara);
     initpara.device_mode = SPI_MASTER;
     initpara.trans_mode = SPI_TRANSMODE_FULLDUPLEX;
     initpara.frame_size = SPI_FRAMESIZE_8BIT;
