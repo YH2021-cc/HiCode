@@ -550,6 +550,7 @@ void MG_RTC_Init(void)
 }
 
 function clockFiles(r: ResolvedProject): GeneratedFile[] {
+  const pllN = Math.max(2, Math.round((r.clock?.sysclk ?? 168_000_000) / 1_000_000));
   return [
     { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: '#ifndef MG_CLOCK_H\n#define MG_CLOCK_H\nvoid MG_Clock_Init(void);\n#endif\n' },
     {
@@ -562,7 +563,7 @@ void MG_Clock_Init(void)
 {
     rcu_osci_on(RCU_HXTAL);
     rcu_osci_stab_wait(RCU_HXTAL);
-    rcu_pll_config(RCU_PLLSRC_HXTAL, 4U, 168U, 2U, 7U);
+    rcu_pll_config(RCU_PLLSRC_HXTAL, 4U, ${pllN}U, 2U, 7U);
     rcu_osci_on(RCU_PLL_CK);
     rcu_osci_stab_wait(RCU_PLL_CK);
     rcu_system_clock_source_config(RCU_CKSYSSRC_PLLP);
@@ -674,6 +675,7 @@ export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
   if (r.file.toolchain.id === 'mdk') {
     return [
       ...common,
+      { path: startupName, ownership: 'generated', content: STARTUP },
       { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r, startupName) },
     ];
   }
@@ -740,6 +742,9 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/F4XX/Firmware/Peripherals/src/gd32f4xx_dma.c', 'Drivers/GD32F4xx/Firmware/src/gd32f4xx_dma.c'],
     ['Device/F4XX/Firmware/Peripherals/src/gd32f4xx_misc.c', 'Drivers/GD32F4xx/Firmware/src/gd32f4xx_misc.c'],
     ['Device/F4XX/Source/ARM/startup_gd32f405.s', 'startup_gd32f405.s'],
+    ['Device/F4XX/Source/ARM/startup_gd32f407.s', 'startup_gd32f407.s'],
+    ['Device/F4XX/Source/ARM/startup_gd32f450.s', 'startup_gd32f450.s'],
+    ['Device/F403/Source/ARM/startup_gd32f403.s', 'startup_gd32f403.s'],
   ];
   const cmsis = `${repoRoot}/packages/st.spl.f1/Libraries/CMSIS/Include`;
   pairs.push(
