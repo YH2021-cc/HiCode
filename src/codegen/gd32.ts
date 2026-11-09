@@ -115,20 +115,29 @@ function mainSource(r: ResolvedProject): string {
   const output = pinsOf(r).find((pin) => pin.label) ?? pinsOf(r)[0];
   const port = output?.port ?? 'A';
   const pin = output?.index ?? 0;
+  const hasUart = (r.uarts ?? []).length > 0;
+  const hasTimer = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => name === 'TIM2' && cfg.mode === 'Enabled');
+  const hasNvic = (r.file.nvic?.core ?? []).some((entry) => entry.enabled);
+  const includes = [
+    '#include "gd32f10x.h"',
+    '#include "main.h"',
+    ...(hasUart ? ['#include "mg_uart.h"'] : []),
+    ...(hasTimer ? ['#include "mg_timer.h"'] : []),
+    ...(hasNvic ? ['#include "mg_nvic.h"'] : []),
+  ].join('\n');
+  const calls = [
+    ...(hasUart ? ['    MG_UART1_Init();'] : []),
+    ...(hasTimer ? ['    MG_TIMER2_Init();'] : []),
+    ...(hasNvic ? ['    MG_NVIC_Init();'] : []),
+  ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
-#include "gd32f10x.h"
-#include "main.h"
-
-#include "mg_uart.h"
-#include "mg_timer.h"
+${includes}
 
 int main(void)
 {
     rcu_periph_clock_enable(RCU_GPIO${port});
     gpio_init(GPIO${port}, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin});
-    MG_UART1_Init();
-    MG_TIMER2_Init();
-    for (;;) {
+${calls ? calls + '\n' : ''}    for (;;) {
         gpio_bit_set(GPIO${port}, GPIO_PIN_${pin});
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
         gpio_bit_reset(GPIO${port}, GPIO_PIN_${pin});
@@ -136,40 +145,6 @@ int main(void)
     }
 }
 `;
-}
-
-function mdkProject(r: ResolvedProject): string {
-  const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
-  const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
-  const include = '.\\Core\\Inc;.\\Drivers\\GD32F10x\\Include;.\\Drivers\\GD32F10x\\Firmware\\inc;.\\Drivers\\CMSIS\\Include';
-  const groups = `      <Groups>
-        <Group><GroupName>Application</GroupName><Files>
-          <File><FileName>main.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\main.c</FilePath></File>
-          <File><FileName>system_gd32f10x.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Source\\system_gd32f10x.c</FilePath></File>
-          <File><FileName>startup_gd32f10x_md.s</FileName><FileType>2</FileType><FilePath>.\\startup_gd32f10x_md.s</FilePath></File>
-        </Files></Group>
-        <Group><GroupName>GD32</GroupName><Files>
-          <File><FileName>gd32f10x_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_gpio.c</FilePath></File>
-          <File><FileName>gd32f10x_rcu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rcu.c</FilePath></File>
-          <File><FileName>gd32f10x_misc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_misc.c</FilePath></File>
-          <File><FileName>gd32f10x_usart.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_usart.c</FilePath></File>
-          <File><FileName>gd32f10x_timer.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_timer.c</FilePath></File>
-          <File><FileName>mg_timer.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_timer.c</FilePath></File>
-          <File><FileName>mg_uart.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_uart.c</FilePath></File>
-        </Files></Group>
-      </Groups>`;
-  return template
-    .replace('<TargetName>Target 1</TargetName>', `<TargetName>${target}</TargetName>`)
-    .replace('<Device>STM32F103C8</Device>', '<Device>GD32F103C8</Device>')
-    .replace('<Vendor>STMicroelectronics</Vendor>', '<Vendor>GigaDevice</Vendor>')
-    .replace('<PackID>Keil.STM32F1xx_DFP.2.2.0</PackID>', '<PackID>GigaDevice.GD32F10x_DFP.2.0.2</PackID>')
-    .replace('<PackURL>http://www.keil.com/pack/</PackURL>', '<PackURL>https://www.keil.com/pack/</PackURL>')
-    .replace(/<RegisterFile>[^<]*<\/RegisterFile>/, '<RegisterFile>Device\\Include\\gd32f10x.h</RegisterFile>')
-    .replace(/<SFDFile>[^<]*<\/SFDFile>/, '<SFDFile>SVD\\GD32F10x\\GD32F10x_MD.svd</SFDFile>')
-    .replace('<OutputName>Project</OutputName>', `<OutputName>${target}</OutputName>`)
-    .replace('<Define>USE_STDPERIPH_DRIVER</Define>', '<Define>USE_STDPERIPH_DRIVER,GD32F10X_MD</Define>')
-    .replace(/<IncludePath>[^<]*<\/IncludePath>/g, `<IncludePath>${include}</IncludePath>`)
-    .replace(/\s*<Groups>[\s\S]*?<\/Groups>/, `\n${groups}`);
 }
 
 function uartFiles(r: ResolvedProject): GeneratedFile[] {
@@ -256,6 +231,66 @@ void MG_TIMER2_Init(void)
   ];
 }
 
+function nvicFiles(r: ResolvedProject): GeneratedFile[] {
+  const entries = (r.file.nvic?.core ?? []).filter((entry) => entry.enabled);
+  if (entries.length === 0) return [];
+  return [
+    {
+      path: 'Core/Inc/mg_nvic.h',
+      ownership: 'generated',
+      content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_nvic.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_nvic.h"
+
+void MG_NVIC_Init(void)
+{
+    nvic_priority_group_set(NVIC_PRIGROUP_PRE4_SUB0);
+${entries.map((entry) => `    nvic_irq_enable(${entry.irq}, ${entry.preempt}U, ${entry.sub}U);`).join('\n')}
+}
+`,
+    },
+  ];
+}
+
+function mdkProject(r: ResolvedProject): string {
+  const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
+  const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
+  const include = '.\\Core\\Inc;.\\Drivers\\GD32F10x\\Include;.\\Drivers\\GD32F10x\\Firmware\\inc;.\\Drivers\\CMSIS\\Include';
+  const groups = `      <Groups>
+        <Group><GroupName>Application</GroupName><Files>
+          <File><FileName>main.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\main.c</FilePath></File>
+          <File><FileName>system_gd32f10x.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Source\\system_gd32f10x.c</FilePath></File>
+          <File><FileName>startup_gd32f10x_md.s</FileName><FileType>2</FileType><FilePath>.\\startup_gd32f10x_md.s</FilePath></File>
+        </Files></Group>
+        <Group><GroupName>GD32</GroupName><Files>
+          <File><FileName>gd32f10x_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_gpio.c</FilePath></File>
+          <File><FileName>gd32f10x_rcu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rcu.c</FilePath></File>
+          <File><FileName>gd32f10x_misc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_misc.c</FilePath></File>
+          <File><FileName>gd32f10x_usart.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_usart.c</FilePath></File>
+          <File><FileName>gd32f10x_timer.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_timer.c</FilePath></File>
+          <File><FileName>mg_timer.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_timer.c</FilePath></File>
+          <File><FileName>mg_uart.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_uart.c</FilePath></File>
+          <File><FileName>mg_nvic.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_nvic.c</FilePath></File>
+        </Files></Group>
+      </Groups>`;
+  return template
+    .replace('<TargetName>Target 1</TargetName>', `<TargetName>${target}</TargetName>`)
+    .replace('<Device>STM32F103C8</Device>', '<Device>GD32F103C8</Device>')
+    .replace('<Vendor>STMicroelectronics</Vendor>', '<Vendor>GigaDevice</Vendor>')
+    .replace('<PackID>Keil.STM32F1xx_DFP.2.2.0</PackID>', '<PackID>GigaDevice.GD32F10x_DFP.2.0.2</PackID>')
+    .replace('<PackURL>http://www.keil.com/pack/</PackURL>', '<PackURL>https://www.keil.com/pack/</PackURL>')
+    .replace(/<RegisterFile>[^<]*<\/RegisterFile>/, '<RegisterFile>Device\\Include\\gd32f10x.h</RegisterFile>')
+    .replace(/<SFDFile>[^<]*<\/SFDFile>/, '<SFDFile>SVD\\GD32F10x\\GD32F10x_MD.svd</SFDFile>')
+    .replace('<OutputName>Project</OutputName>', `<OutputName>${target}</OutputName>`)
+    .replace('<Define>USE_STDPERIPH_DRIVER</Define>', '<Define>USE_STDPERIPH_DRIVER,GD32F10X_MD</Define>')
+    .replace(/<IncludePath>[^<]*<\/IncludePath>/g, `<IncludePath>${include}</IncludePath>`)
+    .replace(/\s*<Groups>[\s\S]*?<\/Groups>/, `\n${groups}`);
+}
+
 export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
   const common: GeneratedFile[] = [
@@ -264,6 +299,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n' },
     ...uartFiles(r),
     ...timerFiles(r),
+    ...nvicFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -297,7 +333,8 @@ add_executable(${target}
   Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_timer.c
   Core/Src/mg_uart.c
-  Core/Src/mg_timer.c)
+  Core/Src/mg_timer.c
+  Core/Src/mg_nvic.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,

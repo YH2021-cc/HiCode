@@ -68,6 +68,17 @@ describe('GD32 vendor backend', () => {
     expect(main).toContain('MG_TIMER2_Init()');
   });
 
+  it('生成 GD32 NVIC 代码', () => {
+    const nvicProject = {
+      ...project,
+      file: { ...project.file, nvic: { core: [{ name: 'USART1', irq: 'USART1_IRQn', enabled: true, preempt: 1, sub: 0 }] } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(nvicProject);
+    const nvic = files.find((file) => file.path === 'Core/Src/mg_nvic.c')?.content ?? '';
+    expect(nvic).toContain('nvic_irq_enable(USART1_IRQn, 1U, 0U)');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_NVIC_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
