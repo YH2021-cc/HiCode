@@ -22,6 +22,14 @@ export const ST_SPL_ADAPTERS: VendorAdapter[] = [
     codegenBackend: 'gd32-spl',
   },
   {
+    id: 'gd.gd32f4xx',
+    vendor: 'GigaDevice',
+    displayName: 'GD32F4xx SPL',
+    matches: (packId) => packId.startsWith('gd.gd32f4xx'),
+    defaultSdkAdapter: 'gd32f4-spl',
+    codegenBackend: 'gd32f4-spl',
+  },
+  {
     id: 'st.stm32f4',
     vendor: 'STMicroelectronics',
     displayName: 'STM32F4 SPL',

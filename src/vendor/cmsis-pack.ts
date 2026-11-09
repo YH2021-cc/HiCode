@@ -46,6 +46,7 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   Z: { name: 'LQFP144', pinCount: 144 },
   I: { name: 'LQFP176', pinCount: 176 },
   B: { name: 'LQFP208', pinCount: 208 },
+  G: { name: 'LQFP64', pinCount: 64 },
 };
 
 export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDevice[] {
@@ -86,7 +87,7 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
       packages.push({ name: packageName, pinCount: pinCountMatch ? Number(pinCountMatch[1]) : undefined });
     }
     if (packages.length === 0) {
-      const code = name.match(/([A-Z])(\d+)$/i)?.[1]?.toUpperCase();
+      const code = (name.match(/([A-Z])(\d+)$/i)?.[1] ?? name.match(/([A-Z])$/i)?.[1])?.toUpperCase();
       const known = code ? PACKAGE_CODES[code] : undefined;
       packages.push(known ? { name: known.name, pinCount: known.pinCount } : { name: 'Package', pinCount: undefined });
     }

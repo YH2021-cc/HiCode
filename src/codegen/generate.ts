@@ -5,6 +5,7 @@ import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../cor
 import { resolveVendorAdapter } from '../vendor/registry.js';
 import { getCodegenBackend } from './backends.js';
 import './gd32.js';
+import './gd32f4.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
 
