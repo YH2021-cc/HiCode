@@ -98,6 +98,8 @@ npm run mg -- import-cmsis-pack \
 
 ## 真实品牌验证（GD32F10x）
 
+GD32 USART 已生成并通过 CMake/ARMCC 编译。
+
 GD32 已完成 CMake 与 MDK 最小工程编译：
 
 ```text

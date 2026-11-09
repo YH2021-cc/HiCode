@@ -119,10 +119,13 @@ function mainSource(r: ResolvedProject): string {
 #include "gd32f10x.h"
 #include "main.h"
 
+#include "mg_uart.h"
+
 int main(void)
 {
     rcu_periph_clock_enable(RCU_GPIO${port});
     gpio_init(GPIO${port}, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin});
+    MG_UART1_Init();
     for (;;) {
         gpio_bit_set(GPIO${port}, GPIO_PIN_${pin});
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
@@ -147,6 +150,8 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>gd32f10x_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_gpio.c</FilePath></File>
           <File><FileName>gd32f10x_rcu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rcu.c</FilePath></File>
           <File><FileName>gd32f10x_misc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_misc.c</FilePath></File>
+          <File><FileName>gd32f10x_usart.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_usart.c</FilePath></File>
+          <File><FileName>mg_uart.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_uart.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -163,12 +168,56 @@ function mdkProject(r: ResolvedProject): string {
     .replace(/\s*<Groups>[\s\S]*?<\/Groups>/, `\n${groups}`);
 }
 
+function uartFiles(r: ResolvedProject): GeneratedFile[] {
+  const uarts = r.uarts ?? [];
+  if (uarts.length === 0) return [];
+  const uart = uarts[0]!;
+  const tx = r.pins.find((pin) => pin.signal === `${uart.instance}_TX`);
+  const rx = r.pins.find((pin) => pin.signal === `${uart.instance}_RX`);
+  if (!tx || !rx) return [];
+  const bits = /^9/.test(uart.wordLength) ? 'USART_WL_9BIT' : 'USART_WL_8BIT';
+  const parity = /even/i.test(uart.parity) ? 'USART_PM_EVEN' : /odd/i.test(uart.parity) ? 'USART_PM_ODD' : 'USART_PM_NONE';
+  const stop = /2/.test(uart.stopBits) ? 'USART_STB_2BIT' : 'USART_STB_1BIT';
+  return [
+    {
+      path: 'Core/Inc/mg_uart.h',
+      ownership: 'generated',
+      content: '#ifndef MG_UART_H\n#define MG_UART_H\nvoid MG_UART1_Init(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_uart.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_uart.h"
+
+void MG_UART1_Init(void)
+{
+    rcu_periph_clock_enable(RCU_GPIO${tx.port});
+    rcu_periph_clock_enable(RCU_GPIO${rx.port});
+    rcu_periph_clock_enable(RCU_${uart.instance});
+    gpio_init(GPIO${tx.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${tx.index});
+    gpio_init(GPIO${rx.port}, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_50MHZ, GPIO_PIN_${rx.index});
+    usart_deinit(${uart.instance});
+    usart_baudrate_set(${uart.instance}, ${uart.baudRate}U);
+    usart_word_length_set(${uart.instance}, ${bits});
+    usart_parity_config(${uart.instance}, ${parity});
+    usart_stop_bit_set(${uart.instance}, ${stop});
+    usart_transmit_config(${uart.instance}, USART_TRANSMIT_ENABLE);
+    usart_receive_config(${uart.instance}, USART_RECEIVE_ENABLE);
+    usart_enable(${uart.instance});
+}
+`,
+    },
+  ];
+}
+
 export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n' },
+    ...uartFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -198,7 +247,9 @@ add_executable(${target}
   Core/Src/main.c Core/Src/startup_gd32f10x_md.s Drivers/GD32F10x/Source/system_gd32f10x.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c
-  Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c)
+  Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c
+  Core/Src/mg_uart.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -218,6 +269,8 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/inc/gd32f10x_misc.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_misc.h'],
     ['Device/Firmware/Peripherals/src/gd32f10x_gpio.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_rcu.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_usart.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_usart.h'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_usart.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
     ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
   ];

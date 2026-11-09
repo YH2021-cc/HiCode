@@ -132,7 +132,7 @@ export function toPackDraft(devices: ImportedDevice[], options: ImportOptions): 
     activationEvents: [],
     contributes: {
       devices: ['devices/*.json'],
-      ip: [],
+      ip: ['ip/*.json'],
       clocks: ['clock/*.json'],
       dialects: [],
       templates: { root: 'templates', backends: [] },
@@ -159,7 +159,7 @@ export function toPackDraft(devices: ImportedDevice[], options: ImportOptions): 
     packages,
     peripherals: (options.peripherals ?? []).map((peripheral) => ({
       instance: peripheral.name,
-      ip: 'svd',
+      ip: /^(USART|UART)/.test(peripheral.name) ? 'generic-uart' : 'svd',
       base: peripheral.baseAddress,
       bus: 'AHB1' as const,
       irq: peripheral.interrupts.map((interrupt) => interrupt.name),

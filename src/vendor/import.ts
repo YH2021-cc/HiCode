@@ -20,9 +20,23 @@ const GENERIC_CLOCK: ClockSpec = {
 export async function writeVendorPack(draft: VendorPackDraft, outDir: string): Promise<void> {
   await mkdir(join(outDir, 'devices'), { recursive: true });
   await mkdir(join(outDir, 'clock'), { recursive: true });
+  await mkdir(join(outDir, 'ip'), { recursive: true });
   await mkdir(join(outDir, 'templates'), { recursive: true });
   await writeFile(join(outDir, 'pack.json'), JSON.stringify(draft.manifest, null, 2), 'utf8');
   await writeFile(join(outDir, 'clock', 'generic.json'), JSON.stringify(GENERIC_CLOCK, null, 2), 'utf8');
+  await writeFile(join(outDir, 'ip', 'generic-uart.json'), JSON.stringify({
+    schema: 'mgcode.ip/v1',
+    id: 'generic-uart',
+    kind: 'serial',
+    modes: [{ id: 'Asynchronous', label: { zh: '异步', en: 'Asynchronous' }, requires: ['TX', 'RX'], optional: ['CTS', 'RTS', 'CK'], params: {
+      baudRate: { type: 'uint32', default: 115200, min: 1200, max: 10500000, unit: 'bps' },
+      wordLength: { type: 'enum', values: ['8b', '9b'], default: '8b' },
+      parity: { type: 'enum', values: ['none', 'even', 'odd'], default: 'none' },
+      stopBits: { type: 'enum', values: ['1', '2'], default: '1' },
+      flowControl: { type: 'enum', values: ['none', 'cts', 'rts', 'cts_rts'], default: 'none' },
+      dataDirection: { type: 'enum', values: ['rx_tx', 'tx', 'rx'], default: 'rx_tx' }
+    } }],
+  }, null, 2), 'utf8');
   for (const device of draft.devices) {
     const name = device.id.split('/')[1] ?? device.id.split('/')[1] ?? 'device';
     await writeFile(join(outDir, 'devices', `${name}.json`), JSON.stringify(device, null, 2), 'utf8');

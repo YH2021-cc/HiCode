@@ -35,6 +35,25 @@ describe('GD32 vendor backend', () => {
     expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(true);
   });
 
+  it('生成 GD32 USART 代码', () => {
+    const uartProject = {
+      ...project,
+      pins: [
+        ...project.pins,
+        { name: 'PA9', port: 'A', index: 9, signal: 'USART1_TX', mode: 'af' },
+        { name: 'PA10', port: 'A', index: 10, signal: 'USART1_RX', mode: 'af' },
+      ],
+      uarts: [{ instance: 'USART1', baudRate: 115200, wordLength: '8b', parity: 'none', stopBits: '1', clockHz: 108000000, mode: 'Asynchronous', base: '0x40013800', bus: 'APB2', irq: [] }],
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(uartProject);
+    const uart = files.find((file) => file.path === 'Core/Src/mg_uart.c')?.content ?? '';
+    const main = files.find((file) => file.path === 'Core/Src/main.c')?.content ?? '';
+    expect(uart).toContain('usart_baudrate_set(USART1, 115200U)');
+    expect(uart).toContain('USART_WL_8BIT');
+    expect(uart).toContain('gpio_init(GPIOA, GPIO_MODE_AF_PP');
+    expect(main).toContain('MG_UART1_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
