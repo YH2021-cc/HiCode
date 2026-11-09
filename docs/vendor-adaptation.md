@@ -399,4 +399,4 @@ rcu_periph_clock_enable(RCU_AF);
 gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE);
 ```
 
-USART0 重映射工程已通过 CMake 编译。
+USART0、SPI0、I2C0 重映射工程均已通过 CMake 编译。

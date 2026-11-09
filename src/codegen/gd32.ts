@@ -464,6 +464,7 @@ void MG_SPI0_Init(void)
     spi_parameter_struct initpara;
 ${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpio_init(GPIO${pin!.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin!.index});`).join('\n')}
     rcu_periph_clock_enable(RCU_${spi});
+${remapLines(spi, pins)}
     spi_struct_para_init(&initpara);
     initpara.device_mode = SPI_MASTER;
     initpara.trans_mode = SPI_TRANSMODE_FULLDUPLEX;
@@ -521,6 +522,7 @@ void MG_I2C0_Init(void)
     rcu_periph_clock_enable(RCU_GPIO${scl.port});
     rcu_periph_clock_enable(RCU_GPIO${sda.port});
     rcu_periph_clock_enable(RCU_${i2c});
+${remapLines(i2c, [scl, sda])}
     gpio_init(GPIO${scl.port}, GPIO_MODE_AF_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${scl.index});
     gpio_init(GPIO${sda.port}, GPIO_MODE_AF_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${sda.index});
     i2c_clock_config(${i2c}, 100000U, I2C_DTCY_2);

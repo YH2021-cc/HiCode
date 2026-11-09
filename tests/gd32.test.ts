@@ -142,6 +142,16 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_SPI0_Init()');
   });
 
+  it('生成 GD32 SPI0 重映射代码', () => {
+    const spiProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PB3', port: 'B', index: 3, signal: 'SPI0_SCK', mode: 'af' }, { name: 'PB4', port: 'B', index: 4, signal: 'SPI0_MISO', mode: 'af' }, { name: 'PB5', port: 'B', index: 5, signal: 'SPI0_MOSI', mode: 'af' }],
+      file: { ...project.file, peripherals: { SPI0: { mode: 'Enabled', params: {} } } },
+    } as unknown as ResolvedProject;
+    const spi = renderGd32Project(spiProject).find((file) => file.path === 'Core/Src/mg_spi.c')?.content ?? '';
+    expect(spi).toContain('gpio_pin_remap_config(GPIO_SPI0_REMAP, ENABLE)');
+  });
+
   it('生成 GD32 看门狗代码', () => {
     const wdgProject = {
       ...project,
