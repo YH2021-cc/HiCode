@@ -141,6 +141,19 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_WDG_Init()');
   });
 
+  it('生成 GD32 I2C 代码', () => {
+    const i2cProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PB6', port: 'B', index: 6, signal: 'I2C0_SCL', mode: 'af' }, { name: 'PB7', port: 'B', index: 7, signal: 'I2C0_SDA', mode: 'af' }],
+      file: { ...project.file, peripherals: { I2C0: { mode: 'Enabled', params: {} } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(i2cProject);
+    const i2c = files.find((file) => file.path === 'Core/Src/mg_i2c.c')?.content ?? '';
+    expect(i2c).toContain('i2c_clock_config(I2C0, 100000U');
+    expect(i2c).toContain('GPIO_MODE_AF_OD');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_I2C0_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
