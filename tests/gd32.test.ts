@@ -92,6 +92,18 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_ADC0_Init()');
   });
 
+  it('生成 GD32 DMA 代码', () => {
+    const dmaProject = {
+      ...project,
+      file: { ...project.file, peripherals: { USART1: { mode: 'Asynchronous', dma: [{ request: 'USART1_RX', stream: 'DMA1 Channel5' }] } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(dmaProject);
+    const dma = files.find((file) => file.path === 'Core/Src/mg_dma.c')?.content ?? '';
+    expect(dma).toContain('dma_init(DMA0, DMA_CH5');
+    expect(dma).toContain('USART_DATA(USART1)');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_DMA_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);

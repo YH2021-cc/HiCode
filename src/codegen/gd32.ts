@@ -119,6 +119,7 @@ function mainSource(r: ResolvedProject): string {
   const hasTimer = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => name === 'TIM2' && cfg.mode === 'Enabled');
   const hasNvic = (r.file.nvic?.core ?? []).some((entry) => entry.enabled);
   const hasAdc = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^ADC\d+$/.test(name) && cfg.mode === 'Enabled');
+  const hasDma = Object.entries(r.file.peripherals ?? {}).some(([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0);
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
@@ -126,12 +127,14 @@ function mainSource(r: ResolvedProject): string {
     ...(hasTimer ? ['#include "mg_timer.h"'] : []),
     ...(hasNvic ? ['#include "mg_nvic.h"'] : []),
     ...(hasAdc ? ['#include "mg_adc.h"'] : []),
+    ...(hasDma ? ['#include "mg_dma.h"'] : []),
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
     ...(hasTimer ? ['    MG_TIMER2_Init();'] : []),
     ...(hasNvic ? ['    MG_NVIC_Init();'] : []),
     ...(hasAdc ? ['    MG_ADC0_Init();'] : []),
+    ...(hasDma ? ['    MG_DMA_Init();'] : []),
   ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
 ${includes}
@@ -303,6 +306,55 @@ void MG_ADC0_Init(void)
   ];
 }
 
+function dmaFiles(r: ResolvedProject): GeneratedFile[] {
+  const uartEntry = Object.entries(r.file.peripherals ?? {}).find(
+    ([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0,
+  );
+  if (!uartEntry) return [];
+  const [instance, cfg] = uartEntry;
+  const row = (cfg.dma as unknown as Array<Record<string, unknown>>)[0] ?? {};
+  const stream = String(row.stream ?? 'DMA1 Channel5');
+  const controller = /DMA2/i.test(stream) ? 'DMA1' : 'DMA0';
+  const channel = Number(stream.match(/Channel\s*(\d+)/i)?.[1] ?? 5);
+  return [
+    {
+      path: 'Core/Inc/mg_dma.h',
+      ownership: 'generated',
+      content: '#ifndef MG_DMA_H\n#define MG_DMA_H\nvoid MG_DMA_Init(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_dma.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_dma.h"
+
+static uint8_t uart_rx_buffer[64];
+
+void MG_DMA_Init(void)
+{
+    dma_parameter_struct dma_init_struct;
+    rcu_periph_clock_enable(RCU_DMA${controller.endsWith('1') ? '1' : '0'});
+    dma_deinit(${controller}, DMA_CH${channel});
+    dma_struct_para_init(&dma_init_struct);
+    dma_init_struct.direction = DMA_PERIPHERAL_TO_MEMORY;
+    dma_init_struct.memory_addr = (uint32_t)uart_rx_buffer;
+    dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
+    dma_init_struct.memory_width = DMA_MEMORY_WIDTH_8BIT;
+    dma_init_struct.number = sizeof(uart_rx_buffer);
+    dma_init_struct.periph_addr = (uint32_t)&USART_DATA(${instance});
+    dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
+    dma_init_struct.periph_width = DMA_PERIPHERAL_WIDTH_8BIT;
+    dma_init_struct.priority = DMA_PRIORITY_LOW;
+    dma_init(${controller}, DMA_CH${channel}, &dma_init_struct);
+    dma_circulation_disable(${controller}, DMA_CH${channel});
+    dma_memory_to_memory_disable(${controller}, DMA_CH${channel});
+    dma_channel_enable(${controller}, DMA_CH${channel});
+}
+`,
+    },
+  ];
+}
+
 function mdkProject(r: ResolvedProject): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
@@ -324,6 +376,8 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>mg_nvic.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_nvic.c</FilePath></File>
           <File><FileName>gd32f10x_adc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_adc.c</FilePath></File>
           <File><FileName>mg_adc.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_adc.c</FilePath></File>
+          <File><FileName>gd32f10x_dma.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_dma.c</FilePath></File>
+          <File><FileName>mg_dma.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dma.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -345,11 +399,12 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n' },
     ...uartFiles(r),
     ...timerFiles(r),
     ...nvicFiles(r),
     ...adcFiles(r),
+    ...dmaFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -386,7 +441,9 @@ add_executable(${target}
   Core/Src/mg_timer.c
   Core/Src/mg_nvic.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c
-  Core/Src/mg_adc.c)
+  Core/Src/mg_adc.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c
+  Core/Src/mg_dma.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -411,7 +468,9 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/src/gd32f10x_usart.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_timer.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_timer.c'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_adc.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_adc.h'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_dma.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dma.h'],
     ['Device/Firmware/Peripherals/src/gd32f10x_adc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_dma.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
     ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
   ];
