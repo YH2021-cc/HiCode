@@ -9,7 +9,7 @@ import { registerCodegenBackend } from './backends.js';
 
 const STARTUP = `/* MGCODE generated GD32 startup */
   .syntax unified
-  .cpu cortex-m3
+  .cpu cortex-m4
   .thumb
 
 .global g_pfnVectors
@@ -88,6 +88,20 @@ SECTIONS
 }
 `;
 
+function startupForDevice(r: ResolvedProject): string {
+  const name = (r.device.series ?? r.device.id).toUpperCase();
+  if (name.includes('F403')) return 'startup_gd32f403.s';
+  if (name.includes('F407')) return 'startup_gd32f407.s';
+  if (name.includes('F450')) return 'startup_gd32f450.s';
+  return 'startup_gd32f405.s';
+}
+
+function linkerForDevice(r: ResolvedProject): string {
+  const flash = Math.max(1, Math.round(r.device.memory.flash / 1024));
+  const ram = Math.max(1, Math.round(r.device.memory.ram / 1024));
+  return LINKER.replace('LENGTH = 64K', `LENGTH = ${flash}K`).replace('LENGTH = 20K', `LENGTH = ${ram}K`);
+}
+
 function pinsOf(r: ResolvedProject): Array<{ name: string; port: string; index: number; label?: string }> {
   return r.pins.map((pin) => ({ name: pin.name, port: pin.port, index: pin.index, label: pin.label }));
 }
@@ -125,7 +139,7 @@ function mainSource(r: ResolvedProject): string {
   const hasWdg = r.file.peripherals?.IWDG?.mode === 'Enabled' || r.file.peripherals?.WWDG?.mode === 'Enabled';
   const hasI2c = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^I2C\d+$/.test(name) && cfg.mode === 'Enabled');
   const hasRtc = r.file.peripherals?.RTC?.mode === 'Enabled';
-  const hasClock = r.clock?.sysclk === 108_000_000;
+  const hasClock = true;
   const includes = [
     '#include "gd32f4xx.h"',
     '#include "main.h"',
@@ -536,7 +550,6 @@ void MG_RTC_Init(void)
 }
 
 function clockFiles(r: ResolvedProject): GeneratedFile[] {
-  if (r) return [];
   return [
     { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: '#ifndef MG_CLOCK_H\n#define MG_CLOCK_H\nvoid MG_Clock_Init(void);\n#endif\n' },
     {
@@ -549,21 +562,20 @@ void MG_Clock_Init(void)
 {
     rcu_osci_on(RCU_HXTAL);
     rcu_osci_stab_wait(RCU_HXTAL);
-    rcu_predv0_config(RCU_PREDV0_DIV2);
-    rcu_pll_config(RCU_PLLSRC_HXTAL, RCU_PLL_MUL27);
+    rcu_pll_config(RCU_PLLSRC_HXTAL, 4U, 168U, 2U, 7U);
     rcu_osci_on(RCU_PLL_CK);
     rcu_osci_stab_wait(RCU_PLL_CK);
-    rcu_system_clock_source_config(RCU_CKSYSSRC_PLL);
+    rcu_system_clock_source_config(RCU_CKSYSSRC_PLLP);
     rcu_ahb_clock_config(RCU_AHB_CKSYS_DIV1);
-    rcu_apb1_clock_config(RCU_APB1_CKAHB_DIV2);
-    rcu_apb2_clock_config(RCU_APB2_CKAHB_DIV1);
+    rcu_apb1_clock_config(RCU_APB1_CKAHB_DIV4);
+    rcu_apb2_clock_config(RCU_APB2_CKAHB_DIV2);
 }
 `,
     },
   ];
 }
 
-function mdkProject(r: ResolvedProject): string {
+function mdkProject(r: ResolvedProject, startupName: string): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
   const include = '.\\Core\\Inc;.\\Drivers\\GD32F4xx\\Include;.\\Drivers\\GD32F4xx\\Firmware\\inc;.\\Drivers\\CMSIS\\Include';
@@ -571,7 +583,7 @@ function mdkProject(r: ResolvedProject): string {
         <Group><GroupName>Application</GroupName><Files>
           <File><FileName>main.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\main.c</FilePath></File>
           <File><FileName>system_gd32f4xx.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F4xx\\Source\\system_gd32f4xx.c</FilePath></File>
-          <File><FileName>startup_gd32f405.s</FileName><FileType>2</FileType><FilePath>.\\startup_gd32f405.s</FilePath></File>
+          <File><FileName>${startupName}</FileName><FileType>2</FileType><FilePath>.\\${startupName}</FilePath></File>
         </Files></Group>
         <Group><GroupName>GD32</GroupName><Files>
           <File><FileName>gd32f4xx_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F4xx\\Firmware\\src\\gd32f4xx_gpio.c</FilePath></File>
@@ -617,6 +629,9 @@ function mdkProject(r: ResolvedProject): string {
 
 export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
+  const startupName = startupForDevice(r);
+  const linkerName = `${r.device.id.split('/').pop() ?? 'GD32F4xx'}_FLASH.ld`;
+  const linker = linkerForDevice(r);
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
@@ -646,7 +661,7 @@ export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
     i2c: ['gd32f4xx_i2c.c'], rtc: ['gd32f4xx_rtc.c', 'gd32f4xx_pmu.c'],
   };
   const sourceList = [
-    'Core/Src/main.c', 'Core/Src/startup_gd32f405.s', 'Drivers/GD32F4xx/Source/system_gd32f4xx.c',
+    'Core/Src/main.c', `Core/Src/${startupName}`, 'Drivers/GD32F4xx/Source/system_gd32f4xx.c',
     'Drivers/GD32F4xx/Firmware/src/gd32f4xx_gpio.c', 'Drivers/GD32F4xx/Firmware/src/gd32f4xx_rcu.c',
     'Drivers/GD32F4xx/Firmware/src/gd32f4xx_misc.c',
     ...Object.entries(moduleDrivers).filter(([name]) => generated.has(`Core/Src/mg_${name}.c`)).flatMap(([name, drivers]) => [
@@ -659,13 +674,13 @@ export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
   if (r.file.toolchain.id === 'mdk') {
     return [
       ...common,
-      { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r) },
+      { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r, startupName) },
     ];
   }
   return [
     ...common,
-    { path: 'Core/Src/startup_gd32f405.s', ownership: 'generated', content: STARTUP },
-    { path: 'GD32F405RG_FLASH.ld', ownership: 'generated', content: LINKER },
+    { path: `Core/Src/${startupName}`, ownership: 'generated', content: STARTUP },
+    { path: linkerName, ownership: 'generated', content: linker },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: 'set(CMAKE_SYSTEM_NAME Generic)\nset(CMAKE_C_COMPILER arm-none-eabi-gcc)\nset(CMAKE_ASM_COMPILER arm-none-eabi-gcc)\nset(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n' },
     {
       path: 'CMakeLists.txt',
@@ -677,12 +692,12 @@ set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 project(${target} C ASM)
 set(CMAKE_C_STANDARD 11)
-set(CMAKE_C_FLAGS "-mcpu=cortex-m3 -mthumb -O2 -ffunction-sections -fdata-sections -DGD32F405 -DUSE_STDPERIPH_DRIVER")
-set(CMAKE_ASM_FLAGS "-mcpu=cortex-m3 -mthumb")
+set(CMAKE_C_FLAGS "-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -O2 -ffunction-sections -fdata-sections -DGD32F405 -DUSE_STDPERIPH_DRIVER")
+set(CMAKE_ASM_FLAGS "-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard")
 include_directories(Core/Inc Drivers/GD32F4xx/Include Drivers/GD32F4xx/Firmware/inc Drivers/CMSIS/Include)
 add_executable(${target}
   ${sourceList})
-target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F405RG_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
+target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/${linkerName} -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
     },
