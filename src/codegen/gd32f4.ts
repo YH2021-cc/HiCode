@@ -402,7 +402,7 @@ void MG_DAC_Init(void)
 {
     rcu_periph_clock_enable(RCU_GPIO${pin.port});
     rcu_periph_clock_enable(RCU_DAC);
-    gpio_init(GPIO${pin.port}, GPIO_MODE_AIN, 0U, GPIO_PIN_${pin.index});
+    gpio_mode_set(GPIO${pin.port}, GPIO_MODE_ANALOG, GPIO_PUPD_NONE, GPIO_PIN_${pin.index});
     dac_deinit();
     dac_output_buffer_enable(DAC0);
     dac_trigger_disable(DAC0);
