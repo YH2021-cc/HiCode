@@ -199,8 +199,9 @@ void MG_UART1_Init(void)
     rcu_periph_clock_enable(RCU_GPIO${tx.port});
     rcu_periph_clock_enable(RCU_GPIO${rx.port});
     rcu_periph_clock_enable(RCU_${uart.instance});
-    gpio_init(GPIO${tx.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${tx.index});
-    gpio_init(GPIO${rx.port}, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_50MHZ, GPIO_PIN_${rx.index});
+    gpio_mode_set(GPIO${tx.port}, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO_PIN_${tx.index});
+    gpio_output_options_set(GPIO${tx.port}, GPIO_OTYPE_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${tx.index});
+    gpio_mode_set(GPIO${rx.port}, GPIO_MODE_INPUT, GPIO_PUPD_NONE, GPIO_PIN_${rx.index});
     usart_deinit(${uart.instance});
     usart_baudrate_set(${uart.instance}, ${uart.baudRate}U);
     usart_word_length_set(${uart.instance}, ${bits});
@@ -242,7 +243,6 @@ void MG_TIMER2_Init(void)
     timer_parameter_struct initpara;
     timer_oc_parameter_struct ocpara;
     rcu_periph_clock_enable(RCU_${timer});
-    timer_struct_para_init(&initpara);
     initpara.prescaler = ${prescaler}U;
     initpara.alignedmode = TIMER_COUNTER_EDGE;
     initpara.counterdirection = TIMER_COUNTER_UP;
@@ -250,7 +250,6 @@ void MG_TIMER2_Init(void)
     initpara.clockdivision = TIMER_CKDIV_DIV1;
     initpara.repetitioncounter = 0U;
     timer_init(${timer}, &initpara);
-    timer_channel_output_struct_para_init(&ocpara);
     ocpara.outputstate = TIMER_CCX_ENABLE;
     ocpara.ocpolarity = TIMER_OC_POLARITY_HIGH;
     timer_channel_output_config(${timer}, TIMER_CH_0, &ocpara);
@@ -316,7 +315,7 @@ void MG_ADC0_Init(void)
 {
     rcu_periph_clock_enable(RCU_GPIO${pin.port});
     rcu_periph_clock_enable(RCU_${adc});
-    gpio_init(GPIO${pin.port}, GPIO_MODE_AIN, 0U, GPIO_PIN_${pin.index});
+    gpio_mode_set(GPIO${pin.port}, GPIO_MODE_ANALOG, GPIO_PUPD_NONE, GPIO_PIN_${pin.index});
     adc_deinit(${adc});
     adc_mode_config(ADC_MODE_FREE);
     adc_special_function_config(${adc}, ADC_SCAN_MODE, DISABLE);
@@ -433,7 +432,8 @@ function spiFiles(r: ResolvedProject): GeneratedFile[] {
 void MG_SPI0_Init(void)
 {
     spi_parameter_struct initpara;
-${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpio_init(GPIO${pin!.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin!.index});`).join('\n')}
+${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpio_mode_set(GPIO${pin!.port}, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO_PIN_${pin!.index});
+    gpio_output_options_set(GPIO${pin!.port}, GPIO_OTYPE_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin!.index});`).join('\n')}
     rcu_periph_clock_enable(RCU_${spi});
     spi_struct_para_init(&initpara);
     initpara.device_mode = SPI_MASTER;
@@ -492,8 +492,10 @@ void MG_I2C0_Init(void)
     rcu_periph_clock_enable(RCU_GPIO${scl.port});
     rcu_periph_clock_enable(RCU_GPIO${sda.port});
     rcu_periph_clock_enable(RCU_${i2c});
-    gpio_init(GPIO${scl.port}, GPIO_MODE_AF_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${scl.index});
-    gpio_init(GPIO${sda.port}, GPIO_MODE_AF_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${sda.index});
+    gpio_mode_set(GPIO${scl.port}, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO_PIN_${scl.index});
+    gpio_output_options_set(GPIO${scl.port}, GPIO_OTYPE_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${scl.index});
+    gpio_mode_set(GPIO${sda.port}, GPIO_MODE_AF, GPIO_PUPD_NONE, GPIO_PIN_${sda.index});
+    gpio_output_options_set(GPIO${sda.port}, GPIO_OTYPE_OD, GPIO_OSPEED_50MHZ, GPIO_PIN_${sda.index});
     i2c_clock_config(${i2c}, 100000U, I2C_DTCY_2);
     i2c_mode_addr_config(${i2c}, I2C_I2CMODE_ENABLE, I2C_ADDFORMAT_7BITS, 0x00U);
     i2c_enable(${i2c});
@@ -632,7 +634,7 @@ export function renderGd32F4Project(r: ResolvedProject): GeneratedFile[] {
   ];
   const generated = new Set(common.map((file) => file.path));
   const moduleDrivers: Record<string, string[]> = {
-    uart: ['gd32f4xx_usart.c'], timer: ['gd32f4xx_timer.c'], adc: ['gd32f4xx_adc.c'], dma: ['gd32f4xx_dma.c'],
+    uart: ['gd32f4xx_usart.c'], timer: ['gd32f4xx_timer.c'], nvic: [], adc: ['gd32f4xx_adc.c'], dma: ['gd32f4xx_dma.c'],
     dac: ['gd32f4xx_dac.c'], spi: ['gd32f4xx_spi.c'], wdg: ['gd32f4xx_fwdgt.c', 'gd32f4xx_wwdgt.c'],
     i2c: ['gd32f4xx_i2c.c'], rtc: ['gd32f4xx_rtc.c', 'gd32f4xx_pmu.c'],
   };
