@@ -1,0 +1,446 @@
+export type PinMode = 'unused' | 'gpio-out' | 'gpio-in' | 'analog' | 'af';
+
+export interface GuiPin {
+  name: string;
+  port: string;
+  index: number;
+  signal: string | null;
+  label?: string;
+  candidates: string[];
+  mode: PinMode;
+  af?: string;
+  pull?: 'none' | 'up' | 'down';
+  speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+  otype?: 'pushpull' | 'opendrain';
+  init?: 'low' | 'high';
+  extiLine?: number;
+  extiMode?: 'interrupt' | 'event';
+  extiEdge?: 'rising' | 'falling' | 'both';
+}
+
+export interface GuiClock {
+  source: string;
+  inputHz: number;
+  sysclk: number;
+  hclk: number;
+  pclk1: number;
+  pclk2: number;
+  pllM: number;
+  pllN: number;
+  pllP: number;
+  pllQ: number;
+  ahbDiv: number;
+  apb1Div: number;
+  apb2Div: number;
+  flashLatency: number;
+  usbHz: number | null;
+}
+
+export interface GuiDiagnostic {
+  severity: 'error' | 'warning' | 'info';
+  code: string;
+  message: string;
+}
+
+export interface GuiFile {
+  path: string;
+  content: string;
+}
+
+export interface GuiUart {
+  instance: string;
+  bus: string;
+  baudRate: number;
+  tx: string;
+  rx: string;
+}
+
+export interface ClockOverrides {
+  source?: 'HSE' | 'HSI';
+  m?: number;
+  n?: number;
+  p?: number;
+  q?: number;
+  ahbDiv?: number;
+  apb1Div?: number;
+  apb2Div?: number;
+  xtpre?: 1 | 2;
+  adcDiv?: 2 | 4 | 6 | 8;
+  usbDiv?: 1 | 1.5;
+}
+
+export interface DmaRow {
+  request: string;
+  stream: string;
+  direction: string;
+  priority: string;
+  mode?: string;
+  periphInc?: boolean;
+  memInc?: boolean;
+  useFifo?: boolean;
+  fifoThreshold?: string;
+  periphDataWidth?: string;
+  memDataWidth?: string;
+  periphBurst?: string;
+  memBurst?: string;
+}
+
+export interface GuiPeripheralParam {
+  type: string;
+  values?: unknown[];
+  min?: number;
+  max?: number;
+  default?: unknown;
+}
+
+export interface GuiPeripheral {
+  instance: string;
+  category: string;
+  kind: string;
+  active: boolean;
+  mode?: string;
+  modes: string[];
+  params: Record<string, unknown>;
+  paramSpecs: Record<string, GuiPeripheralParam>;
+  pins: string[];
+  configurable: boolean;
+  constants: { name: string; value: string }[];
+  nvic: { enabled: boolean; preempt: number; sub: number };
+  dma: DmaRow[];
+  irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+}
+
+export interface RccConfig {
+  hse: 'on' | 'bypass';
+  lse: boolean;
+  css: boolean;
+  mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll';
+  mcoDiv: number;
+}
+
+export interface SysConfig {
+  vectorTable: 'flash' | 'sram';
+  vectorOffset: string;
+  debug?: 'none' | 'swd' | 'jtag4' | 'jtag5' | 'trace';
+}
+
+export interface NvicEntry {
+  name: string;
+  irq: string;
+  enabled: boolean;
+  preempt: number;
+  sub: number;
+}
+
+export interface GuiState {
+  project: {
+    name: string;
+    path: string;
+    deviceId: string;
+    deviceName: string;
+    family: string;
+    packageName: string;
+    pack: string;
+    packCoverage: string;
+    sdkPath: string;
+    sdkMode: 'copy' | 'reference';
+    toolchain: 'cmake-gcc' | 'mdk';
+    compiler: 'gcc' | 'armcc';
+    heapSize: string;
+    stackSize: string;
+    generateUnderRoot: boolean;
+    sdkLabel: string;
+    sdkCopyAll: boolean;
+    rtosMode: 'none' | 'freertos' | 'cmsis-rtos-v2';
+    middlewareConfig: MiddlewareConfig;
+    codegenFlags: {
+      peripheralPair: boolean;
+      backupGenerated: boolean;
+      keepUserCode: boolean;
+      deleteUnused: boolean;
+    };
+  };
+  clock: GuiClock;
+  clockOverrides: ClockOverrides;
+  clockLimits: {
+    sysclk: number;
+    hclk: number;
+    pclk1: number;
+    pclk2: number;
+    deviceMax: number;
+  };
+  clockAllowed: {
+    m: number[];
+    n: number[];
+    p: number[];
+    q: number[];
+    ahb: number[];
+    apb1: number[];
+    apb2: number[];
+  };
+  pins: GuiPin[];
+  uarts: GuiUart[];
+  peripherals: GuiPeripheral[];
+  objectConfigs: Record<string, { mode?: string; params?: Record<string, unknown> }>;
+  nvic: { priorityGroup: number; forceDma: boolean; core: NvicEntry[] };
+  rcc: RccConfig;
+  sys: SysConfig;
+  diagnostics: GuiDiagnostic[];
+  files: GuiFile[];
+  outputDir: string;
+  outputDirRel: string;
+}
+
+export interface BrandInfo {
+  id: string;
+  name: string;
+  subtitle: string;
+  color: string;
+  available: boolean;
+}
+
+export interface PackInfo {
+  id: string;
+  name: string;
+  vendor: string;
+  version: string;
+  kind: 'device' | 'middleware';
+  installed: boolean;
+  devices: number;
+  description?: string;
+  size?: string;
+  brand?: string;
+  downloadUrl?: string;
+}
+
+export interface PackCatalogEntry {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  devices: number;
+  size?: string;
+  url: string;
+}
+
+export interface PackCatalogBrand {
+  id: string;
+  name: string;
+  packs: PackCatalogEntry[];
+}
+
+export interface PackCatalog {
+  schema: string;
+  updatedAt?: string;
+  brands: PackCatalogBrand[];
+}
+
+export interface FirmwareEntry {
+  id: string;
+  family: string;
+  name: string;
+  version: string;
+  url: string;
+  size?: string;
+  installed?: boolean;
+  path?: string;
+}
+
+export interface FirmwareBrand {
+  id: string;
+  name: string;
+  firmwares: FirmwareEntry[];
+}
+
+export interface FirmwareCatalog {
+  brands: FirmwareBrand[];
+}
+
+export interface FirmwareProgress {
+  id: string;
+  phase: 'download' | 'extract' | 'install' | 'done';
+  percent?: number;
+  message?: string;
+}
+
+export interface DeviceSummary {
+  id: string;
+  name: string;
+  family: string;
+  core: string;
+  flashKB: number;
+  ramKB: number;
+  packages: string[];
+  packId: string;
+  packName: string;
+  coverage: string;
+}
+
+export interface RecentProject {
+  name: string;
+  path: string;
+  deviceId: string;
+  modified: string;
+}
+
+export interface AppInfo {
+  brands: BrandInfo[];
+  packs: PackInfo[];
+  devices: DeviceSummary[];
+  recents: RecentProject[];
+  version: string;
+  packageDir?: string;
+}
+
+export interface GenerateResult {
+  ok: boolean;
+  outDir?: string;
+  appFiles?: number;
+  vendorFiles?: number;
+  statuses?: Array<{ path: string; status: string }>;
+  error?: string;
+}
+
+export interface FlashResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface InstallPackResult {
+  ok: boolean;
+  message: string;
+  info?: AppInfo;
+}
+
+export interface FreeRtosConfig {
+  enabled: boolean;
+  cmsisV2: boolean;
+  version: string;
+  heapSize: number;
+  tickRate: number;
+  maxPriorities: number;
+  cmsisStackSize: number;
+  useTimers: boolean;
+  useMutexes: boolean;
+  useRecursiveMutexes: boolean;
+  useCountingSemaphores: boolean;
+  useTraceFacility: boolean;
+  checkStackOverflow: boolean;
+  useIdleHook: boolean;
+  useTickHook: boolean;
+  useMallocFailedHook: boolean;
+  maxTaskNameLen: number;
+  minimalStackSize: number;
+  queueRegistrySize: number;
+  tasks: Array<Record<string, unknown>>;
+  queues: Array<Record<string, unknown>>;
+  timers: Array<Record<string, unknown>>;
+  binarySemaphores: Array<Record<string, unknown>>;
+  countingSemaphores: Array<Record<string, unknown>>;
+  mutexes: Array<Record<string, unknown>>;
+  recursiveMutexes: Array<Record<string, unknown>>;
+  events: Array<Record<string, unknown>>;
+  includeParams: Record<string, boolean>;
+  options: Record<string, string | number | boolean>;
+  userConstants: Array<{ name: string; value: string }>;
+}
+
+export interface LvglConfig {
+  enabled: boolean;
+  version: string;
+  colorDepth: number;
+  memKB: number;
+}
+
+export interface MiddlewareConfig {
+  freertos: FreeRtosConfig;
+  lvgl: LvglConfig;
+}
+
+export interface ProjectPatch {
+  name?: string;
+  outputDir?: string;
+  sdkPath?: string;
+  sdkMode?: 'copy' | 'reference';
+  projectDir?: string;
+  toolchain?: 'cmake-gcc' | 'mdk';
+  compiler?: 'gcc' | 'armcc';
+  heapSize?: string;
+  stackSize?: string;
+  generateUnderRoot?: boolean;
+  sdkCopyAll?: boolean;
+  rtosMode?: 'none' | 'freertos' | 'cmsis-rtos-v2';
+  middleware?: Partial<MiddlewareConfig>;
+  codegenFlags?: {
+    peripheralPair?: boolean;
+    backupGenerated?: boolean;
+    keepUserCode?: boolean;
+    deleteUnused?: boolean;
+  };
+}
+
+export interface MgApi {
+  info(): Promise<AppInfo>;
+  openDevice(packId: string, deviceId: string): Promise<GuiState>;
+  openRecent(path: string): Promise<GuiState>;
+  assign(pin: string, signal: string | null): Promise<GuiState>;
+  assignMany(entries: { pin: string; signal: string | null }[]): Promise<GuiState>;
+  setLabel(pin: string, label: string): Promise<GuiState>;
+  setPinAttrs(
+    pin: string,
+    patch: {
+      init?: 'low' | 'high';
+      pull?: 'none' | 'up' | 'down';
+      speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+      otype?: 'pushpull' | 'opendrain';
+      extiLine?: number;
+      extiMode?: 'interrupt' | 'event';
+      extiEdge?: 'rising' | 'falling' | 'both';
+    },
+  ): Promise<GuiState>;
+  setPeripheral(
+    instance: string,
+    mode: string | null,
+    params?: Record<string, unknown>,
+  ): Promise<GuiState>;
+  setPeripheralConfig(
+    instance: string,
+    patch: {
+      constants?: { name: string; value: string }[];
+      nvic?: { enabled: boolean; preempt: number; sub: number };
+      dma?: DmaRow[];
+      irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+    },
+  ): Promise<GuiState>;
+  setNvic(patch: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }): Promise<GuiState>;
+  setRcc(patch: Partial<RccConfig>): Promise<GuiState>;
+  setSys(patch: Partial<SysConfig>): Promise<GuiState>;
+  setClock(overrides: ClockOverrides | null): Promise<GuiState>;
+  setHseFrequency(freqHz: number): Promise<GuiState>;
+  updateProject(patch: ProjectPatch): Promise<GuiState>;
+  generate(): Promise<GenerateResult>;
+  flash(): Promise<FlashResult>;
+  installPack(id: string): Promise<InstallPackResult>;
+  getPackCatalog(): Promise<PackCatalog>;
+  getFirmwareCatalog(): Promise<FirmwareCatalog>;
+  downloadFirmware(
+    firmware: FirmwareEntry,
+    dir: string,
+  ): Promise<InstallPackResult>;
+  onFirmwareProgress(callback: (progress: FirmwareProgress) => void): () => void;
+  openPackageDir(): Promise<string>;
+  openExternal(url: string): Promise<void>;
+  downloadMiddleware(item: { id: string; name: string; version: string; url: string }): Promise<InstallPackResult>;
+  getInstalledMiddleware(): Promise<Record<string, boolean>>;
+  uninstallFirmware(id: string): Promise<InstallPackResult>;
+  uninstallMiddleware(id: string): Promise<InstallPackResult>;
+  choosePackageDir(): Promise<string | null>;
+  downloadPack(
+    pack: { id: string; url: string; version: string },
+    dir: string,
+  ): Promise<InstallPackResult>;
+  openOutput(): Promise<void>;
+  chooseDirectory(): Promise<string | null>;
+  windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
+  ready(): void;
+}

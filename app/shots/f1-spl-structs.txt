@@ -1,0 +1,13 @@
+﻿NVIC_InitTypeDef: NVIC_IRQChannel, NVIC_IRQChannelPreemptionPriority, NVIC_IRQChannelSubPriority, NVIC_IRQChannelCmd
+ADC_InitTypeDef: ADC_Mode, ADC_ScanConvMode, ADC_ContinuousConvMode, ADC_ExternalTrigConv, ADC_DataAlign, ADC_NbrOfChannel
+CAN_InitTypeDef: CAN_Prescaler, CAN_Mode, CAN_SJW, CAN_BS1, CAN_BS2, CAN_TTCM, CAN_ABOM, CAN_AWUM, CAN_NART, CAN_RFLM, CAN_TXFP
+CEC_InitTypeDef: CEC_BitTimingMode, CEC_BitPeriodMode
+DAC_InitTypeDef: DAC_Trigger, DAC_WaveGeneration, DAC_LFSRUnmask_TriangleAmplitude, DAC_OutputBuffer
+DMA_InitTypeDef: DMA_PeripheralBaseAddr, DMA_MemoryBaseAddr, DMA_DIR, DMA_BufferSize, DMA_PeripheralInc, DMA_MemoryInc, DMA_PeripheralDataSize, DMA_MemoryDataSize, DMA_Mode, DMA_Priority, DMA_M2M
+EXTI_InitTypeDef: EXTI_Line, EXTI_LineCmd
+GPIO_InitTypeDef: GPIO_Pin
+I2C_InitTypeDef: I2C_ClockSpeed, I2C_Mode, I2C_DutyCycle, I2C_OwnAddress1, I2C_Ack, I2C_AcknowledgedAddress
+SDIO_InitTypeDef: SDIO_ClockEdge, SDIO_ClockBypass, SDIO_ClockPowerSave, SDIO_BusWide, SDIO_HardwareFlowControl, SDIO_ClockDiv
+SPI_InitTypeDef: SPI_Direction, SPI_Mode, SPI_DataSize, SPI_CPOL, SPI_CPHA, SPI_NSS, SPI_BaudRatePrescaler, SPI_FirstBit, SPI_CRCPolynomial
+I2S_InitTypeDef: I2S_Mode, I2S_Standard, I2S_DataFormat, I2S_MCLKOutput, I2S_AudioFreq, I2S_CPOL
+USART_InitTypeDef: USART_BaudRate, USART_WordLength, USART_StopBits, USART_Parity, USART_Mode, USART_HardwareFlowControl

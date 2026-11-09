@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>MGCode Clock Redesign</title>
+<style>
+:root { font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif; }
+* { box-sizing:border-box; }
+html,body { width:1440px; height:1000px; margin:0; overflow:hidden; }
+body { color:var(--text); background:var(--bg); }
+button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
+svg { display:block; }
+.app { position:relative; z-index:2; height:100%; display:flex; flex-direction:column; }
+.bg { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+.glow { position:absolute; border-radius:50%; filter:blur(12px); opacity:.85; }
+.glow.a { width:720px; height:720px; left:-220px; top:-260px; background:radial-gradient(circle,var(--glow1),transparent 68%); }
+.glow.b { width:780px; height:780px; right:-260px; top:90px; background:radial-gradient(circle,var(--glow2),transparent 70%); }
+.grid { position:absolute; inset:0; opacity:.5; background-image:linear-gradient(var(--gridline) 1px,transparent 1px),linear-gradient(90deg,var(--gridline) 1px,transparent 1px); background-size:64px 64px; mask-image:radial-gradient(ellipse 70% 55% at 55% 20%,#000,transparent 75%); }
+
+/* header */
+.topbar { position:relative; z-index:5; height:76px; flex:0 0 76px; display:flex; align-items:center; gap:10px; padding:0 26px; border-bottom:1px solid var(--line); background:var(--topbar); backdrop-filter:blur(22px); }
+.logo-wrap { width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center; }
+.logo { width:38px; height:38px; filter:drop-shadow(0 6px 16px var(--logoGlow)); }
+.back-group { height:36px; display:flex; align-items:center; gap:7px; padding:0 13px 0 10px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); color:var(--muted); font-size:11px; font-weight:600; }
+.back-group svg { width:14px; height:14px; }
+.project-nav { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; align-items:center; gap:4px; padding:4px; border:1px solid var(--line); border-radius:13px; background:var(--navBg); }
+.project-nav button { height:38px; padding:0 17px; border-radius:9px; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; font-weight:700; }
+.project-nav button svg { width:16px; height:16px; }
+.project-nav button.active { color:var(--navActiveText); background:var(--navActive); box-shadow:var(--navShadow); }
+.header-tools { margin-left:auto; display:flex; align-items:center; gap:4px; }
+.hbtn { width:34px; height:34px; border-radius:8px; display:grid; place-items:center; color:var(--muted); }
+.hbtn svg { width:15px; height:15px; }
+.wc-sep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+
+/* body */
+.page { flex:1; min-height:0; display:flex; flex-direction:column; padding:14px 22px 16px; gap:12px; }
+.summary { flex:0 0 76px; display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+.sum-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); padding:10px 14px; display:flex; align-items:center; gap:11px; box-shadow:var(--shadow-soft); }
+.sum-icon { width:34px; height:34px; border-radius:9px; display:grid; place-items:center; color:var(--accent); background:var(--accent-soft); border:1px solid var(--accent-soft); }
+.sum-icon svg { width:17px; height:17px; }
+.sum-text small { display:block; color:var(--muted); font-size:9px; letter-spacing:.6px; }
+.sum-text strong { display:block; margin-top:3px; font-size:20px; line-height:1; letter-spacing:-.4px; }
+.sum-text em { font-style:normal; margin-left:4px; font-size:10px; color:var(--accent); font-weight:700; }
+.sum-state { margin-left:auto; color:var(--green); font-size:9px; font-weight:700; }
+
+.clock-main { flex:1; min-height:0; display:grid; grid-template-columns:292px minmax(0,1fr) 308px; gap:12px; }
+.pane { border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow-soft); min-height:0; overflow:hidden; }
+.left { display:flex; flex-direction:column; }
+.left-head { height:42px; flex:0 0 42px; padding:0 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
+.left-head strong { font-size:12px; font-weight:800; letter-spacing:.2px; }
+.left-head span { color:var(--muted); font-size:9px; }
+.source-list { padding:9px; }
+.source { width:100%; display:flex; align-items:center; gap:9px; padding:8px; min-height:49px; border:1px solid transparent; border-radius:8px; text-align:left; }
+.source.on { background:var(--accent-soft); border-color:var(--accent-soft); }
+.source-icon { width:28px; height:28px; flex:0 0 auto; display:grid; place-items:center; border-radius:7px; background:var(--panel-2); border:1px solid var(--line); color:var(--accent); font-size:13px; }
+.source b { display:block; font-size:11px; }
+.source small { display:block; margin-top:3px; color:var(--muted); font-size:9px; }
+.source-state { margin-left:auto; color:var(--green); font-size:8px; font-weight:700; }
+.group { padding:10px 14px 3px; border-top:1px solid var(--line); }
+.group-title { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:9px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; }
+.group-title:after { content:""; flex:1; height:1px; background:var(--line); }
+.field { display:grid; grid-template-columns:92px 1fr; gap:8px; align-items:center; min-height:31px; border-bottom:1px dashed var(--line); }
+.field > span { font-size:10px; color:var(--muted); }
+.field select, .field input { width:100%; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--panel-2); color:var(--text); font-size:10px; padding:0 7px; outline:0; }
+.left-foot { margin-top:auto; height:38px; border-top:1px solid var(--line); padding:0 14px; display:flex; align-items:center; justify-content:space-between; font-size:9px; color:var(--muted); }
+.left-foot b { color:var(--green); font-size:9px; }
+
+.tree-pane { display:flex; flex-direction:column; }
+.tree-toolbar { height:48px; flex:0 0 48px; display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:1px solid var(--line); }
+.tree-toolbar strong { font-size:12px; }
+.view-tabs { display:flex; gap:2px; padding:3px; border-radius:6px; background:var(--navBg); }
+.view-tabs span { height:23px; padding:0 9px; display:flex; align-items:center; border-radius:5px; font-size:9px; color:var(--muted); }
+.view-tabs span.on { background:var(--panel); color:var(--text); box-shadow:0 2px 6px rgba(0,0,0,.12); }
+.tree-spacer { flex:1; }
+.target { display:flex; align-items:center; gap:7px; font-size:10px; color:var(--muted); white-space:nowrap; }
+.target b { color:var(--accent); font-size:14px; }
+.target i { width:6px; height:6px; border-radius:50%; background:var(--green); }
+.tree-stage { flex:1; position:relative; min-height:0; overflow:hidden; background:radial-gradient(circle at 50% 46%,var(--accent-soft),transparent 66%); }
+.tree-stage:before { content:""; position:absolute; inset:0; background-image:radial-gradient(var(--line-strong) 1px,transparent 1px); background-size:18px 18px; opacity:.4; mask-image:radial-gradient(ellipse 72% 64% at 50% 46%,#000,transparent 84%); }
+.board { position:absolute; left:50%; top:49%; transform:translate(-50%,-50%) scale(.9); width:820px; height:570px; }
+.wires { position:absolute; inset:0; width:820px; height:570px; overflow:visible; }
+.wire { fill:none; stroke:var(--line-strong); stroke-width:1.6; }
+.wire.hot { stroke:var(--accent); stroke-width:2; filter:drop-shadow(0 0 4px var(--accent-soft)); }
+.wire.rtc { stroke:var(--green); }
+.wire.usb { stroke:var(--amber); }
+.wire.apb1 { stroke:var(--purple); }
+.wire-dot { fill:var(--accent); }
+.wire-label { fill:var(--muted); font-size:8px; }
+.node { position:absolute; border:1px solid var(--line); border-radius:10px; background:var(--node-fill); box-shadow:var(--shadow-soft); padding:8px 11px; height:66px; }
+.node.hot { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft),var(--shadow-soft); }
+.node small { display:block; color:var(--muted); font-size:8px; letter-spacing:.7px; text-transform:uppercase; }
+.node b { display:block; margin-top:3px; font-size:15px; line-height:1; }
+.node em { display:block; margin-top:3px; color:var(--accent); font-size:9px; font-style:normal; }
+.node.rtc em { color:var(--green); } .node.usb em { color:var(--amber); } .node.apb1 em { color:var(--purple); }
+.node .badge { position:absolute; right:8px; top:7px; font-size:7px; color:var(--muted); }
+.n-hse { left:0; top:46px; width:164px; } .n-hsi { left:0; top:200px; width:164px; } .n-lse { left:0; top:354px; width:164px; }
+.n-pll { left:250px; top:52px; width:180px; } .n-sys { left:250px; top:238px; width:180px; } .n-rtc { left:250px; top:420px; width:180px; }
+.n-hclk { left:548px; top:22px; width:242px; } .n-apb1 { left:548px; top:112px; width:242px; } .n-apb2 { left:548px; top:202px; width:242px; }
+.n-tim { left:548px; top:292px; width:242px; } .n-adc { left:548px; top:382px; width:242px; } .n-usb { left:548px; top:472px; width:242px; }
+.legend { position:absolute; left:14px; bottom:12px; display:flex; gap:14px; font-size:8px; color:var(--muted); }
+.legend i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px; }
+.legend .g { background:var(--green); } .legend .a { background:var(--accent); } .legend .p { background:var(--purple); } .legend .y { background:var(--amber); }
+.tree-foot { height:30px; flex:0 0 30px; padding:0 14px; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; font-size:9px; color:var(--muted); }
+.tree-foot b { color:var(--text); font-weight:600; }
+
+.right { display:flex; flex-direction:column; }
+.right-head { padding:13px 14px 10px; border-bottom:1px solid var(--line); }
+.right-head div { display:flex; align-items:center; gap:7px; }
+.right-head strong { font-size:13px; }
+.badge { font-size:8px; font-weight:700; padding:3px 6px; border-radius:5px; color:var(--accent); background:var(--accent-soft); border:1px solid var(--accent-soft); }
+.right-head small { display:block; margin-top:5px; color:var(--muted); font-size:10px; }
+.right-body { padding:4px 14px 10px; overflow:auto; }
+.right-group { margin-top:12px; }
+.right-title { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:9px; font-weight:800; letter-spacing:.7px; text-transform:uppercase; }
+.right-title:after { content:""; flex:1; height:1px; background:var(--line); }
+.out { display:flex; align-items:center; gap:7px; padding:8px 0; border-bottom:1px dashed var(--line); }
+.out i { width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.out span { color:var(--muted); font-size:10px; }
+.out b { margin-left:auto; font-size:11px; }
+.out small { width:38px; text-align:right; color:var(--green); font-size:8px; }
+.out small.max { color:var(--amber); }
+.kv { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px dashed var(--line); font-size:10px; color:var(--muted); }
+.kv b { color:var(--text); font-size:10px; }
+.warn { margin-top:10px; padding:9px; border:1px solid var(--accent-soft); border-radius:7px; background:var(--accent-soft); color:var(--accent); font-size:9px; line-height:1.55; }
+.right-foot { margin-top:auto; padding:10px 14px; border-top:1px solid var(--line); display:flex; gap:7px; }
+.btn { height:32px; flex:1; border:1px solid var(--line); border-radius:8px; background:var(--panel-2); color:var(--muted); font-size:10px; font-weight:700; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--btnInk); }
+.statusbar { flex:0 0 28px; display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:9px; padding:0 4px; }
+.statusbar b { color:var(--green); }
+
+/* themes */
+body.theme-b { --bg:#eef3fa;--text:#132238;--muted:#71819a;--line:#e0e8f3;--line-strong:#cbd9ea;--topbar:rgba(255,255,255,.82);--panel:#fff;--panel-2:#f5f8fc;--navBg:#edf3fb;--navActive:#fff;--navActiveText:#1259e8;--navShadow:0 3px 10px rgba(26,72,138,.12),0 0 0 1px #e2eaf6;--accent:#1867ff;--accent-soft:rgba(24,103,255,.09);--logoGlow:rgba(24,103,255,.24);--green:#20b26b;--amber:#d97706;--purple:#7c5cff;--glow1:rgba(38,124,255,.13);--glow2:rgba(72,205,190,.1);--gridline:rgba(35,86,160,.055);--shadow-soft:0 8px 24px rgba(33,66,118,.07);--node-fill:#fff;--btnInk:#fff;}
+body.theme-a { --bg:#07111f;--text:#e9f2ff;--muted:#8193aa;--line:rgba(148,181,220,.15);--line-strong:rgba(148,181,220,.27);--topbar:rgba(6,15,27,.7);--panel:#0c1b2c;--panel-2:#102238;--navBg:#10233a;--navActive:rgba(83,214,255,.13);--navActiveText:#e9fbff;--navShadow:inset 0 0 0 1px rgba(83,214,255,.22);--accent:#53d6ff;--accent-soft:rgba(83,214,255,.11);--logoGlow:rgba(83,214,255,.32);--green:#34d399;--amber:#fbbf24;--purple:#a78bfa;--glow1:rgba(35,126,255,.24);--glow2:rgba(124,92,255,.18);--gridline:rgba(120,178,230,.08);--shadow-soft:0 10px 30px rgba(0,0,0,.24);--node-fill:#0f233a;--btnInk:#04101d;}
+body.theme-c { --bg:#111416;--text:#eef2ee;--muted:#8b9590;--line:rgba(210,230,215,.13);--line-strong:rgba(210,230,215,.24);--topbar:rgba(17,20,22,.82);--panel:#181d1e;--panel-2:#1d2422;--navBg:#161d1b;--navActive:#c5f36a;--navActiveText:#16200e;--navShadow:0 8px 20px rgba(160,220,70,.13);--accent:#c5f36a;--accent-soft:rgba(197,243,106,.08);--logoGlow:rgba(197,243,106,.2);--green:#60d6b2;--amber:#f5c451;--purple:#a78bfa;--glow1:rgba(197,243,106,.1);--glow2:rgba(69,190,155,.08);--gridline:rgba(200,235,210,.045);--shadow-soft:0 10px 30px rgba(0,0,0,.28);--node-fill:#1a201e;--btnInk:#16200e;}
+.mark { position:fixed; right:18px; bottom:9px; z-index:9; font-size:7px; letter-spacing:1.2px; color:var(--muted); opacity:.55; font-weight:700; }
+</style>
+</head>
+<body class="theme-a">
+<div class="bg"><div class="glow a"></div><div class="glow b"></div><div class="grid"></div></div>
+<div class="app">
+  <header class="topbar">
+    <div class="logo-wrap"><svg class="logo" viewBox="0 0 38 38"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#53d6ff"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs><rect x="1" y="1" width="36" height="36" rx="10" fill="url(#lg)"/><path d="M11 26V12l8 9 8-9v14" fill="none" stroke="#06111f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g fill="#06111f"><circle cx="6" cy="14" r="1.7"/><circle cx="6" cy="19" r="1.7"/><circle cx="6" cy="24" r="1.7"/><circle cx="32" cy="14" r="1.7"/><circle cx="32" cy="19" r="1.7"/><circle cx="32" cy="24" r="1.7"/></g></svg></div>
+    <button class="back-group"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>返回</button>
+    <nav class="project-nav"><button><svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 2v2.2M12.5 2v2.2M7.5 15.8V18M12.5 15.8V18M2 7.5h2.2M2 12.5h2.2M15.8 7.5H18M15.8 12.5H18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>引脚配置</button><button class="active"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.8v4.6l3.1 1.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>时钟配置</button><button><svg viewBox="0 0 20 20"><path d="M3.2 6.5A2.5 2.5 0 0 1 5.7 4h3l1.5 2h4.1a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H5.7a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.2 10.5h5.6M10 7.7v5.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>项目管理</button></nav>
+    <div class="header-tools"><button class="hbtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M10 3a3 3 0 0 0 0 6 2 2 0 0 1 0 4 3 3 0 0 0 0 4"/></svg></button><span class="wc-sep"></span><button class="hbtn"><svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button><button class="hbtn"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button class="hbtn"><svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  </header>
+
+  <main class="page">
+    <section class="summary">
+      <div class="sum-card"><span class="sum-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M10 5.5v4.8l3 1.8"/></svg></span><div class="sum-text"><small>SYSCLK</small><strong>72<em>MHz</em></strong></div><span class="sum-state">MAX</span></div>
+      <div class="sum-card"><span class="sum-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="12" height="12" rx="2"/><path d="M7 1v3M13 1v3M7 16v3M13 16v3M1 7h3M1 13h3M16 7h3M16 13h3"/></svg></span><div class="sum-text"><small>HCLK</small><strong>72<em>MHz</em></strong></div><span class="sum-state">OK</span></div>
+      <div class="sum-card"><span class="sum-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 10h14M10 3v14"/></svg></span><div class="sum-text"><small>PCLK1</small><strong>36<em>MHz</em></strong></div><span class="sum-state">OK</span></div>
+      <div class="sum-card"><span class="sum-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 16V9M10 16V4M16 16v-5"/></svg></span><div class="sum-text"><small>PCLK2</small><strong>72<em>MHz</em></strong></div><span class="sum-state">OK</span></div>
+      <div class="sum-card"><span class="sum-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3v14M10 3v14M15 3v14"/></svg></span><div class="sum-text"><small>USB</small><strong>48<em>MHz</em></strong></div><span class="sum-state">OK</span></div>
+    </section>
+
+    <section class="clock-main">
+      <aside class="pane left">
+        <div class="left-head"><strong>时钟源与 PLL</strong><span>STM32F103C8T6</span></div>
+        <div class="source-list">
+          <button class="source on"><span class="source-icon">∿</span><div><b>HSE</b><small>外部晶振 · 8 MHz</small></div><span class="source-state">ON</span></button>
+          <button class="source"><span class="source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span class="source-state">备用</span></button>
+          <button class="source on"><span class="source-icon">◷</span><div><b>LSE</b><small>RTC 晶振 · 32.768 kHz</small></div><span class="source-state">ON</span></button>
+          <button class="source"><span class="source-icon">◍</span><div><b>LSI</b><small>内部 RC · 40 kHz</small></div><span class="source-state muted">OFF</span></button>
+        </div>
+        <div class="group"><div class="group-title">PLL Configuration</div>
+          <label class="field"><span>Source</span><select><option>HSE</option><option>HSI / 2</option></select></label>
+          <label class="field"><span>HSE divider</span><select><option>/ 1</option><option>/ 2</option></select></label>
+          <label class="field"><span>PLL multiplier</span><select><option>× 9</option><option>× 8</option></select></label>
+          <label class="field"><span>HSE input</span><input value="8.00 MHz" /></label>
+        </div>
+        <div class="group"><div class="group-title">Bus Prescalers</div>
+          <label class="field"><span>AHB</span><select><option>/ 1</option></select></label>
+          <label class="field"><span>APB1</span><select><option>/ 2</option></select></label>
+          <label class="field"><span>APB2</span><select><option>/ 1</option></select></label>
+          <label class="field"><span>ADC</span><select><option>/ 6</option></select></label>
+          <label class="field"><span>USB</span><select><option>/ 1.5</option></select></label>
+        </div>
+        <div class="left-foot"><span>约束检查</span><b>● 全部通过</b></div>
+      </aside>
+
+      <section class="pane tree-pane">
+        <div class="tree-toolbar"><strong>时钟树</strong><div class="view-tabs"><span class="on">Tree</span><span>Table</span></div><span class="tree-spacer"></span><span class="target">目标 SYSCLK <b>72 MHz</b><i></i></span><button class="btn">自动计算</button></div>
+        <div class="tree-stage">
+          <div class="board">
+            <svg class="wires" viewBox="0 0 820 570"><path class="wire hot" d="M164 79 H215 V86 H250"/><path class="wire" d="M164 233 H215 V255 H250"/><path class="wire rtc" d="M164 387 H215 V435 H250"/><path class="wire hot" d="M340 118 V238"/><path class="wire hot" d="M430 271 H492 V55 H548"/><path class="wire apb1" d="M430 271 H492 V145 H548"/><path class="wire" d="M430 271 H492 V235 H548"/><path class="wire" d="M430 271 H492 V325 H548"/><path class="wire" d="M430 271 H492 V415 H548"/><path class="wire usb" d="M430 271 H492 V505 H548"/><path class="wire rtc" d="M430 435 H492 V545 H548"/><circle class="wire-dot" cx="340" cy="118" r="2.5"/><circle class="wire-dot" cx="492" cy="271" r="2.5"/><text class="wire-label" x="219" y="73">HSE</text><text class="wire-label" x="350" y="178">× 9</text><text class="wire-label" x="497" y="47">/ 1</text><text class="wire-label" x="497" y="138">/ 2</text><text class="wire-label" x="497" y="318">/ 1</text><text class="wire-label" x="497" y="408">/ 6</text></svg>
+            <div class="node n-hse hot"><small>HSE</small><b>8.000 MHz</b><em>External Crystal</em><span class="badge">ON</span></div>
+            <div class="node n-hsi"><small>HSI</small><b>8.000 MHz</b><em>Internal RC</em><span class="badge">STANDBY</span></div>
+            <div class="node n-lse"><small>LSE</small><b>32.768 kHz</b><em>RTC Crystal</em><span class="badge">ON</span></div>
+            <div class="node n-pll hot"><small>PLL</small><b>72.000 MHz</b><em>HSE × 9</em><span class="badge">LOCK</span></div>
+            <div class="node n-sys hot"><small>SYSCLK</small><b>72.000 MHz</b><em>System Clock</em><span class="badge">MAX</span></div>
+            <div class="node n-rtc rtc"><small>RTC</small><b>32.768 kHz</b><em>LSE / 1</em></div>
+            <div class="node n-hclk"><small>AHB / 1</small><b>HCLK 72 MHz</b><em>Cortex-M3 · Memory</em></div>
+            <div class="node n-apb1 apb1"><small>APB1 / 2</small><b>PCLK1 36 MHz</b><em>USART2 · I2C · TIM2-4</em></div>
+            <div class="node n-apb2"><small>APB2 / 1</small><b>PCLK2 72 MHz</b><em>USART1 · SPI1 · GPIO</em></div>
+            <div class="node n-tim"><small>TIMER CLOCK</small><b>72 MHz</b><em>APB1 × 2 · TIM2-7</em></div>
+            <div class="node n-adc"><small>ADC / 6</small><b>12 MHz</b><em>ADC1 · ADC2</em></div>
+            <div class="node n-usb usb"><small>USB / 1.5</small><b>48 MHz</b><em>USB 2.0 FS</em></div>
+          </div>
+          <div class="legend"><span><i class="g"></i>RTC</span><span><i class="a"></i>主时钟</span><span><i class="p"></i>APB1</span><span><i class="y"></i>USB</span></div>
+        </div>
+        <div class="tree-foot"><span><b>PLL</b> 已锁定 · 72 MHz</span><span>所有时钟均在规格范围内</span></div>
+      </section>
+
+      <aside class="pane right">
+        <div class="right-head"><div><strong>时钟输出</strong><span class="badge">Valid</span></div><small>STM32F103C8T6 · 72 MHz</small></div>
+        <div class="right-body">
+          <div class="right-group"><div class="right-title">Clock domains</div>
+            <div class="out"><i></i><span>SYSCLK</span><b>72 MHz</b><small class="max">MAX</small></div>
+            <div class="out"><i></i><span>HCLK</span><b>72 MHz</b><small>OK</small></div>
+            <div class="out"><i style="background:var(--purple)"></i><span>PCLK1</span><b>36 MHz</b><small>OK</small></div>
+            <div class="out"><i></i><span>PCLK2</span><b>72 MHz</b><small>OK</small></div>
+            <div class="out"><i style="background:var(--amber)"></i><span>USB</span><b>48 MHz</b><small>OK</small></div>
+            <div class="out"><i style="background:var(--green)"></i><span>RTC</span><b>32.768 kHz</b><small>OK</small></div>
+          </div>
+          <div class="right-group"><div class="right-title">Constraints</div>
+            <div class="kv"><span>SYSCLK ≤ 72 MHz</span><b>Pass</b></div>
+            <div class="kv"><span>APB1 ≤ 36 MHz</span><b>Pass</b></div>
+            <div class="kv"><span>USB = 48 MHz</span><b>Pass</b></div>
+            <div class="kv"><span>Flash latency</span><b>2 WS</b></div>
+          </div>
+          <div class="right-group"><div class="right-title">Crystal pins</div>
+            <div class="kv"><span>HSE IN / OUT</span><b>PD0 / PD1</b></div>
+            <div class="kv"><span>LSE IN / OUT</span><b>PC14 / PC15</b></div>
+          </div>
+          <div class="warn">PLL 已锁定，SYSCLK 与各总线时钟均未超过芯片上限。</div>
+        </div>
+        <div class="right-foot"><button class="btn">恢复默认</button><button class="btn primary">应用时钟</button></div>
+      </aside>
+    </section>
+
+    <div class="statusbar"><span><b>●</b> 时钟配置有效 · PLL 已锁定</span><span>STM32F103C8T6 · LQFP48</span></div>
+  </main>
+  <div class="mark">MGCODE CLOCK · SCHEME A</div>
+</div>
+</body>
+</html>

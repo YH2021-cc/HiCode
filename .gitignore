@@ -1,0 +1,33 @@
+﻿node_modules/
+dist/
+build/
+.spike/
+app/dist/
+app/dist-electron/
+.smoke/
+examples/*/generated/
+examples/*/build/
+examples/*/.mgcode/
+*.log
+
+workspace/
+# Local firmware packages / SDK copies (must be supplied by the user)
+packages/
+middleware/
+# Generated validation / audit artifacts
+generated-*/
+.tmp-*/
+.audit/
+# Local SDK pointer files and project workspaces
+.mgcode-*
+# Vendor manuals and extracted CHM documentation (large binary docs)
+docs/chm_out/
+docs/*.chm
+docs/*.pdf
+.tmp-*
+app/design/clock-old.tsx
+app/design/clock-header.txt
+app/design/clock-return.txt
+
+# Downloaded firmware pack archives
+packs-registry/downloads/

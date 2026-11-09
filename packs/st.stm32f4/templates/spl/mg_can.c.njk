@@ -1,0 +1,51 @@
+/* MGCODE generated file: Core/Src/mg_can.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "mg_can.h"
+
+{% for c in cans %}
+void MG_{{ c.instance }}_Init(void)
+{
+    CAN_InitTypeDef can;
+    CAN_FilterInitTypeDef filter;
+
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ c.instance }}, ENABLE);
+    CAN_DeInit({{ c.instance }});
+    CAN_StructInit(&can);
+    can.CAN_Prescaler = {{ c.params.prescaler or 16 }}U;
+    can.CAN_Mode = {% if c.params.operatingMode == 'loopback' %}CAN_Mode_LoopBack{% elif c.params.operatingMode == 'silent' %}CAN_Mode_Silent{% elif c.params.operatingMode == 'silent-loopback' %}CAN_Mode_Silent_LoopBack{% else %}CAN_Mode_Normal{% endif %};
+    can.CAN_SJW = CAN_SJW_{{ c.params.sjw or 1 }}tq;
+    can.CAN_BS1 = CAN_BS1_{{ c.params.bs1 or 1 }}tq;
+    can.CAN_BS2 = CAN_BS2_{{ c.params.bs2 or 1 }}tq;
+    can.CAN_TTCM = {% if c.params.ttcm %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_ABOM = {% if c.params.abom %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_AWUM = {% if c.params.awum %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_NART = {% if c.params.nart == false %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_RFLM = {% if c.params.rflm %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_TXFP = {% if c.params.txfrp %}ENABLE{% else %}DISABLE{% endif %};
+    CAN_Init({{ c.instance }}, &can);
+
+{% for f in c.filters %}
+    filter.CAN_FilterNumber = {{ f.bank }}U;
+    filter.CAN_FilterMode = {% if f.mode == 'list' %}CAN_FilterMode_IdList{% else %}CAN_FilterMode_IdMask{% endif %};
+    filter.CAN_FilterScale = {% if f.scale == '16' %}CAN_FilterScale_16bit{% else %}CAN_FilterScale_32bit{% endif %};
+    filter.CAN_FilterIdHigh = (uint16_t)(({{ f.id }}U >> 13) & 0xFFFFU);
+    filter.CAN_FilterIdLow = (uint16_t)((({{ f.id }}U << 3) | 0x4U) & 0xFFFFU);
+    filter.CAN_FilterMaskIdHigh = (uint16_t)(({{ f.mask }}U >> 13) & 0xFFFFU);
+    filter.CAN_FilterMaskIdLow = (uint16_t)((({{ f.mask }}U << 3) | 0x4U) & 0xFFFFU);
+    filter.CAN_FilterFIFOAssignment = {% if f.fifo == 'fifo1' %}CAN_FIFO1{% else %}CAN_FIFO0{% endif %};
+    filter.CAN_FilterActivation = ENABLE;
+    CAN_FilterInit(&filter);
+{% endfor %}
+{% if c.irqEnabled %}
+    CAN_ITConfig({{ c.instance }}, CAN_IT_FMP0 | CAN_IT_FMP1, ENABLE);
+{% endif %}
+}
+void {{ c.instance }}_RX0_IRQHandler(void)
+{
+    CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP0);
+}
+void {{ c.instance }}_RX1_IRQHandler(void)
+{
+    CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP1);
+}
+{% endfor %}

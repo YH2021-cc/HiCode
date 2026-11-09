@@ -1,0 +1,19 @@
+/* MGCODE generated file: Core/Inc/mg_i2c.h */
+#ifndef MG_I2C_H
+#define MG_I2C_H
+
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+{%- for i in i2cs %}
+void MG_{{ i.instance }}_Init(void);
+{%- endfor %}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,0 +1,20 @@
+/* MGCODE generated file: Core/Inc/mg_sdio.h */
+#ifndef MG_SDIO_H
+#define MG_SDIO_H
+
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void MG_SDIO_Init(void);
+void MG_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait);
+void MG_SDIO_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words);
+void MG_SDIO_WriteBlock(uint32_t address, const uint32_t *buffer, uint32_t words);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

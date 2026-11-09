@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react';
+
+interface Props {
+  version: string;
+  theme: 'a' | 'b' | 'c';
+  onTheme: (theme: 'a' | 'b' | 'c') => void;
+  onPackages: () => void;
+  showPackages?: boolean;
+}
+
+const THEMES = [
+  { id: 'b', name: '轻瓷白', sub: 'Porcelain', className: 'theme-b' },
+  { id: 'a', name: '深空蓝', sub: 'Aurora', className: 'theme-a' },
+  { id: 'c', name: '石墨', sub: 'Graphite', className: 'theme-c' },
+] as const;
+
+export default function WindowControls({ theme, onTheme, onPackages, showPackages = true }: Props) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+
+  return (
+    <div className="window-controls">
+      {showPackages && <button className="wc" title="包管理器" onClick={onPackages}>
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M3 6.2 10 2l7 4.2v7.6L10 18l-7-4.2z" />
+          <path d="m3 6.2 7 4.2 7-4.2M10 10.4V18" />
+        </svg>
+      </button>}
+      <div className="theme-menu" ref={menuRef}>
+        <button className="wc theme-menu-trigger" title="切换主题" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M10 3a3 3 0 0 0 0 6 2 2 0 0 1 0 4 3 3 0 0 0 0 4" />
+            <circle cx="7" cy="7" r=".8" fill="currentColor" stroke="none" />
+            <circle cx="13" cy="10" r=".8" fill="currentColor" stroke="none" />
+            <circle cx="8" cy="13.5" r=".8" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+        {open && (
+          <div className="theme-popover">
+            <div className="theme-popover-title"><b>界面主题</b><span>选择工作台配色</span></div>
+            {THEMES.map((item) => (
+              <button
+                key={item.id}
+                className={`theme-card ${item.className} ${theme === item.id ? 'on' : ''}`}
+                onClick={() => { onTheme(item.id); setOpen(false); }}
+              >
+                <span className="theme-preview">
+                  <span className="theme-preview-top" />
+                  <span className="theme-preview-body"><i /><i /><i /></span>
+                </span>
+                <span className="theme-card-text"><b>{item.name}</b><small>{item.sub}</small></span>
+                {theme === item.id && <span className="theme-check">✓</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <span className="wc-sep" />
+      <button className="wc" title="最小化" onClick={() => window.mgcode.windowControl('minimize')}>
+        <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+      <button className="wc" title="最大化 / 还原" onClick={() => window.mgcode.windowControl('maximize')}>
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="5" y="5" width="14" height="14" rx="1" />
+        </svg>
+      </button>
+      <button className="wc close" title="关闭" onClick={() => window.mgcode.windowControl('close')}>
+        <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </div>
+  );
+}

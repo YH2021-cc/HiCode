@@ -1,0 +1,46 @@
+{
+  "name": "mgcode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-vendor MCU standard-library graphical configuration and code generation tool",
+  "type": "module",
+  "main": "app/dist-electron/main.cjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "mg": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "gen:demo": "tsx src/cli.ts gen --project examples/blinky/blinky.mgproj",
+    "check:demo": "tsx src/cli.ts gen --project examples/blinky/blinky.mgproj --check",
+    "app:build": "vite build --config app/vite.config.ts && node scripts/build-electron.mjs",
+    "app": "node scripts/run-electron.mjs",
+    "app:shot": "node scripts/shot.mjs",
+    "app:smoke": "node scripts/smoke.mjs",
+    "flash:demo": "tsx src/cli.ts flash -p examples/blinky/blinky.mgproj --build"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "commander": "^12.1.0",
+    "highlight.js": "^11.12.0",
+    "nunjucks": "^3.2.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/nunjucks": "^3.2.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^41.7.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.8"
+  }
+}

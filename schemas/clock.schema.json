@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mgcode.dev/schema/clock/v1",
+  "title": "MGCode Clock Graph",
+  "type": "object",
+  "required": ["schema", "sources", "nodes", "solver"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "mgcode.clock/v1" },
+    "solver": { "type": "string", "description": "内置求解器 id，例如 stm32f4-pll" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "enum": ["osc", "pll", "mux"] },
+          "freq": {
+            "oneOf": [
+              { "type": "number" },
+              {
+                "type": "object",
+                "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+              }
+            ]
+          },
+          "default": { "type": "number" },
+          "accuracy": { "type": "number" },
+          "alwaysOn": { "type": "boolean" }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "enum": ["pll", "mux", "div", "fixed", "gate"] },
+          "input": { "type": "string" },
+          "inputs": { "type": "array", "items": { "type": "string" } },
+          "div": { "type": "array", "items": { "type": "integer" } },
+          "max": { "type": "number" },
+          "params": { "type": "object" },
+          "out": { "type": "object" },
+          "constraints": { "type": "array", "items": { "type": "string" } },
+          "expr": { "type": "string" },
+          "require": { "type": "number" }
+        }
+      }
+    },
+    "domains": { "type": "array", "items": { "type": "object" } },
+    "derived": { "type": "array", "items": { "type": "object" } }
+  }
+}

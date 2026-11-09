@@ -1,0 +1,478 @@
+import { join } from 'node:path';
+import { readValidated } from './json.js';
+import { loadPack } from './pack.js';
+import { solveClock } from '../solver/clock.js';
+import { solvePins, type PinRequirement } from '../solver/pins.js';
+import { repoRoot } from './paths.js';
+import type {
+  DevicePin,
+  Diagnostic,
+  IpMode,
+  IpSpec,
+  PinMode,
+  ProjectFile,
+  ResolvedPin,
+  ResolvedProject,
+  ResolvedUart,
+} from './types.js';
+
+const GPIO_SIGNALS: Record<string, PinMode> = {
+  GPIO_Output: 'gpio-out',
+  GPIO_Input: 'gpio-in',
+  GPIO_Analog: 'analog',
+};
+
+/**
+ * 外设复用脚默认电气属性。
+ * - F1 的接收脚是 GPIO 输入模式；F4 统一 AF 模式 + 上/下拉。
+ * - I2C 固定复用开漏 + 上拉。
+ * - ADC/DAC 固定模拟输入。
+ */
+function autoElectrical(signal: string, family = 'STM32F4'): {
+  mode: PinMode;
+  otype?: 'pushpull' | 'opendrain';
+  pull?: 'none' | 'up' | 'down';
+  speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+} {
+  const isF1 = family.startsWith('STM32F1');
+  const inputMode: PinMode = isF1 ? 'gpio-in' : 'af';
+  const output = (
+    pull: 'none' | 'up' = 'none',
+    otype: 'pushpull' | 'opendrain' = 'pushpull',
+  ) => ({
+    mode: 'af' as PinMode,
+    otype,
+    pull,
+    speed: 'high' as const,
+  });
+
+  if (/^(ADC|DAC)/.test(signal)) {
+    return { mode: 'analog', speed: 'high' };
+  }
+  if (/^I2C/.test(signal)) {
+    return { mode: 'af', otype: 'opendrain', pull: 'up', speed: 'high' };
+  }
+  if (/^(USART|UART)\d*_(RX|CTS)$/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^SPI\d*_MISO$/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^CAN\d*_RX$/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^ETH_.*(REF_CLK|RXD|CRS|COL|RX_ER)/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^ETH_.*(MDIO|MDC|TX|REF_CLK)/.test(signal)) {
+    return output();
+  }
+  if (/^USB_.*(ID|VBUS|SOF)/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^USB_/.test(signal)) {
+    return output('none', 'pushpull');
+  }
+  if (/^SDIO_.*(CMD|D[0-9])/.test(signal)) {
+    return output('up', 'pushpull');
+  }
+  if (/^DCMI_.*(HSYNC|VSYNC|PIXCLK|D\d)/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^FSMC_.*(NWAIT)/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^FSMC_/.test(signal)) {
+    return output();
+  }
+  if (/^TIM\d+_(ETR|BKIN)$/.test(signal)) {
+    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  }
+  if (/^TIM\d+_CH/.test(signal)) {
+    return output();
+  }
+  if (/^I2S/.test(signal)) {
+    return output();
+  }
+  return output();
+}
+
+export class ResolveError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostics: Diagnostic[] = [],
+  ) {
+    super(message);
+    this.name = 'ResolveError';
+  }
+}
+
+export interface ResolveOptions {
+  packsRoot?: string;
+}
+
+export async function loadProjectFile(file: string): Promise<ProjectFile> {
+  return readValidated<ProjectFile>('project', file);
+}
+
+export async function resolveProjectFile(
+  file: string,
+  opts: ResolveOptions = {},
+): Promise<ResolvedProject> {
+  return resolveProject(await loadProjectFile(file), opts);
+}
+
+export async function resolveProject(
+  project: ProjectFile,
+  opts: ResolveOptions = {},
+): Promise<ResolvedProject> {
+  const packsRoot = opts.packsRoot ?? join(repoRoot, 'packs');
+  const packId = project.device.pack.split('@')[0]!;
+  const pack = await loadPack(join(packsRoot, packId));
+
+  const device = pack.devices.get(project.device.id);
+  if (!device) throw new ResolveError(`器件未找到: ${project.device.id}（包 ${packId}）`);
+
+  const pkg = device.packages.find((p) => p.name === project.device.package);
+  if (!pkg) throw new ResolveError(`封装未找到: ${project.device.package}`);
+
+  const diagnostics: Diagnostic[] = [];
+
+  const clockSpec = pack.clocks.get(device.clock);
+  if (!clockSpec) throw new ResolveError(`时钟描述未找到: ${device.clock}`);
+
+  const hseHz = project.clocks?.sources?.HSE?.freq ?? 8_000_000;
+  const targetHz = project.clocks?.targets?.SYSCLK ?? 168_000_000;
+  const clockRes = solveClock(clockSpec, {
+    hseHz,
+    targetHz,
+    overrides: project.clocks?.overrides,
+  });
+  diagnostics.push(...clockRes.diagnostics);
+  if (!clockRes.solution) {
+    throw new ResolveError('时钟求解失败', diagnostics);
+  }
+  const clock = clockRes.solution;
+
+  const pinByName = new Map(pkg.pins.map((p) => [p.name, p]));
+  const resolved = new Map<string, ResolvedPin>();
+  const usedPins = new Set<string>();
+
+  for (const [pinName, cfg] of Object.entries(project.pins ?? {})) {
+    const pin = pinByName.get(pinName);
+    if (!pin) {
+      diagnostics.push(err('PIN_NOT_FOUND', `工程引用了封装中不存在的引脚 ${pinName}`, pinName));
+      continue;
+    }
+    if (pin.type !== 'io' || pin.port === undefined || pin.index === undefined) {
+      diagnostics.push(err('PIN_NOT_IO', `${pinName} 不是可配置 IO 引脚`, pinName));
+      continue;
+    }
+
+    const gpioMode = GPIO_SIGNALS[cfg.signal];
+    if (gpioMode) {
+      resolved.set(pinName, {
+        name: pinName,
+        port: pin.port,
+        index: pin.index,
+        signal: cfg.signal,
+        mode: gpioMode,
+        label: cfg.label,
+        initHigh: cfg.init === 'high',
+        pull: cfg.pull,
+        speed: cfg.speed,
+        otype: cfg.otype,
+        extiLine: cfg.extiLine,
+        extiMode: cfg.extiMode,
+        extiEdge: cfg.extiEdge,
+      });
+      usedPins.add(pinName);
+      continue;
+    }
+
+    const mux = pin.mux?.find((m) => m.signal === cfg.signal);
+    if (!mux) {
+      diagnostics.push(
+        err(
+          'PIN_NO_MUX',
+          `${pinName} 不支持信号 ${cfg.signal}（可用：${(pin.mux ?? []).map((m) => m.signal).join(', ') || '无'}）`,
+          pinName,
+        ),
+      );
+      continue;
+    }
+
+    const timerMatch = /^(TIM\d+)_CH(\d+)$/.exec(cfg.signal);
+    const timerConfig = timerMatch ? project.peripherals?.[timerMatch[1]!] : undefined;
+    const timerInput =
+      timerMatch !== null &&
+      timerConfig?.params?.[`ch${timerMatch[2]}Mode`] === 'input' &&
+      (timerConfig?.params?.[`ch${timerMatch[2]}InputSelection`] ?? 'direct') === 'direct';
+    const auto = autoElectrical(cfg.signal, device.family);
+    resolved.set(pinName, {
+      name: pinName,
+      port: pin.port,
+      index: pin.index,
+      signal: cfg.signal,
+      mode:
+        mux.af === 'ANALOG' || /^(ADC|DAC)/.test(cfg.signal)
+          ? 'analog'
+          : timerInput && device.family.startsWith('STM32F1')
+            ? 'gpio-in'
+            : auto.mode,
+      af: mux.af,
+      label: cfg.label,
+      pull: cfg.pull ?? auto.pull,
+      speed: cfg.speed ?? auto.speed,
+      otype: cfg.otype ?? auto.otype,
+      extiLine: cfg.extiLine,
+      extiMode: cfg.extiMode,
+      extiEdge: cfg.extiEdge,
+    });
+    usedPins.add(pinName);
+  }
+
+  // 同一条非 GPIO 信号不允许占两个引脚
+  const bySignal = new Map<string, ResolvedPin[]>();
+  for (const pin of resolved.values()) {
+    if (pin.signal.startsWith('GPIO_')) continue;
+    const list = bySignal.get(pin.signal) ?? [];
+    list.push(pin);
+    bySignal.set(pin.signal, list);
+  }
+  for (const [signal, list] of bySignal) {
+    if (list.length > 1) {
+      diagnostics.push(
+        err(
+          'PIN_DUPLICATE_SIGNAL',
+          `信号 ${signal} 被分配给多个引脚：${list.map((p) => p.name).join(', ')}`,
+          signal,
+        ),
+      );
+    }
+  }
+
+  const extiLines = new Map<number, string>();
+  for (const pin of resolved.values()) {
+    if (!pin.extiMode) continue;
+    const existing = extiLines.get(pin.index);
+    if (existing) {
+      diagnostics.push(
+        err(
+          'EXTI_LINE_DUPLICATE',
+          `EXTI${pin.index} 已被 ${existing} 占用，不能再分配给 ${pin.name}`,
+          pin.name,
+        ),
+      );
+    } else {
+      extiLines.set(pin.index, pin.name);
+    }
+  }
+
+  const uarts: ResolvedUart[] = [];
+
+  for (const [instance, pcfg] of Object.entries(project.peripherals ?? {})) {
+    const dev = device.peripherals.find((p) => p.instance === instance);
+    if (!dev) continue;
+    const ip = pack.ips.get(dev.ip);
+    if (!ip) continue;
+    if (ip.kind !== 'serial') continue;
+    const availableModes = ip.modes.filter((m) => !dev.excludeModes?.includes(m.id));
+    const mode = availableModes.find((m) => m.id === pcfg.mode) ?? availableModes[0];
+    if (!mode) {
+      diagnostics.push(err('IP_MODE_MISSING', `IP ${ip.id} 没有任何工作模式`, instance));
+      continue;
+    }
+
+    if (ip.kind !== 'serial') continue;
+
+    const needRoles = mode.requires ?? [];
+    const missing: PinRequirement[] = [];
+    for (const role of needRoles) {
+      const signal = `${instance}_${role}`;
+      if (findBySignal(resolved, signal)) continue;
+      const candidates = pkg.pins
+        .filter((p) => p.type === 'io' && p.mux?.some((m) => m.signal === signal))
+        .map((p) => p.name);
+      missing.push({ id: `${instance}.${role}`, signal, candidates });
+    }
+
+    if (missing.length > 0) {
+      const fixed = new Map([...resolved.values()].map((p) => [p.signal, p.name]));
+      const result = solvePins({
+        requirements: missing,
+        fixed,
+        forbidden: new Set(),
+      });
+      if (result.assignment) {
+        for (const [signal, pinName] of result.assignment) {
+          if (fixed.has(signal)) continue;
+          const pin = pinByName.get(pinName)!;
+          const mux = pin.mux?.find((m) => m.signal === signal);
+          const auto = autoElectrical(signal, device.family);
+          resolved.set(pinName, {
+            name: pinName,
+            port: pin.port!,
+            index: pin.index!,
+            signal,
+            mode:
+              mux?.af === 'ANALOG' || /^(ADC|DAC)/.test(signal)
+                ? 'analog'
+                : auto.mode,
+            af: mux?.af,
+            pull: auto.pull,
+            speed: auto.speed,
+            otype: auto.otype,
+          });
+          usedPins.add(pinName);
+        }
+      } else {
+        diagnostics.push(
+          err(
+            'PIN_UNASSIGNED',
+            `无法为 ${instance} 分配引脚：${result.conflict?.reason ?? '无可行解'}`,
+            instance,
+          ),
+        );
+      }
+    }
+
+    const tx = findBySignal(resolved, `${instance}_TX`);
+    const rx = findBySignal(resolved, `${instance}_RX`);
+    if (!tx || !rx) {
+      diagnostics.push(
+        err('UART_PINS_MISSING', `${instance} 缺少 TX/RX 引脚，无法生成初始化代码`, instance),
+      );
+      continue;
+    }
+
+    let ck = findBySignal(resolved, `${instance}_CK`);
+    if (!ck && (mode.id === 'Synchronous' || mode.id === 'SmartCard')) {
+      const signal = `${instance}_CK`;
+      const candidate = pkg.pins.find(
+        (pin) =>
+          pin.type === 'io' &&
+          !resolved.has(pin.name) &&
+          pin.mux?.some((m) => m.signal === signal),
+      );
+      const mux = candidate?.mux?.find((m) => m.signal === signal);
+      if (candidate && mux) {
+        const auto = autoElectrical(signal, device.family);
+        ck = {
+          name: candidate.name,
+          port: candidate.port!,
+          index: candidate.index!,
+          signal,
+          mode: auto.mode,
+          af: mux.af,
+          pull: auto.pull,
+          speed: auto.speed,
+          otype: auto.otype,
+        };
+        resolved.set(candidate.name, ck);
+        usedPins.add(candidate.name);
+      }
+    }
+
+    const params = resolveParams(ip, mode, pcfg.params);
+    const clockHz = dev.bus === 'APB2' ? clock.pclk2 : clock.pclk1;
+    const baudRate = Number(params.baudRate ?? 115200);
+    const baudError = calcBaudError(clockHz, baudRate);
+    if (baudError > 0.03) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'BAUD_ERROR',
+        message: `${instance} 波特率误差 ${(baudError * 100).toFixed(2)}%（时钟 ${clockHz} Hz，目标 ${baudRate} bps）`,
+        subjects: [{ kind: 'peripheral', id: instance }],
+      });
+    }
+
+    uarts.push({
+      instance,
+      mode: mode.id,
+      base: dev.base,
+      bus: dev.bus,
+      clockGate: dev.clockGate,
+      irq: dev.irq ?? [],
+      clockHz,
+      baudRate,
+      baudError,
+      wordLength: String(params.wordLength ?? '8b'),
+      parity: String(params.parity ?? 'none'),
+      stopBits: String(params.stopBits ?? '1'),
+      flowControl: String(params.flowControl ?? 'none'),
+      dataDirection: String(params.dataDirection ?? 'rx_tx'),
+      overSampling: String(params.overSampling ?? '16'),
+      clockPolarity: String(params.clockPolarity ?? 'low'),
+      clockPhase: String(params.clockPhase ?? '1edge'),
+      lastBit: String(params.lastBit ?? 'disable'),
+      address: Number(params.address ?? 0),
+      wakeUp: String(params.wakeUp ?? 'idle'),
+      irdaMode: String(params.irdaMode ?? 'normal'),
+      linBreak: String(params.linBreak ?? '10b'),
+      guardTime: Number(params.guardTime ?? 0),
+      prescaler: Number(params.prescaler ?? 0),
+      smartcardNack: String(params.smartcardNack ?? 'disable'),
+      nvic: pcfg.nvic,
+      irqs: pcfg.irqs,
+      pins: { tx, rx, ck },
+    });
+  }
+
+  const pins = [...resolved.values()].sort((a, b) =>
+    a.port === b.port ? a.index - b.index : a.port.localeCompare(b.port),
+  );
+
+  return {
+    file: project,
+    packDir: pack.dir,
+    device,
+    pkg,
+    clock,
+    pins,
+    uarts,
+    templatesRoot: pack.templatesRoot,
+    dialect: pack.dialect,
+    clockSpec,
+    ipSpecs: pack.ips,
+    diagnostics,
+  };
+}
+
+function findBySignal(pins: Map<string, ResolvedPin>, signal: string): ResolvedPin | undefined {
+  for (const pin of pins.values()) {
+    if (pin.signal === signal) return pin;
+  }
+  return undefined;
+}
+
+function resolveParams(
+  ip: IpSpec,
+  mode: IpMode,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, spec] of Object.entries(mode.params ?? {})) {
+    out[key] = spec.default;
+  }
+  return { ...out, ...overrides };
+}
+
+export function calcBaudError(clockHz: number, baud: number): number {
+  if (baud <= 0) return 1;
+  const usartDiv = clockHz / (16 * baud);
+  let mantissa = Math.floor(usartDiv);
+  let fraction = Math.round((usartDiv - mantissa) * 16);
+  if (fraction === 16) {
+    mantissa += 1;
+    fraction = 0;
+  }
+  const actual = clockHz / (16 * (mantissa + fraction / 16));
+  return Math.abs(actual - baud) / baud;
+}
+
+function err(code: string, message: string, id: string): Diagnostic {
+  return { severity: 'error', code, message, subjects: [{ kind: 'pin', id }] };
+}
+
+export type { DevicePin };

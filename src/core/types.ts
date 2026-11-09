@@ -1,0 +1,363 @@
+/** MGCode 内核类型定义（S0 最小集） */
+
+export type Severity = 'error' | 'warning' | 'info';
+
+export interface Diagnostic {
+  severity: Severity;
+  code: string;
+  message: string;
+  subjects?: Array<{ kind: 'pin' | 'peripheral' | 'clock' | 'project' | 'file'; id: string }>;
+}
+
+export interface PackManifest {
+  schema: 'mgcode.pack/v1';
+  id: string;
+  name?: string;
+  displayName?: string;
+  version: string;
+  coreApi: string;
+  vendor?: string;
+  license?: string;
+  activationEvents?: string[];
+  contributes: {
+    devices: string[];
+    ip?: string[];
+    clocks?: string[];
+    dialects?: string[];
+    templates?: { root: string; backends?: string[] };
+    toolchains?: string[];
+    boards?: string[];
+  };
+  main?: string;
+}
+
+export interface DeviceMuxOption {
+  signal: string;
+  af?: string;
+  remap?: string;
+}
+
+export interface DevicePin {
+  number?: number;
+  name: string;
+  type: 'io' | 'power' | 'reset' | 'boot' | 'other';
+  port?: string;
+  index?: number;
+  caps?: string[];
+  mux?: DeviceMuxOption[];
+  remap?: { signal: string; group: string; value: number };
+}
+
+export interface DevicePackage {
+  name: string;
+  pinCount?: number;
+  note?: string;
+  pins: DevicePin[];
+}
+
+export interface DevicePeripheral {
+  instance: string;
+  ip: string;
+  base: string;
+  bus: 'AHB1' | 'AHB2' | 'APB1' | 'APB2';
+  irq?: string[];
+  clockGate?: string;
+  signals?: string[];
+  excludeModes?: string[];
+}
+
+export interface DeviceDescriptor {
+  schema: 'mgcode.device/v1';
+  id: string;
+  vendor: string;
+  family: string;
+  series?: string;
+  coverage?: 'partial' | 'complete';
+  core: { arch: string; maxClockHz: number; fpu?: boolean; nvicPrioBits?: number };
+  memory: { flash: number; ram: number; ccm?: number };
+  voltage?: { min?: number; max?: number };
+  packages: DevicePackage[];
+  peripherals: DevicePeripheral[];
+  clock: string;
+  sdk?: { adapter?: string; version?: string };
+}
+
+export interface ParamSpec {
+  type: 'uint32' | 'int32' | 'bool' | 'enum' | 'string' | 'pin';
+  default?: unknown;
+  min?: number;
+  max?: number;
+  values?: unknown[];
+  unit?: string;
+  label?: Record<string, string>;
+}
+
+export interface IpConstraint {
+  id: string;
+  expr: string;
+  severity?: Severity;
+  message: string;
+}
+
+export interface IpMode {
+  id: string;
+  label?: Record<string, string>;
+  requires?: string[];
+  optional?: string[];
+  params?: Record<string, ParamSpec>;
+  constraints?: IpConstraint[];
+}
+
+export interface IpSpec {
+  schema: 'mgcode.ip/v1';
+  id: string;
+  kind?: string;
+  modes: IpMode[];
+  emit?: { template?: string; header?: string };
+}
+
+export interface ClockSource {
+  id: string;
+  type?: 'osc' | 'pll' | 'mux';
+  freq: number | { min?: number; max?: number };
+  default?: number;
+  accuracy?: number;
+  alwaysOn?: boolean;
+}
+
+export interface ClockNode {
+  id: string;
+  type: 'pll' | 'mux' | 'div' | 'fixed' | 'gate';
+  input?: string;
+  inputs?: string[];
+  div?: number[];
+  max?: number;
+  params?: Record<string, unknown>;
+  out?: Record<string, unknown>;
+  constraints?: string[];
+  expr?: string;
+  require?: number;
+}
+
+export interface ClockSpec {
+  schema: 'mgcode.clock/v1';
+  solver: string;
+  sources: ClockSource[];
+  nodes: ClockNode[];
+  derived?: Array<Record<string, unknown>>;
+  flashLatencyTable?: Array<{ maxHz: number; ws: number }>;
+}
+
+export interface Dialect {
+  id: string;
+  basedOn?: string;
+  types: Record<string, string>;
+  functions: Record<string, string>;
+  macros: Record<string, string>;
+  naming?: Record<string, string>;
+  quirks?: string[];
+}
+
+export interface PinConfig {
+  signal: string;
+  label?: string;
+  locked?: boolean;
+  init?: 'low' | 'high';
+  pull?: 'none' | 'up' | 'down';
+  speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+  otype?: 'pushpull' | 'opendrain';
+  extiLine?: number;
+  extiMode?: 'interrupt' | 'event';
+  extiEdge?: 'rising' | 'falling' | 'both';
+}
+
+export interface DmaConfig {
+  request: string;
+  stream: string;
+  direction: string;
+  priority: string;
+  mode?: string;
+  periphInc?: boolean;
+  memInc?: boolean;
+  useFifo?: boolean;
+  fifoThreshold?: string;
+  periphDataWidth?: string;
+  memDataWidth?: string;
+  periphBurst?: string;
+  memBurst?: string;
+}
+
+export interface PeripheralConfig {
+  mode: string;
+  params?: Record<string, unknown>;
+  irq?: { enabled?: boolean; priority?: number };
+  constants?: { name: string; value: string }[];
+  nvic?: { enabled: boolean; preempt: number; sub: number };
+  dma?: DmaConfig[];
+  irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+}
+
+export interface ClockOverrides {
+  source?: 'HSE' | 'HSI';
+  m?: number;
+  n?: number;
+  p?: number;
+  q?: number;
+  ahbDiv?: number;
+  apb1Div?: number;
+  apb2Div?: number;
+  xtpre?: 1 | 2;
+  adcDiv?: 2 | 4 | 6 | 8;
+  usbDiv?: 1 | 1.5;
+}
+
+export interface RccConfig {
+  hse: 'on' | 'bypass';
+  lse: boolean;
+  css: boolean;
+  mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll';
+  mcoDiv: number;
+}
+
+export interface SysConfig {
+  vectorTable: 'flash' | 'sram';
+  vectorOffset: string;
+  debug?: 'none' | 'swd' | 'jtag4' | 'jtag5' | 'trace';
+}
+
+export interface NvicEntry {
+  name: string;
+  irq: string;
+  enabled: boolean;
+  preempt: number;
+  sub: number;
+}
+
+export interface ProjectFile {
+  schema: 'mgcode.project/v1';
+  name: string;
+  device: { id: string; package: string; pack: string };
+  sdk: { adapter: string; version?: string; path?: string; mode?: 'copy' | 'reference'; copyAll?: boolean };
+  toolchain: {
+    id: 'cmake-gcc' | 'mdk' | 'iar' | 'makefile';
+    compiler?: string;
+    generateUnderRoot?: boolean;
+    heapSize?: string;
+    stackSize?: string;
+  };
+  clocks?: {
+    sources?: Record<string, { enabled?: boolean; freq?: number }>;
+    targets?: Record<string, number>;
+    overrides?: ClockOverrides;
+  };
+  nvic?: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] };
+  rcc?: RccConfig;
+  sys?: SysConfig;
+  middleware?: {
+    rtos?: 'none' | 'freertos' | 'cmsis-rtos-v2';
+    freertos?: {
+      enabled?: boolean; cmsisV2?: boolean; version?: string; heapSize?: number; tickRate?: number; maxPriorities?: number; cmsisStackSize?: number;
+      useTimers?: boolean; useMutexes?: boolean; useRecursiveMutexes?: boolean; useCountingSemaphores?: boolean; useTraceFacility?: boolean;
+      checkStackOverflow?: boolean; useIdleHook?: boolean; useTickHook?: boolean; useMallocFailedHook?: boolean;
+      maxTaskNameLen?: number; minimalStackSize?: number; queueRegistrySize?: number;
+      tasks?: Array<Record<string, unknown>>; queues?: Array<Record<string, unknown>>; timers?: Array<Record<string, unknown>>;
+      binarySemaphores?: Array<Record<string, unknown>>; countingSemaphores?: Array<Record<string, unknown>>; mutexes?: Array<Record<string, unknown>>; recursiveMutexes?: Array<Record<string, unknown>>; events?: Array<Record<string, unknown>>;
+      includeParams?: Record<string, boolean>; options?: Record<string, string | number | boolean>; userConstants?: Array<{ name: string; value: string }>;
+    };
+    lvgl?: { enabled?: boolean; version?: string; colorDepth?: number; memKB?: number };
+  };
+  pins?: Record<string, PinConfig>;
+  peripherals?: Record<string, PeripheralConfig>;
+  codegen?: {
+    outputDir?: string;
+    generateProject?: boolean;
+    format?: string | null;
+    header?: string;
+    peripheralPair?: boolean;
+    backupGenerated?: boolean;
+    keepUserCode?: boolean;
+    deleteUnused?: boolean;
+  };
+}
+
+export interface ClockSolution {
+  source: 'HSE' | 'HSI';
+  inputHz: number;
+  pll: { m: number; n: number; p: number; q: number };
+  vcoInHz: number;
+  vcoOutHz: number;
+  sysclk: number;
+  hclk: number;
+  pclk1: number;
+  pclk2: number;
+  usbHz: number | null;
+  ahbDiv: number;
+  apb1Div: number;
+  apb2Div: number;
+  flashLatency: number;
+}
+
+export type PinMode = 'gpio-out' | 'gpio-in' | 'analog' | 'af';
+
+export interface ResolvedPin {
+  name: string;
+  port: string;
+  index: number;
+  signal: string;
+  af?: string;
+  mode: PinMode;
+  label?: string;
+  initHigh?: boolean;
+  pull?: 'none' | 'up' | 'down';
+  speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+  otype?: 'pushpull' | 'opendrain';
+  extiLine?: number;
+  extiMode?: 'interrupt' | 'event';
+  extiEdge?: 'rising' | 'falling' | 'both';
+}
+
+export interface ResolvedUart {
+  instance: string;
+  mode: string;
+  base: string;
+  bus: string;
+  clockGate?: string;
+  irq: string[];
+  clockHz: number;
+  baudRate: number;
+  baudError: number;
+  wordLength: string;
+  parity: string;
+  stopBits: string;
+  flowControl: string;
+  dataDirection?: string;
+  overSampling?: string;
+  clockPolarity?: string;
+  clockPhase?: string;
+  lastBit?: string;
+  address?: number;
+  wakeUp?: string;
+  irdaMode?: string;
+  linBreak?: string;
+  guardTime?: number;
+  prescaler?: number;
+  smartcardNack?: string;
+  nvic?: { enabled: boolean; preempt: number; sub: number };
+  irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+  pins: { tx: ResolvedPin; rx: ResolvedPin; ck?: ResolvedPin; cts?: ResolvedPin; rts?: ResolvedPin };
+}
+
+export interface ResolvedProject {
+  file: ProjectFile;
+  packDir: string;
+  device: DeviceDescriptor;
+  pkg: DevicePackage;
+  clock: ClockSolution;
+  pins: ResolvedPin[];
+  uarts: ResolvedUart[];
+  templatesRoot: string;
+  dialect: Dialect;
+  clockSpec: ClockSpec;
+  ipSpecs: Map<string, IpSpec>;
+  diagnostics: Diagnostic[];
+}

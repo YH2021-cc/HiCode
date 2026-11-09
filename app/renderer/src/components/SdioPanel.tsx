@@ -1,0 +1,300 @@
+import { useState } from 'react';
+import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
+import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+import Dropdown from './Dropdown';
+import GpioSettingsTable from './GpioSettingsTable';
+
+interface Props {
+  peripheral: GuiPeripheral;
+  config?: { mode?: string; params?: Record<string, unknown> };
+  pins: GuiPin[];
+  family?: string;
+  busy: boolean;
+  onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
+  onConfig: (instance: string, patch: { irqs?: NvicEntry[]; dma?: DmaRow[] }) => void | Promise<void>;
+  onAssignMany: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
+  onPinConfig: (
+    pin: string,
+    patch: {
+      init?: 'low' | 'high';
+      pull?: 'none' | 'up' | 'down';
+      speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+      otype?: 'pushpull' | 'opendrain';
+    },
+  ) => void;
+  onLabel: (pin: string, label: string) => void;
+}
+
+const DEFAULTS: Record<string, unknown> = {
+  clockEdge: 'rising',
+  clockBypass: false,
+  clockPowerSave: false,
+  busWidth: '4',
+  flowControl: false,
+  clockDiv: 0,
+};
+
+const IRQS = ['SDIO_IRQn'];
+
+export default function SdioPanel({
+  peripheral,
+  config,
+  pins,
+  family,
+  busy,
+  onPeripheral,
+  onConfig,
+  onPinConfig,
+  onLabel,
+}: Props) {
+  const [tab, setTab] = useState('params');
+  const enabled = config?.mode === 'Enabled';
+  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const setValue = (key: string, value: unknown) =>
+    onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
+  const setNumber = (key: string, value: string, min: number, max: number) => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return;
+    setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
+  };
+  const sdioPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
+  const dmaRows = peripheral.dma ?? [];
+  const addDma = () => {
+    const spec = requestsForInstance(peripheral.instance, family).find(
+      (item) => !dmaRows.some((row) => row.request === item.request),
+    );
+    if (!spec) return;
+    void onConfig(peripheral.instance, {
+      dma: [
+        ...dmaRows,
+        {
+          request: spec.request,
+          stream: spec.streams[0]!,
+          direction: spec.direction,
+          priority: 'low',
+          ...DMA_DEFAULTS,
+        },
+      ],
+    });
+  };
+  const irqs: NvicEntry[] =
+    peripheral.irqs.length > 0
+      ? peripheral.irqs
+      : IRQS.map((irq) => ({
+          name: `${peripheral.instance} global interrupt`,
+          irq,
+          enabled: false,
+          preempt: 0,
+          sub: 0,
+        }));
+
+  return (
+    <div className="adc-config">
+      <div className="uart-tabs">
+        <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
+          Parameter Settings
+        </button>
+        <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
+          NVIC Settings
+        </button>
+        <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
+          DMA Settings
+        </button>
+        <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
+          GPIO Settings
+        </button>
+      </div>
+
+      <label className="generic-enable">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) =>
+            onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, {
+              ...params,
+            })
+          }
+        />
+        <span>Enable SDIO</span>
+      </label>
+
+      {tab === 'params' && (
+        <>
+          <div className="adc-group-title">SDIO Clock</div>
+          <div className="watchdog-row">
+            <span className="uart-label">Clock Edge</span>
+            <Dropdown
+              value={String(params.clockEdge)}
+              options={[
+                { value: 'rising', label: 'Rising Edge' },
+                { value: 'falling', label: 'Falling Edge' },
+              ]}
+              disabled={!enabled}
+              onChange={(value) => setValue('clockEdge', value)}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Clock Bypass</span>
+            <div className="uart-control">
+              <input
+                type="checkbox"
+                checked={Boolean(params.clockBypass)}
+                disabled={!enabled}
+                onChange={(event) => setValue('clockBypass', event.target.checked)}
+              />
+            </div>
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Clock Power Save</span>
+            <div className="uart-control">
+              <input
+                type="checkbox"
+                checked={Boolean(params.clockPowerSave)}
+                disabled={!enabled}
+                onChange={(event) => setValue('clockPowerSave', event.target.checked)}
+              />
+            </div>
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Clock Divider</span>
+            <div className="uart-control">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={Number(params.clockDiv)}
+                disabled={!enabled || Boolean(params.clockBypass)}
+                onChange={(event) => setNumber('clockDiv', event.target.value, 0, 255)}
+              />
+            </div>
+          </div>
+          <div className="adc-group-title">SDIO Bus</div>
+          <div className="watchdog-row">
+            <span className="uart-label">Bus Width</span>
+            <Dropdown
+              value={String(params.busWidth)}
+              options={[
+                { value: '1', label: '1 Bit' },
+                { value: '4', label: '4 Bits' },
+                ...(family?.startsWith('STM32F1') ? [] : [{ value: '8', label: '8 Bits' }]),
+              ]}
+              disabled={!enabled}
+              onChange={(value) => setValue('busWidth', value)}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Hardware Flow Control</span>
+            <Dropdown
+              value={params.flowControl ? 'enabled' : 'disabled'}
+              options={[
+                { value: 'disabled', label: 'Disabled' },
+                { value: 'enabled', label: 'Enabled' },
+              ]}
+              disabled={!enabled}
+              onChange={(value) => setValue('flowControl', value === 'enabled')}
+            />
+          </div>
+        </>
+      )}
+
+      {tab === 'nvic' && (
+        <div className="nvic-table">
+          <div className="nvic-head">
+            <span>NVIC Interrupt Table</span>
+            <span>Enable</span>
+            <span>Preemption Priority</span>
+            <span>Sub Priority</span>
+          </div>
+          {irqs.map((irq) => (
+            <div className="nvic-row" key={irq.irq}>
+              <span>{irq.name}</span>
+              <input
+                type="checkbox"
+                checked={irq.enabled}
+                disabled={busy || !enabled}
+                onChange={(event) =>
+                  onConfig(peripheral.instance, {
+                    irqs: irqs.map((entry) =>
+                      entry.irq === irq.irq ? { ...entry, enabled: event.target.checked } : entry,
+                    ),
+                  })
+                }
+              />
+              <input
+                type="text"
+                value={irq.preempt}
+                disabled={busy || !enabled}
+                onChange={(event) =>
+                  onConfig(peripheral.instance, {
+                    irqs: irqs.map((entry) =>
+                      entry.irq === irq.irq
+                        ? { ...entry, preempt: Number(event.target.value) }
+                        : entry,
+                    ),
+                  })
+                }
+              />
+              <input
+                type="text"
+                value={irq.sub}
+                disabled={busy || !enabled}
+                onChange={(event) =>
+                  onConfig(peripheral.instance, {
+                    irqs: irqs.map((entry) =>
+                      entry.irq === irq.irq ? { ...entry, sub: Number(event.target.value) } : entry,
+                    ),
+                  })
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'dma' && (
+        <div className="uart-pane">
+          <div className="dma-table">
+            <div className="dma-head dma-head-row">
+              <span>DMA Request</span>
+              <span>Channel</span>
+              <span>Direction</span>
+              <span>Priority</span>
+              <span />
+            </div>
+            {dmaRows.map((row) => (
+              <div className="dma-row" key={row.request}>
+                <span className="dma-cell">{row.request}</span>
+                <span className="dma-cell">{row.stream}</span>
+                <span className="dma-cell">{directionLabel(row.direction)}</span>
+                <span className="dma-cell">{row.priority}</span>
+                <button
+                  className="icon-btn"
+                  onClick={() =>
+                    void onConfig(peripheral.instance, {
+                      dma: dmaRows.filter((item) => item.request !== row.request),
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="form-actions">
+            <button className="btn" disabled={busy || !enabled} onClick={addDma}>
+              Add
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'gpio' && (
+        <GpioSettingsTable
+          pins={sdioPins}
+          family={family ?? 'STM32F4'}
+          onPinConfig={onPinConfig}
+          onLabel={onLabel}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+/* MGCODE generated file: Core/Src/mg_it.c */
+#include "stm32f4xx.h"
+
+void SysTick_Handler(void)
+{
+}
+
+{%- for u in uarts %}
+
+void {{ u.instance }}_IRQHandler(void)
+{
+}
+{%- endfor %}

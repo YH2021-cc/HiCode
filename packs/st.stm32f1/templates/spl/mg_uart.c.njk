@@ -1,0 +1,93 @@
+/* MGCODE generated file: Core/Src/mg_uart.c */
+#include "stm32f10x.h"
+#include "mg_uart.h"
+
+{%- for u in uarts %}
+
+void MG_{{ u.funcPrefix }}_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+    USART_InitTypeDef uart;
+
+{%- for g in u.portGroups %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+{%- endfor %}
+    {{ u.rccFunction }}({{ u.rccMacro }}, ENABLE);
+
+{%- for p in u.pins %}
+    gpio.GPIO_Pin   = {{ p.pinMacro }};
+    gpio.GPIO_Mode  = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init({{ p.portName }}, &gpio);
+{%- endfor %}
+
+    USART_StructInit(&uart);
+    uart.USART_BaudRate            = {{ u.baudRate }}U;
+    uart.USART_WordLength          = {{ u.wordLengthMacro }};
+    uart.USART_StopBits            = {{ u.stopMacro }};
+    uart.USART_Parity              = {{ u.parityMacro }};
+    uart.USART_HardwareFlowControl = {{ u.flowMacro }};
+    uart.USART_Mode                = {{ u.directionMacro }};
+    USART_Init({{ u.instance }}, &uart);
+
+{%- if u.mode == 'Single Wire (Half-Duplex)' %}
+    USART_HalfDuplexCmd({{ u.instance }}, ENABLE);
+{%- endif %}
+{%- if u.mode == 'Multiprocessor Communication' %}
+    USART_SetAddress({{ u.instance }}, {{ u.address }});
+    USART_WakeUpConfig({{ u.instance }}, {{ u.wakeUpMacro }});
+{%- endif %}
+{%- if u.mode == 'IrDA' %}
+    USART_IrDAConfig({{ u.instance }}, {{ u.irdaModeMacro }});
+    USART_IrDACmd({{ u.instance }}, ENABLE);
+{%- endif %}
+{%- if u.mode == 'LIN' %}
+    USART_LINBreakDetectLengthConfig({{ u.instance }}, {{ u.linBreakMacro }});
+    USART_LINCmd({{ u.instance }}, ENABLE);
+{%- endif %}
+{%- if u.mode == 'SmartCard' %}
+    USART_SetGuardTime({{ u.instance }}, {{ u.guardTime }});
+    USART_SetPrescaler({{ u.instance }}, {{ u.prescaler }});
+    USART_SmartCardCmd({{ u.instance }}, ENABLE);
+    USART_SmartCardNACKCmd({{ u.instance }}, {{ u.smartcardNackMacro }});
+{%- endif %}
+
+{%- if u.nvic.enabled %}
+    USART_ITConfig({{ u.instance }}, USART_IT_RXNE, ENABLE);
+{%- endif %}
+    USART_Cmd({{ u.instance }}, ENABLE);
+{%- if u.dma.length %}
+    {
+        static uint8_t uart_dma_buffer[64];
+        DMA_InitTypeDef dma;
+{%- for d in u.dma %}
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
+{%- endfor %}
+{%- for d in u.dma %}
+        DMA_DeInit({{ d.stream|replace(' ', '_') }});
+        DMA_StructInit(&dma);
+        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
+        dma.DMA_MemoryBaseAddr = (uint32_t)uart_dma_buffer;
+        dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+        dma.DMA_BufferSize = 64U;
+        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+        dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
+        dma.DMA_Mode = DMA_Mode_Normal;
+        dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+        dma.DMA_M2M = DMA_M2M_Disable;
+        DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+        DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
+        USART_DMACmd({{ u.instance }}, {% if d.direction == 'm2p' %}USART_DMAReq_Tx{% else %}USART_DMAReq_Rx{% endif %}, ENABLE);
+{%- endfor %}
+    }
+{%- endif %}
+}
+void {{ u.instance }}_IRQHandler(void)
+{
+    if (USART_GetITStatus({{ u.instance }}, USART_IT_RXNE) != RESET) {
+        (void)USART_ReceiveData({{ u.instance }});
+    }
+}
+{%- endfor %}

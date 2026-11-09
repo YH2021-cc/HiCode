@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mgcode.dev/schema/ip/v1",
+  "title": "MGCode IP Specification",
+  "type": "object",
+  "required": ["schema", "id", "modes"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "mgcode.ip/v1" },
+    "id": { "type": "string" },
+    "kind": { "type": "string" },
+    "modes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "object" },
+          "requires": { "type": "array", "items": { "type": "string" } },
+          "optional": { "type": "array", "items": { "type": "string" } },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": { "enum": ["uint32", "int32", "bool", "enum", "string", "pin"] },
+                "default": {},
+                "min": { "type": "number" },
+                "max": { "type": "number" },
+                "values": { "type": "array" },
+                "unit": { "type": "string" },
+                "label": { "type": "object" }
+              }
+            }
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "expr", "message"],
+              "properties": {
+                "id": { "type": "string" },
+                "expr": { "type": "string" },
+                "severity": { "enum": ["error", "warning", "info"] },
+                "message": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "emit": {
+      "type": "object",
+      "properties": { "template": { "type": "string" }, "header": { "type": "string" } }
+    }
+  }
+}

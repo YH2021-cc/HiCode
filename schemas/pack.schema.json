@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mgcode.dev/schema/pack/v1",
+  "title": "MGCode Pack Manifest",
+  "type": "object",
+  "required": ["schema", "id", "version", "coreApi", "contributes"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "mgcode.pack/v1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string" },
+    "displayName": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "coreApi": { "type": "string" },
+    "vendor": { "type": "string" },
+    "license": { "type": "string" },
+    "activationEvents": { "type": "array", "items": { "type": "string" } },
+    "contributes": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "ip": { "type": "array", "items": { "type": "string" } },
+        "clocks": { "type": "array", "items": { "type": "string" } },
+        "dialects": { "type": "array", "items": { "type": "string" } },
+        "templates": {
+          "type": "object",
+          "properties": {
+            "root": { "type": "string" },
+            "backends": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "toolchains": { "type": "array", "items": { "type": "string" } },
+        "boards": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "main": { "type": "string" }
+  }
+}

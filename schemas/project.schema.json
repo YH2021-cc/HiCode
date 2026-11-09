@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mgcode.dev/schema/project/v1",
+  "title": "MGCode Project",
+  "type": "object",
+  "required": ["schema", "name", "device", "sdk", "toolchain"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "mgcode.project/v1" },
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" },
+    "device": {
+      "type": "object",
+      "required": ["id", "package", "pack"],
+      "properties": {
+        "id": { "type": "string" },
+        "package": { "type": "string" },
+        "pack": { "type": "string" }
+      }
+    },
+    "sdk": {
+      "type": "object",
+      "required": ["adapter"],
+      "properties": {
+        "adapter": { "type": "string" },
+        "version": { "type": "string" },
+        "path": { "type": "string" },
+        "mode": { "enum": ["copy", "reference"] },
+        "copyAll": { "type": "boolean" }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "enum": ["cmake-gcc", "mdk", "iar", "makefile"] },
+        "compiler": { "type": "string" },
+        "generateUnderRoot": { "type": "boolean" },
+        "heapSize": { "type": "string" },
+        "stackSize": { "type": "string" }
+      }
+    },
+    "clocks": {
+      "type": "object",
+      "properties": {
+        "sources": { "type": "object" },
+        "targets": { "type": "object" },
+        "overrides": { "type": "object" }
+      }
+    },
+    "pins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["signal"],
+        "properties": {
+          "signal": { "type": "string" },
+          "label": { "type": "string" },
+          "locked": { "type": "boolean" },
+          "init": { "enum": ["low", "high"] },
+          "pull": { "enum": ["none", "up", "down"] },
+          "speed": { "enum": ["low", "medium", "high", "veryhigh"] },
+          "otype": { "enum": ["pushpull", "opendrain"] },
+          "extiLine": { "type": "integer" },
+          "extiMode": { "enum": ["interrupt", "event"] },
+          "extiEdge": { "enum": ["rising", "falling", "both"] }
+        }
+      }
+    },
+    "peripherals": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["mode"],
+        "properties": {
+          "mode": { "type": "string" },
+          "params": { "type": "object" },
+          "irq": {
+            "type": "object",
+            "properties": { "enabled": { "type": "boolean" }, "priority": { "type": "integer" } }
+          },
+          "constants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "value": { "type": "string" } }
+            }
+          },
+          "nvic": {
+            "type": "object",
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "preempt": { "type": "integer" },
+              "sub": { "type": "integer" }
+            }
+          },
+          "dma": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "request": { "type": "string" },
+                "stream": { "type": "string" },
+                "direction": { "type": "string" },
+                "priority": { "type": "string" },
+                "mode": { "type": "string" },
+                "periphInc": { "type": "boolean" },
+                "memInc": { "type": "boolean" },
+                "useFifo": { "type": "boolean" },
+                "fifoThreshold": { "type": "string" },
+                "periphDataWidth": { "type": "string" },
+                "memDataWidth": { "type": "string" },
+                "periphBurst": { "type": "string" },
+                "memBurst": { "type": "string" }
+              }
+            }
+          },
+          "irqs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "irq": { "type": "string" },
+                "enabled": { "type": "boolean" },
+                "preempt": { "type": "integer" },
+                "sub": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rcc": {
+      "type": "object",
+      "properties": {
+        "hse": { "enum": ["on", "bypass"] },
+        "lse": { "type": "boolean" },
+        "css": { "type": "boolean" },
+        "mco": { "enum": ["none", "lse", "hsi", "hse", "pll"] },
+        "mcoDiv": { "type": "integer", "minimum": 1, "maximum": 5 }
+      }
+    },
+    "sys": {
+      "type": "object",
+      "properties": {
+        "vectorTable": { "enum": ["flash", "sram"] },
+        "vectorOffset": { "type": "string" },
+        "debug": { "enum": ["none", "swd", "jtag4", "jtag5", "trace"] }
+      }
+    },
+    "nvic": {
+      "type": "object",
+      "properties": {
+        "priorityGroup": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "core": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "irq": { "type": "string" },
+              "enabled": { "type": "boolean" },
+              "preempt": { "type": "integer" },
+              "sub": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "codegen": {
+      "type": "object",
+      "properties": {
+        "outputDir": { "type": "string" },
+        "generateProject": { "type": "boolean" },
+        "format": { "type": ["string", "null"] },
+        "header": { "type": "string" },
+        "peripheralPair": { "type": "boolean" },
+        "backupGenerated": { "type": "boolean" },
+        "keepUserCode": { "type": "boolean" },
+        "deleteUnused": { "type": "boolean" }
+      }
+    },
+    "middleware": {
+      "type": "object",
+      "properties": {
+        "rtos": { "enum": ["none", "freertos", "cmsis-rtos-v2"] },
+        "freertos": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" }, "cmsisV2": { "type": "boolean" }, "version": { "type": "string" },
+            "heapSize": { "type": "number" }, "tickRate": { "type": "number" }, "maxPriorities": { "type": "number" }, "cmsisStackSize": { "type": "number" },
+            "useTimers": { "type": "boolean" }, "useMutexes": { "type": "boolean" }, "useRecursiveMutexes": { "type": "boolean" }, "useCountingSemaphores": { "type": "boolean" },
+            "useTraceFacility": { "type": "boolean" }, "checkStackOverflow": { "type": "boolean" }, "useIdleHook": { "type": "boolean" }, "useTickHook": { "type": "boolean" },
+            "useMallocFailedHook": { "type": "boolean" }, "maxTaskNameLen": { "type": "number" }, "minimalStackSize": { "type": "number" }, "queueRegistrySize": { "type": "number" }
+          }
+        },
+        "lvgl": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" }, "version": { "type": "string" }, "colorDepth": { "type": "number" }, "memKB": { "type": "number" }
+          }
+        }
+      }
+    }
+  }
+}

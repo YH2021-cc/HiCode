@@ -1,0 +1,21 @@
+/* MGCODE generated file: Core/Src/mg_gpio.c */
+#include "stm32f4xx.h"
+#include "mg_gpio.h"
+
+void MG_GPIO_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+
+{%- for p in gpio %}
+    /* {{ p.label or p.name }} */
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Pin   = {{ p.pinMacro }};
+    gpio.GPIO_Mode  = GPIO_Mode_OUT;
+    gpio.GPIO_OType = {{ p.otypeMacro }};
+    gpio.GPIO_Speed = {{ p.speedMacro }};
+    gpio.GPIO_PuPd  = {{ p.pullMacro }};
+    GPIO_Init({{ p.portName }}, &gpio);
+    GPIO_WriteBit({{ p.portName }}, {{ p.pinMacro }}, {{ p.initLevel }});
+{%- endfor %}
+}

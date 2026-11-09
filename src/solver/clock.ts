@@ -1,0 +1,392 @@
+import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
+
+export interface ClockSolveOptions {
+  hseHz?: number;
+  targetHz?: number;
+  overrides?: ClockOverrides;
+}
+
+interface Candidate {
+  solution: ClockSolution;
+  score: number[];
+}
+
+/**
+ * STM32F4 PLL 求解器。
+ * - 无 overrides：在约束内自动搜索目标频率（并给出一组推荐解）；
+ * - 有 overrides：按用户给定的 M/N/P/Q 与分频器计算，约束违规时返回 error 诊断。
+ */
+export function solveClock(
+  spec: ClockSpec,
+  opts: ClockSolveOptions = {},
+): { solution?: ClockSolution; diagnostics: Diagnostic[] } {
+  const target = opts.targetHz ?? 168_000_000;
+  const hse = opts.hseHz ?? 8_000_000;
+
+  if (spec.solver === 'stm32f1-pll') {
+    return solveF1Clock(spec, target, hse, opts.overrides);
+  }
+
+  const pllNode = spec.nodes.find((n) => n.type === 'pll');
+  const ahbNode = spec.nodes.find((n) => n.id === 'AHB');
+  const apb1Node = spec.nodes.find((n) => n.id === 'APB1');
+  const apb2Node = spec.nodes.find((n) => n.id === 'APB2');
+  if (!pllNode || !ahbNode || !apb1Node || !apb2Node) {
+    return {
+      diagnostics: [
+        { severity: 'error', code: 'CLOCK_SPEC_INVALID', message: '时钟描述缺少 PLL/AHB/APB 节点' },
+      ],
+    };
+  }
+
+  const hsi = Number(spec.sources.find((s) => s.id === 'HSI')?.freq ?? 16_000_000);
+  const maxSysclk = Number(spec.nodes.find((n) => n.id === 'SYSCLK')?.max ?? 168_000_000);
+  const maxAhb = Number(ahbNode.max ?? maxSysclk);
+  const maxApb1 = Number(apb1Node.max ?? 42_000_000);
+  const maxApb2 = Number(apb2Node.max ?? 84_000_000);
+  const ahbDivs = ahbNode.div ?? [1];
+  const apb1Divs = apb1Node.div ?? [1];
+  const apb2Divs = apb2Node.div ?? [1];
+
+  if (opts.overrides) {
+    return buildManual({
+      spec,
+      hse,
+      hsi,
+      overrides: opts.overrides,
+      maxSysclk,
+      maxAhb,
+      maxApb1,
+      maxApb2,
+      ahbDivs,
+      apb1Divs,
+      apb2Divs,
+    });
+  }
+
+  const candidates: Candidate[] = [];
+
+  for (const src of [
+    { id: 'HSE' as const, hz: hse },
+    { id: 'HSI' as const, hz: hsi },
+  ]) {
+    for (let m = 2; m <= 63; m++) {
+      const vcoIn = src.hz / m;
+      if (vcoIn < 1_000_000 || vcoIn > 2_000_000) continue;
+      for (let n = 50; n <= 432; n++) {
+        const vcoOut = vcoIn * n;
+        if (vcoOut < 100_000_000 || vcoOut > 432_000_000) continue;
+        for (const p of [2, 4, 6, 8]) {
+          const sysclk = vcoOut / p;
+          if (sysclk > maxSysclk) continue;
+          if (Math.abs(sysclk - target) > 0.5) continue;
+
+          const ahbDiv = smallestDiv(ahbDivs, sysclk, maxAhb);
+          if (ahbDiv === undefined) continue;
+          const hclk = sysclk / ahbDiv;
+          const apb1Div = smallestDiv(apb1Divs, hclk, maxApb1);
+          const apb2Div = smallestDiv(apb2Divs, hclk, maxApb2);
+          if (apb1Div === undefined || apb2Div === undefined) continue;
+
+          let q = 2;
+          let bestQErr = Number.POSITIVE_INFINITY;
+          for (let cand = 2; cand <= 15; cand++) {
+            const err = Math.abs(vcoOut / cand - 48_000_000);
+            if (err < bestQErr) {
+              bestQErr = err;
+              q = cand;
+            }
+          }
+
+          const solution: ClockSolution = {
+            source: src.id,
+            inputHz: src.hz,
+            pll: { m, n, p, q },
+            vcoInHz: vcoIn,
+            vcoOutHz: vcoOut,
+            sysclk,
+            hclk,
+            pclk1: hclk / apb1Div,
+            pclk2: hclk / apb2Div,
+            usbHz: bestQErr < 1 ? vcoOut / q : null,
+            ahbDiv,
+            apb1Div,
+            apb2Div,
+            flashLatency: lookupFlashLatency(spec, hclk),
+          };
+
+          candidates.push({
+            solution,
+            score: [
+              src.id === 'HSE' ? 0 : 1,
+              bestQErr < 1 ? 0 : 1,
+              Math.abs(vcoIn - 1_000_000) < 1 ? 0 : 1,
+              Math.abs(vcoOut - 336_000_000) < 1 ? 0 : 1,
+              p === 2 ? 0 : 1,
+              m,
+            ],
+          });
+        }
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    return {
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'CLOCK_UNSOLVABLE',
+          message: `无法在约束内达到目标频率 ${formatHz(target)}，请检查 HSE 频率或目标值`,
+        },
+      ],
+    };
+  }
+
+  candidates.sort((a, b) => compareScore(a.score, b.score));
+  const solution = candidates[0]!.solution;
+  const diagnostics: Diagnostic[] = [];
+  if (solution.usbHz === null) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'CLOCK_USB_INEXACT',
+      message: '当前 PLL 配置无法得到精确 48 MHz USB 时钟',
+    });
+  }
+  return { solution, diagnostics };
+}
+
+/**
+ * STM32F1 PLL：PLLCLK = HSE × PLLMUL（PLLMUL 2..16），SYSCLK 最大 72 MHz。
+ * F1 没有 F4 的 M/P/Q，因此单独建模；USB 由 PLLCLK/1.5 得到 48 MHz。
+ */
+function solveF1Clock(
+  spec: ClockSpec,
+  target: number,
+  hse: number,
+  overrides?: ClockOverrides,
+): { solution?: ClockSolution; diagnostics: Diagnostic[] } {
+  const diagnostics: Diagnostic[] = [];
+  const specMax = Number(spec.nodes.find((node) => node.id === 'SYSCLK')?.max ?? 72_000_000);
+  const maxSysclk = Math.min(specMax, target || specMax);
+  const maxApb1 = Number(spec.nodes.find((node) => node.id === 'APB1')?.max ?? 36_000_000);
+  const maxApb2 = Number(spec.nodes.find((node) => node.id === 'APB2')?.max ?? 72_000_000);
+  const hsi = Number(spec.sources.find((source) => source.id === 'HSI')?.freq ?? 8_000_000);
+  const source = overrides?.source ?? 'HSE';
+  const xtpre = overrides?.xtpre ?? 1;
+  const input = source === 'HSI' ? hsi : hse / xtpre;
+  const desired = Math.min(target, maxSysclk);
+  const requested = overrides?.n;
+  const multiplier =
+    requested === 6.5
+      ? 6.5
+      : requested !== undefined
+        ? Math.max(2, Math.min(16, Math.round(requested)))
+        : Math.max(2, Math.min(16, Math.floor(desired / input)));
+  const sysclk = input * multiplier;
+  const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
+  const hclk = sysclk / ahbDiv;
+  const apb1Div = Math.max(
+    1,
+    Math.trunc(overrides?.apb1Div ?? (hclk > maxApb1 ? 2 : 1)),
+  );
+  const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? 1));
+  const pclk1 = hclk / apb1Div;
+  const pclk2 = hclk / apb2Div;
+  const usbDiv = overrides?.usbDiv ?? 1.5;
+  const usbHz = Math.abs(sysclk / usbDiv - 48_000_000) < 1 ? 48_000_000 : null;
+  const flashLatency = hclk <= 24_000_000 ? 0 : hclk <= 48_000_000 ? 1 : 2;
+  if (sysclk > maxSysclk) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_OVER_MAX',
+      message: `SYSCLK ${formatHz(sysclk)} 超过 F1 最大 ${formatHz(maxSysclk)}`,
+    });
+  }
+  if (pclk1 > maxApb1) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_APB1_OVER_MAX',
+      message: `APB1 ${formatHz(pclk1)} 超过最大 ${formatHz(maxApb1)}`,
+    });
+  }
+  if (pclk2 > maxApb2) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_APB2_OVER_MAX',
+      message: `APB2 ${formatHz(pclk2)} 超过最大 ${formatHz(maxApb2)}`,
+    });
+  }
+  if (sysclk !== target) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'CLOCK_APPROXIMATED',
+      message: `F1 PLL 无法精确达到 ${formatHz(target)}，使用 ${formatHz(sysclk)}`,
+    });
+  }
+  if (usbHz === null) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'CLOCK_USB_INEXACT',
+      message: '当前 SYSCLK 无法得到精确 48 MHz USB 时钟',
+    });
+  }
+  return {
+    solution: {
+      source,
+      inputHz: input,
+      pll: { m: 1, n: multiplier, p: 1, q: 0 },
+      vcoInHz: input,
+      vcoOutHz: sysclk,
+      sysclk,
+      hclk,
+      pclk1,
+      pclk2,
+      usbHz,
+      ahbDiv,
+      apb1Div,
+      apb2Div,
+      flashLatency,
+    },
+    diagnostics,
+  };
+}
+
+interface ManualArgs {
+  spec: ClockSpec;
+  hse: number;
+  hsi: number;
+  overrides: ClockOverrides;
+  maxSysclk: number;
+  maxAhb: number;
+  maxApb1: number;
+  maxApb2: number;
+  ahbDivs: number[];
+  apb1Divs: number[];
+  apb2Divs: number[];
+}
+
+function buildManual(args: ManualArgs): { solution: ClockSolution; diagnostics: Diagnostic[] } {
+  const { overrides } = args;
+  const source = overrides.source ?? 'HSE';
+  const inputHz = source === 'HSI' ? args.hsi : args.hse;
+  const m = overrides.m ?? 8;
+  const n = overrides.n ?? 336;
+  const p = overrides.p ?? 2;
+  const q = overrides.q ?? 7;
+
+  const vcoIn = inputHz / m;
+  const vcoOut = vcoIn * n;
+  const sysclk = vcoOut / p;
+
+  const diagnostics: Diagnostic[] = [];
+  if (vcoIn < 1_000_000 || vcoIn > 2_000_000) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_VCO_IN',
+      message: `PLL 输入 ${formatHz(vcoIn)} 超出 1–2 MHz 范围`,
+    });
+  }
+  if (vcoOut < 100_000_000 || vcoOut > 432_000_000) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_VCO_OUT',
+      message: `VCO 输出 ${formatHz(vcoOut)} 超出 100–432 MHz 范围`,
+    });
+  }
+  if (sysclk > args.maxSysclk) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_OVER_MAX',
+      message: `SYSCLK ${formatHz(sysclk)} 超过上限 ${formatHz(args.maxSysclk)}`,
+    });
+  }
+
+  const ahbDiv = overrides.ahbDiv ?? smallestDiv(args.ahbDivs, sysclk, args.maxAhb) ?? 1;
+  const hclk = sysclk / ahbDiv;
+  const apb1Div = overrides.apb1Div ?? smallestDiv(args.apb1Divs, hclk, args.maxApb1) ?? 1;
+  const apb2Div = overrides.apb2Div ?? smallestDiv(args.apb2Divs, hclk, args.maxApb2) ?? 1;
+  const pclk1 = hclk / apb1Div;
+  const pclk2 = hclk / apb2Div;
+
+  if (hclk > args.maxAhb) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_AHB_OVER',
+      message: `HCLK ${formatHz(hclk)} 超过上限 ${formatHz(args.maxAhb)}`,
+    });
+  }
+  if (pclk1 > args.maxApb1) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_APB1_OVER',
+      message: `APB1 ${formatHz(pclk1)} 超过上限 ${formatHz(args.maxApb1)}`,
+    });
+  }
+  if (pclk2 > args.maxApb2) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_APB2_OVER',
+      message: `APB2 ${formatHz(pclk2)} 超过上限 ${formatHz(args.maxApb2)}`,
+    });
+  }
+
+  const usbHz = Math.abs(vcoOut / q - 48_000_000) < 1 ? vcoOut / q : null;
+  if (usbHz === null) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'CLOCK_USB_INEXACT',
+      message: `VCO/${q} = ${formatHz(vcoOut / q)}，无法得到精确 48 MHz USB 时钟`,
+    });
+  }
+
+  return {
+    solution: {
+      source,
+      inputHz,
+      pll: { m, n, p, q },
+      vcoInHz: vcoIn,
+      vcoOutHz: vcoOut,
+      sysclk,
+      hclk,
+      pclk1,
+      pclk2,
+      usbHz,
+      ahbDiv,
+      apb1Div,
+      apb2Div,
+      flashLatency: lookupFlashLatency(args.spec, hclk),
+    },
+    diagnostics,
+  };
+}
+
+function smallestDiv(divs: number[], hz: number, maxHz: number): number | undefined {
+  const sorted = [...divs].sort((a, b) => a - b);
+  for (const d of sorted) {
+    if (hz / d <= maxHz + 0.5) return d;
+  }
+  return undefined;
+}
+
+function lookupFlashLatency(spec: ClockSpec, hclk: number): number {
+  const table = spec.flashLatencyTable ?? [];
+  for (const row of [...table].sort((a, b) => a.maxHz - b.maxHz)) {
+    if (hclk <= row.maxHz) return row.ws;
+  }
+  return table.length ? table[table.length - 1]!.ws : 5;
+}
+
+function compareScore(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+export function formatHz(hz: number): string {
+  if (hz >= 1_000_000) return `${(hz / 1_000_000).toFixed(hz % 1_000_000 === 0 ? 0 : 3)} MHz`;
+  if (hz >= 1_000) return `${(hz / 1_000).toFixed(0)} kHz`;
+  return `${hz} Hz`;
+}

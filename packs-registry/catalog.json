@@ -1,0 +1,46 @@
+{
+  "schema": "mgcode.pack-catalog/v1",
+  "updatedAt": "2026-11-04",
+  "brands": [
+    {
+      "id": "st",
+      "name": "STMicroelectronics",
+      "packs": [
+        {
+          "id": "st.stm32f4",
+          "name": "STM32F4 Device Pack",
+          "version": "0.1.0",
+          "description": "STM32F4 标准外设库器件包，包含 STM32F407ZGT6 / STM32F407VGT6",
+          "devices": 2,
+          "size": "18 KB",
+          "url": "bundled://st.stm32f4-0.1.0.zip"
+        }
+      ]
+    },
+    {
+      "id": "gd",
+      "name": "GigaDevice",
+      "packs": []
+    },
+    {
+      "id": "nxp",
+      "name": "NXP",
+      "packs": []
+    },
+    {
+      "id": "wch",
+      "name": "WCH",
+      "packs": []
+    },
+    {
+      "id": "mm",
+      "name": "MindMotion",
+      "packs": []
+    },
+    {
+      "id": "artery",
+      "name": "Artery",
+      "packs": []
+    }
+  ]
+}

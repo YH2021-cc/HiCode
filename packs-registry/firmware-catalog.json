@@ -1,0 +1,83 @@
+{
+  "brands": [
+    {
+      "id": "st",
+      "name": "STMicroelectronics",
+      "firmwares": [
+        {
+          "id": "st.spl.f0",
+          "family": "F0",
+          "name": "STM32F0 Standard Peripheral Library",
+          "version": "1.5.1",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        },
+        {
+          "id": "st.spl.f1",
+          "family": "F1",
+          "name": "STM32F1 Standard Peripheral Library",
+          "version": "3.6.1",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        },
+        {
+          "id": "st.spl.f2",
+          "family": "F2",
+          "name": "STM32F2 Standard Peripheral Library",
+          "version": "1.1.0",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        },
+        {
+          "id": "st.spl.f3",
+          "family": "F3",
+          "name": "STM32F3 Standard Peripheral Library",
+          "version": "1.2.0",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        },
+        {
+          "id": "st.spl.f4",
+          "family": "F4",
+          "name": "STM32F4 Standard Peripheral Library",
+          "version": "1.9.0",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        },
+        {
+          "id": "st.spl.l1",
+          "family": "L1",
+          "name": "STM32L1 Standard Peripheral Library",
+          "version": "1.3.0",
+          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
+          "size": "6.7 MB"
+        }
+      ]
+    },
+    {
+      "id": "gd",
+      "name": "GigaDevice",
+      "firmwares": []
+    },
+    {
+      "id": "nxp",
+      "name": "NXP",
+      "firmwares": []
+    },
+    {
+      "id": "wch",
+      "name": "WCH",
+      "firmwares": []
+    },
+    {
+      "id": "mm",
+      "name": "MindMotion",
+      "firmwares": []
+    },
+    {
+      "id": "artery",
+      "name": "Artery",
+      "firmwares": []
+    }
+  ]
+}

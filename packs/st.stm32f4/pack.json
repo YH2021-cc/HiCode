@@ -1,0 +1,20 @@
+{
+  "schema": "mgcode.pack/v1",
+  "id": "st.stm32f4",
+  "name": "STM32F4 Standard Peripheral Library",
+  "displayName": "STM32F4 标准外设库",
+  "version": "0.1.0",
+  "coreApi": "^0.1.0",
+  "vendor": "STMicroelectronics",
+  "description": "STM32F4 标准外设库（CMSIS + SPL + 启动文件），支持 STM32F401/F405/F407/F415/F417/F427/F429/F437/F439",
+  "size": "4.6 MB",
+  "license": "MCD-ST Liberty SW License V2 (SDK 由用户本地安装，本包不包含 SDK 源码)",
+  "activationEvents": ["onDevice:STM32F4*"],
+  "contributes": {
+    "devices": ["devices/*.json"],
+    "ip": ["ip/*.json"],
+    "clocks": ["clock/*.json"],
+    "dialects": ["sdk/dialect.json"],
+    "templates": { "root": "templates", "backends": ["spl"] }
+  }
+}

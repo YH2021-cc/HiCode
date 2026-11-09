@@ -1,0 +1,16 @@
+#ifndef MG_UART_H
+#define MG_UART_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+{%- for u in uarts %}
+void MG_{{ u.funcPrefix }}_Init(void);
+{%- endfor %}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

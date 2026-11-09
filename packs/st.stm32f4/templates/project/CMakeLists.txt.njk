@@ -1,0 +1,91 @@
+cmake_minimum_required(VERSION 3.22)
+project({{ projectName }} C ASM)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+{% if sdkMode == 'copy' %}
+# SDK copy mode: vendor files are copied into this project, no external SDK path needed
+set(SPL "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F4xx_StdPeriph_Driver")
+set(CMSIS "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS")
+set(STARTUP_FILE "${CMAKE_CURRENT_SOURCE_DIR}/{{ startupFile }}")
+{% else %}
+# SDK reference mode: use the local standard peripheral library in place
+set(MGCODE_SDK "{{ sdkPath }}" CACHE PATH "STM32F4 Standard Peripheral Library root")
+set(SPL "${MGCODE_SDK}/Libraries/STM32F4xx_StdPeriph_Driver")
+set(CMSIS "${MGCODE_SDK}/Libraries/CMSIS")
+set(STARTUP_FILE "${CMSIS}/Device/ST/STM32F4xx/Source/Templates/gcc_ride7/{{ startupFile }}")
+{% endif %}
+
+set(MGCODE_SDK_SOURCES
+    ${CMSIS}/Device/ST/STM32F4xx/Source/Templates/system_stm32f4xx.c
+    ${STARTUP_FILE}
+{% for f in splSources %}    ${SPL}/src/{{ f }}
+{% endfor %})
+
+add_executable(${PROJECT_NAME}
+{% for f in coreSources %}    {{ f }}
+{% endfor %}    ${MGCODE_SDK_SOURCES}
+)
+
+set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
+
+# 厂商库自身带有历史警告，单独静音；生成代码仍保留 -Wall -Wextra
+set_source_files_properties(${MGCODE_SDK_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+    Core/Inc
+    ${CMSIS}/Include
+    ${CMSIS}/Device/ST/STM32F4xx/Include
+    ${SPL}/inc
+)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F40_41xxx)
+
+set(CPU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
+
+target_compile_options(${PROJECT_NAME} PRIVATE ${CPU_FLAGS} -Wall -Wextra -O0 -g3)
+
+target_link_options(${PROJECT_NAME} PRIVATE
+    ${CPU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/{{ linkerFile }}
+    -specs=nano.specs -specs=nosys.specs
+    -Wl,--gc-sections
+    -Wl,--no-warn-rwx-segments
+    -Wl,-Map=${PROJECT_NAME}.map
+)
+
+{% if middleware.freertos %}
+set(MG_FREERTOS "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS")
+set(MG_FREERTOS_ROOT "${MG_FREERTOS}")
+if(EXISTS "${MG_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
+    set(MG_FREERTOS_ROOT "${MG_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
+endif()
+if(EXISTS "${MG_FREERTOS_ROOT}/tasks.c")
+    file(GLOB MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/*.c")
+    if(EXISTS "${MG_FREERTOS_ROOT}/portable/GCC/ARM_CM3/port.c")
+        list(APPEND MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/portable/GCC/ARM_CM3/port.c")
+    endif()
+{% if freertosUsePackHeap %}
+    if(EXISTS "${MG_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
+        list(APPEND MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
+    endif()
+{% endif %}
+    target_sources(${PROJECT_NAME} PRIVATE ${MG_FREERTOS_SOURCES})
+    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/include" "${MG_FREERTOS_ROOT}/portable/GCC/ARM_CM3" "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2")
+endif()
+{% if middleware.cmsisV2 %}
+if(EXISTS "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
+    target_sources(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
+    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2")
+endif()
+{% endif %}
+{% endif %}
+{% if middleware.lvgl %}
+set(MG_LVGL "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL")
+if(EXISTS "${MG_LVGL}/src")
+    file(GLOB_RECURSE MG_LVGL_SOURCES "${MG_LVGL}/src/*.c")
+    target_sources(${PROJECT_NAME} PRIVATE ${MG_LVGL_SOURCES})
+    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_LVGL}")
+endif()
+{% endif %}

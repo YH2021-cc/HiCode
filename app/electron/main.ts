@@ -1,0 +1,2780 @@
+import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
+import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { resolveProject } from '../../src/core/resolve.js';
+import { loadPack } from '../../src/core/pack.js';
+import { renderProject } from '../../src/codegen/generate.js';
+import { planSdkFiles } from '../../src/codegen/sdk.js';
+import { writeFiles } from '../../src/codegen/writer.js';
+import { flash as flashDevice } from '../../src/toolchain/flash.js';
+import { requestsForInstance } from '../shared/dma.js';
+import type { ProjectFile } from '../../src/core/types.js';
+import type {
+  AppInfo,
+  BrandInfo,
+  ClockOverrides,
+  DeviceSummary,
+  GenerateResult,
+  GuiPeripheral,
+  GuiPin,
+  GuiState,
+  InstallPackResult,
+  PackInfo,
+  NvicEntry,
+  RccConfig,
+  SysConfig,
+  ProjectPatch,
+  RecentProject,
+} from '../shared/types.js';
+
+const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
+const packsRoot = path.join(root, 'packs');
+const registryRoot = path.join(root, 'packs-registry');
+let packageDir = path.join(root, 'packages');
+const CMSIS_V2_FILES = [
+  { repo: 'ARM-software/CMSIS-FreeRTOS', ref: 'main', path: 'CMSIS/RTOS2/FreeRTOS/Source/cmsis_os2.c', dest: 'cmsis_os2.c' },
+  { repo: 'ARM-software/CMSIS-FreeRTOS', ref: 'main', path: 'CMSIS/RTOS2/FreeRTOS/Include/freertos_os2.h', dest: 'freertos_os2.h' },
+  { repo: 'ARM-software/CMSIS-FreeRTOS', ref: 'main', path: 'CMSIS/RTOS2/FreeRTOS/Include/freertos_evr.h', dest: 'freertos_evr.h' },
+  { repo: 'ARM-software/CMSIS-FreeRTOS', ref: 'main', path: 'CMSIS/RTOS2/FreeRTOS/Include/freertos_mpool.h', dest: 'freertos_mpool.h' },
+  { repo: 'ARM-software/CMSIS_5', ref: 'develop', path: 'CMSIS/RTOS2/Include/cmsis_os2.h', dest: 'cmsis_os2.h' },
+];
+
+async function fetchGithubFile(repo: string, ref: string, filePath: string): Promise<Buffer> {
+  const response = await net.fetch(`https://api.github.com/repos/${repo}/contents/${filePath}?ref=${ref}`, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+  });
+  if (!response.ok) throw new Error(`获取 ${filePath} 失败: HTTP ${response.status}`);
+  const data = (await response.json()) as { content?: string };
+  if (!data.content) throw new Error(`${filePath} 没有返回文件内容`);
+  return Buffer.from(data.content.replace(/\s/g, ''), 'base64');
+}
+
+const middlewareDir = path.join(root, 'packages', 'middleware');
+const execFileAsync = promisify(execFile);
+const workspaceRoot = process.env.MGCODE_WORKSPACE
+  ? path.resolve(process.env.MGCODE_WORKSPACE)
+  : path.join(root, 'workspace');
+
+const BRANDS: BrandInfo[] = [
+  { id: 'st', name: 'STMicroelectronics', subtitle: 'STM32 全系列', color: '#0ea5e9', available: true },
+  { id: 'gd', name: 'GigaDevice', subtitle: 'GD32 系列', color: '#22c55e', available: false },
+  { id: 'nxp', name: 'NXP', subtitle: 'LPC / i.MX RT', color: '#f59e0b', available: false },
+  { id: 'wch', name: 'WCH', subtitle: 'CH32 / CH58x', color: '#a78bfa', available: false },
+  { id: 'mm', name: 'MindMotion', subtitle: 'MM32 系列', color: '#f472b6', available: false },
+  { id: 'artery', name: 'Artery', subtitle: 'AT32 系列', color: '#38bdf8', available: false },
+];
+
+interface ProjectContext {
+  project: ProjectFile;
+  projectPath: string;
+}
+
+let ctx: ProjectContext | null = null;
+let mainWindow: BrowserWindow | null = null;
+let splashWindow: BrowserWindow | null = null;
+
+async function listPackDirs(base: string): Promise<string[]> {
+  try {
+    const entries = await readdir(base, { withFileTypes: true });
+    return entries
+      .filter((e) => e.isDirectory() && existsSync(path.join(base, e.name, 'pack.json')))
+      .map((e) => path.join(base, e.name))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+async function scanProjects(dir: string): Promise<RecentProject[]> {
+  const out: RecentProject[] = [];
+  try {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const sub = path.join(dir, entry.name);
+      let files: string[] = [];
+      try {
+        files = await readdir(sub);
+      } catch {
+        continue;
+      }
+      for (const file of files) {
+        if (!file.endsWith('.mgproj')) continue;
+        const full = path.join(sub, file);
+        try {
+          const json = JSON.parse(await readFile(full, 'utf8')) as ProjectFile;
+          const info = await stat(full);
+          out.push({
+            name: json.name,
+            path: full,
+            deviceId: json.device?.id ?? '',
+            modified: info.mtime.toISOString(),
+          });
+        } catch {
+          // 跳过损坏的工程文件
+        }
+      }
+    }
+  } catch {
+    // 目录不存在时忽略
+  }
+  return out;
+}
+
+async function appInfo(): Promise<AppInfo> {
+  const installedDirs = await listPackDirs(packsRoot);
+  const registryDirs = await listPackDirs(registryRoot);
+
+  const packs: PackInfo[] = [];
+  const devices: DeviceSummary[] = [];
+  const installedIds = new Set<string>();
+
+  for (const dir of installedDirs) {
+    const manifest = JSON.parse(await readFile(path.join(dir, 'pack.json'), 'utf8')) as {
+      id: string;
+      name?: string;
+      displayName?: string;
+      version: string;
+      vendor?: string;
+      description?: string;
+      size?: string;
+    };
+    installedIds.add(manifest.id);
+    let deviceCount = 0;
+    try {
+      const loaded = await loadPack(dir);
+      deviceCount = loaded.devices.size;
+      for (const device of loaded.devices.values()) {
+        devices.push({
+          id: device.id,
+          name: (device as { displayName?: string }).displayName ?? device.id.split('/')[1] ?? device.id,
+          family: device.family,
+          core: device.core.arch,
+          flashKB: Math.round(device.memory.flash / 1024),
+          ramKB: Math.round(device.memory.ram / 1024),
+          packages: device.packages.map((p) => p.name),
+          packId: manifest.id,
+          packName: manifest.displayName ?? manifest.name ?? manifest.id,
+          coverage: device.coverage ?? 'unknown',
+        });
+      }
+    } catch {
+      deviceCount = 0;
+    }
+    packs.push({
+      id: manifest.id,
+      name: manifest.displayName ?? manifest.name ?? manifest.id,
+      vendor: manifest.vendor ?? '',
+      version: manifest.version,
+      kind: deviceCount > 0 ? 'device' : 'middleware',
+      installed: true,
+      devices: deviceCount,
+      description: manifest.description,
+      size: manifest.size,
+    });
+  }
+
+  for (const dir of registryDirs) {
+    if (installedIds.has(path.basename(dir))) continue;
+    try {
+      const manifest = JSON.parse(await readFile(path.join(dir, 'pack.json'), 'utf8')) as {
+        id: string;
+        name?: string;
+        displayName?: string;
+        version: string;
+        vendor?: string;
+        description?: string;
+        size?: string;
+        contributes?: { devices?: string[] };
+      };
+      packs.push({
+        id: manifest.id,
+        name: manifest.displayName ?? manifest.name ?? manifest.id,
+        vendor: manifest.vendor ?? '',
+        version: manifest.version,
+        kind: (manifest.contributes?.devices?.length ?? 0) > 0 ? 'device' : 'middleware',
+        installed: false,
+        devices: 0,
+        description: manifest.description,
+        size: manifest.size,
+      });
+    } catch {
+      // 跳过损坏的包
+    }
+  }
+
+  const recents = [
+    ...(await scanProjects(path.join(root, 'examples'))),
+    ...(await scanProjects(workspaceRoot)),
+  ]
+    .sort((a, b) => b.modified.localeCompare(a.modified))
+    .slice(0, 8);
+
+  const has = (prefix: string) => packs.some((p) => p.installed && p.id.startsWith(`${prefix}.`));
+
+  return {
+    brands: BRANDS.map((b) => ({ ...b, available: has(b.id) })),
+    packs,
+    devices: devices.sort((a, b) => b.name.localeCompare(a.name)),
+    recents,
+    version: '0.1.0',
+    packageDir,
+  };
+}
+
+async function defaultSdkPath(family = 'STM32F4'): Promise<string> {
+  const suffix = family.includes('F1') ? 'F1' : family.includes('F0') ? 'F0' : 'F4';
+  const env = process.env[`MGCODE_SDK_${suffix}`];
+  if (env) return env;
+  try {
+    const downloaded = (await readFile(path.join(root, `.mgcode-sdk-${suffix}`), 'utf8')).trim();
+    if (downloaded) return downloaded;
+  } catch {
+    // 继续使用示例 SDK
+  }
+  try {
+    const sample = JSON.parse(
+      await readFile(path.join(root, 'examples/blinky/blinky.mgproj'), 'utf8'),
+    ) as ProjectFile;
+    return sample.sdk?.path ?? '';
+  } catch {
+    return '';
+  }
+}
+
+const SPL_LAYOUT: Record<string, { driver: string; device: string }> = {
+  F0: { driver: 'STM32F0xx_StdPeriph_Driver', device: 'STM32F0xx' },
+  F1: { driver: 'STM32F10x_StdPeriph_Driver', device: 'STM32F10x' },
+  F2: { driver: 'STM32F2xx_StdPeriph_Driver', device: 'STM32F2xx' },
+  F3: { driver: 'STM32F30x_StdPeriph_Driver', device: 'STM32F30x' },
+  F4: { driver: 'STM32F4xx_StdPeriph_Driver', device: 'STM32F4xx' },
+  L1: { driver: 'STM32L1xx_StdPeriph_Driver', device: 'STM32L1xx' },
+};
+
+async function savePackageDir(_dir: string) {
+  // 固件包目录固定跟随软件安装目录，不持久化绝对路径。
+  packageDir = path.join(root, 'packages');
+}
+
+async function loadPackageDirSetting() {
+  packageDir = path.join(root, 'packages');
+}
+
+async function findPackJson(dir: string): Promise<string | null> {
+  if (existsSync(path.join(dir, 'pack.json'))) return dir;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (existsSync(path.join(dir, entry.name, 'pack.json'))) {
+      return path.join(dir, entry.name);
+    }
+  }
+  return null;
+}
+
+async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
+  const pack = await loadPack(path.join(packsRoot, packId));
+  const device = pack.devices.get(deviceId);
+  if (!device) throw new Error(`器件未找到: ${deviceId}`);
+  const pkg = device.packages[0];
+  if (!pkg) throw new Error(`器件没有可用封装: ${deviceId}`);
+
+  const short = device.id.split('/')[1] ?? 'device';
+  const projectPath = path.join(workspaceRoot, short, `${short}.mgproj`);
+
+  // 从芯片选择进入一律创建空白工程；旧配置保留为 .bak，历史工程从“最近工程”打开
+  if (existsSync(projectPath)) {
+    await copyFile(
+      projectPath,
+      `${projectPath}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`,
+    );
+  }
+
+  const project: ProjectFile = {
+    schema: 'mgcode.project/v1',
+    name: short.toLowerCase(),
+    device: { id: device.id, package: pkg.name, pack: `${packId}@${pack.manifest.version}` },
+    sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family), mode: 'copy' },
+    toolchain: { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },
+    clocks: {
+      sources: { HSE: { enabled: true, freq: 8_000_000 } },
+      targets: { SYSCLK: device.core.maxClockHz },
+    },
+    pins: {},
+    peripherals: {},
+    codegen: { outputDir: 'generated', generateProject: true },
+  };
+  ctx = { project, projectPath };
+  await saveProject();
+  return getState();
+}
+
+const DEFAULT_RCC: RccConfig = { hse: 'on', lse: false, css: false, mco: 'none', mcoDiv: 1 };
+const DEFAULT_SYS: SysConfig = { vectorTable: 'flash', vectorOffset: '0x0000', debug: 'swd' };
+
+const DEFAULT_NVIC_CORE: NvicEntry[] = [
+  { name: 'Non maskable interrupt', irq: 'NMI_IRQn', enabled: true, preempt: 0, sub: 0 },
+  { name: 'Hard fault interrupt', irq: 'HardFault_IRQn', enabled: true, preempt: 0, sub: 0 },
+  { name: 'Memory management fault', irq: 'MemManage_IRQn', enabled: true, preempt: 0, sub: 0 },
+  {
+    name: 'Pre-fetch fault, memory access fault',
+    irq: 'BusFault_IRQn',
+    enabled: true,
+    preempt: 0,
+    sub: 0,
+  },
+  {
+    name: 'Undefined instruction or illegal state',
+    irq: 'UsageFault_IRQn',
+    enabled: true,
+    preempt: 0,
+    sub: 0,
+  },
+  {
+    name: 'System service call via SWI instruction',
+    irq: 'SVCall_IRQn',
+    enabled: true,
+    preempt: 0,
+    sub: 0,
+  },
+  { name: 'Debug monitor', irq: 'DebugMon_IRQn', enabled: true, preempt: 0, sub: 0 },
+  { name: 'Pendable request for system service', irq: 'PendSV_IRQn', enabled: true, preempt: 0, sub: 0 },
+];
+
+async function saveProject(): Promise<void> {
+  const { project, projectPath } = requireContext();
+  await mkdir(path.dirname(projectPath), { recursive: true });
+  await writeFile(projectPath, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+}
+
+async function openRecent(projectFile: string): Promise<GuiState> {
+  const project = JSON.parse(await readFile(projectFile, 'utf8')) as ProjectFile;
+  if (!project.sdk?.path) project.sdk = { ...project.sdk, path: await defaultSdkPath() };
+  ctx = { project, projectPath: projectFile };
+  return getState();
+}
+
+function requireContext(): ProjectContext {
+  if (!ctx) throw new Error('尚未打开工程');
+  return ctx;
+}
+
+function safeFolderName(name: string): string {
+  return name.replace(/[<>:\"/\\|?*]/g, '_').replace(/\.+$/, '').trim() || 'project';
+}
+
+function projectRootOf(project: ProjectFile, projectPath: string): string {
+  const base = path.dirname(projectPath);
+  const name = safeFolderName(project.name);
+  return path.basename(base).toLowerCase() === name.toLowerCase() ? base : path.join(base, name);
+}
+
+function outputDirOf(project: ProjectFile, projectPath: string): string {
+  return projectRootOf(project, projectPath);
+}
+
+const CATEGORY: Record<string, string> = {
+  serial: 'Connectivity',
+  spi: 'Connectivity',
+  i2c: 'Connectivity',
+  tim: 'Timers',
+  adc: 'Analog',
+  gpio: 'System Core',
+};
+
+async function getState(): Promise<GuiState> {
+  const { project, projectPath } = requireContext();
+  const resolved = await resolveProject(project, { packsRoot });
+
+  const assigned = new Map(resolved.pins.map((p) => [p.name, p]));
+  const ioPins = resolved.pkg.pins.filter((p) => p.type === 'io');
+
+  const pins: GuiPin[] = ioPins.map((p) => {
+    const current = assigned.get(p.name);
+    const candidates = [
+      ...new Set([...(p.mux ?? []).map((m) => m.signal), 'GPIO_Output', 'GPIO_Input', 'GPIO_Analog']),
+    ];
+    return {
+      name: p.name,
+      port: p.port ?? '?',
+      index: p.index ?? 0,
+      signal: current?.signal ?? null,
+      label: current?.label,
+      candidates,
+      mode: current?.mode ?? 'unused',
+      af: current?.af,
+      pull: current?.pull,
+      speed: current?.speed,
+      otype: current?.otype,
+      extiLine: current?.extiLine,
+      extiMode: current?.extiMode,
+      extiEdge: current?.extiEdge,
+      init: current?.initHigh === undefined ? undefined : current.initHigh ? 'high' : 'low',
+    };
+  });
+
+  const peripherals: GuiPeripheral[] = [];
+  for (const dev of resolved.device.peripherals) {
+    const ip = resolved.ipSpecs.get(dev.ip);
+    const inferred = dev.instance.replace(/\d+$/, '').toUpperCase();
+    const kind =
+      ip?.kind ??
+      (inferred === 'GPIO'
+        ? 'gpio'
+        : inferred === 'USART' || inferred === 'UART'
+          ? 'serial'
+          : inferred === 'SPI'
+            ? 'spi'
+            : inferred === 'I2C'
+              ? 'i2c'
+              : inferred === 'TIM'
+                ? 'tim'
+                : inferred === 'ADC'
+                  ? 'adc'
+                  : inferred === 'DAC'
+                    ? 'dac'
+                    : inferred.startsWith('I2C')
+                      ? 'i2c'
+                      : inferred.startsWith('SPI')
+                        ? 'spi'
+                        : inferred.startsWith('CAN')
+                          ? 'can'
+                          : inferred === 'ETH'
+                            ? 'eth'
+                            : inferred === 'RTC'
+                              ? 'rtc'
+                              : inferred === 'FSMC' || inferred === 'FMC'
+                                ? 'fsmc'
+                                : inferred === 'SDIO'
+                                  ? 'sdio'
+                                  : 'unknown');
+    const cfg = project.peripherals?.[dev.instance];
+    const inferredName = dev.instance.replace(/\d+$/, '').toUpperCase();
+    const fallbackSerialModes =
+      inferredName === 'USART' || inferredName === 'UART'
+        ? [
+            'Asynchronous',
+            'Single Wire (Half-Duplex)',
+            'Multiplexed',
+            'IrDA',
+            'LIN',
+            'SmartCard',
+          ].map((id) => ({ id }))
+        : [];
+    const availableModes: any[] = (ip?.modes ?? fallbackSerialModes).filter(
+      (m) => !dev.excludeModes?.includes(m.id),
+    );
+    const modeSpec: any =
+      availableModes.find((m) => m.id === cfg?.mode) ?? availableModes[0];
+    const params: Record<string, unknown> = {};
+    for (const [key, spec] of Object.entries(
+      (modeSpec?.params ?? {}) as Record<string, any>,
+    )) {
+      params[key] = spec.default;
+    }
+    Object.assign(params, cfg?.params ?? {});
+    const assignedPins = resolved.pins
+      .filter((p) => p.signal.startsWith(`${dev.instance}_`))
+      .map((p) => p.name);
+    const isF1 = resolved.device.family.startsWith('STM32F1');
+    const dmaRows = (cfg?.dma ?? []).map((row) => {
+      if (!isF1) return row;
+      const spec = requestsForInstance(dev.instance, 'STM32F1').find(
+        (item) => item.request === row.request,
+      );
+      return spec && !spec.streams.includes(row.stream)
+        ? { ...row, stream: spec.streams[0]! }
+        : row;
+    });
+    const irqRows = (
+      cfg?.irqs ??
+      (cfg?.nvic
+        ? [
+            {
+              name: `${dev.instance} global interrupt`,
+              irq: dev.irq?.[0] ?? `${dev.instance}_IRQn`,
+              enabled: cfg.nvic.enabled,
+              preempt: cfg.nvic.preempt,
+              sub: cfg.nvic.sub,
+            },
+          ]
+        : [
+            {
+              name: `${dev.instance} global interrupt`,
+              irq: dev.irq?.[0] ?? `${dev.instance}_IRQn`,
+              enabled: false,
+              preempt: 0,
+              sub: 0,
+            },
+          ])
+    ).filter(
+      (entry) =>
+        !(isF1 && entry.irq.startsWith('DMA') && !entry.irq.includes('Channel')),
+    );
+
+    peripherals.push({
+      instance: dev.instance,
+      category: CATEGORY[kind] ?? 'System Core',
+      kind,
+      active: Boolean(cfg?.mode),
+      mode: cfg?.mode,
+      modes: availableModes.map((m) => m.id),
+      params,
+      paramSpecs: Object.fromEntries(
+        Object.entries((modeSpec?.params ?? {}) as Record<string, any>).map(
+          ([key, spec]) => [
+            key,
+            { type: spec.type, values: spec.values, min: spec.min, max: spec.max, default: spec.default },
+          ],
+        ),
+      ),
+      pins: assignedPins,
+      configurable: availableModes.length > 0,
+      constants: cfg?.constants ?? [],
+      nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+      dma: dmaRows,
+      irqs: irqRows,
+    });
+  }
+
+  const pllNode = resolved.clockSpec.nodes.find((n) => n.type === 'pll');
+  const range = (min = 0, max = 0) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
+  const mParam = (pllNode?.params?.M ?? {}) as { min?: number; max?: number };
+  const nParam = (pllNode?.params?.N ?? {}) as { min?: number; max?: number };
+  const pParam = (pllNode?.params?.P ?? {}) as { values?: number[] };
+  const qParam = (pllNode?.params?.Q ?? {}) as { min?: number; max?: number };
+  const ahbNode = resolved.clockSpec.nodes.find((n) => n.id === 'AHB');
+  const apb1Node = resolved.clockSpec.nodes.find((n) => n.id === 'APB1');
+  const apb2Node = resolved.clockSpec.nodes.find((n) => n.id === 'APB2');
+
+  const errors = resolved.diagnostics.some((d) => d.severity === 'error');
+  const files = errors ? [] : renderProject(resolved).map((f) => ({ path: f.path, content: f.content }));
+  const outputDir = outputDirOf(project, projectPath);
+
+  return {
+    project: {
+      name: project.name,
+      path: projectPath,
+      deviceId: resolved.device.id,
+      deviceName:
+        (resolved.device as { displayName?: string }).displayName ??
+        resolved.device.id.split('/')[1] ??
+        resolved.device.id,
+      family: resolved.device.family,
+      packageName: resolved.pkg.name,
+      pack: project.device.pack,
+      packCoverage: resolved.device.coverage ?? 'unknown',
+      sdkPath: project.sdk.path ?? '',
+      sdkMode: project.sdk.mode ?? 'copy',
+      toolchain: project.toolchain.id === 'mdk' ? 'mdk' : 'cmake-gcc',
+      compiler: project.toolchain.compiler === 'armcc' ? 'armcc' : 'gcc',
+      heapSize: project.toolchain.heapSize ?? '0x200',
+      stackSize: project.toolchain.stackSize ?? '0x400',
+      generateUnderRoot: project.toolchain.generateUnderRoot ?? false,
+      sdkLabel: resolved.device.family.startsWith('STM32F1')
+        ? `STM32F1 StdPeriph 3.6.1（来自器件包 ${project.device.pack.split('@')[0]}）`
+        : `STM32F4 StdPeriph 1.9.0（来自器件包 ${project.device.pack.split('@')[0]}）`,
+      sdkCopyAll: project.sdk.copyAll ?? false,
+      rtosMode: project.middleware?.freertos?.enabled || (project.middleware?.rtos ?? 'none') !== 'none' ? 'cmsis-rtos-v2' : 'none',
+      middlewareConfig: {
+        freertos: {
+          enabled: project.middleware?.freertos?.enabled ?? ((project.middleware?.rtos ?? 'none') !== 'none'),
+          cmsisV2: true,
+          version: project.middleware?.freertos?.version ?? '202604.01 LTS',
+          heapSize: project.middleware?.freertos?.heapSize ?? 15360,
+          tickRate: project.middleware?.freertos?.tickRate ?? 1000,
+          maxPriorities: project.middleware?.freertos?.maxPriorities ?? 7,
+          cmsisStackSize: project.middleware?.freertos?.cmsisStackSize ?? 1024,
+          useTimers: project.middleware?.freertos?.useTimers ?? true,
+          useMutexes: project.middleware?.freertos?.useMutexes ?? true,
+          useRecursiveMutexes: project.middleware?.freertos?.useRecursiveMutexes ?? true,
+          useCountingSemaphores: project.middleware?.freertos?.useCountingSemaphores ?? true,
+          useTraceFacility: project.middleware?.freertos?.useTraceFacility ?? false,
+          checkStackOverflow: project.middleware?.freertos?.checkStackOverflow ?? true,
+          useIdleHook: project.middleware?.freertos?.useIdleHook ?? false,
+          useTickHook: project.middleware?.freertos?.useTickHook ?? false,
+          useMallocFailedHook: project.middleware?.freertos?.useMallocFailedHook ?? false,
+          maxTaskNameLen: project.middleware?.freertos?.maxTaskNameLen ?? 16,
+          minimalStackSize: project.middleware?.freertos?.minimalStackSize ?? 128,
+          queueRegistrySize: project.middleware?.freertos?.queueRegistrySize ?? 8,
+          tasks: project.middleware?.freertos?.tasks ?? [{ 'Task Name': 'defaultTask', Priority: 'osPriorityIdle', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' }],
+          queues: project.middleware?.freertos?.queues ?? [],
+          timers: project.middleware?.freertos?.timers ?? [],
+          binarySemaphores: project.middleware?.freertos?.binarySemaphores ?? [],
+          countingSemaphores: project.middleware?.freertos?.countingSemaphores ?? [],
+          mutexes: project.middleware?.freertos?.mutexes ?? [],
+          recursiveMutexes: project.middleware?.freertos?.recursiveMutexes ?? [],
+          events: project.middleware?.freertos?.events ?? [],
+          options: project.middleware?.freertos?.options ?? {},
+          includeParams: project.middleware?.freertos?.includeParams ?? { vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, vTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false },
+          userConstants: project.middleware?.freertos?.userConstants ?? [],
+        },
+        lvgl: {
+          enabled: project.middleware?.lvgl?.enabled ?? false,
+          version: project.middleware?.lvgl?.version ?? 'v8.4.0',
+          colorDepth: project.middleware?.lvgl?.colorDepth ?? 16,
+          memKB: project.middleware?.lvgl?.memKB ?? 48,
+        },
+      },
+      codegenFlags: {
+        peripheralPair: project.codegen?.peripheralPair ?? true,
+        backupGenerated: project.codegen?.backupGenerated ?? false,
+        keepUserCode: project.codegen?.keepUserCode ?? true,
+        deleteUnused: project.codegen?.deleteUnused ?? true,
+      },
+    },
+    clock: {
+      source: resolved.clock.source,
+      inputHz: resolved.clock.inputHz,
+      sysclk: resolved.clock.sysclk,
+      hclk: resolved.clock.hclk,
+      pclk1: resolved.clock.pclk1,
+      pclk2: resolved.clock.pclk2,
+      pllM: resolved.clock.pll.m,
+      pllN: resolved.clock.pll.n,
+      pllP: resolved.clock.pll.p,
+      pllQ: resolved.clock.pll.q,
+      ahbDiv: resolved.clock.ahbDiv,
+      apb1Div: resolved.clock.apb1Div,
+      apb2Div: resolved.clock.apb2Div,
+      flashLatency: resolved.clock.flashLatency,
+      usbHz: resolved.clock.usbHz,
+    },
+    clockOverrides: project.clocks?.overrides ?? {},
+    clockLimits: {
+      sysclk: Math.min(
+        Number(resolved.clockSpec.nodes.find((node) => node.id === 'SYSCLK')?.max ?? 72_000_000),
+        resolved.device.core.maxClockHz,
+      ),
+      hclk: Math.min(
+        Number(resolved.clockSpec.nodes.find((node) => node.id === 'AHB')?.max ?? 72_000_000),
+        resolved.device.core.maxClockHz,
+      ),
+      pclk1: Math.min(
+        Number(resolved.clockSpec.nodes.find((node) => node.id === 'APB1')?.max ?? 36_000_000),
+        resolved.device.core.maxClockHz,
+      ),
+      pclk2: Math.min(
+        Number(resolved.clockSpec.nodes.find((node) => node.id === 'APB2')?.max ?? 72_000_000),
+        resolved.device.core.maxClockHz,
+      ),
+      deviceMax: resolved.device.core.maxClockHz,
+    },
+    clockAllowed: {
+      m: range(mParam.min ?? 2, mParam.max ?? 63),
+      n: range(nParam.min ?? 50, nParam.max ?? 432),
+      p: pParam.values ?? [2, 4, 6, 8],
+      q: range(qParam.min ?? 2, qParam.max ?? 15),
+      ahb: ahbNode?.div ?? [1],
+      apb1: apb1Node?.div ?? [1],
+      apb2: apb2Node?.div ?? [1],
+    },
+    pins,
+    uarts: resolved.uarts.map((u) => ({
+      instance: u.instance,
+      bus: u.bus,
+      baudRate: u.baudRate,
+      tx: u.pins.tx.name,
+      rx: u.pins.rx.name,
+    })),
+    peripherals,
+    objectConfigs: (project.peripherals ?? {}) as Record<string, { mode?: string; params?: Record<string, unknown> }>,
+    nvic: {
+      priorityGroup: project.nvic?.priorityGroup ?? 4,
+      forceDma: project.nvic?.forceDma ?? true,
+      core: DEFAULT_NVIC_CORE.map((entry) => {
+        const saved = project.nvic?.core?.find((item) => item.irq === entry.irq);
+        return saved ? { ...entry, ...saved, enabled: true } : entry;
+      }),
+    },
+    rcc: { ...DEFAULT_RCC, ...(project.rcc ?? {}) },
+    sys: { ...DEFAULT_SYS, ...(project.sys ?? {}) },
+    diagnostics: resolved.diagnostics.map((d) => ({
+      severity: d.severity,
+      code: d.code,
+      message: d.message,
+    })),
+    files,
+    outputDir,
+    outputDirRel: path.relative(path.dirname(projectPath), outputDir) || '.',
+  };
+}
+
+async function createWindow(): Promise<void> {
+  const shotPath = process.env.MGCODE_SHOT;
+  const theme = process.env.MGCODE_SHOT_THEME;
+
+  mainWindow = new BrowserWindow({
+    width: 1500,
+    height: 940,
+    show: false,
+    frame: false,
+    backgroundColor: '#eef3f8',
+    autoHideMenuBar: true,
+    title: 'MGCode',
+    icon: path.join(root, 'app', 'icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  if (!shotPath) {
+    splashWindow = new BrowserWindow({
+      width: 520,
+      height: 300,
+      frame: false,
+      resizable: false,
+      show: true,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#eef3f8',
+    });
+    const splashHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
+      html,body{margin:0;height:100%;background:#eef3f8;overflow:hidden;font-family:system-ui,sans-serif}
+      .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+      svg{width:104px;height:104px;filter:drop-shadow(0 14px 24px rgba(37,99,235,.22))}
+      .bar{width:170px;height:3px;border-radius:3px;background:#dbe4f0;overflow:hidden}
+      .bar i{display:block;height:100%;width:40%;border-radius:3px;background:#2563eb;animation:s 1.1s ease-in-out infinite}
+      @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+    </style></head><body><div class="wrap">
+      <svg viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset=".55" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+      <g fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"><path d="M42 26V14M52 26V14M68 26V14M78 26V14M42 94V106M52 94V106M68 94V106M78 94V106M26 42H14M26 52H14M26 68H14M26 78H14M94 42H106M94 52H106M94 68H106M94 78H106"/></g>
+      <rect x="26" y="26" width="68" height="68" rx="18" fill="url(#g)"/>
+      <rect x="33" y="33" width="54" height="54" rx="13" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-opacity=".32"/>
+      <path d="M49 51l-9 9 9 9M71 51l9 9-9 9M65 43l-10 34" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="bar"><i></i></div>
+    </div></body></html>`;
+    void splashWindow.loadURL(
+      `data:text/html;charset=UTF-8,${encodeURIComponent(splashHtml)}`,
+    );
+  }
+
+  ipcMain.once('mg:ready', async () => {
+    const splash = splashWindow;
+    splashWindow = null;
+    if (!shotPath && mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        await mainWindow.webContents.executeJavaScript(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+        );
+      } catch {
+        // ignore paint synchronization failures
+      }
+    }
+    if (splash && !splash.isDestroyed()) {
+      await new Promise<void>((resolve) => {
+        splash.once('closed', () => resolve());
+        splash.close();
+      });
+    }
+    if (!shotPath && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_event, code, description) => {
+    console.error(`[mgcode] renderer load failed: ${code} ${description}`);
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[renderer-gone]', JSON.stringify(details));
+  });
+  mainWindow.webContents.on('console-message', (event) => {
+    if (event.level === 'error' || event.level === 'warning') {
+      console.error('[renderer-console]', `${event.message} (${event.sourceId}:${event.lineNumber})`);
+    }
+  });
+  mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
+    console.error('[preload-error]', preloadPath, error?.message ?? error);
+  });
+
+  if (shotPath) {
+    ipcMain.once('mg:ready', async () => {
+      await new Promise((r) => setTimeout(r, 700));
+      const flow = process.env.MGCODE_SHOT_FLOW ?? 'start';
+      if (flow !== 'start') {
+        await mainWindow!.webContents.executeJavaScript(`(async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const pickDropdown = async (selector, text) => {
+            const trigger = document.querySelector(selector);
+            if (!trigger) return;
+            trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            const item = [...document.querySelectorAll('.dropdown-menu.portal .dropdown-item')].find(
+              (el) => el.textContent.trim() === text,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+          };
+          if ('${flow}' === 'f4-clock') {
+            const recent = [...document.querySelectorAll('button')].find((el) =>
+              (el.textContent || '').toLowerCase().includes('stm32f407zgt6'),
+            );
+            recent?.click();
+            await sleep(1200);
+            document.querySelectorAll('.config-tab')[1]?.click();
+            await sleep(500);
+            return;
+          }
+          if ('${flow}' === 'generate-run') {
+            document.querySelectorAll('.config-tab')[2]?.click();
+            await sleep(500);
+            document.querySelector('.pm-actions .btn.primary')?.click();
+            await sleep(4000);
+            return;
+          }
+          if (['bga', 'lqfp144', 'lqfp208', 'bga216'].includes('${flow}')) {
+            const name = '${flow}' === 'bga' ? 'STM32F401CBYx' : '${flow}' === 'lqfp144' ? 'STM32F103ZET6' : '${flow}' === 'lqfp208' ? 'STM32F429BETx' : 'STM32F429NEHx';
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(input, name);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            await sleep(700);
+            document.querySelector('.home-device')?.click();
+            await sleep(1000);
+            return;
+          }
+          document.querySelector('[data-brand="st"]')?.click();
+          await sleep(600);
+          if (
+            [
+              'config',
+              'project',
+              'clock',
+              'usart',
+              'usart-on',
+              'codegen',
+              'files',
+              'chip-menu',
+              'chip-label',
+              'chip-label-set',
+              'chip-search',
+              'chip-search-lower',
+              'modal',
+              'uart-dropdown',
+              'uart-tabs',
+              'uart-dma-rx',
+              'uart-dma-stream5',
+              'uart-oversampling',
+              'uart-reset',
+              'uart4',
+              'gpio-dialog',
+              'gpio-object',
+              'iwdg',
+              'iwdg-off',
+              'wwdg',
+              'dma',
+              'dma-add',
+              'nvic',
+              'connectivity',
+              'rcc',
+              'sys',
+              'adc',
+              'adc-dma',
+              'adc-gpio',
+              'adc2',
+              'adc3',
+              'dac',
+              'dac-dma',
+              'dac-gpio',
+              'dac-nvic',
+              'pwr',
+              'bkp',
+              'flash',
+              'dropdown-audit',
+              'uart-gpio',
+              'uart-nvic',
+              'uart-irda',
+              'generic-rtc',
+              'rtc',
+              'tim1',
+              'tim6',
+              'i2c1',
+              'i2c-gpio',
+              'i2c-dma',
+              'i2c2-gpio',
+              'i2c3-gpio',
+              'can1',
+              'can2',
+              'can1-gpio',
+              'can2-gpio',
+              'fsmc',
+              'fsmc-gpio',
+              'fsmc-object',
+              'eth',
+              'eth-gpio',
+              'f407-config',
+              'f103-config',
+              'f103-rtc',
+              'f103-adc',
+              'f103-open-rtc',
+              'f103-open-adc',
+              'f103-open-i2c',
+              'f103-open-dma',
+              'f103-open-tim',
+              'f103-open-usart',
+              'spi1',
+              'spi-gpio',
+              'spi-dma',
+              'spi2-gpio',
+              'spi3-gpio',
+              'chip-body',
+              'chip-assign',
+              'chip-drag',
+              'chip-gpio',
+              'dropdown',
+            ].includes(
+              '${flow}',
+            )
+          ) {
+            document.querySelector('.home-device, .device-card')?.click();
+            await sleep(900);
+          }
+          if ('${flow}' === 'theme-menu') {
+            document.querySelector('.theme-menu-trigger')?.click();
+            await sleep(400);
+          }
+          if ('${flow}' === 'project') {
+            document.querySelectorAll('.config-tab')[2]?.click();
+            await sleep(400);
+          }
+          if ('${flow}' === 'codegen' || '${flow}' === 'files') {
+            document.querySelectorAll('.config-tab')[2]?.click();
+            await sleep(300);
+            const index = '${flow}' === 'codegen' ? 1 : 2;
+            document.querySelectorAll('.pm-nav button')[index]?.click();
+            await sleep(400);
+          }
+          if ('${flow}' === 'clock') {
+            document.querySelectorAll('.config-tab')[1]?.click();
+            await sleep(400);
+          }
+          if ('${flow}' === 'usart' || '${flow}' === 'usart-on') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if ('${flow}' === 'usart-on') {
+              await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'Asynchronous');
+            }
+          }
+          if ('${flow}' === 'dropdown') {
+            document.querySelectorAll('.config-tab')[2]?.click();
+            await sleep(400);
+            document
+              .querySelector('.field-row .dropdown-trigger')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+          }
+          if ('${flow}' === 'chip-menu' || '${flow}' === 'chip-label') {
+            const pin = document.querySelector('[data-pin="PF10"]');
+            if (pin) {
+              const rect = pin.getBoundingClientRect();
+              const options = {
+                bubbles: true,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+              };
+              if ('${flow}' === 'chip-menu') {
+                pin.dispatchEvent(new MouseEvent('click', options));
+                await sleep(500);
+              } else {
+                pin.dispatchEvent(new MouseEvent('click', options));
+                await sleep(300);
+                const option = [...document.querySelectorAll('.pin-menu button')].find((el) =>
+                  el.textContent.includes('GPIO_Output'),
+                );
+                option?.click();
+                await sleep(600);
+                pin.dispatchEvent(new MouseEvent('contextmenu', options));
+                await sleep(500);
+              }
+            }
+          }
+          if ('${flow}' === 'chip-search') {
+            const input = document.querySelector('.chip-search input');
+            if (input) {
+              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              setter.call(input, 'PF10');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(700);
+            }
+          }
+          if ('${flow}' === 'chip-search-lower') {
+            const input = document.querySelector('.chip-search input');
+            if (input) {
+              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              setter.call(input, 'pa9');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(700);
+            }
+          }
+          if ('${flow}' === 'chip-label-set') {
+            const pin = document.querySelector('[data-pin="PF10"]');
+            if (pin) {
+              const rect = pin.getBoundingClientRect();
+              const options = {
+                bubbles: true,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+              };
+              pin.dispatchEvent(new MouseEvent('click', options));
+              await sleep(300);
+              const option = [...document.querySelectorAll('.pin-menu button')].find((el) =>
+                el.textContent.includes('GPIO_Output'),
+              );
+              option?.click();
+              await sleep(600);
+              pin.dispatchEvent(new MouseEvent('contextmenu', options));
+              await sleep(400);
+              const input = document.querySelector('.label-menu input');
+              if (input) {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(input, 'LED');
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                await sleep(200);
+                const save = [...document.querySelectorAll('.label-menu button')].find(
+                  (el) => el.textContent.trim() === '保存',
+                );
+                save?.click();
+                await sleep(700);
+              }
+            }
+          }
+          if ('${flow}' === 'modal') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'Asynchronous');
+          }
+          if ('${flow}' === 'uart-dma-rx') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('DMA Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const add = [...document.querySelectorAll('.uart-pane .btn')].find((el) =>
+              el.textContent.includes('Add Request'),
+            );
+            add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const row = document.querySelector('.dma-row');
+            row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            row?.querySelector('.dropdown-trigger')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'uart-dma-stream5') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const dmaTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('DMA Settings'),
+            );
+            dmaTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const row = document.querySelector('.dma-row');
+            row?.querySelector('.dropdown-trigger')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const option = [...document.querySelectorAll('.dropdown-menu.portal .dropdown-item')].find(
+              (el) => el.textContent.trim() === 'DMA2 Stream5',
+            );
+            option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+            const nvicTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('NVIC Settings'),
+            );
+            nvicTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'uart4') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'UART4',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            document
+              .querySelector('.config-modal .uart-mode-row .dropdown-trigger')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'connectivity') {
+            document
+              .querySelectorAll('.tree-group')[3]
+              ?.querySelector('.tree-group-head')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'pwr' || '${flow}' === 'bkp' || '${flow}' === 'flash') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const label =
+              '${flow}' === 'pwr' ? 'PWR' : '${flow}' === 'bkp' ? 'BKP' : 'FLASH';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === label,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'adc' || '${flow}' === 'adc2' || '${flow}' === 'adc3' || '${flow}' === 'adc-dma' || '${flow}' === 'adc-gpio' || '${flow}' === 'dac' || '${flow}' === 'dac-dma' || '${flow}' === 'dac-gpio' || '${flow}' === 'dac-nvic') {
+            const target =
+              '${flow}' === 'dac' || '${flow}' === 'dac-dma' || '${flow}' === 'dac-gpio' || '${flow}' === 'dac-nvic'
+                ? 'DAC'
+                : '${flow}' === 'adc2'
+                  ? 'ADC2'
+                  : '${flow}' === 'adc3'
+                    ? 'ADC3'
+                    : 'ADC1';
+            const group = document.querySelectorAll('.tree-group')[1];
+            group
+              ?.querySelector('.tree-group-head')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === target,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            if ('${flow}' === 'dac-dma' || '${flow}' === 'dac-gpio' || '${flow}' === 'dac-nvic') {
+              const enable = document.querySelector('.adc-enable-row input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+              const tabName =
+                '${flow}' === 'dac-dma'
+                  ? 'DMA Settings'
+                  : '${flow}' === 'dac-nvic'
+                    ? 'NVIC Settings'
+                    : 'GPIO Settings';
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes(tabName),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+            if ('${flow}' === 'adc-dma' || '${flow}' === 'adc-gpio') {
+              const enable = document.querySelector('.adc-enable-row input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(800);
+              }
+              const tabName = '${flow}' === 'adc-dma' ? 'DMA Settings' : 'GPIO Settings';
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes(tabName),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(600);
+              if ('${flow}' === 'adc-dma') {
+                const add = [...document.querySelectorAll('.form-actions .btn')].find(
+                  (el) => el.textContent.trim() === 'Add',
+                );
+                add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+            }
+          }
+          if ('${flow}' === 'rcc' || '${flow}' === 'sys') {
+            const name = '${flow}' === 'rcc' ? 'RCC' : 'SYS';
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === name,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'nvic') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'NVIC',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(700);
+          }
+          if ('${flow}' === 'dma-add') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'DMA',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            const rows = [...document.querySelectorAll('.dma-row')];
+            rows[1]?.querySelector('.icon-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(700);
+            const add = [...document.querySelectorAll('.form-actions .btn')].find(
+              (el) => el.textContent.trim() === 'Add',
+            );
+            add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const confirm = [...document.querySelectorAll('.dma-add-bar .btn')].find(
+              (el) => el.textContent.trim() === 'Add',
+            );
+            confirm?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+          }
+          if ('${flow}' === 'dma') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'DMA',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            document.querySelector('.dma-row')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+          }
+          if ('${flow}' === 'iwdg-off') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'IWDG',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const enable = document.querySelector('.watchdog-config .generic-enable input');
+            if (enable && enable.checked) {
+              enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+          }
+          if ('${flow}' === 'iwdg' || '${flow}' === 'wwdg') {
+            const name = '${flow}' === 'iwdg' ? 'IWDG' : 'WWDG';
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === name,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const enable = document.querySelector('.watchdog-config .generic-enable input');
+            if (enable && !enable.checked) {
+              enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+            if (name === 'WWDG') {
+              const rows = [...document.querySelectorAll('.watchdog-row')];
+              const ewiBlock = rows.find((el) => el.textContent.includes('Early Wakeup Interrupt'));
+              const ewi = ewiBlock?.querySelector('input[type="checkbox"]');
+              if (ewi && !ewi.checked) {
+                ewi.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(500);
+              }
+            }
+          }
+          if ('${flow}' === 'gpio-object') {
+            const group = document.querySelectorAll('.tree-group')[0];
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'GPIO',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'gpio-dialog') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'Asynchronous');
+            const gpioTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('GPIO Settings'),
+            );
+            gpioTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            document.querySelector('.gpio-row')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'uart-reset') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const dmaTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('DMA Settings'),
+            );
+            dmaTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const reset = [...document.querySelectorAll('.uart-toolbar .btn')].find((el) =>
+              el.textContent.includes('Reset Configuration'),
+            );
+            reset?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+          }
+          if ('${flow}' === 'uart-oversampling') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const row = [...document.querySelectorAll('.uart-row')].find((el) =>
+              el.textContent.includes('Over Sampling'),
+            );
+            const trigger = row?.querySelector('.dropdown-trigger');
+            trigger?.scrollIntoView({ block: 'center' });
+            await sleep(300);
+            trigger?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'uart-nvic') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('NVIC Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'uart-tabs') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('DMA Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const add = [...document.querySelectorAll('.uart-pane .btn')].find((el) =>
+              el.textContent.includes('Add Request'),
+            );
+            add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'uart-gpio') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'Asynchronous');
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('GPIO Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+          }
+          if ('${flow}' === 'uart-irda') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'IrDA');
+            const row = [...document.querySelectorAll('.uart-row')].find((el) =>
+              el.textContent.includes('IrDA Mode'),
+            );
+            row?.querySelector('.dropdown-trigger')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'spi2-gpio' || '${flow}' === 'spi3-gpio') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const target = '${flow}' === 'spi2-gpio' ? 'SPI2' : 'SPI3';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.startsWith(target),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+            if (enable && !enable.checked) {
+              enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(700);
+            }
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('GPIO Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'f103-rtc' || '${flow}' === 'f103-adc') {
+            document.querySelector('.select-screen .icon-btn')?.click();
+            await sleep(700);
+            const recent = [...document.querySelectorAll('.recent-item')].find((el) =>
+              el.textContent.toLowerCase().includes('f103c8'),
+            );
+            recent?.click();
+            await sleep(1500);
+            const group = document.querySelectorAll('.tree-group')[2];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true }),
+            );
+            await sleep(300);
+            const target = '${flow}' === 'f103-rtc' ? 'RTC' : 'ADC1';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === target,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+          }
+          if ('${flow}' === 'f103-open-tim' || '${flow}' === 'f103-open-usart') {
+            const isTim = '${flow}' === 'f103-open-tim';
+            const group = document.querySelectorAll('.tree-group')[isTim ? 2 : 3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true }),
+            );
+            await sleep(300);
+            const target = isTim ? 'TIM1' : 'USART1';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim().startsWith(target),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            if (isTim) {
+              const body = document.querySelector('.config-modal-body');
+              if (body) body.scrollTop = body.scrollHeight;
+              await sleep(500);
+            } else {
+              await pickDropdown('.config-modal .uart-mode-row .dropdown-trigger', 'Asynchronous');
+              await sleep(900);
+            }
+          }
+          if ('${flow}' === 'f103-open-dma') {
+            const item = [...document.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'DMA',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(800);
+          }
+          if ('${flow}' === 'f103-open-i2c') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true }),
+            );
+            await sleep(300);
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === 'I2C1',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+            if (enable && !enable.checked) {
+              enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(900);
+            }
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+              el.textContent.includes('DMA Settings'),
+            );
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          if ('${flow}' === 'f103-open-rtc' || '${flow}' === 'f103-open-adc') {
+            const group = document.querySelectorAll('.tree-group')[
+              '${flow}' === 'f103-open-adc' ? 1 : 2
+            ];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true }),
+            );
+            await sleep(300);
+            const target = '${flow}' === 'f103-open-rtc' ? 'RTC' : 'ADC1';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === target,
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(900);
+          }
+          if ('${flow}' === 'f103-config') {
+            document.querySelector('[data-brand="st"]')?.click();
+            await sleep(700);
+            const device = [...document.querySelectorAll('.device-card')].find((el) =>
+              el.textContent.includes('STM32F103C8'),
+            );
+            device?.click();
+            await sleep(1400);
+          }
+          if ('${flow}' === 'f407-config') {
+            document.querySelector('[data-brand="st"]')?.click();
+            await sleep(700);
+            const device = [...document.querySelectorAll('.device-card')].find((el) =>
+              el.textContent.includes('STM32F407ZGT6'),
+            );
+            device?.click();
+            await sleep(1400);
+          }
+          if ('${flow}' === 'eth' || '${flow}' === 'eth-gpio') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === 'ETH',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if ('${flow}' === 'eth-gpio') {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(800);
+              }
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes('GPIO Settings'),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+          }
+          if ('${flow}' === 'fsmc-object') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === 'FSMC',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'fsmc' || '${flow}' === 'fsmc-gpio') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.trim() === 'FSMC',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if ('${flow}' === 'fsmc-gpio') {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(800);
+              }
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes('GPIO Settings'),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+          }
+          if ('${flow}' === 'can1' || '${flow}' === 'can2' || '${flow}' === 'can1-gpio' || '${flow}' === 'can2-gpio') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const target = '${flow}'.startsWith('can2') ? 'CAN2' : 'CAN1';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.startsWith(target),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if ('${flow}'.endsWith('-gpio')) {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes('GPIO Settings'),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
+          }
+          if (
+            '${flow}' === 'i2c1' ||
+            '${flow}' === 'i2c-gpio' ||
+            '${flow}' === 'i2c-dma' ||
+            '${flow}' === 'i2c2-gpio' ||
+            '${flow}' === 'i2c3-gpio'
+          ) {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const target =
+              '${flow}' === 'i2c2-gpio'
+                ? 'I2C2'
+                : '${flow}' === 'i2c3-gpio'
+                  ? 'I2C3'
+                  : 'I2C1';
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.startsWith(target),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if (
+              '${flow}' === 'i2c-gpio' ||
+              '${flow}' === 'i2c-dma' ||
+              '${flow}' === 'i2c2-gpio' ||
+              '${flow}' === 'i2c3-gpio'
+            ) {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+              const tabName = '${flow}' === 'i2c-dma' ? 'DMA Settings' : 'GPIO Settings';
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes(tabName),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+              if ('${flow}' === 'i2c-dma') {
+                const add = [...document.querySelectorAll('.form-actions .btn')].find(
+                  (el) => el.textContent.trim() === 'Add',
+                );
+                add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(500);
+              }
+            }
+          }
+          if ('${flow}' === 'spi1' || '${flow}' === 'spi-gpio' || '${flow}' === 'spi-dma') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.startsWith('SPI1'),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            if ('${flow}' === 'spi-gpio' || '${flow}' === 'spi-dma') {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+              const tabName = '${flow}' === 'spi-gpio' ? 'GPIO Settings' : 'DMA Settings';
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes(tabName),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+              if ('${flow}' === 'spi-dma') {
+                const add = [...document.querySelectorAll('.form-actions .btn')].find(
+                  (el) => el.textContent.trim() === 'Add',
+                );
+                add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(600);
+              }
+            }
+          }
+          if ('${flow}' === 'tim1' || '${flow}' === 'tim6') {
+            const group = document.querySelectorAll('.tree-group')[2];
+            if (!group?.querySelector('.tree-item')) {
+              group?.querySelector('.tree-group-head')?.dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+              );
+              await sleep(300);
+            }
+            const item = [...(group?.querySelectorAll('.tree-item') ?? [])].find(
+              (el) => el.textContent.startsWith('${flow}' === 'tim1' ? 'TIM1' : 'TIM6'),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'generic-rtc') {
+            const group = document.querySelectorAll('.tree-group')[2];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            const item = [...group.querySelectorAll('.tree-item')].find(
+              (el) => el.textContent.trim() === 'RTC',
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'uart-dropdown') {
+            const group = document.querySelectorAll('.tree-group')[3];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(300);
+            group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            document
+              .querySelector('.config-modal .uart-mode-row .dropdown-trigger')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'rtc') {
+            const group = document.querySelectorAll('.tree-group')[2];
+            group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+          }
+          if ('${flow}' === 'chip-body') {
+            const body = document.querySelector('.chip-body');
+            if (body) {
+              const rect = body.getBoundingClientRect();
+              const options = {
+                bubbles: true,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+                pointerId: 1,
+                button: 0,
+              };
+              body.dispatchEvent(new PointerEvent('pointerdown', options));
+              body.dispatchEvent(new PointerEvent('pointerup', options));
+              body.dispatchEvent(new MouseEvent('click', options));
+              await sleep(800);
+            }
+          }
+          if ('${flow}' === 'chip-assign') {
+            const pin = document.querySelector('[data-pin="PF10"]');
+            if (pin) {
+              const rect = pin.getBoundingClientRect();
+              pin.dispatchEvent(
+                new MouseEvent('click', {
+                  bubbles: true,
+                  clientX: rect.left + rect.width / 2,
+                  clientY: rect.top + rect.height / 2,
+                }),
+              );
+              await sleep(400);
+              const option = [...document.querySelectorAll('.pin-menu button')].find((el) =>
+                el.textContent.includes('GPIO_Output'),
+              );
+              option?.click();
+              await sleep(1400);
+            }
+          }
+          if ('${flow}' === 'chip-gpio') {
+            const pin = document.querySelector('[data-pin="PA4"]');
+            if (pin) {
+              const rect = pin.getBoundingClientRect();
+              pin.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+              await sleep(500);
+              const option = [...document.querySelectorAll('.pin-menu button')].find((el) => el.textContent.includes('GPIO_Input'));
+              option?.click();
+              await sleep(800);
+            }
+          }
+          if ('${flow}' === 'chip-drag') {
+            const svg = document.querySelector('.chip-svg');
+            if (svg) {
+              const rect = svg.getBoundingClientRect();
+              const start = {
+                bubbles: true,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+                pointerId: 2,
+                button: 0,
+              };
+              svg.dispatchEvent(new PointerEvent('pointerdown', start));
+              svg.dispatchEvent(
+                new PointerEvent('pointermove', { ...start, clientX: start.clientX + 120, clientY: start.clientY + 60 }),
+              );
+              svg.dispatchEvent(
+                new PointerEvent('pointerup', { ...start, clientX: start.clientX + 120, clientY: start.clientY + 60 }),
+              );
+              await sleep(800);
+            }
+          }
+          if ('${flow}' === 'pm') {
+            document.querySelector('.pm-button')?.click();
+            await sleep(500);
+          }
+          if ('${flow}' === 'pm-f4') {
+            document.querySelector('.pm-button')?.click();
+            await sleep(500);
+            document.querySelectorAll('.modal-tabs button')[1]?.click();
+            await sleep(500);
+            const card = [...document.querySelectorAll('.pack-card')].find((el) =>
+              el.textContent.includes('STM32F4'),
+            );
+            card?.querySelector('.btn.primary')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true }),
+            );
+            await sleep(120000);
+          }
+          if ('${flow}' === 'pm-available') {
+            document.querySelector('.pm-button')?.click();
+            await sleep(500);
+            document.querySelectorAll('.modal-tabs button')[1]?.click();
+            await sleep(400);
+          }
+          if ('${flow}' === 'pm-install') {
+            document.querySelector('.pm-button')?.click();
+            await sleep(500);
+            document.querySelectorAll('.modal-tabs button')[1]?.click();
+            await sleep(400);
+            document.querySelector('.pack-card .btn')?.click();
+            await sleep(2500);
+          }
+        })()`);
+      }
+      if (flow === 'dropdown-audit') {
+        const audit = await mainWindow!.webContents.executeJavaScript(`(async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const results = [];
+          const auditScope = async (scope) => {
+            const triggers = [...document.querySelectorAll('.dropdown-trigger')].filter((t) => !t.disabled);
+            for (const trigger of triggers) {
+              trigger.scrollIntoView({ block: 'center' });
+              await sleep(120);
+              trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(160);
+              const menu = document.querySelector('.dropdown-menu.portal');
+              const label = (trigger.textContent || '').trim().slice(0, 40);
+              if (!menu) {
+                results.push({ scope, label, error: 'menu did not open' });
+                continue;
+              }
+              const r = menu.getBoundingClientRect();
+              results.push({
+                scope,
+                label,
+                top: Math.round(r.top),
+                bottom: Math.round(r.bottom),
+                left: Math.round(r.left),
+                right: Math.round(r.right),
+                vh: window.innerHeight,
+                vw: window.innerWidth,
+                clipped:
+                  r.top < -1 ||
+                  r.left < -1 ||
+                  r.bottom > window.innerHeight + 1 ||
+                  r.right > window.innerWidth + 1,
+              });
+              window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              await sleep(90);
+            }
+          };
+
+          const group = document.querySelectorAll('.tree-group')[3];
+          group?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(300);
+          group?.querySelector('.tree-item')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(500);
+          await auditScope('uart-params');
+
+          for (const name of ['User Constants', 'NVIC Settings', 'DMA Settings', 'GPIO Settings']) {
+            const tab = [...document.querySelectorAll('.uart-tabs button')].find((b) => b.textContent.includes(name));
+            tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(400);
+            if (name === 'DMA Settings') {
+              for (let i = 0; i < 2; i += 1) {
+                const add = [...document.querySelectorAll('.uart-pane .btn')].find((el) =>
+                  el.textContent.includes('Add Request'),
+                );
+                if (!add || add.disabled) break;
+                add.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(400);
+              }
+            }
+            await auditScope('uart-' + name);
+          }
+          document.querySelector('.config-modal .icon-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(300);
+          document.querySelectorAll('.config-tab')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(500);
+          await auditScope('clock');
+          document.querySelectorAll('.config-tab')[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(500);
+          await auditScope('project');
+          document.querySelectorAll('.config-tab')[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(500);
+          const timers = document.querySelectorAll('.tree-group')[2];
+          timers?.querySelector('.tree-group-head')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(300);
+          const rtc = [...(timers?.querySelectorAll('.tree-item') ?? [])].find(
+            (el) => el.textContent.trim() === 'RTC',
+          );
+          rtc?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await sleep(500);
+          const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+          if (enable && !enable.checked) {
+            enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+          }
+          await auditScope('generic-rtc');
+          return results;
+        })()`);
+        await writeFile('app/shots/dropdown-audit.json', JSON.stringify(audit, null, 2));
+        console.log(
+          '[dropdown-audit]',
+          JSON.stringify({
+            total: audit.length,
+            clipped: (audit as { clipped?: boolean }[]).filter((x) => x.clipped).length,
+          }),
+        );
+      }
+      mainWindow!.showInactive();
+      await new Promise((r) => setTimeout(r, 500));
+      const image = await mainWindow!.webContents.capturePage();
+      await writeFile(shotPath, image.toPNG());
+      app.quit();
+    });
+  }
+
+  if (process.env.MGCODE_SMOKE) {
+    ipcMain.once('mg:ready', async () => {
+      const result = await mainWindow!.webContents.executeJavaScript(`(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        document.querySelector('[data-brand="st"]')?.click();
+        await sleep(600);
+        const device = [...document.querySelectorAll('.device-card')].find((el) =>
+          el.textContent.includes('STM32F407ZGT6'),
+        );
+        device?.click();
+        await sleep(1000);
+        const pin = document.querySelector('[data-pin="PF10"]');
+        if (pin) {
+          const rect = pin.getBoundingClientRect();
+          pin.dispatchEvent(
+            new MouseEvent('click', {
+              bubbles: true,
+              clientX: rect.left + rect.width / 2,
+              clientY: rect.top + rect.height / 2,
+            }),
+          );
+        }
+        await sleep(300);
+        const cand = [...document.querySelectorAll('.pin-menu button')].find((el) =>
+          el.textContent.includes('GPIO_Input'),
+        );
+        cand?.click();
+        await sleep(800);
+        const kv = [...document.querySelectorAll('.kv')].map((el) => el.textContent);
+        document.querySelector('.btn-generate')?.click();
+        await sleep(1800);
+        const toast = document.querySelector('.toast')?.textContent ?? null;
+        return {
+          kv,
+          pinClass: document.querySelector('[data-pin="PF10"]')?.getAttribute('class') ?? null,
+          toast,
+          flashToast: null,
+          device: document.querySelector('.device-title strong')?.textContent ?? null,
+        };
+      })()`);
+      console.log(`SMOKE_RESULT ${JSON.stringify(result)}`);
+      app.quit();
+    });
+  }
+
+  await mainWindow.loadFile(path.join(__dirname, '../dist/renderer/index.html'), {
+    query: {
+      ...(theme ? { theme } : {}),
+      ...(process.env.MGCODE_OPEN_PROJECT ? { open: process.env.MGCODE_OPEN_PROJECT } : {}),
+    },
+  });
+}
+
+app.whenReady().then(async () => {
+  ipcMain.handle('mg:info', () => appInfo());
+
+  ipcMain.handle('mg:open-device', (_event, payload: { packId: string; deviceId: string }) =>
+    openDevice(payload.packId, payload.deviceId),
+  );
+
+  ipcMain.handle('mg:open-recent', (_event, payload: { path: string }) => openRecent(payload.path));
+
+  ipcMain.handle(
+    'mg:assign-many',
+    async (_event, payload: { entries: { pin: string; signal: string | null }[] }) => {
+      const { project } = requireContext();
+      const candidate = structuredClone(project);
+      if (!candidate.pins) candidate.pins = {};
+      for (const entry of payload.entries) {
+        if (entry.signal) {
+          for (const [name, cfg] of Object.entries(candidate.pins)) {
+            if (name !== entry.pin && cfg.signal === entry.signal) delete candidate.pins[name];
+          }
+          candidate.pins[entry.pin] = { ...candidate.pins[entry.pin], signal: entry.signal };
+        } else {
+          delete candidate.pins[entry.pin];
+        }
+      }
+      try {
+        await resolveProject(candidate, { packsRoot });
+      } catch (error) {
+        throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
+      }
+      project.pins = candidate.pins;
+      await saveProject();
+      return getState();
+    },
+  );
+
+  ipcMain.handle('mg:assign', async (_event, payload: { pin: string; signal: string | null }) => {
+    const { project } = requireContext();
+    const candidate = structuredClone(project);
+    if (!candidate.pins) candidate.pins = {};
+    if (payload.signal) {
+      for (const [name, cfg] of Object.entries(candidate.pins)) {
+        if (name !== payload.pin && cfg.signal === payload.signal) delete candidate.pins[name];
+      }
+      candidate.pins[payload.pin] = { ...candidate.pins[payload.pin], signal: payload.signal };
+    } else {
+      delete candidate.pins[payload.pin];
+    }
+    try {
+      await resolveProject(candidate, { packsRoot });
+    } catch (error) {
+      throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
+    }
+    project.pins = candidate.pins;
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:update-project', async (_event, patch: ProjectPatch) => {
+    const current = requireContext();
+    const { project } = current;
+    if (patch.name) project.name = patch.name;
+    if (patch.outputDir !== undefined) project.codegen = { ...project.codegen, outputDir: patch.outputDir };
+    if (patch.sdkPath !== undefined) project.sdk.path = patch.sdkPath;
+    if (patch.sdkMode) project.sdk.mode = patch.sdkMode;
+    if (patch.sdkCopyAll !== undefined) project.sdk.copyAll = patch.sdkCopyAll;
+    if (patch.rtosMode) project.middleware = { ...project.middleware, rtos: patch.rtosMode };
+    if (patch.middleware) {
+      const previous = project.middleware ?? {};
+      const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}), cmsisV2: true };
+      const nextLvgl = { ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) };
+      project.middleware = {
+        ...previous,
+        ...patch.middleware,
+        freertos: nextFree,
+        lvgl: nextLvgl,
+        rtos: nextFree.enabled ? 'cmsis-rtos-v2' : 'none',
+      };
+    }
+    if (patch.codegenFlags) {
+      project.codegen = { ...project.codegen, ...patch.codegenFlags };
+    }
+    if (patch.toolchain) {
+      project.toolchain.id = patch.toolchain;
+      project.toolchain.compiler = patch.toolchain === 'mdk' ? 'armcc' : 'gcc';
+    }
+    if (patch.compiler) project.toolchain.compiler = patch.compiler;
+    if (patch.heapSize !== undefined) project.toolchain.heapSize = patch.heapSize;
+    if (patch.stackSize !== undefined) project.toolchain.stackSize = patch.stackSize;
+    if (patch.generateUnderRoot !== undefined) {
+      project.toolchain.generateUnderRoot = patch.generateUnderRoot;
+      project.codegen = {
+        ...project.codegen,
+        outputDir: patch.generateUnderRoot ? '.' : 'generated',
+      };
+    }
+    if (patch.projectDir) {
+      const dir = path.resolve(patch.projectDir);
+      await mkdir(dir, { recursive: true });
+      current.projectPath = path.join(dir, path.basename(current.projectPath));
+    }
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:set-label', async (_event, payload: { pin: string; label: string }) => {    const { project } = requireContext();
+    const cfg = project.pins?.[payload.pin];
+    if (!cfg) throw new Error('请先为该引脚分配功能');
+    if (payload.label.trim()) cfg.label = payload.label.trim();
+    else delete cfg.label;
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:set-rcc', async (_event, patch: Partial<RccConfig>) => {
+    const { project } = requireContext();
+    project.rcc = { ...DEFAULT_RCC, ...(project.rcc ?? {}), ...patch };
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:set-sys', async (_event, patch: Partial<SysConfig>) => {
+    const { project } = requireContext();
+    project.sys = { ...DEFAULT_SYS, ...(project.sys ?? {}), ...patch };
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle(
+    'mg:set-nvic',
+    async (_event, patch: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
+      const { project } = requireContext();
+      if (!project.nvic) project.nvic = {};
+      if (patch.priorityGroup !== undefined) project.nvic.priorityGroup = patch.priorityGroup;
+      if (patch.forceDma !== undefined) project.nvic.forceDma = patch.forceDma;
+      if (patch.core !== undefined) project.nvic.core = patch.core;
+      await saveProject();
+      return getState();
+    },
+  );
+
+  ipcMain.handle('mg:set-pin-attrs', async (_event, payload: { pin: string; patch: Record<string, unknown> }) => {
+    const { project } = requireContext();
+    const cfg = project.pins?.[payload.pin];
+    if (!cfg) throw new Error('请先为该引脚分配功能');
+    Object.assign(cfg, payload.patch);
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle(
+    'mg:set-peripheral',
+    async (
+      _event,
+      payload: { instance: string; mode: string | null; params?: Record<string, unknown> },
+    ) => {
+      const { project } = requireContext();
+      const backup = structuredClone(project);
+      if (!project.peripherals) project.peripherals = {};
+      if (payload.mode === null) {
+        delete project.peripherals[payload.instance];
+      } else {
+        const existing = project.peripherals[payload.instance];
+        project.peripherals[payload.instance] = {
+          ...existing,
+          mode: payload.mode,
+          params: { ...existing?.params, ...payload.params },
+        };
+        if (payload.instance === 'DAC') {
+          const dac = project.peripherals.DAC;
+          if (dac) {
+            const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');
+            if (!irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
+              irqs.push({
+                name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
+                irq: 'TIM6_DAC_IRQn',
+                enabled: false,
+                preempt: 0,
+                sub: 0,
+              });
+            }
+            if (dac.params?.externalTrigger) {
+              if (!irqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')) {
+                irqs.push({
+                  name: 'EXTI Line 9-5 interrupt',
+                  irq: 'EXTI9_5_IRQn',
+                  enabled: Boolean(dac.params.extiInterrupt),
+                  preempt: Number(dac.params.extiPreempt) || 0,
+                  sub: Number(dac.params.extiSub) || 0,
+                });
+              }
+            } else {
+              dac.irqs = irqs.filter((entry) => entry.irq !== 'EXTI9_5_IRQn');
+            }
+            if (dac.params?.externalTrigger) dac.irqs = irqs;
+          }
+        }
+      }
+      try {
+        const state = await getState();
+        await saveProject();
+        return state;
+      } catch (error) {
+        for (const key of Object.keys(project)) {
+          delete (project as unknown as Record<string, unknown>)[key];
+        }
+        Object.assign(project, backup);
+        throw new Error(
+          `引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'mg:set-peripheral-config',
+    async (
+      _event,
+      payload: {
+        instance: string;
+        patch: {
+          constants?: { name: string; value: string }[];
+          nvic?: { enabled: boolean; preempt: number; sub: number };
+          dma?: { request: string; stream: string; direction: string; priority: string }[];
+          irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+        };
+      },
+    ) => {
+      const { project } = requireContext();
+      const cfg = project.peripherals?.[payload.instance];
+      if (!cfg) throw new Error('请先启用该外设');
+      if (payload.patch.constants !== undefined) cfg.constants = payload.patch.constants;
+      if (payload.patch.nvic !== undefined) cfg.nvic = payload.patch.nvic;
+      if (payload.patch.dma !== undefined) {
+        cfg.dma = payload.patch.dma;
+        const usartIrq =
+          payload.instance.startsWith('ADC')
+            ? 'ADC_IRQn'
+            : payload.instance === 'DAC'
+              ? ''
+              : `${payload.instance}_IRQn`;
+        const map = new Map((cfg.irqs ?? []).map((entry) => [entry.irq, entry]));
+        if (usartIrq && !map.has(usartIrq)) {
+          map.set(usartIrq, {
+            name: `${payload.instance} global interrupt`,
+            irq: usartIrq,
+            enabled: false,
+            preempt: 0,
+            sub: 0,
+          });
+        }
+        const streams = new Set<string>();
+        for (const row of cfg.dma) {
+          if (!row.stream || row.stream === '0') continue;
+          const irq = `${row.stream.replace(' ', '_')}_IRQn`;
+          streams.add(irq);
+          if (!map.has(irq)) {
+            map.set(irq, {
+              name: `${row.stream.replace(/Stream(\d+)/, 'stream$1')} global interrupt`,
+              irq,
+              enabled: true,
+              preempt: 0,
+              sub: 0,
+            });
+          }
+        }
+        for (const key of [...map.keys()]) {
+          if (/^DMA\d+_Stream\d+_IRQn$/.test(key) && !streams.has(key)) map.delete(key);
+        }
+        cfg.irqs = [...map.values()];
+      }
+      if (payload.patch.irqs !== undefined) cfg.irqs = payload.patch.irqs;
+      await saveProject();
+      return getState();
+    },
+  );
+
+  ipcMain.handle('mg:set-clock', async (_event, overrides: ClockOverrides | null) => {
+    const { project } = requireContext();
+    if (overrides === null) {
+      if (project.clocks) delete project.clocks.overrides;
+    } else {
+      project.clocks = { ...project.clocks, overrides };
+    }
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:set-hse-frequency', async (_event, payload: { freqHz: number }) => {
+    const { project } = requireContext();
+    const freq = Math.round(payload.freqHz);
+    if (freq < 4_000_000 || freq > 16_000_000) {
+      throw new Error('HSE 输入频率必须在 4–16 MHz');
+    }
+    project.clocks = {
+      ...project.clocks,
+      sources: {
+        ...(project.clocks?.sources ?? {}),
+        HSE: { enabled: true, freq },
+      },
+    };
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('win:control', (event, action: 'minimize' | 'maximize' | 'close') => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return;
+    if (action === 'minimize') win.minimize();
+    if (action === 'maximize') {
+      if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+    }
+    if (action === 'close') win.close();
+  });
+
+  ipcMain.handle('mg:generate', async (): Promise<GenerateResult> => {
+    try {
+      const { project, projectPath } = requireContext();
+      const resolved = await resolveProject(project, { packsRoot });
+      const errors = resolved.diagnostics.filter((d) => d.severity === 'error');
+      if (errors.length > 0) {
+        return { ok: false, error: errors.map((e) => e.message).join('; ') };
+      }
+      const files = renderProject(resolved);
+      const outDir = outputDirOf(project, projectPath);
+      await saveProject();
+      const projectList = files.find((file) => file.path === 'CMakeLists.txt')?.content ?? files.find((file) => file.path === 'Project.uvprojx')?.content ?? '';
+      const neededSources = new Set(
+        [...projectList.matchAll(/(?:stm32f10x|stm32f4xx)_[a-z0-9_]+\.c|misc\.c/g)].map((match) => match[0]),
+      );
+      const vendor = await planSdkFiles(resolved, neededSources);
+      const result = await writeFiles(outDir, files, {
+        generatorVersion: '0.1.0',
+        deviceId: resolved.device.id,
+        vendor,
+        keepUser: project.codegen?.keepUserCode ?? true,
+        backupAll: project.codegen?.backupGenerated ?? false,
+        deleteUnused: project.codegen?.deleteUnused ?? true,
+      });
+      const copyMiddleware = async (enabled: boolean, sourceId: string, targetName: string) => {
+        if (!enabled) return false;
+        const source = path.join(middlewareDir, sourceId);
+        if (!existsSync(source)) return false;
+        const target = path.join(outDir, 'Middlewares', targetName);
+        await rm(target, { recursive: true, force: true });
+        await mkdir(path.dirname(target), { recursive: true });
+        await cp(source, target, { recursive: true });
+        return true;
+      };
+      const mw = project.middleware ?? {};
+      const fr = mw.freertos;
+      const lv = mw.lvgl;
+      const frVersion = (fr?.version ?? '202604.01 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
+      const frId = `freertos-${frVersion}-${fr?.cmsisV2 ? 'cmsis-v2' : 'standard'}`;
+      const frCopied = await copyMiddleware(Boolean(fr?.enabled), frId, 'FreeRTOS');
+      const lvCopied = await copyMiddleware(Boolean(lv?.enabled), `lvgl-${lv?.version ?? 'v8.4.0'}`.replace('lvgl-v', 'lvgl-'), 'LVGL');
+
+      return {
+        ok: true,
+        outDir,
+        appFiles: files.length,
+        vendorFiles: vendor.length + (frCopied ? 1 : 0) + (lvCopied ? 1 : 0),
+        statuses: result.statuses.map((s) => ({ path: s.path, status: s.status })),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('mg:flash', async () => {
+    try {
+      const { project, projectPath } = requireContext();
+      const resolved = await resolveProject(project, { packsRoot });
+      const outDir = outputDirOf(project, projectPath);
+      const artifact = path.join(outDir, 'build', `${project.name}.elf`);
+      if (!existsSync(artifact)) {
+        return { ok: false, message: '未找到固件，请先点击“生成代码”并编译' };
+      }
+      const family = resolved.device.family.toLowerCase().includes('f1') ? 'f1' : 'f4';
+      const result = await flashDevice({ artifact, family });
+      return {
+        ok: result.ok,
+        message: result.ok ? '烧录完成，板卡已复位运行' : result.output.trim().split('\n').slice(-3).join('\n'),
+      };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('mg:get-pack-catalog', async () => {
+    return JSON.parse(
+      await readFile(path.join(registryRoot, 'catalog.json'), 'utf8'),
+    ) as unknown;
+  });
+
+  ipcMain.handle('mg:get-firmware-catalog', async () => {
+    const catalog = JSON.parse(
+      await readFile(path.join(registryRoot, 'firmware-catalog.json'), 'utf8'),
+    ) as {
+      brands: Array<{
+        id: string;
+        name: string;
+        firmwares: Array<{ id: string; family: string; name: string; version: string; url: string; size?: string }>;
+      }>;
+    };
+    return {
+      brands: catalog.brands.map((brand) => ({
+        ...brand,
+        firmwares: brand.firmwares.map((firmware) => {
+          const target = path.join(packageDir, firmware.id);
+          return { ...firmware, installed: existsSync(path.join(target, 'Libraries')), path: target };
+        }),
+      })),
+    };
+  });
+
+  ipcMain.handle(
+    'mg:download-firmware',
+    async (
+      event,
+      payload: {
+        firmware: { id: string; family: string; version: string; url: string };
+        dir: string;
+      },
+    ): Promise<InstallPackResult> => {
+      const { firmware } = payload;
+      const layout = SPL_LAYOUT[firmware.family];
+      if (!layout) return { ok: false, message: `不支持的 SPL 系列: ${firmware.family}` };
+      const dir = packageDir;
+      const target = path.join(dir, firmware.id);
+      const temp = path.join(dir, `.${firmware.id}-download`);
+      const zipPath = path.join(temp, 'firmware.zip');
+      const extractDir = path.join(temp, 'extract');
+      const notify = (progress: {
+        phase: 'download' | 'extract' | 'install' | 'done';
+        percent?: number;
+        message?: string;
+      }) => {
+        try {
+          event.sender.send('mg:firmware-progress', {
+            id: firmware.id,
+            ...progress,
+          });
+        } catch {
+          // 窗口关闭时忽略
+        }
+      };
+      try {
+        await mkdir(temp, { recursive: true });
+        await savePackageDir(dir);
+        notify({ phase: 'download', percent: 2, message: '连接下载源…' });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 180_000);
+        let response: Response;
+        try {
+          response = await net.fetch(firmware.url, { signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!response.ok) return { ok: false, message: `下载失败: HTTP ${response.status}` };
+        const total = Number(response.headers.get('content-length')) || 0;
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        if (response.body) {
+          const reader = response.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            chunks.push(value);
+            received += value.byteLength;
+            const percent =
+              total > 0 ? Math.min(70, 5 + Math.round((received / total) * 65)) : undefined;
+            notify({
+              phase: 'download',
+              percent,
+              message: `${(received / 1024 / 1024).toFixed(1)} MB${
+                total > 0 ? ` / ${(total / 1024 / 1024).toFixed(1)} MB` : ''
+              }`,
+            });
+          }
+        } else {
+          chunks.push(new Uint8Array(await response.arrayBuffer()));
+          received = chunks[0]!.byteLength;
+        }
+        await writeFile(zipPath, Buffer.concat(chunks));
+        notify({ phase: 'extract', percent: 75, message: '解压固件包…' });
+        await rm(extractDir, { recursive: true, force: true });
+        await mkdir(extractDir, { recursive: true });
+        const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+        await execFileAsync('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
+        ]);
+        const rootEntry = (await readdir(extractDir, { withFileTypes: true })).find(
+          (entry) => entry.isDirectory() && existsSync(path.join(extractDir, entry.name, 'CMSIS')),
+        );
+        if (!rootEntry) return { ok: false, message: '固件包中未找到 CMSIS 目录' };
+        const repo = path.join(extractDir, rootEntry.name);
+        notify({ phase: 'install', percent: 88, message: '整理 SPL SDK 目录…' });
+        await rm(target, { recursive: true, force: true });
+        await mkdir(path.join(target, 'Libraries/CMSIS/Include'), { recursive: true });
+        await mkdir(path.join(target, 'Libraries/CMSIS/Device/ST', layout.device), {
+          recursive: true,
+        });
+        await mkdir(path.join(target, 'Libraries', layout.driver), { recursive: true });
+        await cp(path.join(repo, 'CMSIS/Include'), path.join(target, 'Libraries/CMSIS/Include'), {
+          recursive: true,
+        });
+        await cp(
+          path.join(repo, 'CMSIS/Device/ST', layout.device),
+          path.join(target, 'Libraries/CMSIS/Device/ST', layout.device),
+          { recursive: true },
+        );
+        await cp(
+          path.join(repo, layout.driver),
+          path.join(target, 'Libraries', layout.driver),
+          { recursive: true },
+        );
+        await writeFile(path.join(root, `.mgcode-sdk-${firmware.family}`), target, 'utf8');
+        await rm(temp, { recursive: true, force: true });
+        notify({ phase: 'done', percent: 100, message: '下载完成' });
+        return {
+          ok: true,
+          message: `已下载 STM32${firmware.family} SPL 到 ${target}`,
+          info: await appInfo(),
+        };
+      } catch (error) {
+        await rm(temp, { recursive: true, force: true }).catch(() => undefined);
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      }
+    },
+  );
+
+  ipcMain.handle('mg:uninstall-firmware', async (_event, payload: { id: string }) => {
+    const id = path.basename(String(payload.id));
+    if (!id || id !== payload.id) return { ok: false, message: '固件包 ID 无效' };
+    const target = path.join(packageDir, id);
+    await rm(target, { recursive: true, force: true });
+    return { ok: true, message: `已删除固件包 ${id}`, info: await appInfo() };
+  });
+
+  ipcMain.handle('mg:uninstall-middleware', async (_event, payload: { id: string }) => {
+    const id = path.basename(String(payload.id));
+    if (!id || id !== payload.id) return { ok: false, message: '中间件 ID 无效' };
+    const target = path.join(middlewareDir, id);
+    await rm(target, { recursive: true, force: true });
+    return { ok: true, message: `已删除中间件 ${id}`, info: await appInfo() };
+  });
+
+  ipcMain.handle('mg:get-installed-middleware', async () => {
+    const dir = middlewareDir;
+    try {
+      const entries = await readdir(dir, { withFileTypes: true });
+      return Object.fromEntries(
+        entries
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => [entry.name, !entry.name.includes('cmsis-v2') || existsSync(path.join(dir, entry.name, 'CMSIS_RTOS_V2', 'cmsis_os2.c'))]),
+      );
+    } catch {
+      return {};
+    }
+  });
+
+  ipcMain.handle(
+    'mg:download-middleware',
+    async (
+      event,
+      payload: { item: { id: string; name: string; version: string; url: string } },
+    ): Promise<InstallPackResult> => {
+      const { item } = payload;
+      if (!/^https?:\/\//i.test(item.url)) return { ok: false, message: '中间件下载地址无效' };
+      const middlewareRoot = middlewareDir;
+      const target = path.join(middlewareRoot, item.id);
+      const temp = path.join(middlewareRoot, `.${item.id}-download`);
+      const zipPath = path.join(temp, 'middleware.zip');
+      const extractDir = path.join(temp, 'extract');
+      const notify = (progress: { phase: 'download' | 'extract' | 'install' | 'done'; percent?: number; message?: string }) => {
+        try {
+          event.sender.send('mg:firmware-progress', { id: item.id, ...progress });
+        } catch {
+          // 窗口关闭时忽略
+        }
+      };
+      try {
+        await mkdir(temp, { recursive: true });
+        await mkdir(middlewareRoot, { recursive: true });
+        notify({ phase: 'download', percent: 2, message: '连接下载源…' });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 300_000);
+        let response: Response;
+        try {
+          response = await net.fetch(item.url, { signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!response.ok) return { ok: false, message: `下载失败: HTTP ${response.status}` };
+        const total = Number(response.headers.get('content-length')) || 0;
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        if (response.body) {
+          const reader = response.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            chunks.push(value);
+            received += value.byteLength;
+            const percent = total > 0 ? Math.min(70, 5 + Math.round((received / total) * 65)) : undefined;
+            notify({ phase: 'download', percent, message: `${(received / 1024 / 1024).toFixed(1)} MB${total > 0 ? ` / ${(total / 1024 / 1024).toFixed(1)} MB` : ''}` });
+          }
+        } else {
+          chunks.push(new Uint8Array(await response.arrayBuffer()));
+          received = chunks[0]!.byteLength;
+        }
+        await writeFile(zipPath, Buffer.concat(chunks));
+        notify({ phase: 'extract', percent: 75, message: '解压中间件…' });
+        await rm(extractDir, { recursive: true, force: true });
+        await mkdir(extractDir, { recursive: true });
+        const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+        await execFileAsync('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
+        ]);
+        const entries = await readdir(extractDir, { withFileTypes: true });
+        const onlyDir = entries.length === 1 && entries[0]?.isDirectory() ? entries[0].name : null;
+        notify({ phase: 'install', percent: 90, message: '写入 packages/middleware…' });
+        await rm(target, { recursive: true, force: true });
+        await mkdir(target, { recursive: true });
+        if (onlyDir) {
+          await cp(path.join(extractDir, onlyDir), target, { recursive: true });
+        } else {
+          await cp(extractDir, target, { recursive: true });
+        }
+        if (item.id.includes('cmsis-v2')) {
+          notify({ phase: 'install', percent: 94, message: '安装 CMSIS-RTOS v2 封装…' });
+          const cmsisDir = path.join(target, 'CMSIS_RTOS_V2');
+          await mkdir(cmsisDir, { recursive: true });
+          for (const file of CMSIS_V2_FILES) {
+            const content = await fetchGithubFile(file.repo, file.ref, file.path);
+            await writeFile(path.join(cmsisDir, file.dest), content);
+          }
+        }
+        await rm(temp, { recursive: true, force: true });
+        notify({ phase: 'done', percent: 100, message: '下载完成' });
+        return { ok: true, message: `已下载 ${item.name} ${item.version} 到 ${target}`, info: await appInfo() };
+      } catch (error) {
+        await rm(temp, { recursive: true, force: true }).catch(() => undefined);
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      }
+    },
+  );
+
+  ipcMain.handle('mg:choose-package-dir', async () => {
+    await mkdir(packageDir, { recursive: true });
+    return packageDir;
+  });
+
+  ipcMain.handle('mg:open-external', async (_event, payload: { url: string }) => {
+    if (!/^https?:\/\//i.test(payload.url)) throw new Error('只允许打开 HTTP/HTTPS 下载链接');
+    await shell.openExternal(payload.url);
+  });
+
+  ipcMain.handle('mg:open-package-dir', async () => {
+    await mkdir(packageDir, { recursive: true });
+    const error = await shell.openPath(packageDir);
+    return error || packageDir;
+  });
+
+  ipcMain.handle(
+    'mg:download-pack',
+    async (
+      _event,
+      payload: { pack: { id: string; url: string; version: string }; dir: string },
+    ): Promise<InstallPackResult> => {
+      const id = payload.pack.id.trim();
+      if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(id)) {
+        return { ok: false, message: '器件包 ID 格式不正确' };
+      }
+      const dir = packageDir;
+      try {
+        await mkdir(dir, { recursive: true });
+        await savePackageDir(dir);
+        const zipName = `${id}-${payload.pack.version}.zip`;
+        const zipPath = path.join(dir, zipName);
+        if (payload.pack.url.startsWith('bundled://')) {
+          const bundled = path.join(
+            registryRoot,
+            'downloads',
+            path.basename(payload.pack.url.replace('bundled://', '')),
+          );
+          if (!existsSync(bundled)) {
+            return { ok: false, message: `内置器件包不存在: ${bundled}` };
+          }
+          await copyFile(bundled, zipPath);
+        } else {
+          const response = await net.fetch(payload.pack.url);
+          if (!response.ok) {
+            return { ok: false, message: `下载失败: HTTP ${response.status}` };
+          }
+          await writeFile(zipPath, Buffer.from(await response.arrayBuffer()));
+        }
+        const extractDir = path.join(dir, `${id}-extract`);
+        await rm(extractDir, { recursive: true, force: true });
+        await mkdir(extractDir, { recursive: true });
+        const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+        await execFileAsync('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
+        ]);
+        const packRoot = await findPackJson(extractDir);
+        if (!packRoot) {
+          return { ok: false, message: '压缩包中没有找到 pack.json' };
+        }
+        const target = path.join(packsRoot, id);
+        await rm(target, { recursive: true, force: true });
+        await cp(packRoot, target, { recursive: true });
+        await rm(extractDir, { recursive: true, force: true });
+        return {
+          ok: true,
+          message: `已下载并安装 ${id}（${zipName} 保存在 ${dir}）`,
+          info: await appInfo(),
+        };
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      }
+    },
+  );
+
+  ipcMain.handle('mg:install-pack', async (_event, payload: { id: string }): Promise<InstallPackResult> => {
+    const id = payload.id.trim();
+
+    if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(id)) {
+      return { ok: false, message: '包 ID 格式应为 publisher.name，例如 mw.freertos' };
+    }
+    const source = path.join(registryRoot, id);
+    if (!existsSync(source)) {
+      return { ok: false, message: `本地仓库中未找到 ${id}（当前为演示仓库）` };
+    }
+    const target = path.join(packsRoot, id);
+    if (existsSync(target)) {
+      return { ok: false, message: `${id} 已安装` };
+    }
+    try {
+      await cp(source, target, { recursive: true });
+      return { ok: true, message: `已安装 ${id}`, info: await appInfo() };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('mg:open-output', async () => {
+    const { project, projectPath } = requireContext();
+    const dir = outputDirOf(project, projectPath);
+    await mkdir(dir, { recursive: true });
+    await shell.openPath(dir);
+  });
+
+  ipcMain.handle('mg:choose-directory', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择工程位置',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled) return null;
+    return result.filePaths[0] ?? null;
+  });
+
+  await loadPackageDirSetting();
+  await createWindow();
+
+  app.on('activate', async () => {
+    if (BrowserWindow.getAllWindows().length === 0) await createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

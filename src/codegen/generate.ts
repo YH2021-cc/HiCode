@@ -1,0 +1,1765 @@
+import nunjucks from 'nunjucks';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../core/types.js';
+
+export type Ownership = 'generated' | 'managed' | 'user';
+
+export interface GeneratedFile {
+  path: string;
+  ownership: Ownership;
+  content: string;
+}
+
+export interface GpioModel {
+  name: string;
+  port: string;
+  portName: string;
+  index: number;
+  pinMacro: string;
+  label?: string;
+  macro: string;
+  initHigh: boolean;
+  initLevel: string;
+  otypeMacro: string;
+  speedMacro: string;
+  pullMacro: string;
+  input?: boolean;
+  pullMode?: string;
+}
+
+export interface ExtiLineModel {
+  line: number;
+  port: string;
+  portName: string;
+  pinMacro: string;
+  pinSource: string;
+  mode: string;
+  edge: string;
+  group: string;
+  irq: string;
+  handler: string;
+}
+
+export interface ExtiGroupModel {
+  name: string;
+  irq: string;
+  lines: ExtiLineModel[];
+}
+
+export interface UartPinModel {
+  port: string;
+  portName: string;
+  index: number;
+  pinMacro: string;
+  sourceMacro: string;
+  afMacro: string;
+  signal: string;
+  af?: string;
+  otypeMacro: string;
+  speedMacro: string;
+  pullMacro: string;
+  input?: boolean;
+}
+
+interface AdcModel {
+  instance: string;
+  params: Record<string, unknown>;
+  channels: { channel: string; samplingTime: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+  irqEnabled: boolean;
+  irqHandler: string;
+  emitHandler: boolean;
+}
+
+interface DacModel {
+  instance: string;
+  params: Record<string, unknown>;
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+  irqHandler?: string;
+  emitHandler?: boolean;
+}
+
+interface SpiModel {
+  instance: string;
+  params: Record<string, unknown>;
+  pins: UartPinModel[];
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+  irqEnabled: boolean;
+}
+
+interface I2cModel {
+  instance: string;
+  params: Record<string, unknown>;
+  pins: UartPinModel[];
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+  irqEnabled: boolean;
+}
+
+interface CanModel {
+  instance: string;
+  params: Record<string, unknown>;
+  filters: {
+    bank: number;
+    mode: string;
+    scale: string;
+    id: number;
+    mask: number;
+    fifo: string;
+  }[];
+  irqEnabled: boolean;
+}
+
+interface SdioModel {
+  instance: string;
+  params: Record<string, unknown>;
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+  irqEnabled: boolean;
+}
+
+interface RtcModel {
+  params: Record<string, unknown>;
+  irqEnabled: boolean;
+}
+
+interface WdgModel {
+  iwdg?: Record<string, unknown>;
+  wwdg?: Record<string, unknown>;
+}
+
+interface CrcModel {
+  params: Record<string, unknown>;
+}
+
+interface FsmcModel {
+  id: string;
+  kind: 'nor' | 'nand' | 'pccard';
+  bank: number;
+  bankMacro: string;
+  params: Record<string, unknown>;
+}
+
+interface TimerModel {
+  instance: string;
+  bus: 'APB1' | 'APB2';
+  afMacro: string;
+  channels: number;
+  enabledChannels: number[];
+  advanced: boolean;
+  pins: UartPinModel[];
+  params: Record<string, unknown>;
+  dma: { request: string; channel: string }[];
+  irqEnabled: boolean;
+  irqHandler: string;
+  emitHandler: boolean;
+  clearDacUnderrun?: boolean;
+  prescaler: number;
+  period: number;
+  clockDivision: string;
+  counterMode: string;
+}
+
+export interface PortGroup {
+  port: string;
+  portName: string;
+  pinMacros: string[];
+}
+
+export interface UartModel {
+  instance: string;
+  /** 函数名前缀：USART1 -> UART1，遵循 MG_<模块><实例>_<动作> 规范 */
+  funcPrefix: string;
+  bus: string;
+  rccFunction: string;
+  rccMacro: string;
+  pins: UartPinModel[];
+  portGroups: PortGroup[];
+  baudRate: number;
+  wordLengthMacro: string;
+  parityMacro: string;
+  stopMacro: string;
+  flowMacro: string;
+  mode: string;
+  directionMacro: string;
+  overSampling: string;
+  clockPolarityMacro: string;
+  clockPhaseMacro: string;
+  lastBitMacro: string;
+  address: number;
+  wakeUpMacro: string;
+  irdaModeMacro: string;
+  linBreakMacro: string;
+  guardTime: number;
+  prescaler: number;
+  smartcardNackMacro: string;
+  irq: string;
+  nvic: { enabled: boolean; preempt: number; sub: number };
+  irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+  dma: { request: string; stream: string; direction: string; priority: string }[];
+}
+
+export interface ClockModel {
+  source: string;
+  inputHz: number;
+  sysclk: number;
+  hclk: number;
+  pclk1: number;
+  pclk2: number;
+  pllM: number;
+  pllN: number;
+  pllP: number;
+  pllQ: number;
+  ahbDiv: number;
+  apb1Div: number;
+  apb2Div: number;
+  flashLatency: number;
+  initRequired: boolean;
+  xtpre: number;
+  adcDiv: number;
+  usbDiv: number;
+}
+
+export interface NvicModel {
+  group: number;
+  forceDma: boolean;
+  core: { irq: string; enabled: boolean; preempt: number; sub: number }[];
+  peripheral: { irq: string; preempt: number; sub: number }[];
+}
+
+export interface CodegenModel {
+  projectName: string;
+  deviceId: string;
+  chipName: string;
+  mdkDevice: string;
+  toolchain: string;
+  packageName: string;
+  sdkPath: string;
+  sdkMode: 'copy' | 'reference';
+  clock: ClockModel;
+  nvic: NvicModel;
+  rcc: {
+    hseMacro: string;
+    lse: boolean;
+    css: boolean;
+    mcoMacro?: string;
+    mcoDivMacro?: string;
+  };
+  sys: { vectorTable: string; vectorOffset: string };
+  pinLabels: { label: string; macro: string; pinMacro: string; portName: string }[];
+  gpio: GpioModel[];
+  exti: ExtiLineModel[];
+  extiGroups: ExtiGroupModel[];
+  led?: GpioModel;
+  uarts: UartModel[];
+  timers: TimerModel[];
+  adcs: AdcModel[];
+  dacs: DacModel[];
+  spis: SpiModel[];
+  i2cs: I2cModel[];
+  cans: CanModel[];
+  sdios: SdioModel[];
+  dmaControllers: string[];
+  rtc?: RtcModel;
+  wdg?: WdgModel;
+  crc?: CrcModel;
+  fsmcs: FsmcModel[];
+  family: string;
+  startupFile: string;
+  deviceDefine: string;
+  coreSources: string[];
+  splSources: string[];
+  middleware: { freertos: boolean; cmsisV2: boolean; lvgl: boolean };
+  freertosHeap: string;
+  freertosUsePackHeap: boolean;
+  linkerFile: string;
+  linker: {
+    stackTop: string;
+    ramK: number;
+    flashK: number;
+    ccmK: number;
+    ccm: boolean;
+    heapSize: string;
+    stackSize: string;
+  };
+  d: Dialect;
+}
+
+const PULL_MACROS = {
+  none: 'GPIO_PuPd_NOPULL',
+  up: 'GPIO_PuPd_UP',
+  down: 'GPIO_PuPd_DOWN',
+} as const;
+
+const SPEED_MACROS = {
+  low: 'GPIO_Speed_2MHz',
+  medium: 'GPIO_Speed_25MHz',
+  high: 'GPIO_Speed_50MHz',
+  veryhigh: 'GPIO_Speed_100MHz',
+} as const;
+
+const OTYPE_MACROS = {
+  pushpull: 'GPIO_OType_PP',
+  opendrain: 'GPIO_OType_OD',
+} as const;
+
+export class GenerateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GenerateError';
+  }
+}
+
+function timerIrqHandler(instance: string, family: string, chip: string, flashBytes: number): string {
+  if (family.startsWith('STM32F1')) {
+    const flashKb = Math.floor(flashBytes / 1024);
+    const xl = !chip.startsWith('STM32F100') && !/^STM32F10[57]/.test(chip) && flashKb > 512;
+    if (chip.startsWith('STM32F100')) {
+      if (instance === 'TIM1') return 'TIM1_UP_TIM16_IRQHandler';
+      if (instance === 'TIM6') return 'TIM6_DAC_IRQHandler';
+      if (instance === 'TIM15') return 'TIM1_BRK_TIM15_IRQHandler';
+      if (instance === 'TIM16') return 'TIM1_UP_TIM16_IRQHandler';
+      if (instance === 'TIM17') return 'TIM1_TRG_COM_TIM17_IRQHandler';
+    } else if (xl) {
+      if (instance === 'TIM1') return 'TIM1_UP_TIM10_IRQHandler';
+      if (instance === 'TIM8') return 'TIM8_UP_TIM13_IRQHandler';
+      if (instance === 'TIM9') return 'TIM1_BRK_TIM9_IRQHandler';
+      if (instance === 'TIM10') return 'TIM1_UP_TIM10_IRQHandler';
+      if (instance === 'TIM11') return 'TIM1_TRG_COM_TIM11_IRQHandler';
+      if (instance === 'TIM12') return 'TIM8_BRK_TIM12_IRQHandler';
+      if (instance === 'TIM13') return 'TIM8_UP_TIM13_IRQHandler';
+      if (instance === 'TIM14') return 'TIM8_TRG_COM_TIM14_IRQHandler';
+    }
+    if (instance === 'TIM1') return 'TIM1_UP_IRQHandler';
+    if (instance === 'TIM8') return 'TIM8_UP_IRQHandler';
+    if (instance === 'TIM6') return 'TIM6_IRQHandler';
+    return `${instance}_IRQHandler`;
+  }
+  if (instance === 'TIM1') return 'TIM1_UP_TIM10_IRQHandler';
+  if (instance === 'TIM8') return 'TIM8_UP_TIM9_IRQHandler';
+  return `${instance}_IRQHandler`;
+}
+
+function adcIrqHandler(instance: string, family: string, chip: string): string {
+  if (family.startsWith('STM32F1')) {
+    if (chip.startsWith('STM32F100') && instance !== 'ADC3') return 'ADC1_IRQHandler';
+    return instance === 'ADC3' ? 'ADC3_IRQHandler' : 'ADC1_2_IRQHandler';
+  }
+  return 'ADC_IRQHandler';
+}
+
+function f1HasDma2(chip: string, flashBytes: number): boolean {
+  if (/^STM32F10[57]/.test(chip)) return true;
+  return flashBytes / 1024 >= 256;
+}
+
+export function buildModel(r: ResolvedProject): CodegenModel {
+  const rawSdk = r.file.sdk.path ?? process.env.MGCODE_SDK_F4 ?? '';
+  const sdkPath = expandEnv(rawSdk).replaceAll('\\', '/');
+  if (!sdkPath) {
+    throw new GenerateError(
+      '未配置标准库路径：请在工程文件 sdk.path 中填写，或设置环境变量 MGCODE_SDK_F4',
+    );
+  }
+
+  const gpio: GpioModel[] = r.pins
+    .filter((p) => p.mode === 'gpio-out' || Boolean(p.extiMode))
+    .map((p) => {
+      const label = p.label;
+      return {
+        name: p.name,
+        port: p.port,
+        portName: `GPIO${p.port}`,
+        index: p.index,
+        pinMacro: `GPIO_Pin_${p.index}`,
+        label,
+        macro: `MG_${sanitizeMacro(label ?? p.name)}`,
+        initHigh: p.initHigh === true,
+        initLevel: p.initHigh === true ? 'Bit_SET' : 'Bit_RESET',
+        otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
+        speedMacro: SPEED_MACROS[p.speed ?? 'high'],
+        pullMacro: PULL_MACROS[p.pull ?? 'none'],
+        input: p.mode !== 'gpio-out',
+        pullMode: p.pull ?? 'none',
+      };
+    });
+
+  const exti: ExtiLineModel[] = r.pins
+    .filter((p) => Boolean(p.extiMode))
+    .map((p) => {
+      const line = p.extiLine ?? p.index;
+      const group = line <= 4 ? `EXTI${line}` : line <= 9 ? 'EXTI9_5' : 'EXTI15_10';
+      return {
+        line,
+        port: p.port,
+        portName: `GPIO${p.port}`,
+        pinMacro: `GPIO_Pin_${p.index}`,
+        pinSource: `GPIO_PinSource${line}`,
+        mode: p.extiMode === 'event' ? 'EXTI_Mode_Event' : 'EXTI_Mode_Interrupt',
+        edge: p.extiEdge === 'falling' ? 'EXTI_Trigger_Falling' : p.extiEdge === 'both' ? 'EXTI_Trigger_Rising_Falling' : 'EXTI_Trigger_Rising',
+        group,
+        irq: `${group}_IRQn`,
+        handler: `${group}_IRQHandler`,
+      };
+    });
+  const extiGroups: ExtiGroupModel[] = [...new Set(exti.map((e) => e.group))].map((name) => ({
+    name,
+    irq: `${name}_IRQn`,
+    lines: exti.filter((e) => e.group === name),
+  }));
+
+  const led =
+    gpio.find((g) => !g.input && g.label?.toLowerCase().includes('led')) ?? gpio.find((g) => !g.input);
+
+  const uarts = r.uarts.map((u) => {
+    const cfg = r.file.peripherals?.[u.instance];
+    return {
+      ...buildUart(u),
+      dma: Array.isArray(cfg?.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? ''),
+              direction: String(item.direction ?? 'p2m'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+    };
+  });
+
+  const adcs: AdcModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^ADC\d+$/.test(instance) && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => {
+      const adcInstances = Object.keys(r.file.peripherals ?? {}).filter((name) =>
+        /^ADC\d+$/.test(name),
+      );
+      return {
+        instance,
+        params: cfg.params ?? {},
+        channels: Array.isArray(cfg.params?.channels)
+          ? (cfg.params.channels as { channel: string; samplingTime: string }[])
+          : [{ channel: '0', samplingTime: '3' }],
+        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        irqHandler: adcIrqHandler(instance, r.device.family, r.device.id.split('/')[1] ?? ''),
+        emitHandler:
+          instance === 'ADC1' ||
+          instance === 'ADC3' ||
+          (instance === 'ADC2' && !adcInstances.includes('ADC1')),
+        dma: Array.isArray(cfg.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? ''),
+              direction: String(item.direction ?? 'p2m'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+      };
+    });
+
+  const dacs: DacModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => instance === 'DAC' && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => {
+      const f100 = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100');
+      const tim6Enabled = r.file.peripherals?.TIM6?.mode === 'Enabled';
+      const irqHandler =
+        !r.device.family.startsWith('STM32F1') || f100 ? 'TIM6_DAC_IRQHandler' : undefined;
+      return {
+      instance,
+      params: cfg.params ?? {},
+      irqHandler,
+      emitHandler: Boolean(irqHandler) && !(f100 && tim6Enabled),
+      dma: Array.isArray(cfg.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? ''),
+              direction: String(item.direction ?? 'm2p'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+      };
+    });
+
+  const spis: SpiModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^SPI\d+$/.test(instance) && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => ({
+      instance,
+      params: cfg.params ?? {},
+      pins: r.pins
+        .filter((pin) => pin.signal.startsWith(`${instance}_`))
+        .map((pin) => ({
+          port: pin.port,
+          portName: `GPIO${pin.port}`,
+          index: pin.index,
+          pinMacro: `GPIO_Pin_${pin.index}`,
+          sourceMacro: `GPIO_PinSource${pin.index}`,
+          afMacro: /^AF\d+$/.test(pin.af ?? '') ? `GPIO_AF_${instance}` : (pin.af ?? `GPIO_AF_${instance}`),
+          af: pin.af,
+          signal: pin.signal,
+          otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
+          speedMacro: 'GPIO_Speed_100MHz',
+          pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
+        })),
+      dma: Array.isArray(cfg.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? ''),
+              direction: String(item.direction ?? 'p2m'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+    }));
+
+  const i2cs: I2cModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^I2C\d+$/.test(instance) && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => ({
+      instance,
+      params: cfg.params ?? {},
+      pins: r.pins
+        .filter((pin) => pin.signal.startsWith(`${instance}_`))
+        .map((pin) => ({
+          port: pin.port,
+          portName: `GPIO${pin.port}`,
+          index: pin.index,
+          pinMacro: `GPIO_Pin_${pin.index}`,
+          sourceMacro: `GPIO_PinSource${pin.index}`,
+          afMacro: /^AF\d+$/.test(pin.af ?? '') ? `GPIO_AF_${instance}` : (pin.af ?? `GPIO_AF_${instance}`),
+          af: pin.af,
+          signal: pin.signal,
+          otypeMacro: 'GPIO_OType_OD',
+          speedMacro: 'GPIO_Speed_100MHz',
+          pullMacro: 'GPIO_PuPd_UP',
+        })),
+      dma: Array.isArray(cfg.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? ''),
+              direction: String(item.direction ?? 'p2m'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+    }));
+
+  const cans: CanModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^CAN\d*$/.test(instance) && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => {
+      const params = cfg.params ?? {};
+      const filters = Array.isArray(params.filters)
+        ? (params.filters as Record<string, unknown>[]).map((filter, index) => ({
+            bank: Number(filter.bank ?? index),
+            mode: String(filter.mode ?? 'mask'),
+            scale: String(filter.scale ?? '32'),
+            id: Number(filter.id ?? 0),
+            mask: Number(filter.mask ?? 0),
+            fifo: String(filter.fifo ?? 'fifo0'),
+          }))
+        : params.filterEnabled
+          ? [
+              {
+                bank: Number(params.filterBank ?? 0),
+                mode: String(params.filterMode ?? 'mask'),
+                scale: String(params.filterScale ?? '32'),
+                id: Number(params.filterId ?? 0),
+                mask: Number(params.filterMask ?? 0),
+                fifo: 'fifo0',
+              },
+            ]
+          : [];
+      return {
+        instance: instance === 'CAN' ? 'CAN1' : instance,
+        params,
+        filters,
+        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      };
+    });
+
+  const sdios: SdioModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => instance === 'SDIO' && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => ({
+      instance,
+      params: cfg.params ?? {},
+      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      dma: Array.isArray(cfg.dma)
+        ? (cfg.dma as unknown[]).map((row) => {
+            const item = row as Record<string, unknown>;
+            return {
+              request: String(item.request ?? ''),
+              stream: String(item.stream ?? 'DMA2 Stream3'),
+              direction: String(item.direction ?? 'p2m'),
+              priority: String(item.priority ?? 'low'),
+            };
+          })
+        : [],
+    }));
+
+  const rtcConfig = r.file.peripherals?.RTC;
+  const rtc =
+    rtcConfig?.mode === 'Enabled'
+      ? {
+          params: rtcConfig.params ?? {},
+          irqEnabled: Boolean(
+            rtcConfig.nvic?.enabled || rtcConfig.irqs?.some((irq) => irq.enabled),
+          ),
+        }
+      : undefined;
+
+  const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')
+    .map(([id, cfg]) => {
+      const isF1 = r.device.family.startsWith('STM32F1');
+      if (id === 'FSMC_CF') {
+        return {
+          id,
+          kind: 'pccard' as const,
+          bank: 0,
+          bankMacro: 'FSMC_Bank4',
+          params: cfg.params ?? {},
+        };
+      }
+      if (/^FSMC_NAND/.test(id)) {
+        const n = Number(id.slice(-1));
+        return {
+          id,
+          kind: 'nand' as const,
+          bank: n,
+          bankMacro: isF1
+            ? `FSMC_Bank${n}_NAND`
+            : n === 1
+              ? 'FSMC_Bank2_NAND'
+              : 'FSMC_Bank3_NAND',
+          params: cfg.params ?? {},
+        };
+      }
+      const n = Number(id.slice(-1));
+      return {
+        id,
+        kind: 'nor' as const,
+        bank: n,
+        bankMacro: `FSMC_Bank1_NORSRAM${n}`,
+        params: cfg.params ?? {},
+      };
+    });
+
+  const wdg: WdgModel | undefined =
+    r.file.peripherals?.IWDG?.mode === 'Enabled' || r.file.peripherals?.WWDG?.mode === 'Enabled'
+      ? {
+          iwdg:
+            r.file.peripherals?.IWDG?.mode === 'Enabled'
+              ? (r.file.peripherals.IWDG.params ?? {})
+              : undefined,
+          wwdg:
+            r.file.peripherals?.WWDG?.mode === 'Enabled'
+              ? (r.file.peripherals.WWDG.params ?? {})
+              : undefined,
+        }
+      : undefined;
+
+  const crc: CrcModel | undefined =
+    r.file.peripherals?.CRC?.mode === 'Enabled'
+      ? { params: r.file.peripherals.CRC.params ?? {} }
+      : undefined;
+
+  const dmaControllers = [
+    ...new Set(
+      Object.values(r.file.peripherals ?? {})
+        .flatMap((cfg) => (Array.isArray(cfg.dma) ? cfg.dma : []))
+        .map((row) => String(row.stream ?? '').split(' ')[0])
+        .filter((name): name is string => typeof name === 'string' && /^DMA\d+$/.test(name)),
+    ),
+  ];
+
+  const dmaOwners = new Map<string, string[]>();
+  for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
+    for (const row of Array.isArray(cfg.dma) ? cfg.dma : []) {
+      const stream = String(row.stream ?? '');
+      if (!stream) continue;
+      const owners = dmaOwners.get(stream) ?? [];
+      owners.push(`${instance}:${String(row.request ?? '')}`);
+      dmaOwners.set(stream, owners);
+    }
+  }
+  const dmaConflicts = [...dmaOwners.entries()]
+    .filter(([, owners]) => owners.length > 1)
+    .map(([stream, owners]) => `${stream} -> ${owners.join(', ')}`);
+  if (dmaConflicts.length > 0) {
+    throw new GenerateError(`DMA 通道冲突：${dmaConflicts.join('；')}`);
+  }
+  if (
+    r.device.family.startsWith('STM32F1') &&
+    dmaControllers.includes('DMA2') &&
+    !f1HasDma2(r.device.id.split('/')[1] ?? '', r.device.memory.flash)
+  ) {
+    throw new GenerateError('当前 F1 型号没有 DMA2，请把 DMA2 请求改为 DMA1 通道');
+  }
+
+  const timers: TimerModel[] = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^TIM\d+$/.test(instance) && cfg.mode === 'Enabled')
+    .map(([instance, cfg]) => {
+      const dev = r.device.peripherals.find((p) => p.instance === instance);
+      const number = Number(instance.replace('TIM', ''));
+      const channels =
+        number === 6 || number === 7
+          ? 0
+          : number === 1 || number === 8
+            ? 4
+            : number === 9 || number === 12
+              ? 2
+              : number >= 10
+                ? 1
+                : 4;
+      const params = cfg.params ?? {};
+      const pins = r.pins
+        .filter((pin) => pin.signal.startsWith(`${instance}_`))
+        .filter((pin) => {
+          const channel = pin.signal.slice(`${instance}_CH`.length);
+          if (params[`ch${channel}Mode`] !== 'input') return true;
+          return params[`ch${channel}InputSelection`] === 'direct';
+        })
+        .map((pin) => ({
+          port: pin.port,
+          portName: `GPIO${pin.port}`,
+          index: pin.index,
+          pinMacro: `GPIO_Pin_${pin.index}`,
+          sourceMacro: `GPIO_PinSource${pin.index}`,
+          afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
+          af: pin.af,
+          signal: pin.signal,
+          input: params[`ch${pin.signal.slice(`${instance}_CH`.length)}Mode`] === 'input',
+          otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
+          speedMacro: 'GPIO_Speed_100MHz',
+          pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
+        }));
+      return {
+        instance,
+        bus: (dev?.bus === 'APB2' ? 'APB2' : 'APB1') as 'APB1' | 'APB2',
+        afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
+        channels,
+        enabledChannels: Array.from({ length: channels }, (_, i) => i + 1).filter(
+          (channel) => params[`ch${channel}Mode`] !== 'disable',
+        ),
+        advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
+        pins,
+        params,
+        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        irqHandler: timerIrqHandler(
+          instance,
+          r.device.family,
+          r.device.id.split('/')[1] ?? '',
+          r.device.memory.flash,
+        ),
+        emitHandler: !(
+          ((r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
+            instance === 'TIM16' &&
+            Boolean(r.file.peripherals?.TIM1)) ||
+          (!(r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
+            !/^STM32F10[57]/.test(r.device.id.split('/')[1] ?? '') &&
+            r.device.memory.flash / 1024 > 512 &&
+            instance === 'TIM10' &&
+            Boolean(r.file.peripherals?.TIM1)) ||
+          (!(r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
+            !/^STM32F10[57]/.test(r.device.id.split('/')[1] ?? '') &&
+            r.device.memory.flash / 1024 > 512 &&
+            instance === 'TIM13' &&
+            Boolean(r.file.peripherals?.TIM8))
+        ),
+        clearDacUnderrun:
+          (r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
+          instance === 'TIM6' &&
+          r.file.peripherals?.DAC?.mode === 'Enabled' &&
+          Boolean(
+            r.file.peripherals.DAC.params?.out1Underrun ||
+              r.file.peripherals.DAC.params?.out2Underrun,
+          ),
+        dma: Array.isArray(cfg.dma)
+          ? (cfg.dma as unknown[]).map((row) => {
+              const item = row as Record<string, unknown>;
+              const request = String(item.request ?? '');
+              return {
+                request,
+                channel: request.replace(new RegExp(`^${instance}_`), ''),
+              };
+            })
+          : [],
+        prescaler: Number(params.prescaler ?? 0),
+        period: Number(params.counterPeriod ?? 0),
+        clockDivision: String(params.clockDivision ?? '1'),
+        counterMode: String(params.counterMode ?? 'up'),
+      };
+    });
+
+  const peripheralIrqs = new Map<string, { irq: string; preempt: number; sub: number }>();
+  const forceDma = r.file.nvic?.forceDma ?? true;
+  const wwdg = r.file.peripherals?.WWDG;
+  if (wwdg?.mode === 'Enabled' && wwdg.params?.ewi) {
+    peripheralIrqs.set('WWDG_IRQn', {
+      irq: 'WWDG_IRQn',
+      preempt: Number(wwdg.params.ewiPreempt) || 0,
+      sub: Number(wwdg.params.ewiSub) || 0,
+    });
+  }
+  for (const uart of r.uarts) {
+    for (const irq of uart.irqs ?? []) {
+      const forced = forceDma && irq.irq.startsWith('DMA');
+      if (!irq.enabled && !forced) continue;
+      peripheralIrqs.set(irq.irq, {
+        irq: irq.irq,
+        preempt: irq.preempt,
+        sub: irq.sub,
+      });
+    }
+  }
+  for (const instance of ['ADC1', 'ADC2', 'ADC3', 'DAC']) {
+    const cfg = r.file.peripherals?.[instance];
+    for (const irq of cfg?.irqs ?? []) {
+      if (!irq.enabled) continue;
+      peripheralIrqs.set(irq.irq, {
+        irq: irq.irq,
+        preempt: irq.preempt,
+        sub: irq.sub,
+      });
+    }
+  }
+  const nvic: NvicModel = {
+    group: r.file.nvic?.priorityGroup ?? 4,
+    forceDma,
+    core: (r.file.nvic?.core ?? [])
+      .filter((entry) => entry.irq !== 'SysTick_IRQn')
+      .map((entry) => ({
+        irq: entry.irq,
+        enabled: true,
+        preempt: entry.preempt,
+        sub: entry.sub,
+      })),
+    peripheral: [...peripheralIrqs.values()],
+  };
+
+  if (nvic.group < 0 || nvic.group > 7) {
+    throw new GenerateError(`NVIC 优先级分组必须在 0..7，当前为 ${nvic.group}`);
+  }
+  const seenIrqs = new Set<string>();
+  for (const entry of [...nvic.core, ...nvic.peripheral]) {
+    if (entry.preempt < 0 || entry.preempt > 15 || entry.sub < 0 || entry.sub > 15) {
+      throw new GenerateError(`中断 ${entry.irq} 的优先级必须在 0..15`);
+    }
+    if (seenIrqs.has(entry.irq)) {
+      throw new GenerateError(`中断 ${entry.irq} 被重复配置`);
+    }
+    seenIrqs.add(entry.irq);
+  }
+
+  const isF1Device = r.device.family.startsWith('STM32F1');
+
+  const coreSources = [
+    'Core/Src/main.c',
+    'Core/Src/mg_clock.c',
+    'Core/Src/mg_nvic.c',
+    'Core/Src/mg_gpio.c',
+  ];
+  if (exti.length > 0 && isF1Device) coreSources.push('Core/Src/mg_exti.c');
+  if (uarts.length > 0) coreSources.push('Core/Src/mg_uart.c');
+  if (dmaControllers.length > 0) coreSources.push('Core/Src/mg_dma.c');
+  if (timers.length > 0) coreSources.push('Core/Src/mg_tim.c');
+  if (adcs.length > 0) coreSources.push('Core/Src/mg_adc.c');
+  if (dacs.length > 0) coreSources.push('Core/Src/mg_dac.c');
+  if (spis.length > 0) coreSources.push('Core/Src/mg_spi.c');
+  if (i2cs.length > 0) coreSources.push('Core/Src/mg_i2c.c');
+  if (cans.length > 0) coreSources.push('Core/Src/mg_can.c');
+  if (sdios.length > 0) coreSources.push('Core/Src/mg_sdio.c');
+  if (rtc) coreSources.push('Core/Src/mg_rtc.c');
+  if (wdg) coreSources.push('Core/Src/mg_wdg.c');
+  if (crc) coreSources.push('Core/Src/mg_crc.c');
+  if (fsmcs.length > 0) coreSources.push('Core/Src/mg_fsmc.c');
+  coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c');
+  if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/mg_freertos.c');
+
+  const splSources = isF1Device
+    ? [
+        'stm32f10x_rcc.c',
+        'stm32f10x_gpio.c',
+        'stm32f10x_usart.c',
+        'stm32f10x_tim.c',
+        'stm32f10x_flash.c',
+        'misc.c',
+      ]
+    : [
+        'stm32f4xx_rcc.c',
+        'stm32f4xx_gpio.c',
+        'stm32f4xx_usart.c',
+        'stm32f4xx_flash.c',
+        'stm32f4xx_syscfg.c',
+        'misc.c',
+      ];
+
+  if (uarts.some((u) => u.dma.length > 0)) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+  }
+
+  if (exti.length > 0) splSources.push('stm32f10x_exti.c');
+  if (timers.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
+  }
+  if (adcs.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_adc.c' : 'stm32f4xx_adc.c');
+    if (adcs.some((a) => a.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
+  }
+  if (dacs.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dac.c' : 'stm32f4xx_dac.c');
+    if (dacs.some((d) => d.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
+  }
+  if (spis.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_spi.c' : 'stm32f4xx_spi.c');
+    if (spis.some((s) => s.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
+  }
+  if (i2cs.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_i2c.c' : 'stm32f4xx_i2c.c');
+    if (i2cs.some((i) => i.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
+  }
+  if (cans.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_can.c' : 'stm32f4xx_can.c');
+  }
+  if (sdios.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_sdio.c' : 'stm32f4xx_sdio.c');
+    if (sdios.some((s) => s.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
+  }
+  if (rtc) {
+    splSources.push('stm32f4xx_pwr.c'.replace('stm32f4xx_pwr.c', r.device.family.startsWith('STM32F1') ? 'stm32f10x_pwr.c' : 'stm32f4xx_pwr.c'));
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_rtc.c' : 'stm32f4xx_rtc.c');
+    if (r.device.family.startsWith('STM32F1')) splSources.push('stm32f10x_bkp.c');
+  }
+  if (fsmcs.length > 0) {
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_fsmc.c' : 'stm32f4xx_fsmc.c');
+  }
+  if (wdg?.iwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_iwdg.c' : 'stm32f4xx_iwdg.c');
+  if (wdg?.wwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_wwdg.c' : 'stm32f4xx_wwdg.c');
+  if (crc) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_crc.c' : 'stm32f4xx_crc.c');
+
+  const chip = r.device.id.split('/')[1] ?? 'device';
+  const flashKb = Math.floor(r.device.memory.flash / 1024);
+  let deviceDefine = 'STM32F40_41xxx';
+  let startupFile = 'startup_stm32f40_41xxx.s';
+  if (isF1Device) {
+    const valueLine = chip.startsWith('STM32F100');
+    const connectivity = /^STM32F10[57]/.test(chip);
+    let density: string;
+    if (valueLine) {
+      density = flashKb <= 32 ? 'ld_vl' : flashKb <= 128 ? 'md_vl' : flashKb <= 512 ? 'hd_vl' : 'xl_vl';
+    } else if (connectivity) {
+      density = 'cl';
+    } else {
+      density = flashKb <= 32 ? 'ld' : flashKb <= 128 ? 'md' : flashKb <= 512 ? 'hd' : 'xl';
+    }
+    startupFile = `startup_stm32f10x_${density}.s`;
+    deviceDefine =
+      density === 'cl'
+        ? 'STM32F10X_CL'
+        : density.endsWith('_vl')
+          ? `STM32F10X_${density.slice(0, 2).toUpperCase()}_VL`
+          : `STM32F10X_${density.toUpperCase()}`;
+  }
+  if (!isF1Device) {
+    const series = /^STM32F(\d{3})/.exec(chip)?.[1] ?? '';
+    if (series === '401') {
+      deviceDefine = 'STM32F401xx';
+      startupFile = 'startup_stm32f401xx.s';
+    } else if (series === '427' || series === '437') {
+      deviceDefine = 'STM32F427_437xx';
+      startupFile = 'startup_stm32f427_437xx.s';
+    } else if (series === '429' || series === '439') {
+      deviceDefine = 'STM32F429_439xx';
+      startupFile = 'startup_stm32f429_439xx.s';
+    } else {
+      deviceDefine = 'STM32F40_41xxx';
+      startupFile = 'startup_stm32f40_41xxx.s';
+    }
+  }
+
+  const ramK = Math.floor(r.device.memory.ram / 1024);
+  const flashK = Math.floor(r.device.memory.flash / 1024);
+  const ccmK = Math.floor((r.device.memory.ccm ?? 0) / 1024);
+  const rcc = r.file.rcc ?? { hse: 'on', lse: false, css: false, mco: 'none', mcoDiv: 1 };
+  const mcoSources: Record<string, string> = {
+    lse: 'RCC_MCO1Source_LSE',
+    hsi: 'RCC_MCO1Source_HSI',
+    hse: 'RCC_MCO1Source_HSE',
+    pll: 'RCC_MCO1Source_PLLCLK',
+  };
+  const f1McoSources: Record<string, string> = {
+    hsi: 'RCC_MCO_HSI',
+    hse: 'RCC_MCO_HSE',
+    pll: 'RCC_MCO_PLLCLK_Div2',
+  };
+  const sys = r.file.sys ?? { vectorTable: 'flash', vectorOffset: '0x0000' };
+  const usedPinMacros = new Set<string>();
+  const pinLabels = r.pins
+    .filter((pin) => Boolean(pin.label?.trim()))
+    .map((pin) => {
+      const base = sanitizeMacro(pin.label!.trim()) || 'PIN';
+      let macro = /^[0-9]/.test(base) ? '_' + base : base;
+      let suffix = 2;
+      while (usedPinMacros.has(macro)) macro = `${base}_${suffix++}`;
+      usedPinMacros.add(macro);
+      return { label: pin.label!.trim(), macro, pinMacro: `GPIO_Pin_${pin.index}`, portName: `GPIO${pin.port}` };
+    });
+
+  return {
+    projectName: r.file.name,
+    deviceId: r.device.id,
+    chipName: chip,
+    mdkDevice: chip.replace(/(Tx|Hx|Ux|Yx|Ix)$/, ''),
+    toolchain: r.file.toolchain.id,
+    packageName: r.pkg.name,
+    sdkPath,
+    sdkMode: r.file.sdk.mode ?? 'copy',
+    pinLabels,
+    nvic,
+    rcc: {
+      hseMacro: rcc.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON',
+      lse: rcc.lse,
+      css: rcc.css,
+      mcoMacro:
+        rcc.mco === 'none'
+          ? undefined
+          : (isF1Device ? f1McoSources[rcc.mco] : mcoSources[rcc.mco]),
+      mcoDivMacro: `RCC_MCO1Div_${rcc.mcoDiv}`,
+    },
+    sys: {
+      vectorTable: sys.vectorTable === 'flash' ? 'FLASH' : 'RAM',
+      vectorOffset: sys.vectorOffset,
+    },
+    clock: {
+      source: r.clock.source,
+      inputHz: r.clock.inputHz,
+      sysclk: r.clock.sysclk,
+      hclk: r.clock.hclk,
+      pclk1: r.clock.pclk1,
+      pclk2: r.clock.pclk2,
+      pllM: r.clock.pll.m,
+      pllN: r.clock.pll.n,
+      pllP: r.clock.pll.p,
+      pllQ: r.clock.pll.q,
+      ahbDiv: r.clock.ahbDiv,
+      apb1Div: r.clock.apb1Div,
+      apb2Div: r.clock.apb2Div,
+      flashLatency: r.clock.flashLatency,
+      initRequired:
+        !(
+          rcc.hse === 'on' &&
+          r.clock.source === 'HSE' &&
+          r.clock.inputHz === 8_000_000 &&
+          r.clock.sysclk === 72_000_000
+        ) ||
+        rcc.lse ||
+        rcc.css ||
+        rcc.mco !== 'none',
+      xtpre: Number(r.file.clocks?.overrides?.xtpre ?? 1),
+      adcDiv: Number(r.file.clocks?.overrides?.adcDiv ?? 2),
+      usbDiv: Number(r.file.clocks?.overrides?.usbDiv ?? 1.5),
+    },
+    gpio,
+    exti,
+    extiGroups,
+    led,
+    uarts,
+    adcs,
+    dacs,
+    spis,
+    i2cs,
+    cans,
+    sdios,
+    dmaControllers,
+    rtc,
+    wdg,
+    crc,
+    fsmcs,
+    timers,
+    family: r.device.family,
+    startupFile,
+    deviceDefine,
+    coreSources,
+    splSources,
+    middleware: {
+      freertos: Boolean(r.file.middleware?.freertos?.enabled),
+      cmsisV2: Boolean(r.file.middleware?.freertos?.cmsisV2),
+      lvgl: Boolean(r.file.middleware?.lvgl?.enabled),
+    },
+    freertosHeap: String(r.file.middleware?.freertos?.options?.heapScheme ?? 'heap_4'),
+    freertosUsePackHeap: r.file.middleware?.freertos?.options?.useFwPackHeap !== 'Disabled',
+    linkerFile: `${chip}_FLASH.ld`,
+    linker: {
+      stackTop: `0x${(0x20000000 + r.device.memory.ram).toString(16).toUpperCase()}`,
+      ramK,
+      flashK,
+      ccmK,
+      ccm: ccmK > 0,
+      heapSize: r.file.toolchain.heapSize ?? '0x200',
+      stackSize: r.file.toolchain.stackSize ?? '0x400',
+    },
+    d: r.dialect,
+  };
+}
+
+function buildUart(u: ResolvedUart): UartModel {
+  const pinModels: UartPinModel[] = [u.pins.tx, u.pins.rx, u.pins.ck]
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .map((p) => toUartPin(u, p));
+
+  const groups = new Map<string, PortGroup>();
+  for (const p of pinModels) {
+    const g = groups.get(p.port) ?? { port: p.port, portName: p.portName, pinMacros: [] };
+    if (!g.pinMacros.includes(p.pinMacro)) g.pinMacros.push(p.pinMacro);
+    groups.set(p.port, g);
+  }
+
+  const bus = u.bus as 'APB1' | 'APB2';
+
+  return {
+    instance: u.instance,
+    funcPrefix: u.instance.replace(/^USART/, 'UART'),
+    bus,
+    rccFunction: bus === 'APB2' ? 'RCC_APB2PeriphClockCmd' : 'RCC_APB1PeriphClockCmd',
+    rccMacro: `RCC_${bus}Periph_${u.instance}`,
+    pins: pinModels,
+    portGroups: [...groups.values()],
+    baudRate: u.baudRate,
+    wordLengthMacro: u.wordLength === '9b' ? 'USART_WordLength_9b' : 'USART_WordLength_8b',
+    parityMacro:
+      u.parity === 'even'
+        ? 'USART_Parity_Even'
+        : u.parity === 'odd'
+          ? 'USART_Parity_Odd'
+          : 'USART_Parity_No',
+    stopMacro: u.stopBits === '2' ? 'USART_StopBits_2' : 'USART_StopBits_1',
+    flowMacro:
+      u.flowControl === 'rtscts'
+        ? 'USART_HardwareFlowControl_RTS_CTS'
+        : 'USART_HardwareFlowControl_None',
+    mode: u.mode,
+    directionMacro:
+      u.dataDirection === 'rx'
+        ? 'USART_Mode_Rx'
+        : u.dataDirection === 'tx'
+          ? 'USART_Mode_Tx'
+          : 'USART_Mode_Rx | USART_Mode_Tx',
+    overSampling: u.overSampling ?? '16',
+    clockPolarityMacro: u.clockPolarity === 'high' ? 'USART_CPOL_High' : 'USART_CPOL_Low',
+    clockPhaseMacro: u.clockPhase === '2edge' ? 'USART_CPHA_2Edge' : 'USART_CPHA_1Edge',
+    lastBitMacro: u.lastBit === 'enable' ? 'USART_LastBit_Enable' : 'USART_LastBit_Disable',
+    address: u.address ?? 0,
+    wakeUpMacro: u.wakeUp === 'address' ? 'USART_WakeUp_AddressMark' : 'USART_WakeUp_IdleLine',
+    irdaModeMacro: u.irdaMode === 'lowpower' ? 'USART_IrDAMode_LowPower' : 'USART_IrDAMode_Normal',
+    linBreakMacro: u.linBreak === '11b' ? 'USART_LINBreakDetectLength_11b' : 'USART_LINBreakDetectLength_10b',
+    guardTime: u.guardTime ?? 0,
+    prescaler: u.prescaler ?? 0,
+    smartcardNackMacro: u.smartcardNack === 'enable' ? 'ENABLE' : 'DISABLE',
+    irq: u.irq[0] ?? `${u.instance}_IRQn`,
+    nvic: u.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+    dma: [],
+    irqs:
+      u.irqs && u.irqs.length > 0
+        ? u.irqs
+        : u.nvic
+          ? [
+              {
+                name: `${u.instance} global interrupt`,
+                irq: u.irq[0] ?? `${u.instance}_IRQn`,
+                enabled: u.nvic.enabled,
+                preempt: u.nvic.preempt,
+                sub: u.nvic.sub,
+              },
+            ]
+          : [],
+  };
+}
+
+function toUartPin(u: ResolvedUart, p: ResolvedPin): UartPinModel {
+  return {
+    port: p.port,
+    portName: `GPIO${p.port}`,
+    index: p.index,
+    pinMacro: `GPIO_Pin_${p.index}`,
+    sourceMacro: `GPIO_PinSource${p.index}`,
+    afMacro: p.af ? `GPIO_AF_${u.instance}` : 'GPIO_AF_EVENTOUT',
+    signal: p.signal,
+    af: p.af,
+    otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
+    speedMacro: SPEED_MACROS[p.speed ?? 'veryhigh'],
+    pullMacro: PULL_MACROS[p.pull ?? 'up'],
+  };
+}
+
+function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
+  const base = readFileSync(join(templatesRoot, 'project/mdk.base.uvprojx'), 'utf8');
+  const copy = model.sdkMode === 'copy';
+  const isF1 = model.family.startsWith('STM32F1');
+  const cmsisFamily = isF1 ? 'STM32F10x' : 'STM32F4xx';
+  const driverFamily = isF1 ? 'STM32F10x_StdPeriph_Driver' : 'STM32F4xx_StdPeriph_Driver';
+  const systemSource = isF1 ? 'system_stm32f10x.c' : 'system_stm32f4xx.c';
+  const p = (value: string) => value.replaceAll('/', '\\');
+  const cmsis = copy
+    ? `.\\Drivers\\CMSIS\\Device\\ST\\${cmsisFamily}`
+    : `${p(model.sdkPath)}\\Libraries\\CMSIS\\Device\\ST\\${cmsisFamily}`;
+  const spl = copy
+    ? `.\\Drivers\\${driverFamily}`
+    : `${p(model.sdkPath)}\\Libraries\\${driverFamily}`;
+  const fileXml = (path: string, type: 1 | 2) =>
+    `            <File>\n              <FileName>${path.split(/[\\/]/).pop()}</FileName>\n              <FileType>${type}</FileType>\n              <FilePath>${path}</FilePath>\n            </File>`;
+  const groupXml = (name: string, files: string[]) =>
+    `        <Group>\n          <GroupName>${name}</GroupName>\n          <Files>\n${files
+      .map((file) => fileXml(file, file.toLowerCase().endsWith('.s') ? 2 : 1))
+      .join('\n')}\n          </Files>\n        </Group>`;
+  const coreFiles = model.coreSources.map((source) => `.\\${source.replaceAll('/', '\\')}`);
+  const startup = `.\\${model.startupFile}`;
+  const middlewareGroups: string[] = [];
+  if (model.middleware.freertos) {
+    middlewareGroups.push(
+      groupXml('FreeRTOS', [
+        '.\\Middlewares\\FreeRTOS\\tasks.c',
+        '.\\Middlewares\\FreeRTOS\\queue.c',
+        '.\\Middlewares\\FreeRTOS\\list.c',
+        '.\\Middlewares\\FreeRTOS\\timers.c',
+        '.\\Middlewares\\FreeRTOS\\event_groups.c',
+        '.\\Middlewares\\FreeRTOS\\stream_buffer.c',
+        isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3\\port.c' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F\\port.c',
+        ...(model.freertosUsePackHeap ? [`.\\Middlewares\\FreeRTOS\\portable\\MemMang\\${model.freertosHeap}.c`] : []),
+      ]),
+    );
+    if (model.middleware.cmsisV2) {
+      middlewareGroups.push(groupXml('CMSIS-RTOS2', ['.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2\\cmsis_os2.c']));
+    }
+  }
+  const groups = [
+    groupXml('Core', coreFiles),
+    groupXml('CMSIS', [`${cmsis}\\Source\\Templates\\${systemSource}`, startup]),
+    groupXml(
+      'StdPeriph',
+      model.splSources.map((source) => `${spl}\\src\\${source}`),
+    ),
+    ...middlewareGroups,
+  ].join('\n');
+  const includePath = [
+    '.\\Core\\Inc',
+    `${cmsis}\\Include`,
+    copy ? '.\\Drivers\\CMSIS\\Include' : `${p(model.sdkPath)}\\Libraries\\CMSIS\\Include`,
+    `${spl}\\inc`,
+    ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
+    ...(model.middleware.lvgl ? ['.\\Middlewares\\LVGL'] : []),
+  ].join(';');
+  const ram = `0x${(model.linker.ramK * 1024).toString(16).toUpperCase()}`;
+  const flash = `0x${(model.linker.flashK * 1024).toString(16).toUpperCase()}`;
+  return base
+    .replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${model.mdkDevice}</Device>`)
+    .replace(/<PackID>[\s\S]*?<\/PackID>/, `<PackID>${isF1 ? 'Keil.STM32F1xx_DFP.2.4.1' : 'Keil.STM32F4xx_DFP.3.1.1'}</PackID>`)
+    .replace(
+      /<Cpu>[\s\S]*?<\/Cpu>/,
+      `<Cpu>IRAM(0x20000000,${ram}) IROM(0x08000000,${flash}) CPUTYPE("${isF1 ? 'Cortex-M3' : 'Cortex-M4'}") CLOCK(8000000) ELITTLE</Cpu>`,
+    )
+    .replace(/<FlashDriverDll>[\s\S]*?<\/FlashDriverDll>/, '<FlashDriverDll></FlashDriverDll>')
+    .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${model.projectName}</OutputName>`)
+    .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>.\\build\\</OutputDirectory>')
+    .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>.\\build\\</ListingPath>')
+    .replace(/<CreateHexFile>[\s\S]*?<\/CreateHexFile>/, '<CreateHexFile>1</CreateHexFile>')
+    .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>${includePath}</IncludePath>`)
+    .replace(
+      /<Define>[\s\S]*?<\/Define>/,
+      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine}</Define>`,
+    )
+    .replace(/<Groups>[\s\S]*?<\/Groups>/, `<Groups>\n${groups}\n      </Groups>`)
+    .replaceAll('STM32F103C8', model.mdkDevice)
+    .replaceAll('stm32f10x.h', isF1 ? 'stm32f10x.h' : 'stm32f4xx.h')
+    .replaceAll('STM32F103xx.svd', isF1 ? 'STM32F103xx.svd' : 'STM32F4xx.svd');
+}
+
+
+function cIdent(value: unknown, fallback: string): string {
+  const base = String(value ?? '').replace(/[^A-Za-z0-9_]/g, '_');
+  return /^[A-Za-z_]/.test(base) ? base : fallback;
+}
+
+function numberValue(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function renderFreeRtos(r: ResolvedProject): { header: string; source: string } {
+  const fr = r.file.middleware?.freertos;
+  const configuredTasks = (fr?.tasks ?? []) as Array<Record<string, unknown>>;
+  const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: 'osPriorityIdle', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
+  const tasks = configuredTasks.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')
+    ? configuredTasks
+    : [defaultTask, ...configuredTasks];
+  const queues = (fr?.queues ?? []) as Array<Record<string, unknown>>;
+  const timers = (fr?.timers ?? []) as Array<Record<string, unknown>>;
+  const binaries = (fr?.binarySemaphores ?? []) as Array<Record<string, unknown>>;
+  const countings = (fr?.countingSemaphores ?? []) as Array<Record<string, unknown>>;
+  const mutexes = (fr?.mutexes ?? []) as Array<Record<string, unknown>>;
+  const recursive = (fr?.recursiveMutexes ?? []) as Array<Record<string, unknown>>;
+  const events = (fr?.events ?? []) as Array<Record<string, unknown>>;
+  const handles: string[] = [];
+  const defines: string[] = [];
+  const creates: string[] = [];
+  const weak: string[] = [];
+  const prototypes = new Set<string>();
+  const itemBytes: Record<string, number> = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
+
+  const nameOf = (row: Record<string, unknown>, fallback: string) => cIdent(row['Task Name'] ?? row['Queue Name'] ?? row['Timer Name'] ?? row['Semaphore Name'] ?? row['Mutex Name'] ?? row['Event flags Name'], fallback);
+  const allocationOf = (row: Record<string, unknown>) => String(row.Allocation ?? 'Dynamic');
+
+  tasks.forEach((row, index) => {
+    const id = nameOf(row, `task${index + 1}`);
+    const handle = `${id}Handle`;
+    const entry = cIdent(row['Entry Function'], `Start${id}`);
+    prototypes.add(`void ${entry}(void *argument);`);
+    const stackWords = numberValue(row['Stack Size (Words)'], 128);
+    handles.push(`extern osThreadId_t ${handle};`);
+    defines.push(`osThreadId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static'
+      ? [`    static uint64_t ${id}_stack[${stackWords}];`, `    static uint32_t ${id}_cb[24];`]
+      : [];
+    creates.push([
+      `    {\n`, ...staticLines.map((line) => `${line}\n`),
+      `        osThreadAttr_t attr = { .name = ${JSON.stringify(String(row['Task Name'] ?? id))}, .priority = ${String(row.Priority ?? 'osPriorityNormal')}, .stack_size = ${stackWords * 4}U };
+`,
+      allocationOf(row) === 'Static' ? `        attr.stack_mem = ${id}_stack; attr.stack_size = sizeof(${id}_stack); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `        ${handle} = osThreadNew(${entry}, NULL, &attr);\n    }`, `    `,
+    ].join(''));
+    if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
+      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  for (;;) { osDelay(1000U); }\n}`);
+    }
+  });
+
+  queues.forEach((row, index) => {
+    const id = nameOf(row, `queue${index + 1}`);
+    const handle = `${id}Handle`;
+    const size = numberValue(row['Queue Size'], 16);
+    const bytes = itemBytes[String(row['Item Size'] ?? 'uint16_t')] ?? 2;
+    handles.push(`extern osMessageQueueId_t ${handle};`);
+    defines.push(`osMessageQueueId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint8_t ${id}_buffer[${Math.max(1, size * bytes)}];`, `    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([
+      `    {\n`, ...staticLines.map((line) => `${line}\n`),
+      `        osMessageQueueAttr_t attr = { .name = ${JSON.stringify(String(row['Queue Name'] ?? id))} };\n`,
+      allocationOf(row) === 'Static' ? `        attr.mq_mem = ${id}_buffer; attr.mq_size = sizeof(${id}_buffer); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `        ${handle} = osMessageQueueNew(${size}U, ${bytes}U, &attr);\n    }\n`, `    `,
+    ].join(''));
+  });
+
+  timers.forEach((row, index) => {
+    const id = nameOf(row, `timer${index + 1}`);
+    const handle = `${id}Handle`;
+    const callback = cIdent(row.Callback, `Callback${index + 1}`);
+    prototypes.add(`void ${callback}(void *argument);`);
+    handles.push(`extern osTimerId_t ${handle};`);
+    defines.push(`osTimerId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([
+      `    {\n`, ...staticLines.map((line) => `${line}\n`),
+      `        osTimerAttr_t attr = { .name = ${JSON.stringify(String(row['Timer Name'] ?? id))} };\n`,
+      allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `        ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &attr);\n    }\n`, `    `,
+    ].join(''));
+    if (String(row['Code Generation Option'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${callback}(`))) {
+      weak.push(`void ${callback}(void *argument)\n{\n  (void)argument;\n}`);
+    }
+  });
+
+  binaries.forEach((row, index) => {
+    const id = nameOf(row, `binary${index + 1}`);
+    const handle = `${id}Handle`;
+    const initial = String(row['Initial State'] ?? 'Available') === 'Depleted' ? 0 : 1;
+    handles.push(`extern osSemaphoreId_t ${handle};`);
+    defines.push(`osSemaphoreId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(1U, ${initial}U, &attr);\n    }\n`, `    `].join(''));
+  });
+
+  countings.forEach((row, index) => {
+    const id = nameOf(row, `counting${index + 1}`);
+    const handle = `${id}Handle`;
+    const max = numberValue(row['Max Count'], 1);
+    const initial = Math.min(max, numberValue(row['Initial Count'], 0));
+    handles.push(`extern osSemaphoreId_t ${handle};`);
+    defines.push(`osSemaphoreId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(${max}U, ${initial}U, &attr);\n    }\n`, `    `].join(''));
+  });
+
+  const mutexList = [...mutexes.map((row, i) => ({ row, id: nameOf(row, `mutex${i + 1}`), recursive: false })), ...recursive.map((row, i) => ({ row, id: nameOf(row, `recursiveMutex${i + 1}`), recursive: true }))];
+  mutexList.forEach(({ row, id, recursive: isRecursive }) => {
+    const handle = `${id}Handle`;
+    handles.push(`extern osMutexId_t ${handle};`);
+    defines.push(`osMutexId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osMutexAttr_t attr = { .name = ${JSON.stringify(String(row['Mutex Name'] ?? id))}, .attr_bits = ${isRecursive ? 'osMutexRecursive' : '0'} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osMutexNew(&attr);\n    }\n`, `    `].join(''));
+  });
+
+  events.forEach((row, index) => {
+    const id = nameOf(row, `event${index + 1}`);
+    const handle = `${id}Handle`;
+    handles.push(`extern osEventFlagsId_t ${handle};`);
+    defines.push(`osEventFlagsId_t ${handle} = NULL;`);
+    const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osEventFlagsAttr_t attr = { .name = ${JSON.stringify(String(row['Event flags Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osEventFlagsNew(&attr);\n    }\n`, `    `].join(''));
+  });
+
+  const header = `/* MGCODE generated file: Core/Inc/mg_freertos.h */
+#ifndef MG_FREERTOS_H
+#define MG_FREERTOS_H
+
+#include "cmsis_os2.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void MG_FreeRTOS_Init(void);
+void MG_FreeRTOS_Start(void);
+
+${handles.join('\n')}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+`;
+  const weakSection = weak.length > 0 ? `\n#if defined(__GNUC__)\n#define MG_WEAK __attribute__((weak))\n#else\n#define MG_WEAK __weak\n#endif\n\n${weak.map((body) => `MG_WEAK ${body}`).join('\n\n')}\n` : '';
+  const source = `/* MGCODE generated file: Core/Src/mg_freertos.c */
+#include "mg_freertos.h"
+
+${defines.join('\n')}
+
+${[...prototypes].join('\n')}
+
+void MG_FreeRTOS_Init(void)
+{
+    osKernelInitialize();
+
+${creates.join('')}}
+
+void MG_FreeRTOS_Start(void)
+{
+    osKernelStart();
+}
+${weakSection}
+`;
+  return { header, source: source.replace(/}\s{4,}\{/g, '}\n\n    {') };
+}
+
+function renderMainHeader(model: CodegenModel): string {
+  const device = model.family === 'STM32F1' ? 'stm32f10x.h' : 'stm32f4xx.h';
+  return [
+    '/* MGCODE managed file: Core/Inc/main.h */',
+    '#ifndef __MAIN_H',
+    '#define __MAIN_H',
+    '',
+    '#ifdef __cplusplus',
+    'extern "C" {',
+    '#endif',
+    '',
+    `#include "${device}"`,
+    '',
+    '/* Private defines -----------------------------------------------------------*/',
+    ...model.pinLabels.flatMap((pin) => [
+      `#define ${pin.macro}_Pin ${pin.pinMacro}`,
+      `#define ${pin.macro}_GPIO_Port ${pin.portName}`,
+    ]),
+    '',
+    '/* USER CODE BEGIN Private defines */',
+    '/* USER CODE END Private defines */',
+    '',
+    '#ifdef __cplusplus',
+    '}',
+    '#endif',
+    '',
+    '#endif /* __MAIN_H */',
+    '',
+  ].join('\n');
+}
+
+export function renderProject(r: ResolvedProject): GeneratedFile[] {
+  const model = buildModel(r);
+  const env = new nunjucks.Environment(
+    new nunjucks.FileSystemLoader(r.templatesRoot, { noCache: true }),
+    { autoescape: false },
+  );
+
+  const render = (template: string): string => env.render(template, model);
+  const files: GeneratedFile[] = [];
+
+  files.push(
+    { path: 'Core/Inc/mg_config.h', ownership: 'generated', content: render('common/mg_config.h.njk') },
+    { path: 'Core/Inc/main.h', ownership: 'managed', content: renderMainHeader(model) },
+    { path: 'Core/Src/main.c', ownership: 'managed', content: render('common/main.c.njk') },
+    { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: render('spl/mg_clock.h.njk') },
+    { path: 'Core/Src/mg_clock.c', ownership: 'generated', content: render('spl/mg_clock.c.njk') },
+    { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: render('spl/mg_nvic.h.njk') },
+    { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: render('spl/mg_nvic.c.njk') },
+    { path: 'Core/Inc/mg_gpio.h', ownership: 'generated', content: render('spl/mg_gpio.h.njk') },
+    ...(model.exti.length > 0 && model.family.startsWith('STM32F1') ? [
+      { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
+      { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
+    ] : []),
+    { path: 'Core/Src/mg_gpio.c', ownership: 'generated', content: render('spl/mg_gpio.c.njk') },    {
+      path:
+        model.family.startsWith('STM32F1')
+          ? 'Core/Inc/stm32f10x_conf.h'
+          : 'Core/Inc/stm32f4xx_conf.h',
+      ownership: 'generated',
+      content: render(
+        model.family.startsWith('STM32F1')
+          ? 'project/stm32f10x_conf.h.njk'
+          : 'project/stm32f4xx_conf.h.njk',
+      ),
+    },
+    {
+      path: model.family.startsWith('STM32F1') ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c',
+      ownership: 'generated',
+      content: render(model.family.startsWith('STM32F1') ? 'spl/stm32f10x_it.c.njk' : 'spl/stm32f4xx_it.c.njk'),
+    },
+  );
+
+  if (model.toolchain === 'cmake-gcc') {
+    files.push(
+      { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: render('project/arm-none-eabi.cmake.njk') },
+      { path: model.linkerFile, ownership: 'generated', content: render('project/linker.ld.njk') },
+      { path: 'CMakeLists.txt', ownership: 'managed', content: render('project/CMakeLists.txt.njk') },
+    );
+  }
+
+  if (model.toolchain === 'mdk') {
+    files.push({
+      path: 'Project.uvprojx',
+      ownership: 'managed',
+      content: buildMdkProject(model, r.templatesRoot),
+    });
+  }
+
+  if (model.uarts.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: render('spl/mg_uart.h.njk') },
+      { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: render('spl/mg_uart.c.njk') },
+    );
+  }
+
+  if (model.timers.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_tim.h', ownership: 'generated', content: render('spl/mg_tim.h.njk') },
+      { path: 'Core/Src/mg_tim.c', ownership: 'generated', content: render('spl/mg_tim.c.njk') },
+    );
+  }
+
+  if (model.adcs.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_adc.h', ownership: 'generated', content: render('spl/mg_adc.h.njk') },
+      { path: 'Core/Src/mg_adc.c', ownership: 'generated', content: render('spl/mg_adc.c.njk') },
+    );
+  }
+
+  if (model.dacs.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_dac.h', ownership: 'generated', content: render('spl/mg_dac.h.njk') },
+      { path: 'Core/Src/mg_dac.c', ownership: 'generated', content: render('spl/mg_dac.c.njk') },
+    );
+  }
+
+  if (model.spis.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_spi.h', ownership: 'generated', content: render('spl/mg_spi.h.njk') },
+      { path: 'Core/Src/mg_spi.c', ownership: 'generated', content: render('spl/mg_spi.c.njk') },
+    );
+  }
+
+  if (model.i2cs.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_i2c.h', ownership: 'generated', content: render('spl/mg_i2c.h.njk') },
+      { path: 'Core/Src/mg_i2c.c', ownership: 'generated', content: render('spl/mg_i2c.c.njk') },
+    );
+  }
+
+  if (model.cans.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_can.h', ownership: 'generated', content: render('spl/mg_can.h.njk') },
+      { path: 'Core/Src/mg_can.c', ownership: 'generated', content: render('spl/mg_can.c.njk') },
+    );
+  }
+
+  if (model.sdios.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_sdio.h', ownership: 'generated', content: render('spl/mg_sdio.h.njk') },
+      { path: 'Core/Src/mg_sdio.c', ownership: 'generated', content: render('spl/mg_sdio.c.njk') },
+    );
+  }
+
+  if (model.rtc) {
+    files.push(
+      { path: 'Core/Inc/mg_rtc.h', ownership: 'generated', content: render('spl/mg_rtc.h.njk') },
+      { path: 'Core/Src/mg_rtc.c', ownership: 'generated', content: render('spl/mg_rtc.c.njk') },
+    );
+  }
+
+  if (model.fsmcs.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_fsmc.h', ownership: 'generated', content: render('spl/mg_fsmc.h.njk') },
+      { path: 'Core/Src/mg_fsmc.c', ownership: 'generated', content: render('spl/mg_fsmc.c.njk') },
+    );
+  }
+
+  if (model.wdg) {
+    files.push(
+      { path: 'Core/Inc/mg_wdg.h', ownership: 'generated', content: render('spl/mg_wdg.h.njk') },
+      { path: 'Core/Src/mg_wdg.c', ownership: 'generated', content: render('spl/mg_wdg.c.njk') },
+    );
+  }
+
+  if (model.crc) {
+    files.push(
+      { path: 'Core/Inc/mg_crc.h', ownership: 'generated', content: render('spl/mg_crc.h.njk') },
+      { path: 'Core/Src/mg_crc.c', ownership: 'generated', content: render('spl/mg_crc.c.njk') },
+    );
+  }
+
+  if (model.dmaControllers.length > 0) {
+    files.push(
+      { path: 'Core/Inc/mg_dma.h', ownership: 'generated', content: render('spl/mg_dma.h.njk') },
+      { path: 'Core/Src/mg_dma.c', ownership: 'generated', content: render('spl/mg_dma.c.njk') },
+    );
+  }
+
+    const freertos = r.file.middleware?.freertos;
+  if (freertos?.enabled) {
+    const generated = renderFreeRtos(r);
+    files.push(
+      { path: 'Core/Inc/mg_freertos.h', ownership: 'managed', content: generated.header },
+      { path: 'Core/Src/mg_freertos.c', ownership: 'managed', content: generated.source },
+    );
+  }
+  if (freertos?.enabled) {
+    const cmsis = 1;
+    files.push({
+      path: 'Core/Inc/FreeRTOSConfig.h',
+      ownership: 'generated',
+      content: `/* MGCODE generated file: Core/Inc/FreeRTOSConfig.h */
+#ifndef FREERTOS_CONFIG_H
+#define FREERTOS_CONFIG_H
+
+#define configUSE_PREEMPTION                     ${freertos.options?.usePreemption === 'Disabled' ? 0 : 1}
+#define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
+#define configUSE_TICK_HOOK                      ${freertos.useTickHook ? 1 : 0}
+#define configCPU_CLOCK_HZ                       ${r.clock.sysclk}U
+#define configTICK_RATE_HZ                       ${freertos.tickRate}U
+#define configMAX_PRIORITIES                     ${freertos.maxPriorities}U
+#define configMINIMAL_STACK_SIZE                 ${freertos.minimalStackSize}U
+#define configMAX_TASK_NAME_LEN                  ${freertos.maxTaskNameLen}U
+#define configUSE_16_BIT_TICKS                   ${freertos.options?.use16BitTicks === 'Enabled' ? 1 : 0}
+#define configUSE_PORT_OPTIMISED_TASK_SELECTION  ${freertos.options?.usePortOptimisedTaskSelection === 'Enabled' ? 1 : 0}
+#define configIDLE_SHOULD_YIELD                  1
+#define configUSE_MUTEXES                        ${freertos.useMutexes ? 1 : 0}
+#define configUSE_RECURSIVE_MUTEXES              ${freertos.useRecursiveMutexes ? 1 : 0}
+#define configUSE_COUNTING_SEMAPHORES            ${freertos.useCountingSemaphores ? 1 : 0}
+#define configUSE_TRACE_FACILITY                 ${freertos.useTraceFacility ? 1 : 0}
+#define configQUEUE_REGISTRY_SIZE                ${freertos.queueRegistrySize}U
+#define configCHECK_FOR_STACK_OVERFLOW           ${freertos.options?.checkStackOverflowMode === 'Option2' ? 2 : freertos.options?.checkStackOverflowMode === 'Option1' ? 1 : 0}
+#define configUSE_MALLOC_FAILED_HOOK             ${freertos.useMallocFailedHook ? 1 : 0}
+#define configUSE_TIMERS                         ${freertos.useTimers ? 1 : 0}
+#define configTIMER_TASK_PRIORITY                ${freertos.options?.timerTaskPriority ?? 2}
+#define configTIMER_QUEUE_LENGTH                 ${freertos.options?.timerQueueLength ?? 10}
+#define configTIMER_TASK_STACK_DEPTH             ${freertos.options?.timerTaskStackDepth ?? freertos.minimalStackSize}U
+#define configTOTAL_HEAP_SIZE                    ((size_t)${freertos.heapSize}U)
+#define configUSE_CMSIS_RTOS_V2                  ${cmsis}
+#define USE_CMSIS_RTOS_V2                        ${cmsis}
+#define configUSE_APPLICATION_TASK_TAG           ${freertos.options?.useApplicationTaskTag === 'Enabled' ? 1 : 0}
+#define configUSE_TICKLESS_IDLE                  ${freertos.options?.useTicklessIdle === 'User defined functionality enabled' ? 2 : freertos.options?.useTicklessIdle === 'Built in functionality enabled' ? 1 : 0}
+#define configUSE_TASK_NOTIFICATIONS             ${freertos.options?.useTaskNotifications === 'Disabled' ? 0 : 1}
+#define configENABLE_BACKWARD_COMPATIBILITY      ${freertos.options?.enableBackwardCompatibility === 'Disabled' ? 0 : 1}
+#define configGENERATE_RUN_TIME_STATS            ${freertos.options?.generateRunTimeStats === 'Enabled' ? 1 : 0}
+#define configUSE_STATS_FORMATTING_FUNCTIONS     ${freertos.options?.useStatsFormattingFunctions === 'Enabled' ? 1 : 0}
+#define configUSE_CO_ROUTINES                    ${freertos.options?.useCoRoutines === 'Enabled' ? 1 : 0}
+#define configMAX_CO_ROUTINE_PRIORITIES          ${freertos.options?.maxCoRoutinePriorities ?? 2}
+#define configMESSAGE_BUFFER_LENGTH_TYPE         ${freertos.options?.messageBufferLengthType ?? 'size_t'}
+#define configUSE_POSIX_ERRNO                    ${freertos.options?.usePosixErrno === 'Enabled' ? 1 : 0}
+#define configUSE_NEWLIB_REENTRANT               ${freertos.options?.useNewlibReentrant === 'Enabled' ? 1 : 0}
+#define INCLUDE_vTaskDelay                       1
+#define INCLUDE_xTaskGetSchedulerState           1
+${Object.entries(freertos.includeParams ?? {}).filter(([, enabled]) => enabled).map(([name]) => `#define INCLUDE_${name} 1`).join('\n')}
+${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#define ${item.name} ${item.value}`).join('\n')}
+
+#endif /* FREERTOS_CONFIG_H */
+`,
+    });
+  }
+
+  const lvgl = r.file.middleware?.lvgl;
+  if (lvgl?.enabled) {
+    files.push({
+      path: 'Core/Inc/lv_conf.h',
+      ownership: 'generated',
+      content: `/* MGCODE generated file: Core/Inc/lv_conf.h */
+#ifndef LV_CONF_H
+#define LV_CONF_H
+
+#define LV_CONF_INCLUDE_SIMPLE
+#define LV_COLOR_DEPTH ${lvgl.colorDepth}
+#define LV_MEM_SIZE (${lvgl.memKB}U * 1024U)
+#define LV_USE_LOG 0
+#define LV_USE_ASSERT_NULL 1
+#define LV_USE_ASSERT_MALLOC 1
+
+#endif /* LV_CONF_H */
+`,
+    });
+  }
+
+  for (const file of files) {
+    if (!/^Core\/(Inc|Src)\//.test(file.path) || !/\.(c|h)$/.test(file.path)) continue;
+    if (file.content.includes('USER CODE BEGIN Extra')) continue;
+    const block = '\n/* USER CODE BEGIN Extra */\n/* USER CODE END Extra */\n';
+    if (file.path.endsWith('.h')) {
+      const end = file.content.lastIndexOf('#endif');
+      file.content = end >= 0
+        ? file.content.slice(0, end) + block + file.content.slice(end)
+        : file.content + block;
+    } else {
+      file.content += block;
+    }
+  }
+  return files;
+}
+
+function sanitizeMacro(name: string): string {
+  return name
+    .replace(/[^A-Za-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .toUpperCase();
+}
+
+/** 展开 ${ENV_VAR} 形式的环境变量引用 */
+export function expandEnv(value: string): string {
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_whole, name: string) => process.env[name] ?? '');
+}
+
+export type { ResolvedProject };

@@ -1,0 +1,15 @@
+{
+  "schema": "mgcode.pack/v1",
+  "id": "mw.lwip",
+  "name": "LwIP TCP/IP Stack",
+  "displayName": "LwIP",
+  "version": "0.1.0",
+  "coreApi": "^0.1.0",
+  "vendor": "MGCode",
+  "description": "LwIP 协议栈中间件（示例包）",
+  "size": "2.4 MB",
+  "contributes": {
+    "devices": [],
+    "templates": { "root": "templates" }
+  }
+}

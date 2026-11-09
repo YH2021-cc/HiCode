@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FreeRTOS Layout Options</title>
+<style>
+  :root{
+    --bg:#eef3fa; --panel:#fff; --line:#e2eaf6; --line2:#eef3fa;
+    --ink:#1a2a4a; --muted:#7b8ba6; --soft:#aab6c9;
+    --accent:#2f6bff; --accent-soft:#edf3ff; --green:#16a34a; --green-soft:#e9f8ef;
+    --shadow:0 10px 30px rgba(25,55,115,.10);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);font-size:13px;overflow:hidden}
+  .stage{height:100vh;display:grid;place-items:center;padding:24px}
+  .modal{width:min(1460px,96vw);height:min(920px,94vh);background:var(--panel);border:1px solid #dbe5f3;border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+  .mhead{flex:0 0 66px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--line)}
+  .mhead .title{display:flex;align-items:center;gap:10px}
+  .mhead h1{margin:0;font-size:18px;letter-spacing:-.02em}
+  .badge{font-size:10px;color:#7c3aed;background:#f4efff;border-radius:999px;padding:3px 9px;border:1px solid #e4d8ff;font-weight:600}
+  .close{width:32px;height:32px;border:1px solid var(--line);background:#fff;border-radius:9px;color:#7b8ba6;font-size:18px;cursor:pointer}
+  .tabs{display:flex;gap:4px;padding:14px 24px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tabs button{border:1px solid var(--line);border-bottom:none;background:#f7faff;color:var(--muted);padding:8px 14px;border-radius:8px 8px 0 0;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+  .tabs button.on{background:var(--accent-soft);border-color:#bcd0ff;color:var(--accent);font-weight:600}
+  .subtabs{display:flex;gap:4px;padding:10px 24px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .subtabs button{border:1px solid var(--line);border-bottom:none;background:#f7faff;color:var(--muted);padding:7px 13px;border-radius:7px 7px 0 0;font:inherit;font-size:11.5px;cursor:pointer}
+  .subtabs button.on{background:#fff;border-color:#c9d8ef;color:var(--ink);font-weight:600;box-shadow:0 -1px 0 #fff}
+  .body{flex:1;overflow:auto;padding:20px 24px 28px;background:#fbfdff}
+  .page{display:none}
+  .page.on{display:block}
+  /* controls */
+  .ctl{height:32px;border:1px solid var(--line);background:#f8faff;border-radius:7px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink);font-size:12px;max-width:100%}
+  .ctl .chev{color:var(--soft);font-size:11px}
+  .ctl.off{opacity:.55}
+  .ctl.blue{border-color:#bcd0ff;background:#f5f8ff;color:#2f5fbf}
+  .input{height:32px;border:1px solid var(--line);background:#f8faff;border-radius:7px;padding:0 10px;display:flex;align-items:center;color:var(--ink);font-size:12px;max-width:100%}
+  .switch{width:34px;height:19px;border-radius:999px;background:var(--green);position:relative;display:inline-block;flex:0 0 34px}
+  .switch::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;top:2px;right:2px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  /* v1 cards */
+  .v1-top{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr;gap:12px;margin-bottom:14px}
+  .v1-card,.group{border:1px solid var(--line);background:#fff;border-radius:12px;box-shadow:0 3px 10px rgba(25,55,115,.035)}
+  .v1-card{padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+  .v1-card .label{font-size:10.5px;color:var(--muted);font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+  .v1-card .value{font-size:13px;font-weight:600;color:var(--ink)}
+  .v1-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .group{padding:0;overflow:hidden}
+  .group h3{margin:0;padding:10px 14px;background:#f7faff;border-bottom:1px solid var(--line);font-size:12px;display:flex;align-items:center;gap:8px}
+  .group h3 .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+  .group .rows{padding:8px 14px 12px}
+  .row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1.1fr);gap:14px;align-items:center;min-height:31px;border-bottom:1px dashed #edf2fa}
+  .row:last-child{border-bottom:0}
+  .row .k{font-size:11.5px;color:#5d6f8c;text-align:left}
+  .row .v{font-size:11.5px;color:var(--ink);text-align:left;font-weight:500}
+  /* v2 compact table */
+  .v2-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .v2-head .left{display:flex;align-items:center;gap:10px}
+  .v2-head .hint{color:var(--muted);font-size:11px}
+  .v2-panel{border:1px solid var(--line);background:#fff;border-radius:12px;overflow:hidden}
+  .v2-group{border-bottom:1px solid var(--line)}
+  .v2-group:last-child{border-bottom:0}
+  .v2-group h3{margin:0;padding:9px 14px;background:#f7faff;border-bottom:1px solid var(--line);font-size:11.5px;color:#34506f}
+  .v2-rows{display:grid;grid-template-columns:1fr 1fr;column-gap:34px;padding:4px 14px 8px}
+  .v2-row{display:grid;grid-template-columns:230px minmax(180px,300px);align-items:center;gap:12px;min-height:31px;border-bottom:1px dashed #edf2fa}
+  .v2-row .k{font-size:11.5px;color:#5d6f8c}
+  /* v3 side */
+  .v3-wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px}
+  .v3-nav{border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px;height:max-content}
+  .v3-nav button{display:flex;width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:7px;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+  .v3-nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .v3-content{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .v3-content h3{margin:0;padding:12px 16px;border-bottom:1px solid var(--line);background:#f7faff;font-size:12.5px}
+  .v3-rows{padding:8px 16px 14px}
+  .v3-row{display:grid;grid-template-columns:190px 1fr;gap:12px;align-items:center;min-height:33px;border-bottom:1px dashed #edf2fa}
+  .v3-row .k{font-size:11.5px;color:#5d6f8c}
+  .foot{margin-top:12px;color:var(--soft);font-size:10.5px;display:flex;justify-content:space-between}
+  .ok{display:inline-flex;align-items:center;gap:5px;color:var(--green);font-size:10.5px;font-weight:600}
+  .ok i{width:14px;height:14px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;font-style:normal;font-size:9px}
+  @media (max-width:1100px){.v1-top{grid-template-columns:1fr 1fr}.v1-grid{grid-template-columns:1fr}.v2-rows{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="modal">
+    <header class="mhead">
+      <div class="title"><h1>FreeRTOS</h1><span class="badge">middleware</span></div>
+      <button class="close">×</button>
+    </header>
+    <div class="tabs">
+      <button>Tasks and Queues</button>
+      <button>Timers and Semaphores</button>
+      <button>Mutexes</button>
+      <button>Events</button>
+      <button>FreeRTOS Heap Usage</button>
+    </div>
+    <div class="subtabs">
+      <button class="on">Config parameters</button>
+      <button>Include parameters</button>
+      <button>Advanced settings</button>
+      <button>User Constants</button>
+    </div>
+    <div class="body">
+      <div class="page on" data-page="v1">
+        <div class="v1-top">
+          <div class="v1-card">
+            <span class="label">Status</span>
+            <span class="value" style="display:flex;align-items:center;gap:8px"><span class="switch"></span> Enabled</span>
+            <span style="font-size:10.5px;color:var(--muted)">FreeRTOS + CMSIS-RTOS v2</span>
+          </div>
+          <div class="v1-card"><span class="label">FreeRTOS version</span><div class="ctl">202604.01 LTS <span class="chev">⌄</span></div></div>
+          <div class="v1-card"><span class="label">Heap scheme</span><div class="ctl">heap_4 <span class="chev">⌄</span></div></div>
+          <div class="v1-card"><span class="label">CMSIS-RTOS</span><div class="ctl blue">v2 <span class="chev">⌄</span></div></div>
+        </div>
+
+        <div class="v1-grid">
+          <section class="group">
+            <h3><span class="dot"></span>Kernel settings</h3>
+            <div class="rows">
+              <div class="row"><span class="k">USE_PREEMPTION</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">TICK_RATE_HZ</span><div class="ctl">1000 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">MAX_PRIORITIES</span><div class="ctl">56 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">MINIMAL_STACK_SIZE</span><div class="ctl">128 Words <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">MAX_TASK_NAME_LEN</span><div class="ctl">16 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">QUEUE_REGISTRY_SIZE</span><div class="ctl">8 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">CPU_CLOCK_HZ</span><span class="v">SystemCoreClock</span></div>
+            </div>
+          </section>
+
+          <section class="group">
+            <h3><span class="dot"></span>Memory management</h3>
+            <div class="rows">
+              <div class="row"><span class="k">Memory Allocation</span><div class="ctl">Dynamic <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">Memory scheme</span><div class="ctl">heap_4 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">TOTAL_HEAP_SIZE</span><div class="input">15360 Bytes</div></div>
+              <div class="row"><span class="k">USE_MUTEXES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_RECURSIVE_MUTEXES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_COUNTING_SEMAPHORES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+            </div>
+          </section>
+
+          <section class="group">
+            <h3><span class="dot"></span>Features & hooks</h3>
+            <div class="rows">
+              <div class="row"><span class="k">USE_IDLE_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_TICK_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_MALLOC_FAILED_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">CHECK_FOR_STACK_OVERFLOW</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_TIMERS</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">TIMER_TASK_PRIORITY</span><div class="ctl">2 <span class="chev">⌄</span></div></div>
+            </div>
+          </section>
+
+          <section class="group">
+            <h3><span class="dot"></span>Interrupts & CMSIS v2</h3>
+            <div class="rows">
+              <div class="row"><span class="k">LIBRARY_LOWEST_INTERRUPT_PRIORITY</span><div class="ctl">15 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">LIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY</span><div class="ctl">5 <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_OS2_THREAD_SUSPEND_RESUME</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_OS2_TIMER</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">USE_OS2_MUTEX</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="row"><span class="k">MESSAGE_BUFFER_LENGTH_TYPE</span><span class="v">size_t</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="foot"><span>方案 A · 分组卡片</span><span>宽度 1460 · 全部文本左对齐</span></div>
+      </div>
+
+      <div class="page" data-page="v2">
+        <div class="v2-head">
+          <div class="left"><strong style="font-size:14px">Config parameters</strong><span class="ok"><i>✓</i>FreeRTOS 202604.01 LTS</span></div>
+          <span class="hint">CMSIS-RTOS v2 · heap_4 · 15360 Bytes</span>
+        </div>
+        <div class="v2-panel">
+          <section class="v2-group">
+            <h3>Kernel settings</h3>
+            <div class="v2-rows">
+              <div class="v2-row"><span class="k">USE_PREEMPTION</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">TICK_RATE_HZ</span><div class="ctl">1000 <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">MAX_PRIORITIES</span><div class="ctl">56 <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">MINIMAL_STACK_SIZE</span><div class="ctl">128 Words <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">MAX_TASK_NAME_LEN</span><div class="ctl">16 <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">QUEUE_REGISTRY_SIZE</span><div class="ctl">8 <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">CPU_CLOCK_HZ</span><span class="v">SystemCoreClock</span></div>
+              <div class="v2-row"><span class="k">USE_16_BIT_TICKS</span><span class="v">Disabled</span></div>
+            </div>
+          </section>
+          <section class="v2-group">
+            <h3>Memory management</h3>
+            <div class="v2-rows">
+              <div class="v2-row"><span class="k">Memory Allocation</span><div class="ctl">Dynamic <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">Memory scheme</span><div class="ctl">heap_4 <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">TOTAL_HEAP_SIZE</span><div class="input">15360 Bytes</div></div>
+              <div class="v2-row"><span class="k">USE_MUTEXES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_RECURSIVE_MUTEXES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_COUNTING_SEMAPHORES</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+            </div>
+          </section>
+          <section class="v2-group">
+            <h3>Hooks and timers</h3>
+            <div class="v2-rows">
+              <div class="v2-row"><span class="k">USE_IDLE_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_TICK_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_MALLOC_FAILED_HOOK</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">CHECK_FOR_STACK_OVERFLOW</span><div class="ctl">Disabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_TIMERS</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">TIMER_TASK_PRIORITY</span><div class="ctl">2 <span class="chev">⌄</span></div></div>
+            </div>
+          </section>
+          <section class="v2-group">
+            <h3>CMSIS-RTOS v2</h3>
+            <div class="v2-rows">
+              <div class="v2-row"><span class="k">USE_OS2_THREAD_SUSPEND_RESUME</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_OS2_THREAD_ENUMERATE</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_OS2_EVENTFLAGS_FROM_ISR</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_OS2_TIMER</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">USE_OS2_MUTEX</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v2-row"><span class="k">MESSAGE_BUFFER_LENGTH_TYPE</span><span class="v">size_t</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="foot"><span>方案 B · 紧凑双列表单</span><span>一屏显示更多参数</span></div>
+      </div>
+
+      <div class="page" data-page="v3">
+        <div class="v3-wrap">
+          <nav class="v3-nav">
+            <button class="on">Kernel settings</button>
+            <button>Memory management</button>
+            <button>Features & hooks</button>
+            <button>Software timers</button>
+            <button>Interrupt priorities</button>
+            <button>CMSIS-RTOS v2</button>
+          </nav>
+          <section class="v3-content">
+            <h3>Kernel settings</h3>
+            <div class="v3-rows">
+              <div class="v3-row"><span class="k">USE_PREEMPTION</span><div class="ctl">Enabled <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">TICK_RATE_HZ</span><div class="ctl">1000 <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">MAX_PRIORITIES</span><div class="ctl">56 <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">MINIMAL_STACK_SIZE</span><div class="ctl">128 Words <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">MAX_TASK_NAME_LEN</span><div class="ctl">16 <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">QUEUE_REGISTRY_SIZE</span><div class="ctl">8 <span class="chev">⌄</span></div></div>
+              <div class="v3-row"><span class="k">CPU_CLOCK_HZ</span><span class="v">SystemCoreClock</span></div>
+              <div class="v3-row"><span class="k">USE_16_BIT_TICKS</span><span class="v">Disabled</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="foot"><span>方案 C · 左侧分组导航</span><span>适合属性很多时快速跳转</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const v = new URLSearchParams(location.search).get('v') || '1';
+  const page = document.querySelector(`[data-page="v${v}"]`);
+  if (page) { document.querySelectorAll('.page').forEach(p => p.classList.remove('on')); page.classList.add('on'); }
+</script>
+</body>
+</html>

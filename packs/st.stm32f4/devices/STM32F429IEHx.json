@@ -1,0 +1,5052 @@
+{
+  "schema": "mgcode.device/v1",
+  "id": "st.stm32f4/STM32F429IEHx",
+  "displayName": "STM32F429IEHx",
+  "vendor": "STMicroelectronics",
+  "family": "STM32F4",
+  "series": "STM32F429I",
+  "coverage": "partial",
+  "core": {
+    "arch": "cortex-m4",
+    "maxClockHz": 180000000,
+    "fpu": true,
+    "nvicPrioBits": 4
+  },
+  "memory": {
+    "flash": 2097152,
+    "ram": 196608
+  },
+  "voltage": {
+    "min": 1.8,
+    "max": 3.6
+  },
+  "packages": [
+    {
+      "name": "UFBGA176",
+      "pinCount": 201,
+      "pins": [
+        {
+          "name": "PE3",
+          "type": "io",
+          "port": "E",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A19",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SD_B",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_TRACED0",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE2",
+          "type": "io",
+          "port": "E",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_TXD3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A23",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_MCLK_A",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_TRACECLK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE1",
+          "type": "io",
+          "port": "E",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NBL1",
+              "af": "AF"
+            },
+            {
+              "signal": "UART8_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE0",
+          "type": "io",
+          "port": "E",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NBL0",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "UART8_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB8",
+          "type": "io",
+          "port": "B",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "DCMI_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_TXD3",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C1_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B6",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM10_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB5",
+          "type": "io",
+          "port": "B",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN2_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "DCMI_D10",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_PPS_OUT",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDCKE1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C1_SMBA",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D7",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG14",
+          "type": "io",
+          "port": "G",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_TXD1",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A25",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI6_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG13",
+          "type": "io",
+          "port": "G",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_TXD0",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A24",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI6_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_CTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB4",
+          "type": "io",
+          "port": "B",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "I2S3_ext_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_JTRST",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB3",
+          "type": "io",
+          "port": "B",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "I2S3_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_JTDO-SWO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD7",
+          "type": "io",
+          "port": "D",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_NCE2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NE1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC12",
+          "type": "io",
+          "port": "C",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D9",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "UART5_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA15",
+          "type": "io",
+          "port": "A",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "I2S3_WS",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_JTDI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_ETR",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA14",
+          "type": "io",
+          "port": "A",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "SYS_JTCK-SWCLK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA13",
+          "type": "io",
+          "port": "A",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "SYS_JTMS-SWDIO",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE4",
+          "type": "io",
+          "port": "E",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D4",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A20",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B0",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_FS_A",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_TRACED1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE5",
+          "type": "io",
+          "port": "E",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A21",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G0",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SCK_A",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_TRACED2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM9_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE6",
+          "type": "io",
+          "port": "E",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D7",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_A22",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G1",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SD_A",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_TRACED3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM9_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB9",
+          "type": "io",
+          "port": "B",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D7",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C1_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_WS",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B7",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D5",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM11_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB7",
+          "type": "io",
+          "port": "B",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_VSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NL",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C1_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB6",
+          "type": "io",
+          "port": "B",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN2_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "DCMI_D5",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNE1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C1_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG15",
+          "type": "io",
+          "port": "G",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D13",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNCAS",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_CTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG12",
+          "type": "io",
+          "port": "G",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_NE4",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B1",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B4",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI6_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_RTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG11",
+          "type": "io",
+          "port": "G",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_TX_EN",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NCE4_2",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG10",
+          "type": "io",
+          "port": "G",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NCE4_1",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NE3",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B2",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD6",
+          "type": "io",
+          "port": "D",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D10",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NWAIT",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B2",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SD_A",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD0",
+          "type": "io",
+          "port": "D",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC11",
+          "type": "io",
+          "port": "C",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D4",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_ext_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "UART4_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC10",
+          "type": "io",
+          "port": "C",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D8",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R2",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "UART4_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA12",
+          "type": "io",
+          "port": "A",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_RTS",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_FS_DP",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VBAT",
+          "type": "power"
+        },
+        {
+          "name": "PI7",
+          "type": "io",
+          "port": "I",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D7",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D29",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B7",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI6",
+          "type": "io",
+          "port": "I",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D28",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B6",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI5",
+          "type": "io",
+          "port": "I",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_VSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NBL3",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PDR_ON",
+          "type": "reset"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PG9",
+          "type": "io",
+          "port": "G",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_VSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NCE3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NE2",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD5",
+          "type": "io",
+          "port": "D",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_NWE",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD1",
+          "type": "io",
+          "port": "D",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI3",
+          "type": "io",
+          "port": "I",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D10",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D27",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_ETR",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI2",
+          "type": "io",
+          "port": "I",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D9",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D26",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_ext_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G7",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA11",
+          "type": "io",
+          "port": "A",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "CAN1_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_CTS",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_FS_DM",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC13",
+          "type": "io",
+          "port": "C",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "RTC_AF1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI8",
+          "type": "io",
+          "port": "I",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "RTC_AF2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI9",
+          "type": "io",
+          "port": "I",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D30",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_VSYNC",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI4",
+          "type": "io",
+          "port": "I",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D5",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_NBL2",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_BKIN",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "BOOT0",
+          "type": "boot"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "PD4",
+          "type": "io",
+          "port": "D",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_NOE",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_RTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD3",
+          "type": "io",
+          "port": "D",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D5",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G7",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_CTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD2",
+          "type": "io",
+          "port": "D",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D11",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_CMD",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "UART5_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH15",
+          "type": "io",
+          "port": "H",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D11",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D23",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH3N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI1",
+          "type": "io",
+          "port": "I",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D8",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D25",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G6",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_SCK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA10",
+          "type": "io",
+          "port": "A",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_FS_ID",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC14/OSC32_IN",
+          "type": "io",
+          "caps": [
+            "analog",
+            "osc"
+          ],
+          "mux": [
+            {
+              "signal": "RCC_OSC32_IN",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF0",
+          "type": "io",
+          "port": "F",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SDA",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI10",
+          "type": "io",
+          "port": "I",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_RX_ER",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D31",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_HSYNC",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI11",
+          "type": "io",
+          "port": "I",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_DIR",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH13",
+          "type": "io",
+          "port": "H",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN1_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D21",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH1N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH14",
+          "type": "io",
+          "port": "H",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D4",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D22",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH2N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PI0",
+          "type": "io",
+          "port": "I",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D13",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D24",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_WS",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G5",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA9",
+          "type": "io",
+          "port": "A",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C3_SMBA",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_FS_VBUS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC15/OSC32_OUT",
+          "type": "io",
+          "caps": [
+            "analog",
+            "osc"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "RCC_OSC32_OUT",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PH2",
+          "type": "io",
+          "port": "H",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_CRS",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDCKE0",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R0",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VCAP_2",
+          "type": "power"
+        },
+        {
+          "name": "PC9",
+          "type": "io",
+          "port": "C",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C3_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S_CKIN",
+              "af": "AF"
+            },
+            {
+              "signal": "RCC_MCO_2",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA8",
+          "type": "io",
+          "port": "A",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "I2C3_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R6",
+              "af": "AF"
+            },
+            {
+              "signal": "RCC_MCO_1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART1_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_FS_SOF",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH0/OSC_IN",
+          "type": "io",
+          "caps": [
+            "analog",
+            "osc"
+          ],
+          "mux": [
+            {
+              "signal": "RCC_OSC_IN",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PH3",
+          "type": "io",
+          "port": "H",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_COL",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNE0",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PC8",
+          "type": "io",
+          "port": "C",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D0",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC7",
+          "type": "io",
+          "port": "C",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_MCK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G6",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D7",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH1/OSC_OUT",
+          "type": "io",
+          "caps": [
+            "analog",
+            "osc"
+          ],
+          "mux": [
+            {
+              "signal": "RCC_OSC_OUT",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF2",
+          "type": "io",
+          "port": "F",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A2",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SMBA",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF1",
+          "type": "io",
+          "port": "F",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SCL",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH4",
+          "type": "io",
+          "port": "H",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "I2C2_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_NXT",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PG8",
+          "type": "io",
+          "port": "G",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_PPS_OUT",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDCLK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI6_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_RTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC6",
+          "type": "io",
+          "port": "C",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_MCK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_HSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "SDIO_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "NRST",
+          "type": "reset"
+        },
+        {
+          "name": "PF3",
+          "type": "io",
+          "port": "F",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_A3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF4",
+          "type": "io",
+          "port": "F",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN14",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_A4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH5",
+          "type": "io",
+          "port": "H",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_SDNWE",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_NSS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PG7",
+          "type": "io",
+          "port": "G",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D13",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_INT3",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "USART6_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG6",
+          "type": "io",
+          "port": "G",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D12",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_INT2",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R7",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF7",
+          "type": "io",
+          "port": "F",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN5",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_NREG",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_MCLK_B",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM11_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "UART7_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF6",
+          "type": "io",
+          "port": "F",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN4",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_NIORD",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SD_B",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM10_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "UART7_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF5",
+          "type": "io",
+          "port": "F",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_A5",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "PH12",
+          "type": "io",
+          "port": "H",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D20",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R6",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG5",
+          "type": "io",
+          "port": "G",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A15",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_BA1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG4",
+          "type": "io",
+          "port": "G",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A14",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_BA0",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG3",
+          "type": "io",
+          "port": "G",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A13",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF10",
+          "type": "io",
+          "port": "F",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN8",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D11",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_INTR",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_DE",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF9",
+          "type": "io",
+          "port": "F",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN7",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_CD",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_FS_B",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM14_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF8",
+          "type": "io",
+          "port": "F",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC3_IN6",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_NIOWR",
+              "af": "AF"
+            },
+            {
+              "signal": "SAI1_SCK_B",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM13_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "BYPASS_REG",
+          "type": "reset"
+        },
+        {
+          "name": "PH11",
+          "type": "io",
+          "port": "H",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D19",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH10",
+          "type": "io",
+          "port": "H",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D1",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D18",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD15",
+          "type": "io",
+          "port": "D",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D1",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG2",
+          "type": "io",
+          "port": "G",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A12",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSSA",
+          "type": "power"
+        },
+        {
+          "name": "PC0",
+          "type": "io",
+          "port": "C",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN10",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN10",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN10",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_SDNWE",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_STP",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC1",
+          "type": "io",
+          "port": "C",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_MDC",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC2",
+          "type": "io",
+          "port": "C",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN12",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN12",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN12",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_TXD2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNE0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_ext_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_DIR",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC3",
+          "type": "io",
+          "port": "C",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN13",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN13",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN13",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_TX_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDCKE0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_NXT",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB2/BOOT1",
+          "type": "io",
+          "caps": [
+            "analog"
+          ]
+        },
+        {
+          "name": "PG1",
+          "type": "io",
+          "port": "G",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A11",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VSS",
+          "type": "power"
+        },
+        {
+          "name": "VCAP_1",
+          "type": "power"
+        },
+        {
+          "name": "PH6",
+          "type": "io",
+          "port": "H",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D8",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_RXD2",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNE1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SMBA",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM12_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH8",
+          "type": "io",
+          "port": "H",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_HSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D16",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C3_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH9",
+          "type": "io",
+          "port": "H",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D0",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_D17",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C3_SMBA",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM12_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD14",
+          "type": "io",
+          "port": "D",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D0",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA0",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD13",
+          "type": "io",
+          "port": "D",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A18",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VREF",
+          "type": "power"
+        },
+        {
+          "name": "PA1",
+          "type": "io",
+          "port": "A",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN1",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN1",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN1",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_REF_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_RX_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "UART4_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_RTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA0/WKUP",
+          "type": "io",
+          "caps": [
+            "analog",
+            "wkup"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN0",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN0",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN0",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_CRS",
+              "af": "AF"
+            },
+            {
+              "signal": "SYS_WKUP",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "UART4_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_CTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA4",
+          "type": "io",
+          "port": "A",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN4",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN4",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DAC_OUT1",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_HSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S3_WS",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_VSYNC",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI3_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_SOF",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC4",
+          "type": "io",
+          "port": "C",
+          "index": 4,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN14",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN14",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_RXD0",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF13",
+          "type": "io",
+          "port": "F",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A7",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PG0",
+          "type": "io",
+          "port": "G",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A10",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "VDD",
+          "type": "power"
+        },
+        {
+          "name": "PE13",
+          "type": "io",
+          "port": "E",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D10",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA10",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_DE",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PH7",
+          "type": "io",
+          "port": "H",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DCMI_D9",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_RXD3",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDCKE1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C3_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_MISO",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD12",
+          "type": "io",
+          "port": "D",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A17",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_ALE",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM4_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_RTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD11",
+          "type": "io",
+          "port": "D",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_A16",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_CLE",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_CTS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD10",
+          "type": "io",
+          "port": "D",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D15",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA15",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B3",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VREF+",
+          "type": "power"
+        },
+        {
+          "name": "PA2",
+          "type": "io",
+          "port": "A",
+          "index": 2,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN2",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN2",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN2",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_MDIO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM9_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA6",
+          "type": "io",
+          "port": "A",
+          "index": 6,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN6",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN6",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_PIXCLK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G2",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM13_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_BKIN",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_BKIN",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA5",
+          "type": "io",
+          "port": "A",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN5",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN5",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DAC_OUT2",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "SPI1_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH1N",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_CK",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PC5",
+          "type": "io",
+          "port": "C",
+          "index": 5,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_RXD1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF12",
+          "type": "io",
+          "port": "F",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A6",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF15",
+          "type": "io",
+          "port": "F",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_A9",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE8",
+          "type": "io",
+          "port": "E",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D5",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH1N",
+              "af": "AF"
+            },
+            {
+              "signal": "UART7_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE9",
+          "type": "io",
+          "port": "E",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA6",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE11",
+          "type": "io",
+          "port": "E",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D8",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA8",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G3",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE14",
+          "type": "io",
+          "port": "E",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D11",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA11",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_CLK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB12",
+          "type": "io",
+          "port": "B",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN2_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_TXD0",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SMBA",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_WS",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_NSS",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_BKIN",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ID",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D5",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB13",
+          "type": "io",
+          "port": "B",
+          "index": 13,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "CAN2_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_TXD1",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH1N",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_CTS",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D6",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_VBUS",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD9",
+          "type": "io",
+          "port": "D",
+          "index": 9,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "DAC_EXTI9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D14",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA14",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PD8",
+          "type": "io",
+          "port": "D",
+          "index": 8,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D13",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA13",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_TX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "VDDA",
+          "type": "power"
+        },
+        {
+          "name": "PA3",
+          "type": "io",
+          "port": "A",
+          "index": 3,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN3",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN3",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_IN3",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_COL",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM5_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM9_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "USART2_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D0",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PA7",
+          "type": "io",
+          "port": "A",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN7",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN7",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_CRS_DV",
+              "af": "AF"
+            },
+            {
+              "signal": "ETH_RX_DV",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI1_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM14_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH1N",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH1N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB1",
+          "type": "io",
+          "port": "B",
+          "index": 1,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN9",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_RXD3",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R6",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH3N",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH3N",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D2",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB0",
+          "type": "io",
+          "port": "B",
+          "index": 0,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_IN8",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_IN8",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_RXD2",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH2N",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM3_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH2N",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D1",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF11",
+          "type": "io",
+          "port": "F",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "DCMI_D12",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_SDNRAS",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI5_MOSI",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PF14",
+          "type": "io",
+          "port": "F",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_A8",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE7",
+          "type": "io",
+          "port": "E",
+          "index": 7,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D4",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA4",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_ETR",
+              "af": "AF"
+            },
+            {
+              "signal": "UART7_RX",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE10",
+          "type": "io",
+          "port": "E",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D7",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA7",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH2N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE12",
+          "type": "io",
+          "port": "E",
+          "index": 12,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "FMC_D9",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA9",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_B4",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI4_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH3N",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PE15",
+          "type": "io",
+          "port": "E",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "FMC_D12",
+              "af": "AF"
+            },
+            {
+              "signal": "FMC_DA12",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_R7",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_BKIN",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB10",
+          "type": "io",
+          "port": "B",
+          "index": 10,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ETH_RX_ER",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SCL",
+              "af": "AF"
+            },
+            {
+              "signal": "I2S2_CK",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G4",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_SCK",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH3",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_TX",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D3",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB11",
+          "type": "io",
+          "port": "B",
+          "index": 11,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI11",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ETH_TX_EN",
+              "af": "AF"
+            },
+            {
+              "signal": "I2C2_SDA",
+              "af": "AF"
+            },
+            {
+              "signal": "LTDC_G5",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM2_CH4",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_RX",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_ULPI_D4",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB14",
+          "type": "io",
+          "port": "B",
+          "index": 14,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "I2S2_ext_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MISO",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM12_CH1",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH2N",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH2N",
+              "af": "AF"
+            },
+            {
+              "signal": "USART3_RTS",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_DM",
+              "af": "AF"
+            }
+          ]
+        },
+        {
+          "name": "PB15",
+          "type": "io",
+          "port": "B",
+          "index": 15,
+          "caps": [
+            "analog"
+          ],
+          "mux": [
+            {
+              "signal": "ADC1_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC2_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "ADC3_EXTI15",
+              "af": "ANALOG"
+            },
+            {
+              "signal": "I2S2_SD",
+              "af": "AF"
+            },
+            {
+              "signal": "RTC_REFIN",
+              "af": "AF"
+            },
+            {
+              "signal": "SPI2_MOSI",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM12_CH2",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM1_CH3N",
+              "af": "AF"
+            },
+            {
+              "signal": "TIM8_CH3N",
+              "af": "AF"
+            },
+            {
+              "signal": "USB_OTG_HS_DP",
+              "af": "AF"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "peripherals": [
+    {
+      "instance": "ADC1",
+      "ip": "adc-f4",
+      "base": "0x40012000",
+      "bus": "APB2",
+      "irq": [
+        "ADC_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_ADC1EN",
+      "signals": [
+        "IN0",
+        "IN1",
+        "IN2",
+        "IN3"
+      ]
+    },
+    {
+      "instance": "ADC2",
+      "ip": "adc-f4",
+      "base": "0x40012100",
+      "bus": "APB2",
+      "irq": [
+        "ADC_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_ADC2EN",
+      "signals": [
+        "IN0",
+        "IN1",
+        "IN2",
+        "IN3",
+        "IN4",
+        "IN5",
+        "IN6",
+        "IN7",
+        "IN8",
+        "IN9",
+        "IN10",
+        "IN11",
+        "IN12",
+        "IN13",
+        "IN14",
+        "IN15"
+      ]
+    },
+    {
+      "instance": "ADC3",
+      "ip": "adc-f4",
+      "base": "0x40012200",
+      "bus": "APB2",
+      "irq": [
+        "ADC_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_ADC3EN",
+      "signals": [
+        "IN0",
+        "IN1",
+        "IN2",
+        "IN3",
+        "IN4",
+        "IN5",
+        "IN6",
+        "IN7",
+        "IN8",
+        "IN9",
+        "IN10",
+        "IN11",
+        "IN12",
+        "IN13",
+        "IN14",
+        "IN15"
+      ]
+    },
+    {
+      "instance": "CAN1",
+      "ip": "can-f4",
+      "base": "0x40006400",
+      "bus": "APB1",
+      "irq": [
+        "CAN1_TX_IRQn",
+        "CAN1_RX0_IRQn",
+        "CAN1_RX1_IRQn",
+        "CAN1_SCE_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_CAN1EN",
+      "signals": [
+        "RX",
+        "TX"
+      ]
+    },
+    {
+      "instance": "CAN2",
+      "ip": "can-f4",
+      "base": "0x40006800",
+      "bus": "APB1",
+      "irq": [
+        "CAN2_TX_IRQn",
+        "CAN2_RX0_IRQn",
+        "CAN2_RX1_IRQn",
+        "CAN2_SCE_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_CAN2EN",
+      "signals": [
+        "RX",
+        "TX"
+      ]
+    },
+    {
+      "instance": "CRC",
+      "ip": "crc-f4",
+      "base": "0x40023000",
+      "bus": "AHB1"
+    },
+    {
+      "instance": "DAC",
+      "ip": "dac-f4",
+      "base": "0x40007400",
+      "bus": "APB1",
+      "clockGate": "RCC_APB1ENR_DACEN",
+      "signals": [
+        "OUT1",
+        "OUT2"
+      ]
+    },
+    {
+      "instance": "DCMI",
+      "ip": "dcmi-f4",
+      "base": "0x50050000",
+      "bus": "AHB2"
+    },
+    {
+      "instance": "DMA2D",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "FMC",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "I2C1",
+      "ip": "i2c-f4",
+      "base": "0x40005400",
+      "bus": "APB1",
+      "irq": [
+        "I2C1_EV_IRQn",
+        "I2C1_ER_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_I2C1EN",
+      "signals": [
+        "SCL",
+        "SDA"
+      ]
+    },
+    {
+      "instance": "I2C2",
+      "ip": "i2c-f4",
+      "base": "0x40005800",
+      "bus": "APB1",
+      "irq": [
+        "I2C2_EV_IRQn",
+        "I2C2_ER_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_I2C2EN",
+      "signals": [
+        "SCL",
+        "SDA"
+      ]
+    },
+    {
+      "instance": "I2C3",
+      "ip": "i2c-f4",
+      "base": "0x40005C00",
+      "bus": "APB1",
+      "irq": [
+        "I2C3_EV_IRQn",
+        "I2C3_ER_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_I2C3EN",
+      "signals": [
+        "SCL",
+        "SDA"
+      ]
+    },
+    {
+      "instance": "IWDG",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "LTDC",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "RCC",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "RNG",
+      "ip": "rng-f4",
+      "base": "0x50060800",
+      "bus": "AHB2"
+    },
+    {
+      "instance": "RTC",
+      "ip": "rtc-f4",
+      "base": "0x40002800",
+      "bus": "APB1"
+    },
+    {
+      "instance": "SAI1",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "SDIO",
+      "ip": "sdio-f4",
+      "base": "0x40012C00",
+      "bus": "APB2"
+    },
+    {
+      "instance": "SPI1",
+      "ip": "spi-f4",
+      "base": "0x40013000",
+      "bus": "APB2",
+      "irq": [
+        "SPI1_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_SPI1EN",
+      "signals": [
+        "SCK",
+        "MISO",
+        "MOSI",
+        "NSS"
+      ]
+    },
+    {
+      "instance": "SPI2",
+      "ip": "spi-f4",
+      "base": "0x40003800",
+      "bus": "APB1",
+      "irq": [
+        "SPI2_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_SPI2EN",
+      "signals": [
+        "SCK",
+        "MISO",
+        "MOSI",
+        "NSS"
+      ]
+    },
+    {
+      "instance": "SPI3",
+      "ip": "spi-f4",
+      "base": "0x40003C00",
+      "bus": "APB1",
+      "irq": [
+        "SPI3_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_SPI3EN",
+      "signals": [
+        "SCK",
+        "MISO",
+        "MOSI",
+        "NSS"
+      ]
+    },
+    {
+      "instance": "SPI4",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "SPI5",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "SPI6",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "TIM1",
+      "ip": "tim-f4",
+      "base": "0x40010000",
+      "bus": "APB2"
+    },
+    {
+      "instance": "TIM2",
+      "ip": "tim-f4",
+      "base": "0x40000000",
+      "bus": "APB1",
+      "irq": [
+        "TIM2_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_TIM2EN"
+    },
+    {
+      "instance": "TIM3",
+      "ip": "tim-f4",
+      "base": "0x40000400",
+      "bus": "APB1",
+      "irq": [
+        "TIM3_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_TIM3EN"
+    },
+    {
+      "instance": "TIM4",
+      "ip": "tim-f4",
+      "base": "0x40000800",
+      "bus": "APB1",
+      "irq": [
+        "TIM4_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_TIM4EN"
+    },
+    {
+      "instance": "TIM5",
+      "ip": "tim-f4",
+      "base": "0x40000C00",
+      "bus": "APB1",
+      "irq": [
+        "TIM5_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_TIM5EN"
+    },
+    {
+      "instance": "TIM6",
+      "ip": "tim-f4",
+      "base": "0x40001000",
+      "bus": "APB1"
+    },
+    {
+      "instance": "TIM7",
+      "ip": "tim-f4",
+      "base": "0x40001400",
+      "bus": "APB1"
+    },
+    {
+      "instance": "TIM8",
+      "ip": "tim-f4",
+      "base": "0x40010400",
+      "bus": "APB2"
+    },
+    {
+      "instance": "TIM9",
+      "ip": "tim-f4",
+      "base": "0x40014000",
+      "bus": "APB2"
+    },
+    {
+      "instance": "TIM10",
+      "ip": "tim-f4",
+      "base": "0x40014400",
+      "bus": "APB2"
+    },
+    {
+      "instance": "TIM11",
+      "ip": "tim-f4",
+      "base": "0x40014800",
+      "bus": "APB2"
+    },
+    {
+      "instance": "TIM12",
+      "ip": "tim-f4",
+      "base": "0x40001800",
+      "bus": "APB1"
+    },
+    {
+      "instance": "TIM13",
+      "ip": "tim-f4",
+      "base": "0x40001C00",
+      "bus": "APB1"
+    },
+    {
+      "instance": "TIM14",
+      "ip": "tim-f4",
+      "base": "0x40002000",
+      "bus": "APB1"
+    },
+    {
+      "instance": "UART4",
+      "ip": "uart-f4",
+      "base": "0x40004C00",
+      "bus": "APB1",
+      "irq": [
+        "UART4_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_UART4EN",
+      "signals": [
+        "TX",
+        "RX",
+        "CK"
+      ],
+      "excludeModes": [
+        "SmartCard"
+      ]
+    },
+    {
+      "instance": "UART5",
+      "ip": "uart-f4",
+      "base": "0x40005000",
+      "bus": "APB1",
+      "irq": [
+        "UART5_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_UART5EN",
+      "signals": [
+        "TX",
+        "RX"
+      ],
+      "excludeModes": [
+        "SmartCard"
+      ]
+    },
+    {
+      "instance": "UART7",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "UART8",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "USART1",
+      "ip": "uart-f4",
+      "base": "0x40011000",
+      "bus": "APB2",
+      "irq": [
+        "USART1_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_USART1EN",
+      "signals": [
+        "TX",
+        "RX",
+        "CTS",
+        "RTS"
+      ]
+    },
+    {
+      "instance": "USART2",
+      "ip": "uart-f4",
+      "base": "0x40004400",
+      "bus": "APB1",
+      "irq": [
+        "USART2_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_USART2EN",
+      "signals": [
+        "TX",
+        "RX",
+        "CTS",
+        "RTS"
+      ]
+    },
+    {
+      "instance": "USART3",
+      "ip": "uart-f4",
+      "base": "0x40004800",
+      "bus": "APB1",
+      "irq": [
+        "USART3_IRQn"
+      ],
+      "clockGate": "RCC_APB1ENR_USART3EN",
+      "signals": [
+        "TX",
+        "RX",
+        "CTS",
+        "RTS"
+      ]
+    },
+    {
+      "instance": "USART6",
+      "ip": "uart-f4",
+      "base": "0x40011400",
+      "bus": "APB2",
+      "irq": [
+        "USART6_IRQn"
+      ],
+      "clockGate": "RCC_APB2ENR_USART6EN",
+      "signals": [
+        "TX",
+        "RX",
+        "CTS",
+        "RTS"
+      ]
+    },
+    {
+      "instance": "WWDG",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "GPIO",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    },
+    {
+      "instance": "DMA",
+      "ip": "spl-f4",
+      "base": "0x0",
+      "bus": "APB1"
+    }
+  ],
+  "clock": "clock/f407.json",
+  "sdk": {
+    "adapter": "st-spl-f4",
+    "version": "1.9.0"
+  }
+}

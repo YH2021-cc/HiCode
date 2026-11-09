@@ -1,0 +1,112 @@
+/* MGCODE generated file: Core/Src/mg_i2c.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "mg_i2c.h"
+
+{% for i in i2cs %}
+void MG_{{ i.instance }}_Init(void)
+{
+    I2C_InitTypeDef i2c;
+{% if family == 'STM32F1' %}
+    GPIO_InitTypeDef gpio;
+{% for g in i.pins|groupby('port') %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.grouper }}, ENABLE);
+{% endfor %}
+{% for p in i.pins %}
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF_OD;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init({{ p.portName }}, &gpio);
+{% endfor %}
+{% else %}
+    GPIO_InitTypeDef gpio;
+{% for g in i.pins|groupby('port') %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.grouper }}, ENABLE);
+{% endfor %}
+{% for p in i.pins %}
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_OType = GPIO_OType_OD;
+    gpio.GPIO_Speed = GPIO_Speed_100MHz;
+    gpio.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_Init({{ p.portName }}, &gpio);
+    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, {{ p.afMacro }});
+{% endfor %}
+{% endif %}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ i.instance }}, ENABLE);
+    I2C_DeInit({{ i.instance }});
+    I2C_StructInit(&i2c);
+    i2c.I2C_Mode = {% if i.params.mode == 'smbus-device' %}I2C_Mode_SMBusDevice{% elif i.params.mode == 'smbus-host' %}I2C_Mode_SMBusHost{% else %}I2C_Mode_I2C{% endif %};
+    i2c.I2C_DutyCycle = {% if i.params.dutyCycle == '16_9' %}I2C_DutyCycle_16_9{% else %}I2C_DutyCycle_2{% endif %};
+    i2c.I2C_OwnAddress1 = {{ i.params.ownAddress1 or 0 }}U;
+    i2c.I2C_Ack = {% if i.params.ack == false %}I2C_Ack_Disable{% else %}I2C_Ack_Enable{% endif %};
+    i2c.I2C_AcknowledgedAddress = {% if i.params.addressingMode == '10' %}I2C_AcknowledgedAddress_10bit{% else %}I2C_AcknowledgedAddress_7bit{% endif %};
+    i2c.I2C_ClockSpeed = {{ i.params.clockSpeed or 100000 }}U;
+{% if family != 'STM32F1' %}
+    I2C_AnalogFilterCmd({{ i.instance }}, {% if i.params.analogFilter == false %}DISABLE{% else %}ENABLE{% endif %});
+    I2C_DigitalFilterConfig({{ i.instance }}, {{ i.params.digitalFilter or 0 }}U);
+    I2C_DualAddressCmd({{ i.instance }}, {% if i.params.dualAddress %}ENABLE{% else %}DISABLE{% endif %});
+    I2C_GeneralCallCmd({{ i.instance }}, {% if i.params.generalCall %}ENABLE{% else %}DISABLE{% endif %});
+    I2C_StretchClockCmd({{ i.instance }}, {% if i.params.noStretch %}DISABLE{% else %}ENABLE{% endif %});
+{% endif %}
+    I2C_Init({{ i.instance }}, &i2c);
+{% if family == 'STM32F1' and i.params.generalCall %}
+    I2C_GeneralCallCmd({{ i.instance }}, ENABLE);
+{% endif %}
+{% if i.irqEnabled %}
+    I2C_ITConfig({{ i.instance }}, I2C_IT_EVT | I2C_IT_ERR, ENABLE);
+{% endif %}
+    I2C_Cmd({{ i.instance }}, ENABLE);
+{% if i.dma.length %}
+    {
+        static uint8_t i2c_dma_buffer[16];
+        DMA_InitTypeDef dma;
+{% for row in i.dma %}
+{% if family == 'STM32F1' %}
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
+{% else %}
+        RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
+{% endif %}
+{% endfor %}
+{% for row in i.dma %}
+        DMA_DeInit({{ row.stream|replace(' ', '_') }});
+        DMA_StructInit(&dma);
+{% if family == 'STM32F1' %}
+        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ i.instance }}->DR;
+        dma.DMA_MemoryBaseAddr = (uint32_t)i2c_dma_buffer;
+        dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+{% else %}
+        dma.DMA_Channel = DMA_Channel_1;
+        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ i.instance }}->DR;
+        dma.DMA_Memory0BaseAddr = (uint32_t)i2c_dma_buffer;
+        dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
+{% endif %}
+        dma.DMA_BufferSize = 16U;
+        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+        dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
+        dma.DMA_Mode = DMA_Mode_Normal;
+        dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
+{% if family == 'STM32F1' %}
+        dma.DMA_M2M = DMA_M2M_Disable;
+{% else %}
+        dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
+{% endif %}
+        DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+        DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
+        I2C_DMACmd({{ i.instance }}, ENABLE);
+{% endfor %}
+    }
+{% endif %}
+}
+void {{ i.instance }}_EV_IRQHandler(void)
+{
+    (void)I2C_ReadRegister({{ i.instance }}, I2C_Register_SR1);
+    (void)I2C_ReadRegister({{ i.instance }}, I2C_Register_SR2);
+}
+void {{ i.instance }}_ER_IRQHandler(void)
+{
+    I2C_ClearFlag({{ i.instance }}, I2C_FLAG_AF);
+}
+{% endfor %}

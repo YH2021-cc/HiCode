@@ -1,0 +1,790 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
+import Dropdown from './Dropdown';
+import GpioSettingsTable from './GpioSettingsTable';
+
+interface Props {
+  peripheral: GuiPeripheral;
+  pins: GuiPin[];
+  family: string;
+  busy: boolean;
+  onPeripheral: (
+    instance: string,
+    mode: string | null,
+    params?: Record<string, unknown>,
+  ) => void | Promise<void>;
+  onPinConfig: (
+    pin: string,
+    patch: {
+      init?: 'low' | 'high';
+      pull?: 'none' | 'up' | 'down';
+      speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+      otype?: 'pushpull' | 'opendrain';
+      extiLine?: number;
+      extiMode?: 'interrupt' | 'event';
+      extiEdge?: 'rising' | 'falling' | 'both';
+    },
+  ) => void;
+  onLabel: (pin: string, label: string) => void;
+  onConfig: (
+    instance: string,
+    patch: {
+      constants?: { name: string; value: string }[];
+      nvic?: { enabled: boolean; preempt: number; sub: number };
+      dma?: DmaRow[];
+      irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+    },
+  ) => void | Promise<void>;
+}
+
+type Tab = 'params' | 'constants' | 'nvic' | 'dma' | 'gpio';
+
+const WORD_LENGTH: Record<string, string> = {
+  '8b': '8 Bits (including Parity)',
+  '9b': '9 Bits (including Parity)',
+};
+
+const PARITY: Record<string, string> = {
+  none: 'None',
+  even: 'Even',
+  odd: 'Odd',
+};
+
+const STOP_BITS: Record<string, string> = {
+  '1': '1 Stop Bit',
+  '2': '2 Stop Bits',
+};
+
+const DIRECTION: Record<string, string> = {
+  rx_tx: 'Receive and Transmit',
+  rx: 'Receive Only',
+  tx: 'Transmit Only',
+};
+
+const OVERSAMPLING: Record<string, string> = {
+  '16': '16 Samples',
+  '8': '8 Samples',
+};
+
+const MODE_LABELS: Record<string, string> = {
+  clockPolarity: 'Clock Polarity',
+  clockPhase: 'Clock Phase',
+  lastBit: 'Last Bit',
+  address: 'USART Address',
+  wakeUp: 'WakeUp Method',
+  irdaMode: 'IrDA Mode',
+  linBreak: 'LIN Break Detection',
+  guardTime: 'Guard Time',
+  prescaler: 'Prescaler',
+  smartcardNack: 'SmartCard NACK',
+};
+
+const MODE_VALUE_LABELS: Record<string, Record<string, string>> = {
+  clockPolarity: { low: 'Low', high: 'High' },
+  clockPhase: { '1edge': '1 Edge', '2edge': '2 Edge' },
+  lastBit: { disable: 'Disable', enable: 'Enable' },
+  wakeUp: { idle: 'Idle Line', address: 'Address Mark' },
+  irdaMode: { normal: 'Normal', lowpower: 'Low Power' },
+  linBreak: { '10b': '10 Bits', '11b': '11 Bits' },
+  smartcardNack: { disable: 'Disable', enable: 'Enable' },
+};
+
+const MODE_KEYS = Object.keys(MODE_LABELS);
+
+const MODE_PARAM_KEYS: Record<string, string[]> = {
+  'Single Wire (Half-Duplex)': [],
+  Multiplexed: ['address', 'wakeUp'],
+  IrDA: ['irdaMode'],
+  LIN: ['linBreak'],
+  SmartCard: ['guardTime', 'prescaler', 'smartcardNack'],
+  Asynchronous: [],
+};
+
+const DMA_STREAMS: Record<string, Record<string, string[]>> = {
+  STM32F4: {
+    USART1_RX: ['DMA2 Stream2', 'DMA2 Stream5'],
+    USART1_TX: ['DMA2 Stream7'],
+    USART2_RX: ['DMA1 Stream5'],
+    USART2_TX: ['DMA1 Stream6'],
+    USART3_RX: ['DMA1 Stream1'],
+    USART3_TX: ['DMA1 Stream3', 'DMA1 Stream4'],
+    USART6_RX: ['DMA2 Stream1', 'DMA2 Stream2'],
+    USART6_TX: ['DMA2 Stream6', 'DMA2 Stream7'],
+    UART4_RX: ['DMA1 Stream2'],
+    UART4_TX: ['DMA1 Stream4'],
+    UART5_RX: ['DMA1 Stream0'],
+    UART5_TX: ['DMA1 Stream7'],
+  },
+  STM32F1: {
+    USART1_RX: ['DMA1 Channel5'],
+    USART1_TX: ['DMA1 Channel4'],
+    USART2_RX: ['DMA1 Channel6'],
+    USART2_TX: ['DMA1 Channel7'],
+    USART3_RX: ['DMA1 Channel3'],
+    USART3_TX: ['DMA1 Channel2'],
+    UART4_RX: ['DMA1 Channel2'],
+    UART4_TX: ['DMA1 Channel5'],
+    UART5_RX: ['DMA1 Channel2'],
+    UART5_TX: ['DMA1 Channel7'],
+  },
+};
+
+const DMA_DEFAULTS = {
+  mode: 'normal',
+  periphInc: false,
+  memInc: true,
+  useFifo: false,
+  fifoThreshold: 'full',
+  periphDataWidth: 'byte',
+  memDataWidth: 'byte',
+  periphBurst: 'single',
+  memBurst: 'single',
+};
+
+const GPIO_MODE: Record<string, string> = {
+  af: 'Alternate Function',
+  'gpio-out': 'Output',
+  'gpio-in': 'Input',
+  analog: 'Analog',
+};
+
+const streamLabel = (stream: string) => stream.replace(/Stream(\d+)/, 'stream$1');
+const streamIrq = (stream: string) => `${stream.replace(' ', '_')}_IRQn`;
+
+export default function UartConfig({
+  peripheral,
+  pins,
+  family,
+  busy,
+  onPeripheral,
+  onConfig,
+  onPinConfig,
+  onLabel,
+}: Props) {
+  const [tab, setTab] = useState<Tab>('params');
+  const [baud, setBaud] = useState(String(peripheral.params.baudRate ?? 115200));
+  const [selectedDma, setSelectedDma] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const mode = peripheral.mode ?? '';
+  const modeParamKeys = MODE_PARAM_KEYS[mode] ?? [];
+  const active = Boolean(mode);
+  const params = peripheral.params;
+
+  useEffect(() => {
+    setBaud(String(peripheral.params.baudRate ?? 115200));
+  }, [mode, peripheral.params.baudRate]);
+
+  const setParam = (key: string, value: unknown) => {
+    onPeripheral(peripheral.instance, peripheral.mode ?? null, { [key]: value });
+  };
+
+  const commitBaud = (value: string | number) => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.min(10_500_000, Math.max(1200, Math.round(parsed)));
+    setBaud(String(clamped));
+    setParam('baudRate', clamped);
+  };
+
+  const stepBaud = (delta: number) => commitBaud((Number(baud) || 115200) + delta);
+
+  const reset = async () => {
+    const defaults: Record<string, unknown> = {};
+    for (const [key, spec] of Object.entries(peripheral.paramSpecs)) defaults[key] = spec.default;
+    await onPeripheral(peripheral.instance, peripheral.mode ?? null, defaults);
+    await onConfig(peripheral.instance, {
+      constants: [],
+      dma: [],
+      nvic: { enabled: false, preempt: 0, sub: 0 },
+      irqs: [
+        {
+          name: `${peripheral.instance} global interrupt`,
+          irq: `${peripheral.instance}_IRQn`,
+          enabled: false,
+          preempt: 0,
+          sub: 0,
+        },
+      ],
+    });
+  };
+
+  const enumParam = (key: string, labels?: Record<string, string>) => {
+    const spec: GuiPeripheralParam | undefined = peripheral.paramSpecs[key];
+    const values = spec?.values ?? (labels ? Object.keys(labels) : []);
+    if (values.length === 0) return null;
+    return (
+      <Dropdown
+        value={String(params[key] ?? spec?.default ?? values[0])}
+        disabled={busy || !active}
+        options={values.map((value) => ({
+          value: String(value),
+          label: labels?.[String(value)] ?? String(value),
+        }))}
+        onChange={(value) => setParam(key, value)}
+      />
+    );
+  };
+
+  const modeNote =
+    mode && mode !== 'Asynchronous'
+      ? `${mode} 的初始化代码已接入标准库（HalfDuplex / IrDA / LIN / SmartCard），生成时会按该模式输出。`
+      : '';
+
+  const familyKey = family.startsWith('STM32F4') ? 'STM32F4' : family;
+  const streamMap = DMA_STREAMS[familyKey] ?? {};
+  const instanceRequests = Object.keys(streamMap).filter((request) =>
+    request.startsWith(`${peripheral.instance}_`),
+  );
+  const usedDma = new Set(peripheral.dma.map((row) => row.request));
+  const nextDma = instanceRequests.find((request) => !usedDma.has(request));
+  const streamOptions = (request: string) => streamMap[request] ?? [];
+  const directionFor = (request: string) => (request.endsWith('_RX') ? 'p2m' : 'm2p');
+  const selectedRow = peripheral.dma[selectedDma];
+  const dmaCaps =
+    familyKey === 'STM32F4'
+      ? { fifo: true, burst: true }
+      : { fifo: false, burst: false };
+
+  const irqRows = (() => {
+    const rows: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[] = [];
+    const usartIrq = `${peripheral.instance}_IRQn`;
+    const usart = peripheral.irqs.find((entry) => entry.irq === usartIrq);
+    rows.push(
+      usart ?? {
+        name: `${peripheral.instance} global interrupt`,
+        irq: usartIrq,
+        enabled: peripheral.nvic.enabled,
+        preempt: peripheral.nvic.preempt,
+        sub: peripheral.nvic.sub,
+      },
+    );
+    for (const row of peripheral.dma) {
+      const stream = row.stream;
+      if (!stream || stream === '0') continue;
+      const irq = streamIrq(stream);
+      const existing = peripheral.irqs.find((entry) => entry.irq === irq);
+      rows.push(
+        existing ?? {
+          name: `${streamLabel(stream)} global interrupt`,
+          irq,
+          enabled: true,
+          preempt: 0,
+          sub: 0,
+        },
+      );
+    }
+    return [...new Map(rows.map((row) => [row.irq, row])).values()];
+  })();
+
+  useEffect(() => {
+    if (selectedDma >= peripheral.dma.length) {
+      setSelectedDma(Math.max(0, peripheral.dma.length - 1));
+    }
+  }, [peripheral.dma.length, selectedDma]);
+
+  useEffect(() => {
+    if (tab !== 'dma' || !selectedRow) return;
+    settingsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedDma, tab]);
+
+  useEffect(() => {
+    const normalized = peripheral.dma.map((row) => {
+      const options = streamOptions(row.request);
+      const stream = options.includes(row.stream) ? row.stream : (options[0] ?? row.stream);
+      return { ...row, stream, direction: directionFor(row.request) };
+    });
+    if (JSON.stringify(normalized) !== JSON.stringify(peripheral.dma)) {
+      onConfig(peripheral.instance, { dma: normalized });
+    }
+  }, [peripheral.dma]);
+
+  useEffect(() => {
+    const missing = irqRows.some((row) => !peripheral.irqs.some((entry) => entry.irq === row.irq));
+    if (missing) onConfig(peripheral.instance, { irqs: irqRows });
+  }, [peripheral.irqs, peripheral.dma]);
+
+  const updateIrq = (
+    irq: string,
+    patch: Partial<{ enabled: boolean; preempt: number; sub: number }>,
+  ) => {
+    const next = irqRows.map((row) => (row.irq === irq ? { ...row, ...patch } : row));
+    onConfig(peripheral.instance, { irqs: next });
+  };
+
+  const updateDma = (index: number, patch: Record<string, unknown>) => {
+    const next = peripheral.dma.map((row, i) => (i === index ? { ...row, ...patch } : row));
+    onConfig(peripheral.instance, { dma: next });
+  };
+
+  return (
+    <div className="uart-config" key={mode || 'disabled'}>
+      <div className="uart-mode-row">
+        <label className="uart-label">Mode</label>
+        <Dropdown
+          value={mode}
+          disabled={busy}
+          options={[
+            { value: '', label: 'Disable' },
+            ...peripheral.modes.map((item) => ({ value: item, label: item })),
+          ]}
+          onChange={(value) => onPeripheral(peripheral.instance, value || null)}
+        />
+      </div>
+
+      <div className="uart-mode-row">
+        <label className="uart-label">Hardware Flow Control (RS232)</label>
+        <Dropdown
+          value={String(params.flowControl ?? 'none')}
+          disabled={busy || !active}
+          options={[
+            { value: 'none', label: 'Disable' },
+            { value: 'rtscts', label: 'Enable' },
+          ]}
+          onChange={(value) => setParam('flowControl', value)}
+        />
+      </div>
+
+      <div className="uart-section-bar">Configuration</div>
+
+      <div className="uart-toolbar">
+        <button className="btn" onClick={reset} disabled={busy || !active}>
+          Reset Configuration
+        </button>
+      </div>
+
+      <div className="uart-tabs">
+        <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
+          Parameter Settings
+        </button>
+        <button className={tab === 'constants' ? 'active' : ''} onClick={() => setTab('constants')}>
+          User Constants
+        </button>
+        <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
+          NVIC Settings
+        </button>
+        <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
+          DMA Settings
+        </button>
+        <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
+          GPIO Settings
+        </button>
+      </div>
+
+      {tab === 'params' && (
+        <div className="uart-pane">
+          <p className="hint">Configure the below parameters :</p>
+
+          {!active ? (
+            <p className="hint">Mode 为 Disable 时没有可配置参数。</p>
+          ) : (
+            <>
+              <div className="uart-group">
+                <div className="uart-group-title">Basic Parameters</div>
+                <div className="uart-row">
+                  <span className="uart-label">Baud Rate</span>
+                  <div className="uart-control">
+                    <div className="number-stepper">
+                      <input
+                        type="number"
+                        value={baud}
+                        disabled={busy}
+                        onChange={(e) => setBaud(e.target.value)}
+                        onBlur={() => commitBaud(baud)}
+                        min={1200}
+                        max={10500000}
+                      />
+                      <div className="stepper-buttons">
+                        <button
+                          type="button"
+                          aria-label="增加波特率"
+                          disabled={busy}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => stepBaud(100)}
+                        >
+                          <svg width="9" height="9" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+                            <path d="M6 15l6-6 6 6" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="降低波特率"
+                          disabled={busy}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => stepBaud(-100)}
+                        >
+                          <svg width="9" height="9" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+                            <path d="M6 9l6 6 6-6" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                    <small>Bits/s</small>
+                  </div>
+                </div>
+                <div className="uart-row">
+                  <span className="uart-label">Word Length</span>
+                  <div className="uart-control">{enumParam('wordLength', WORD_LENGTH)}</div>
+                </div>
+                <div className="uart-row">
+                  <span className="uart-label">Parity</span>
+                  <div className="uart-control">{enumParam('parity', PARITY)}</div>
+                </div>
+                <div className="uart-row">
+                  <span className="uart-label">Stop Bits</span>
+                  <div className="uart-control">{enumParam('stopBits', STOP_BITS)}</div>
+                </div>
+              </div>
+
+              <div className="uart-group">
+                <div className="uart-group-title">Advanced Parameters</div>
+                <div className="uart-row">
+                  <span className="uart-label">Data Direction</span>
+                  <div className="uart-control">{enumParam('dataDirection', DIRECTION)}</div>
+                </div>
+                {!family?.startsWith('STM32F1') && (
+                  <div className="uart-row">
+                    <span className="uart-label">Over Sampling</span>
+                    <div className="uart-control">{enumParam('overSampling', OVERSAMPLING)}</div>
+                  </div>
+                )}
+              </div>
+
+              {modeParamKeys.length > 0 && (
+                <div className="uart-group">
+                <div className="uart-group-title">Mode Parameters</div>
+                {modeParamKeys.map((key) => {
+                  const spec = peripheral.paramSpecs[key];
+                  const labels = MODE_VALUE_LABELS[key];
+                  return (
+                    <div className="uart-row" key={key}>
+                      <span className="uart-label">{MODE_LABELS[key]}</span>
+                      <div className="uart-control">
+                        {labels || spec?.values ? (
+                          enumParam(key, labels)
+                        ) : (
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            key={`${mode}-${key}`}
+                            defaultValue={String(peripheral.params[key] ?? spec?.default ?? 0)}
+                            disabled={busy}
+                            onBlur={(e) => setParam(key, Number(e.target.value))}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              )}
+
+              {modeNote && <p className="note">{modeNote}</p>}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'constants' && (
+        <div className="uart-pane">
+          {peripheral.constants.length === 0 ? (
+            <p className="hint">No user constants are defined.</p>
+          ) : (
+            peripheral.constants.map((constant, index) => (
+              <div className="constant-row" key={index}>
+                <input
+                  defaultValue={constant.name}
+                  placeholder="Name"
+                  onBlur={(e) => {
+                    const next = peripheral.constants.map((item, i) =>
+                      i === index ? { ...item, name: e.target.value } : item,
+                    );
+                    onConfig(peripheral.instance, { constants: next });
+                  }}
+                />
+                <input
+                  defaultValue={constant.value}
+                  placeholder="Value"
+                  onBlur={(e) => {
+                    const next = peripheral.constants.map((item, i) =>
+                      i === index ? { ...item, value: e.target.value } : item,
+                    );
+                    onConfig(peripheral.instance, { constants: next });
+                  }}
+                />
+                <button
+                  className="icon-btn"
+                  title="删除常量"
+                  onClick={() =>
+                    onConfig(peripheral.instance, {
+                      constants: peripheral.constants.filter((_, i) => i !== index),
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
+          <button
+            className="btn"
+            onClick={() =>
+              onConfig(peripheral.instance, {
+                constants: [...peripheral.constants, { name: '', value: '' }],
+              })
+            }
+          >
+            Add Constant
+          </button>
+        </div>
+      )}
+
+      {tab === 'nvic' && (
+        <div className="uart-pane">
+          <div className="nvic-table">
+            <div className="nvic-head">
+              <span>NVIC Interrupt Table</span>
+              <span>Add</span>
+              <span>Preemption Priority</span>
+              <span>Sub Priority</span>
+            </div>
+            {irqRows.map((row) => (
+              <div className="nvic-row" key={row.irq}>
+                <span>{row.name}</span>
+                <input
+                  type="checkbox"
+                  checked={row.enabled}
+                  disabled={!active}
+                  onChange={(e) => updateIrq(row.irq, { enabled: e.target.checked })}
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={row.preempt}
+                  disabled={!active || !row.enabled}
+                  onChange={(e) => updateIrq(row.irq, { preempt: Number(e.target.value) })}
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={row.sub}
+                  disabled={!active || !row.enabled}
+                  onChange={(e) => updateIrq(row.irq, { sub: Number(e.target.value) })}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="hint">
+            启用 DMA 后，对应 DMA Stream 中断会自动加入此表并默认使能；生成时每个勾选项写入一条 NVIC_Init。
+          </p>
+        </div>
+      )}
+
+      {tab === 'dma' && (
+        <div className="uart-pane">
+          <div className="dma-table">
+            <div className="dma-head dma-head-row">
+              <span>DMA Request</span>
+              <span>{family.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
+              <span>Direction</span>
+              <span>Priority</span>
+              <span />
+            </div>
+            {peripheral.dma.length === 0 ? (
+              <div className="dma-empty">暂无 DMA 请求</div>
+            ) : (
+              peripheral.dma.map((row, index) => (
+                <div
+                  className={`dma-row ${index === selectedDma ? 'selected' : ''}`}
+                  key={index}
+                  onClick={() => setSelectedDma(index)}
+                >
+                  <span className="dma-cell">{row.request}</span>
+                  <Dropdown
+                    size="sm"
+                    value={row.stream}
+                    options={streamOptions(row.request).map((stream) => ({
+                      value: stream,
+                      label: stream,
+                    }))}
+                    onChange={(value) =>
+                      updateDma(index, { stream: value, direction: directionFor(row.request) })
+                    }
+                  />
+                  <span className="dma-cell">
+                    {directionFor(row.request) === 'p2m'
+                      ? 'Peripheral → Memory'
+                      : 'Memory → Peripheral'}
+                  </span>
+                  <Dropdown
+                    size="sm"
+                    value={row.priority}
+                    options={[
+                      { value: 'low', label: 'Low' },
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'high', label: 'High' },
+                      { value: 'veryhigh', label: 'Very High' },
+                    ]}
+                    context="dma-priority"
+                    onChange={(value) => updateDma(index, { priority: value })}
+                  />
+                  <button
+                    className="icon-btn"
+                    title="删除 DMA 请求"
+                    onClick={() =>
+                      onConfig(peripheral.instance, {
+                        dma: peripheral.dma.filter((_, i) => i !== index),
+                      })
+                    }
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+          <button
+            className="btn"
+            style={{ marginTop: 10 }}
+            disabled={!active || busy || !nextDma}
+            onClick={() => {
+              if (!nextDma) return;
+              const stream = streamOptions(nextDma)[0] ?? '';
+              onConfig(peripheral.instance, {
+                dma: [
+                  ...peripheral.dma,
+                  {
+                    request: nextDma,
+                    stream,
+                    direction: directionFor(nextDma),
+                    priority: 'low',
+                    ...DMA_DEFAULTS,
+                  },
+                ],
+              });
+              setSelectedDma(peripheral.dma.length);
+            }}
+          >
+            {nextDma ? 'Add Request' : 'All Requests Added'}
+          </button>
+          {selectedRow && (
+            <div className="dma-settings" ref={settingsRef}>
+              <div className="dma-settings-title">DMA Request Settings</div>
+              <div className="dma-settings-row">
+                <span>Mode</span>
+                <div className="dma-span2">
+                  <Dropdown
+                    value={selectedRow.mode ?? DMA_DEFAULTS.mode}
+                    options={[
+                      { value: 'normal', label: 'Normal' },
+                      { value: 'circular', label: 'Circular' },
+                    ]}
+                    onChange={(value) => updateDma(selectedDma, { mode: value })}
+                  />
+                </div>
+              </div>
+              <div className="dma-settings-row">
+                <span>Increment Address</span>
+                <label className="dma-check">
+                  <span>Peripheral</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedRow.periphInc ?? DMA_DEFAULTS.periphInc}
+                    onChange={(e) => updateDma(selectedDma, { periphInc: e.target.checked })}
+                  />
+                </label>
+                <label className="dma-check">
+                  <span>Memory</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedRow.memInc ?? DMA_DEFAULTS.memInc}
+                    onChange={(e) => updateDma(selectedDma, { memInc: e.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="dma-settings-row">
+                <span>Data Width</span>
+                <div className="dma-field">
+                  <span className="dma-field-label">Peripheral</span>
+                  <Dropdown
+                    value={selectedRow.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
+                    options={[
+                      { value: 'byte', label: 'Byte' },
+                      { value: 'halfword', label: 'Half Word' },
+                      { value: 'word', label: 'Word' },
+                    ]}
+                    onChange={(value) => updateDma(selectedDma, { periphDataWidth: value })}
+                  />
+                </div>
+                <div className="dma-field">
+                  <span className="dma-field-label">Memory</span>
+                  <Dropdown
+                    value={selectedRow.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
+                    options={[
+                      { value: 'byte', label: 'Byte' },
+                      { value: 'halfword', label: 'Half Word' },
+                      { value: 'word', label: 'Word' },
+                    ]}
+                    onChange={(value) => updateDma(selectedDma, { memDataWidth: value })}
+                  />
+                </div>
+              </div>
+              {dmaCaps.fifo && (
+                <>
+                  <div className="dma-settings-row">
+                    <span>Use Fifo</span>
+                    <input
+                      type="checkbox"
+                      checked={selectedRow.useFifo ?? DMA_DEFAULTS.useFifo}
+                      onChange={(e) =>
+                        updateDma(
+                          selectedDma,
+                          e.target.checked
+                            ? { useFifo: true }
+                            : {
+                                useFifo: false,
+                                fifoThreshold: 'full',
+                                periphBurst: 'single',
+                                memBurst: 'single',
+                              },
+                        )
+                      }
+                    />
+                    <span />
+                  </div>
+                  <div className="dma-settings-row">
+                    <span>FIFO Threshold</span>
+                    <Dropdown
+                      value={selectedRow.fifoThreshold ?? DMA_DEFAULTS.fifoThreshold}
+                      disabled={!selectedRow.useFifo}
+                      options={[
+                        { value: 'quarter', label: '1/4' },
+                        { value: 'half', label: '1/2' },
+                        { value: 'threeQuarter', label: '3/4' },
+                        { value: 'full', label: 'Full' },
+                      ]}
+                      onChange={(value) => updateDma(selectedDma, { fifoThreshold: value })}
+                    />
+                    <span />
+                  </div>
+                </>
+              )}
+
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'gpio' && (
+        <div className="uart-pane">
+          <GpioSettingsTable
+            pins={pins}
+            family={family}
+            onPinConfig={onPinConfig}
+            onLabel={onLabel}
+          />
+          <p className="hint">点击引脚行可编辑 GPIO 输出电平、模式、上下拉、速度与标签。</p>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,24 @@
+/* MGCODE generated file: Core/Src/mg_gpio.c */
+#include "stm32f10x.h"
+#include "mg_gpio.h"
+
+void MG_GPIO_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+
+{%- for p in gpio %}
+    /* {{ p.label or p.name }} */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+{% if p.input %}
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    gpio.GPIO_Mode = {% if p.pullMode == 'up' %}GPIO_Mode_IPU{% elif p.pullMode == 'down' %}GPIO_Mode_IPD{% else %}GPIO_Mode_IN_FLOATING{% endif %};
+    GPIO_Init({{ p.portName }}, &gpio);
+{% else %}
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    gpio.GPIO_Mode = {% if p.otype == 'opendrain' %}GPIO_Mode_Out_OD{% else %}GPIO_Mode_Out_PP{% endif %};
+    GPIO_Init({{ p.portName }}, &gpio);
+    GPIO_WriteBit({{ p.portName }}, {{ p.pinMacro }}, {{ p.initLevel }});
+{% endif %}
+{%- endfor %}
+}

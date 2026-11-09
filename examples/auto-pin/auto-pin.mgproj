@@ -1,0 +1,28 @@
+{
+  "schema": "mgcode.project/v1",
+  "name": "auto-pin",
+  "device": {
+    "id": "st.stm32f4/STM32F407ZGT6",
+    "package": "LQFP144",
+    "pack": "st.stm32f4@0.1.0"
+  },
+  "sdk": {
+    "adapter": "st-spl-f4",
+    "version": "1.9.0",
+    "path": "D:/EmbeddedTool/STM32F4xx_DSP_StdPeriph_Lib_V1.9.0",
+    "mode": "copy"
+  },
+  "toolchain": { "id": "cmake-gcc", "compiler": "arm-none-eabi-gcc" },
+  "clocks": {
+    "sources": { "HSE": { "enabled": true, "freq": 8000000 } },
+    "targets": { "SYSCLK": 168000000 }
+  },
+  "pins": {
+    "PF10": { "signal": "GPIO_Output", "label": "LED" }
+  },
+  "peripherals": {
+    "USART1": { "mode": "Asynchronous", "params": { "baudRate": 115200 } },
+    "USART2": { "mode": "Asynchronous", "params": { "baudRate": 9600 } }
+  },
+  "codegen": { "outputDir": "generated" }
+}

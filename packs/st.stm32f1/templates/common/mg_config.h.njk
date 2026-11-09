@@ -1,0 +1,14 @@
+#ifndef MG_CONFIG_H
+#define MG_CONFIG_H
+
+#define MG_SYSCLK_HZ   {{ clock.sysclk }}UL
+#define MG_HCLK_HZ     {{ clock.hclk }}UL
+#define MG_PCLK1_HZ    {{ clock.pclk1 }}UL
+#define MG_PCLK2_HZ    {{ clock.pclk2 }}UL
+
+{%- for p in gpio %}
+#define {{ p.macro }}_PORT {{ p.portName }}
+#define {{ p.macro }}_PIN  {{ p.pinMacro }}
+{%- endfor %}
+
+#endif

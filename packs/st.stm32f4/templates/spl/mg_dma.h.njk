@@ -1,0 +1,17 @@
+/* MGCODE generated file: Core/Inc/mg_dma.h */
+#ifndef MG_DMA_H
+#define MG_DMA_H
+
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void MG_DMA_Init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

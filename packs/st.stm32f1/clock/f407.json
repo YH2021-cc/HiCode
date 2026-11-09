@@ -1,0 +1,36 @@
+{
+  "schema": "mgcode.clock/v1",
+  "solver": "stm32f4-pll",
+  "sources": [
+    { "id": "HSI", "type": "osc", "freq": 16000000, "accuracy": 0.01, "alwaysOn": true },
+    { "id": "HSE", "type": "osc", "freq": { "min": 4000000, "max": 26000000 }, "default": 8000000, "accuracy": 0.001 }
+  ],
+  "nodes": [
+    {
+      "id": "PLL",
+      "type": "pll",
+      "inputs": ["HSI", "HSE"],
+      "params": {
+        "M": { "min": 2, "max": 63 },
+        "N": { "min": 50, "max": 432 },
+        "P": { "values": [2, 4, 6, 8] },
+        "Q": { "min": 2, "max": 15 }
+      },
+      "constraints": ["vcoIn >= 1000000", "vcoIn <= 2000000", "vcoOut >= 100000000", "vcoOut <= 432000000"]
+    },
+    { "id": "SYSCLK", "type": "mux", "inputs": ["HSI", "HSE", "PLL"], "max": 168000000 },
+    { "id": "AHB", "type": "div", "input": "SYSCLK", "div": [1, 2, 4, 8, 16, 64, 128, 256, 512], "max": 168000000 },
+    { "id": "APB1", "type": "div", "input": "AHB", "div": [1, 2, 4, 8, 16], "max": 42000000 },
+    { "id": "APB2", "type": "div", "input": "AHB", "div": [1, 2, 4, 8, 16], "max": 84000000 },
+    { "id": "USB", "type": "fixed", "input": "PLL", "expr": "vcoOut / Q", "require": 48000000 }
+  ],
+  "derived": [{ "id": "flashLatency", "expr": "lookup(flashLatencyTable, AHB)" }],
+  "flashLatencyTable": [
+    { "maxHz": 30000000, "ws": 0 },
+    { "maxHz": 60000000, "ws": 1 },
+    { "maxHz": 90000000, "ws": 2 },
+    { "maxHz": 120000000, "ws": 3 },
+    { "maxHz": 150000000, "ws": 4 },
+    { "maxHz": 168000000, "ws": 5 }
+  ]
+}

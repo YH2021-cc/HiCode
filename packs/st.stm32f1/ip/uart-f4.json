@@ -1,0 +1,526 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "uart-f4",
+  "kind": "serial",
+  "modes": [
+    {
+      "id": "Asynchronous",
+      "label": {
+        "zh": "异步",
+        "en": "Asynchronous"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CTS",
+        "RTS",
+        "CK"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        }
+      },
+      "constraints": [
+        {
+          "id": "baud-error",
+          "expr": "baudError <= 0.03",
+          "severity": "warning",
+          "message": "波特率误差超过 3%，建议调整时钟或波特率"
+        },
+        {
+          "id": "flow-pins",
+          "expr": "flowControl == 'none' || (has('CTS') && has('RTS'))",
+          "severity": "error",
+          "message": "启用硬件流控需要 CTS/RTS 引脚"
+        }
+      ]
+    },
+    {
+      "id": "Single Wire (Half-Duplex)",
+      "label": {
+        "zh": "单线半双工",
+        "en": "Single Wire (Half-Duplex)"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CTS",
+        "RTS"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        }
+      },
+      "constraints": []
+    },
+    {
+      "id": "Multiprocessor Communication",
+      "label": {
+        "zh": "多处理器通信",
+        "en": "Multiprocessor Communication"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CTS",
+        "RTS"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        },
+        "address": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "wakeUp": {
+          "type": "enum",
+          "values": [
+            "idle",
+            "address"
+          ],
+          "default": "idle"
+        }
+      },
+      "constraints": []
+    },
+    {
+      "id": "IrDA",
+      "label": {
+        "zh": "IrDA",
+        "en": "IrDA"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CTS",
+        "RTS"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        },
+        "irdaMode": {
+          "type": "enum",
+          "values": [
+            "normal",
+            "lowpower"
+          ],
+          "default": "normal"
+        }
+      },
+      "constraints": []
+    },
+    {
+      "id": "LIN",
+      "label": {
+        "zh": "LIN",
+        "en": "LIN"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CTS",
+        "RTS"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        },
+        "linBreak": {
+          "type": "enum",
+          "values": [
+            "10b",
+            "11b"
+          ],
+          "default": "10b"
+        }
+      },
+      "constraints": []
+    },
+    {
+      "id": "SmartCard",
+      "label": {
+        "zh": "智能卡",
+        "en": "SmartCard"
+      },
+      "requires": [
+        "TX",
+        "RX"
+      ],
+      "optional": [
+        "CK",
+        "CTS",
+        "RTS"
+      ],
+      "params": {
+        "baudRate": {
+          "type": "uint32",
+          "default": 115200,
+          "min": 1200,
+          "max": 10500000,
+          "unit": "bps"
+        },
+        "wordLength": {
+          "type": "enum",
+          "values": [
+            "8b",
+            "9b"
+          ],
+          "default": "8b"
+        },
+        "parity": {
+          "type": "enum",
+          "values": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "default": "none"
+        },
+        "stopBits": {
+          "type": "enum",
+          "values": [
+            "1",
+            "2"
+          ],
+          "default": "1"
+        },
+        "flowControl": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rtscts"
+          ],
+          "default": "none"
+        },
+        "dataDirection": {
+          "type": "enum",
+          "values": [
+            "rx_tx",
+            "rx",
+            "tx"
+          ],
+          "default": "rx_tx"
+        },
+        "overSampling": {
+          "type": "enum",
+          "values": [
+            "16",
+            "8"
+          ],
+          "default": "16"
+        },
+        "guardTime": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "prescaler": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "smartcardNack": {
+          "type": "enum",
+          "values": [
+            "disable",
+            "enable"
+          ],
+          "default": "disable"
+        }
+      },
+      "constraints": []
+    }
+  ],
+  "emit": {
+    "template": "spl/uart.c.njk",
+    "header": "spl/uart.h.njk"
+  }
+}

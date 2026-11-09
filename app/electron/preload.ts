@@ -1,0 +1,49 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { MgApi } from '../shared/types.js';
+
+const api: MgApi = {
+  info: () => ipcRenderer.invoke('mg:info'),
+  openDevice: (packId, deviceId) => ipcRenderer.invoke('mg:open-device', { packId, deviceId }),
+  openRecent: (path) => ipcRenderer.invoke('mg:open-recent', { path }),
+  assign: (pin, signal) => ipcRenderer.invoke('mg:assign', { pin, signal }),
+  assignMany: (entries) => ipcRenderer.invoke('mg:assign-many', { entries }),
+  setLabel: (pin, label) => ipcRenderer.invoke('mg:set-label', { pin, label }),
+  setPinAttrs: (pin, patch) => ipcRenderer.invoke('mg:set-pin-attrs', { pin, patch }),
+  setNvic: (patch) => ipcRenderer.invoke('mg:set-nvic', patch),
+  setRcc: (patch) => ipcRenderer.invoke('mg:set-rcc', patch),
+  setSys: (patch) => ipcRenderer.invoke('mg:set-sys', patch),
+  setPeripheral: (instance, mode, params) =>
+    ipcRenderer.invoke('mg:set-peripheral', { instance, mode, params }),
+  setPeripheralConfig: (instance, patch) =>
+    ipcRenderer.invoke('mg:set-peripheral-config', { instance, patch }),
+  setClock: (overrides) => ipcRenderer.invoke('mg:set-clock', overrides),
+  setHseFrequency: (freqHz) => ipcRenderer.invoke('mg:set-hse-frequency', { freqHz }),
+  updateProject: (patch) => ipcRenderer.invoke('mg:update-project', patch),
+  generate: () => ipcRenderer.invoke('mg:generate'),
+  flash: () => ipcRenderer.invoke('mg:flash'),
+  installPack: (id) => ipcRenderer.invoke('mg:install-pack', { id }),
+  getPackCatalog: () => ipcRenderer.invoke('mg:get-pack-catalog'),
+  getFirmwareCatalog: () => ipcRenderer.invoke('mg:get-firmware-catalog'),
+  downloadFirmware: (firmware, dir) =>
+    ipcRenderer.invoke('mg:download-firmware', { firmware, dir }),
+  onFirmwareProgress: (callback) => {
+    const handler = (_event: unknown, progress: Parameters<typeof callback>[0]) =>
+      callback(progress);
+    ipcRenderer.on('mg:firmware-progress', handler);
+    return () => ipcRenderer.removeListener('mg:firmware-progress', handler);
+  },
+  openPackageDir: () => ipcRenderer.invoke('mg:open-package-dir'),
+  openExternal: (url) => ipcRenderer.invoke('mg:open-external', { url }),
+  downloadMiddleware: (item) => ipcRenderer.invoke('mg:download-middleware', { item }),
+  getInstalledMiddleware: () => ipcRenderer.invoke('mg:get-installed-middleware'),
+  uninstallFirmware: (id) => ipcRenderer.invoke('mg:uninstall-firmware', { id }),
+  uninstallMiddleware: (id) => ipcRenderer.invoke('mg:uninstall-middleware', { id }),
+  choosePackageDir: () => ipcRenderer.invoke('mg:choose-package-dir'),
+  downloadPack: (pack, dir) => ipcRenderer.invoke('mg:download-pack', { pack, dir }),
+  openOutput: () => ipcRenderer.invoke('mg:open-output'),
+  chooseDirectory: () => ipcRenderer.invoke('mg:choose-directory'),
+  windowControl: (action) => ipcRenderer.invoke('win:control', action),
+  ready: () => ipcRenderer.send('mg:ready'),
+};
+
+contextBridge.exposeInMainWorld('mgcode', api);

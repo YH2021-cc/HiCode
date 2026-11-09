@@ -1,0 +1,189 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import type { GeneratedFile, Ownership } from './generate.js';
+
+export interface ManifestEntry {
+  owner: Ownership;
+  hash: string;
+}
+
+export interface Manifest {
+  generator: string;
+  device?: string;
+  files: Record<string, ManifestEntry>;
+}
+
+export type FileStatusKind =
+  | 'added'
+  | 'modified'
+  | 'unchanged'
+  | 'merged'
+  | 'conflict'
+  | 'skipped';
+
+export interface FileStatus {
+  path: string;
+  status: FileStatusKind;
+  diffLines?: number;
+  kind?: 'app' | 'vendor';
+}
+
+export interface WriteResult {
+  statuses: FileStatus[];
+  manifestPath: string;
+}
+
+export interface WriteOptions {
+  check?: boolean;
+  generatorVersion?: string;
+  deviceId?: string;
+  /** SDK copy 模式：需要复制进工程内的厂商文件 */
+  vendor?: Array<{ path: string; from: string; content?: string }>;
+  keepUser?: boolean;
+  backupAll?: boolean;
+  deleteUnused?: boolean;
+}
+
+const MGCODE_REGION = /\/\* mgcode:user:begin ([\w.-]+) \*\/([\s\S]*?)\/\* mgcode:user:end \1 \*\//g;
+const CUBE_REGION = /\/\* USER CODE BEGIN ([\w.-]+) \*\/([\s\S]*?)\/\* USER CODE END \1 \*\//g;
+
+export function extractUserRegions(text: string): Map<string, string> {
+  const regions = new Map<string, string>();
+  for (const regex of [MGCODE_REGION, CUBE_REGION]) {
+    for (const match of text.matchAll(regex)) {
+      regions.set(match[1]!, match[2] ?? '');
+    }
+  }
+  return regions;
+}
+
+/** 把旧文件中的用户区间回填到新生成内容中（S0 版受管文件合并） */
+export function mergeUserRegions(next: string, previous: string): string {
+  let output = next;
+  for (const regex of [MGCODE_REGION, CUBE_REGION]) {
+    const regions = new Map<string, string>();
+    for (const match of previous.matchAll(regex)) regions.set(match[1]!, match[2] ?? '');
+    if (regions.size === 0) continue;
+    output = output.replace(regex, (whole, id: string) => {
+      const body = regions.get(id);
+      if (body === undefined) return whole;
+      const marker = whole.match(/^(\/\* (?:USER CODE BEGIN|mgcode:user:begin) ([\w.-]+) \*\/)([\s\S]*?)(\/\* (?:USER CODE END|mgcode:user:end) \2 \*\/)$/);
+      return marker ? `${marker[1]}${body}${marker[4]}` : whole;
+    });
+  }
+  return output;
+}
+
+
+export function sha256(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+export async function readManifest(root: string): Promise<Manifest> {
+  try {
+    const raw = await readFile(join(root, '.mgcode', 'manifest.json'), 'utf8');
+    return JSON.parse(raw) as Manifest;
+  } catch {
+    return { generator: '0.0.0', files: {} };
+  }
+}
+
+export async function writeFiles(
+  root: string,
+  files: GeneratedFile[],
+  opts: WriteOptions = {},
+): Promise<WriteResult> {
+  const manifest = await readManifest(root);
+  const statuses: FileStatus[] = [];
+  const backupDir = join(root, '.mgcode', 'backup', new Date().toISOString().replace(/[:.]/g, '-'));
+
+  for (const file of files) {
+    const rel = file.path.replaceAll('\\', '/');
+    const abs = join(root, rel);
+    const previous = await readText(abs);
+    const previousHash = previous === null ? null : sha256(previous);
+    const recordedHash = manifest.files[rel]?.hash;
+
+    if (file.ownership === 'user') {
+      statuses.push({ path: rel, status: 'skipped', kind: 'app' });
+      continue;
+    }
+
+    let content = file.content;
+    let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
+
+    if (previous !== null && opts.keepUser !== false && (file.ownership === 'managed' || (/^Core\//.test(rel) && /\.(c|h)$/.test(rel)))) {
+      const merged = mergeUserRegions(content, previous);
+      if (merged !== content) {
+        content = merged;
+        status = 'merged';
+      }
+    }
+
+    if (previous !== null && previous === content) {
+      manifest.files[rel] = { owner: file.ownership, hash: sha256(content) };
+      statuses.push({ path: rel, status: 'unchanged', kind: 'app' });
+      continue;
+    }
+
+    if (status === 'unchanged') status = 'modified';
+
+    if (previous !== null && ((recordedHash && previousHash !== recordedHash) || opts.backupAll)) {
+      // 用户改过这个文件：先备份再覆盖
+      const backupPath = join(backupDir, rel);
+      await mkdir(dirname(backupPath), { recursive: true });
+      await writeFile(backupPath, previous, 'utf8');
+    }
+
+    if (!opts.check) {
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, content, 'utf8');
+    }
+
+    manifest.files[rel] = { owner: file.ownership, hash: sha256(content) };
+    statuses.push({ path: rel, status, kind: 'app' });
+  }
+
+  for (const item of opts.vendor ?? []) {
+    const source = item.content ?? await readFile(item.from, 'utf8');
+    const abs = join(root, item.path);
+    const previous = await readText(abs);
+    const status: FileStatusKind =
+      previous === null ? 'added' : previous === source ? 'unchanged' : 'modified';
+
+    if (!opts.check && status !== 'unchanged') {
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, source, 'utf8');
+    }
+    statuses.push({ path: item.path, status, kind: 'vendor' });
+  }
+
+  if (opts.deleteUnused) {
+    const keep = new Set(files.map((file) => file.path.replaceAll('\\', '/')));
+    for (const [rel, entry] of Object.entries(manifest.files)) {
+      if (keep.has(rel) || entry.owner === 'user') continue;
+      await rm(join(root, rel), { force: true }).catch(() => undefined);
+      delete manifest.files[rel];
+    }
+  }
+
+  manifest.generator = opts.generatorVersion ?? manifest.generator;
+  manifest.device = opts.deviceId ?? manifest.device;
+
+  const manifestPath = join(root, '.mgcode', 'manifest.json');
+  if (!opts.check) {
+    await mkdir(dirname(manifestPath), { recursive: true });
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  }
+
+  return { statuses, manifestPath };
+}
+
+async function readText(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+}

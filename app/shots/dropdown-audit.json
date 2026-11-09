@@ -1,0 +1,112 @@
+[
+  {
+    "scope": "clock",
+    "label": "HSE",
+    "top": 488,
+    "bottom": 573,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 1",
+    "top": 519,
+    "bottom": 604,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "× 9",
+    "top": 550,
+    "bottom": 848,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 1",
+    "top": 294,
+    "bottom": 614,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 2",
+    "top": 679,
+    "bottom": 835,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 1",
+    "top": 434,
+    "bottom": 625,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 6",
+    "top": 511,
+    "bottom": 667,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "clock",
+    "label": "/ 1.5",
+    "top": 772,
+    "bottom": 856,
+    "left": 137,
+    "right": 497,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "project",
+    "label": "CMake",
+    "top": 339,
+    "bottom": 424,
+    "left": 267,
+    "right": 1308,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  },
+  {
+    "scope": "project",
+    "label": "不使用 RTOS",
+    "top": 592,
+    "bottom": 677,
+    "left": 267,
+    "right": 1459,
+    "vh": 940,
+    "vw": 1500,
+    "clipped": false
+  }
+]

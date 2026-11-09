@@ -1,0 +1,50 @@
+/* MGCODE generated file: Core/Src/mg_exti.c */
+#include "stm32f10x.h"
+#include "mg_exti.h"
+
+#if defined(__CC_ARM)
+#define MG_WEAK __weak
+#else
+#define MG_WEAK __attribute__((weak))
+#endif
+
+{% for e in exti %}
+MG_WEAK void MG_EXTI_Line{{ e.line }}_Callback(void)
+{
+}
+{% endfor %}
+
+void MG_EXTI_Init(void)
+{
+    EXTI_InitTypeDef exti;
+    NVIC_InitTypeDef nvic;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+{% for e in exti %}
+    GPIO_EXTILineConfig(GPIO_PortSource{{ e.portName }}, {{ e.pinSource }});
+    exti.EXTI_Line = EXTI_Line{{ e.line }};
+    exti.EXTI_Mode = {{ e.mode }};
+    exti.EXTI_Trigger = {{ e.edge }};
+    exti.EXTI_LineCmd = ENABLE;
+    EXTI_Init(&exti);
+{% endfor %}
+{% for g in extiGroups %}
+    nvic.NVIC_IRQChannel = {{ g.irq }};
+    nvic.NVIC_IRQChannelPreemptionPriority = 0;
+    nvic.NVIC_IRQChannelSubPriority = 0;
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);
+{% endfor %}
+}
+
+{% for g in extiGroups %}
+void {{ g.name }}_IRQHandler(void)
+{
+{% for e in g.lines %}
+    if (EXTI_GetITStatus(EXTI_Line{{ e.line }}) != RESET) {
+        EXTI_ClearITPendingBit(EXTI_Line{{ e.line }});
+        MG_EXTI_Line{{ e.line }}_Callback();
+    }
+{% endfor %}
+}
+{% endfor %}

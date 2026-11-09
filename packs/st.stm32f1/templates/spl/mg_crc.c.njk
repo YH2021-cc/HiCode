@@ -1,0 +1,13 @@
+/* MGCODE generated file: Core/Src/mg_crc.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "mg_crc.h"
+
+void MG_CRC_Init(void)
+{
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_CRC, ENABLE);
+{% endif %}
+    CRC_ResetDR();
+}

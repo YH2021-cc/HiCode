@@ -1,0 +1,15 @@
+{
+  "schema": "mgcode.pack/v1",
+  "id": "mw.fatfs",
+  "name": "FatFS File System",
+  "displayName": "FatFS",
+  "version": "0.1.0",
+  "coreApi": "^0.1.0",
+  "vendor": "MGCode",
+  "description": "FatFS 文件系统中间件（示例包）",
+  "size": "420 KB",
+  "contributes": {
+    "devices": [],
+    "templates": { "root": "templates" }
+  }
+}

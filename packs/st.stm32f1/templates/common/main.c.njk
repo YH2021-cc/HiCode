@@ -1,0 +1,135 @@
+/* MGCODE managed file: Core/Src/main.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "main.h"
+#include "mg_config.h"
+#include "mg_clock.h"
+#include "mg_gpio.h"
+{%- if exti.length %}
+#include "mg_exti.h"
+{%- endif %}
+#include "mg_nvic.h"
+{%- if dmaControllers.length %}
+#include "mg_dma.h"
+{%- endif %}
+{%- if uarts.length %}
+#include "mg_uart.h"
+{%- endif %}
+{%- if timers.length %}
+#include "mg_tim.h"
+{%- endif %}
+{%- if adcs.length %}
+#include "mg_adc.h"
+{%- endif %}
+{%- if dacs.length %}
+#include "mg_dac.h"
+{%- endif %}
+{%- if spis.length %}
+#include "mg_spi.h"
+{%- endif %}
+{%- if i2cs.length %}
+#include "mg_i2c.h"
+{%- endif %}
+{%- if cans.length %}
+#include "mg_can.h"
+{%- endif %}
+{%- if sdios.length %}
+#include "mg_sdio.h"
+{%- endif %}
+{%- if rtc %}
+#include "mg_rtc.h"
+{%- endif %}
+{%- if fsmcs.length %}
+#include "mg_fsmc.h"
+{%- endif %}
+{%- if wdg %}
+#include "mg_wdg.h"
+{%- endif %}
+{%- if crc %}
+#include "mg_crc.h"
+{%- endif %}
+{%- if middleware.freertos %}
+#include "mg_freertos.h"
+{%- endif %}
+
+/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+
+/* USER CODE BEGIN PV */
+/* USER CODE END PV */
+
+/* USER CODE BEGIN PFP */
+/* USER CODE END PFP */
+
+int main(void)
+{
+{% if clock.initRequired %}
+    MG_Clock_Init();
+{% endif %}
+    MG_NVIC_Init();
+    MG_GPIO_Init();
+{%- if exti.length %}
+    MG_EXTI_Init();
+{%- endif %}
+{%- if dmaControllers.length %}
+    MG_DMA_Init();
+{%- endif %}
+{%- for u in uarts %}
+    MG_{{ u.funcPrefix }}_Init();
+{%- endfor %}
+{%- for t in timers %}
+    MG_{{ t.instance }}_Init();
+{%- endfor %}
+{%- for a in adcs %}
+    MG_{{ a.instance }}_Init();
+{%- endfor %}
+{%- for d in dacs %}
+    MG_DAC_Init();
+{%- endfor %}
+{%- for s in spis %}
+    MG_{{ s.instance }}_Init();
+{%- endfor %}
+{%- for i in i2cs %}
+    MG_{{ i.instance }}_Init();
+{%- endfor %}
+{%- for c in cans %}
+    MG_{{ c.instance }}_Init();
+{%- endfor %}
+{%- if sdios.length %}
+    MG_SDIO_Init();
+{%- endif %}
+{%- if rtc %}
+    MG_RTC_Init();
+{%- endif %}
+{%- for f in fsmcs %}
+    MG_{{ f.id }}_Init();
+{%- endfor %}
+{%- if wdg %}
+    MG_WDG_Init();
+{%- endif %}
+{%- if crc %}
+    MG_CRC_Init();
+{%- endif %}
+
+    /* USER CODE BEGIN 2 */
+    /* USER CODE END 2 */
+
+{% if middleware.freertos %}
+    MG_FreeRTOS_Init();
+    MG_FreeRTOS_Start();
+{% endif %}
+
+    for (;;) {
+{% if led %}
+        GPIO_WriteBit({{ led.portName }}, {{ led.pinMacro }},
+            GPIO_ReadOutputDataBit({{ led.portName }}, {{ led.pinMacro }}) ? Bit_RESET : Bit_SET);
+        for (volatile uint32_t i = 0; i < 2000000U; ++i) {
+            __NOP();
+        }
+{% endif %}
+        /* USER CODE BEGIN 3 */
+        /* USER CODE END 3 */
+    }
+
+    /* USER CODE BEGIN 4 */
+    /* USER CODE END 4 */
+}

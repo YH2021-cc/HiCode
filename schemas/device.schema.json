@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mgcode.dev/schema/device/v1",
+  "title": "MGCode Device Descriptor",
+  "type": "object",
+  "required": ["schema", "id", "vendor", "family", "core", "memory", "packages", "peripherals", "clock"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "mgcode.device/v1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9.-]+/[A-Za-z0-9_]+$" },
+    "vendor": { "type": "string" },
+    "family": { "type": "string" },
+    "series": { "type": "string" },
+    "coverage": { "enum": ["partial", "complete"] },
+    "core": {
+      "type": "object",
+      "required": ["arch", "maxClockHz"],
+      "properties": {
+        "arch": { "enum": ["cortex-m0", "cortex-m0plus", "cortex-m3", "cortex-m4", "cortex-m7", "cortex-m33"] },
+        "maxClockHz": { "type": "integer", "minimum": 1 },
+        "fpu": { "type": "boolean" },
+        "nvicPrioBits": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "required": ["flash", "ram"],
+      "properties": {
+        "flash": { "type": "integer", "minimum": 1 },
+        "ram": { "type": "integer", "minimum": 1 },
+        "ccm": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "voltage": {
+      "type": "object",
+      "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "pins"],
+        "properties": {
+          "name": { "type": "string" },
+          "pinCount": { "type": "integer" },
+          "pins": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "type"],
+              "properties": {
+                "number": { "type": "integer", "minimum": 1 },
+                "name": { "type": "string" },
+                "type": { "enum": ["io", "power", "reset", "boot", "other"] },
+                "port": { "type": "string" },
+                "index": { "type": "integer", "minimum": 0 },
+                "caps": { "type": "array", "items": { "enum": ["analog", "ft", "osc", "boot", "wkup", "eth"] } },
+                "mux": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["signal"],
+                    "properties": {
+                      "signal": { "type": "string" },
+                      "af": { "type": "string" },
+                      "remap": { "type": "string" }
+                    }
+                  }
+                },
+                "remap": {
+                  "type": "object",
+                  "properties": {
+                    "signal": { "type": "string" },
+                    "group": { "type": "string" },
+                    "value": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "peripherals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["instance", "ip", "base", "bus"],
+        "properties": {
+          "instance": { "type": "string" },
+          "ip": { "type": "string" },
+          "base": { "type": "string" },
+          "bus": { "enum": ["AHB1", "AHB2", "APB1", "APB2"] },
+          "irq": { "type": "array", "items": { "type": "string" } },
+          "clockGate": { "type": "string" },
+          "signals": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "clock": { "type": "string" },
+    "sdk": {
+      "type": "object",
+      "properties": { "adapter": { "type": "string" }, "version": { "type": "string" } }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+/* MGCODE generated file: Core/Src/mg_wdg.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "mg_wdg.h"
+
+void MG_WDG_Init(void)
+{
+{% if wdg.iwdg %}
+    IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
+    IWDG_SetPrescaler(IWDG_Prescaler_{{ wdg.iwdg.prescaler or 4 }});
+    IWDG_SetReload({{ wdg.iwdg.reload or 4095 }}U);
+    IWDG_ReloadCounter();
+    IWDG_Enable();
+{% endif %}
+{% if wdg.wwdg %}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
+    WWDG_SetPrescaler(WWDG_Prescaler_{{ wdg.wwdg.prescaler or 1 }});
+    WWDG_SetWindowValue({{ wdg.wwdg.window or 80 }}U);
+    WWDG_Enable({{ wdg.wwdg.counter or 127 }}U);
+{% if wdg.wwdg.ewi %}
+    WWDG_EnableIT();
+{% endif %}
+{% endif %}
+}

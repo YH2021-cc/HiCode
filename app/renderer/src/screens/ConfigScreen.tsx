@@ -1,0 +1,306 @@
+﻿import { useEffect, useRef, useState } from 'react';
+import type {
+  ClockOverrides,
+  DmaRow,
+  GuiState,
+  NvicEntry,
+  ProjectPatch,
+  RccConfig,
+} from '../../../shared/types';
+import PinoutTab from '../components/PinoutTab';
+import ProjectManager from '../components/ProjectManager';
+import ClockConfig from '../components/ClockConfig';
+import AppLogo from '../components/AppLogo';
+
+type Tab = 'pinout' | 'clock' | 'project';
+type Toast = (toast: { message: string; bad?: boolean }) => void;
+
+interface Props {
+  state: GuiState;
+  onBack: () => void;
+  onState: (state: GuiState) => void;
+  onToast: Toast;
+}
+
+export default function ConfigScreen({ state, onBack, onState, onToast }: Props) {
+  const [tab, setTab] = useState<Tab>('pinout');
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState<string | null>(null);
+  const latestState = useRef(state);
+
+  useEffect(() => {
+    latestState.current = state;
+  }, [state]);
+
+  const errors = state.diagnostics.filter((d) => d.severity === 'error').length;
+
+  const reportError = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('冲突')) {
+      setConflict(message);
+    } else {
+      onToast({ message, bad: true });
+    }
+  };
+
+  const applyOptimistic = (updater: (draft: GuiState) => void) => {
+    const base = latestState.current;
+    const draft: GuiState = {
+      ...base,
+      pins: base.pins.map((pin) => ({ ...pin })),
+      peripherals: base.peripherals.map((peripheral) => ({
+        ...peripheral,
+        params: { ...peripheral.params },
+        constants: [...peripheral.constants],
+        dma: [...peripheral.dma],
+        irqs: [...peripheral.irqs],
+      })),
+      objectConfigs: Object.fromEntries(
+        Object.entries(base.objectConfigs).map(([key, value]) => [
+          key,
+          { ...value, params: { ...(value.params ?? {}) } },
+        ]),
+      ),
+      nvic: { ...base.nvic, core: [...base.nvic.core] },
+    };
+    updater(draft);
+    latestState.current = draft;
+    onState(draft);
+  };
+
+  const assign = async (pin: string, signal: string | null) => {
+    if (busy) return;
+    try {
+      onState(await window.mgcode.assign(pin, signal));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const assignMany = async (entries: { pin: string; signal: string | null }[]) => {
+    if (busy) return;
+    try {
+      onState(await window.mgcode.assignMany(entries));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setPeripheral = async (    instance: string,
+    mode: string | null,
+    params?: Record<string, unknown>,
+  ) => {
+    if (busy) return;
+    try {
+      onState(await window.mgcode.setPeripheral(instance, mode, params));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setLabel = async (pin: string, label: string) => {
+    if (busy) return;
+    applyOptimistic((draft) => {
+      const target = draft.pins.find((item) => item.name === pin);
+      if (target) target.label = label;
+    });
+    try {
+      onState(await window.mgcode.setLabel(pin, label));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setPinAttrs = async (
+    pin: string,
+    patch: {
+      init?: 'low' | 'high';
+      pull?: 'none' | 'up' | 'down';
+      speed?: 'low' | 'medium' | 'high' | 'veryhigh';
+      otype?: 'pushpull' | 'opendrain';
+      extiLine?: number;
+      extiMode?: 'interrupt' | 'event';
+      extiEdge?: 'rising' | 'falling' | 'both';
+    },
+  ) => {
+    if (busy) return;
+    applyOptimistic((draft) => {
+      const target = draft.pins.find((item) => item.name === pin);
+      if (target) Object.assign(target, patch);
+    });
+    try {
+      onState(await window.mgcode.setPinAttrs(pin, patch));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setPeripheralConfig = async (
+    instance: string,
+    patch: {
+      constants?: { name: string; value: string }[];
+      nvic?: { enabled: boolean; preempt: number; sub: number };
+      dma?: DmaRow[];
+      irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+    },
+  ) => {
+    if (busy) return;
+    applyOptimistic((draft) => {
+      const peripheral = draft.peripherals.find((item) => item.instance === instance);
+      if (!peripheral) return;
+      if (patch.constants) peripheral.constants = patch.constants;
+      if (patch.dma) peripheral.dma = patch.dma;
+      if (patch.irqs) peripheral.irqs = patch.irqs;
+      if (patch.nvic) peripheral.nvic = patch.nvic;
+    });
+    try {
+      onState(await window.mgcode.setPeripheralConfig(instance, patch));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setNvic = async (patch: { priorityGroup?: number; core?: NvicEntry[] }) => {
+    if (busy) return;
+    applyOptimistic((draft) => {
+      if (patch.priorityGroup !== undefined) draft.nvic.priorityGroup = patch.priorityGroup;
+      if (patch.core) draft.nvic.core = patch.core;
+    });
+    try {
+      onState(await window.mgcode.setNvic(patch));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await window.mgcode.generate();
+      onToast(
+        result.ok
+          ? {
+              message: `已生成 ${result.appFiles ?? 0} 个应用文件 + ${result.vendorFiles ?? 0} 个厂商依赖`,
+            }
+          : { message: `生成失败：${result.error}`, bad: true },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const update = async (patch: ProjectPatch) => {
+    try {
+      onState(await window.mgcode.updateProject(patch));
+      onToast({ message: '工程设置已更新' });
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setRcc = async (patch: Partial<RccConfig>) => {
+    try {
+      onState(await window.mgcode.setRcc(patch));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setClock = async (overrides: ClockOverrides) => {
+    try {
+      onState(await window.mgcode.setClock(overrides));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setSys = async (patch: Partial<import('../../../shared/types').SysConfig>) => {
+    try {
+      onState(await window.mgcode.setSys(patch));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const setHse = async (freqHz: number) => {
+    try {
+      onState(await window.mgcode.setHseFrequency(freqHz));
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  return (
+    <div className={`screen config-screen ${tab === 'project' ? 'project-mode' : ''}`}>
+        <header className="config-header">
+          <div className="config-logo"><AppLogo size={36} /></div>
+          <button className="config-back" onClick={onBack} title="返回选择">
+            <svg viewBox="0 0 20 20"><path d="M3.5 9.2 10 3.6l6.5 5.6v7.1a.8.8 0 0 1-.8.8h-3.2v-4.7H7.5v4.7H4.3a.8.8 0 0 1-.8-.8z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/></svg>
+            回到主页
+          </button>
+          <nav className="config-tabs">
+            <button className={`config-tab ${tab === 'pinout' ? 'active' : ''}`} onClick={() => setTab('pinout')}>
+              <svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.5 2v2.2M12.5 2v2.2M7.5 15.8V18M12.5 15.8V18M2 7.5h2.2M2 12.5h2.2M15.8 7.5H18M15.8 12.5H18" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+              引脚配置
+            </button>
+            <button className={`config-tab ${tab === 'clock' ? 'active' : ''}`} onClick={() => setTab('clock')}>
+              <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M10 5.8v4.6l3.1 1.9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+              时钟配置
+            </button>
+            <button className={`config-tab ${tab === 'project' ? 'active' : ''}`} onClick={() => setTab('project')}>
+              <svg viewBox="0 0 20 20"><path d="M3.2 6.5A2.5 2.5 0 0 1 5.7 4h3l1.5 2h4.1a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H5.7a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.2 10.5h5.6M10 7.7v5.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+              项目管理
+            </button>
+          </nav>
+        </header>
+  
+
+      <div className={`config-body ${tab === 'project' ? 'project-body' : ''}`}>
+        {tab === 'pinout' && (
+          <PinoutTab
+            state={state}
+            busy={busy}
+            onAssign={assign}
+            onAssignMany={assignMany}
+            onLabel={setLabel}
+            onPinConfig={setPinAttrs}
+            onPeripheral={setPeripheral}
+            onConfig={setPeripheralConfig}
+            onNvic={setNvic}
+            onSys={setSys}
+            onMiddleware={(patch) => update({ middleware: patch })}
+          />
+        )}
+
+        {tab === 'clock' && (
+          <ClockConfig state={state} onRcc={setRcc} onClock={setClock} onHse={setHse} />
+        )}
+
+        {tab === 'project' && (
+          <ProjectManager
+            state={state}
+            busy={busy}
+            onUpdate={update}
+            onGenerate={generate}
+            onClose={() => setTab('pinout')}
+          />
+        )}
+      </div>
+
+      {conflict && (
+        <div className="modal-backdrop">
+          <div className="conflict-dialog">
+            <h3>配置冲突</h3>
+            <p>{conflict}</p>
+            <div className="form-actions">
+              <button className="btn primary" onClick={() => setConflict(null)}>
+                知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

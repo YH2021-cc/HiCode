@@ -1,0 +1,56 @@
+/* MGCODE generated file: Core/Src/mg_clock.c
+ * Clock: {{ clock.source }} {{ clock.inputHz }} Hz -> SYSCLK {{ clock.sysclk }} Hz
+ * PLL: M={{ clock.pllM }} N={{ clock.pllN }} P={{ clock.pllP }} Q={{ clock.pllQ }}
+ */
+#include "stm32f4xx.h"
+#include "mg_clock.h"
+
+void MG_Clock_Init(void)
+{
+    RCC_DeInit();
+
+{% if clock.source == 'HSI' %}
+    RCC_HSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {
+    }
+
+    RCC_PLLConfig(RCC_PLLSource_HSI,
+                  {{ clock.pllM }}U, {{ clock.pllN }}U, {{ clock.pllP }}U, {{ clock.pllQ }}U);
+{% else %}
+    RCC_HSEConfig({{ rcc.hseMacro }});
+    if (RCC_WaitForHSEStartUp() != SUCCESS) {
+        for (;;) {
+        }
+    }
+
+    RCC_PLLConfig(RCC_PLLSource_HSE,
+                  {{ clock.pllM }}U, {{ clock.pllN }}U, {{ clock.pllP }}U, {{ clock.pllQ }}U);
+{% endif %}
+{% if rcc.lse %}
+    RCC_LSEConfig(RCC_LSE_ON);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
+    }
+{% endif %}
+    RCC_PLLCmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
+    }
+
+    RCC_HCLKConfig(RCC_SYSCLK_Div{{ clock.ahbDiv }});
+    RCC_PCLK1Config(RCC_HCLK_Div{{ clock.apb1Div }});
+    RCC_PCLK2Config(RCC_HCLK_Div{{ clock.apb2Div }});
+
+    FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});
+    FLASH_PrefetchBufferCmd(ENABLE);
+
+    RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
+    while (RCC_GetSYSCLKSource() != 0x08U) {
+    }
+
+    SystemCoreClockUpdate();
+{% if rcc.css %}
+    RCC_ClockSecuritySystemCmd(ENABLE);
+{% endif %}
+{% if rcc.mcoMacro %}
+    RCC_MCO1Config({{ rcc.mcoMacro }}, {{ rcc.mcoDivMacro }});
+{% endif %}
+}

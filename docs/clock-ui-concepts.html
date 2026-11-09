@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MGCode Clock UI Concepts</title>
+<style>
+  :root {
+    --ui-bg: #e9edf5;
+    --ui-ink: #101828;
+    --ui-muted: #667085;
+    --ui-line: #d0d5dd;
+    --ui-card: rgba(255,255,255,.78);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--ui-bg);
+    color: var(--ui-ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  .chooser {
+    height: 74px; display: flex; align-items: center; justify-content: space-between;
+    gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--ui-line);
+    background: rgba(255,255,255,.9); backdrop-filter: blur(12px);
+    position: relative; z-index: 20;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand strong { font-size: 18px; letter-spacing: -.02em; }
+  .brand span { font-size: 12px; color: var(--ui-muted); }
+  .tabs { display: flex; gap: 8px; }
+  .tab {
+    border: 1px solid transparent; background: transparent; color: var(--ui-muted);
+    padding: 9px 14px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer;
+    transition: .18s ease;
+  }
+  .tab:hover { background: #fff; color: var(--ui-ink); border-color: var(--ui-line); }
+  .tab.on { background: #101828; color: #fff; border-color: #101828; box-shadow: 0 6px 18px rgba(16,24,40,.16); }
+  .tab i { font-style: normal; opacity: .6; margin-right: 6px; }
+  .hint { font-size: 12px; color: var(--ui-muted); }
+  .stage {
+    display: none; height: calc(100vh - 74px); position: relative;
+    overflow: hidden;
+  }
+  .stage.on { display: block; }
+  .viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
+  .viewport.dragging { cursor: grabbing; }
+  .canvas {
+    position: absolute; width: 1140px; height: 740px; transform-origin: 0 0;
+    will-change: transform;
+  }
+  .wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .wires path { fill: none; vector-effect: non-scaling-stroke; }
+  .node {
+    position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 3px; height: auto !important;
+    text-align: left; user-select: none;
+  }
+  .node .n-label { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+  .node strong { font-size: 13px; line-height: 1.15; white-space: nowrap; }
+  .node small { font-size: 9.5px; line-height: 1.2; }
+  .node.out { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; white-space: nowrap; min-height: 34px; height: auto !important; padding-top: 5px; padding-bottom: 5px; }
+  .node.out span { font-size: 8.5px; }
+  .node.out strong { font-size: 11.5px; }
+  .zone {
+    position: absolute; font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .zoom {
+    position: absolute; right: 20px; bottom: 20px; z-index: 5;
+    display: flex; align-items: center; gap: 4px; padding: 5px;
+    border: 1px solid var(--ui-line); border-radius: 11px;
+    background: rgba(255,255,255,.86); backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(16,24,40,.12);
+  }
+  .zoom button {
+    width: 30px; height: 30px; border: 0; border-radius: 7px; cursor: pointer;
+    background: transparent; color: var(--ui-ink); font-size: 16px; line-height: 1;
+  }
+  .zoom button:hover { background: rgba(16,24,40,.07); }
+  .zoom .level { min-width: 44px; text-align: center; font-size: 11px; color: var(--ui-muted); }
+  .zoom .divider { width: 1px; height: 18px; background: var(--ui-line); margin: 0 3px; }
+  .caption {
+    position: absolute; left: 22px; bottom: 20px; z-index: 4;
+    font-size: 11px; color: var(--ui-muted); letter-spacing: .01em;
+    display: flex; gap: 10px; align-items: center;
+  }
+  .caption b { color: var(--ui-ink); font-weight: 600; }
+  .caption .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
+
+  /* ── A. Blueprint ───────────────────────────────────────────── */
+  .a {
+    background:
+      linear-gradient(rgba(31,41,51,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(31,41,51,.035) 1px, transparent 1px),
+      #f7f4ea;
+    background-size: 22px 22px;
+  }
+  .a .wires path { stroke: #5d6b73; stroke-width: 1.25; }
+  .a .node {
+    border: 1px solid #29353c; background: #fbf8ef; padding: 8px 10px;
+    box-shadow: 3px 3px 0 rgba(41,53,60,.14); border-radius: 2px;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  .a .node .n-label { color: #7a6a4f; }
+  .a .node strong { color: #1f2a30; }
+  .a .node small { color: #7a858b; }
+  .a .node.hot { border-color: #c15f1b; background: #fff8e8; box-shadow: 3px 3px 0 #e7b27a; }
+  .a .node.hot .n-label { color: #c15f1b; }
+  .a .zone { color: #8b7b5f; }
+  .a .node.out { background: #f3efe0; border-style: solid; }
+  .a select, .a input {
+    border: 1px solid #9aa4a8; background: #fffdf7; color: #1f2a30;
+    border-radius: 2px; padding: 4px 6px; font: inherit; font-size: 11px;
+  }
+  .mux { position:absolute; z-index:1; }
+  .a .mux { border: 1px solid #29353c; background: #fbf8ef; width: 34px; height: 62px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; }
+  .a .mux i { width: 7px; height: 7px; border: 1px solid #5d6b73; border-radius: 50%; }
+  .a .mux i.on { background: #c15f1b; border-color: #c15f1b; }
+
+  /* ── B. Dark cockpit ────────────────────────────────────────── */
+  .b {
+    background:
+      radial-gradient(700px 420px at 28% 12%, rgba(34,211,238,.10), transparent 60%),
+      radial-gradient(600px 480px at 80% 80%, rgba(251,191,36,.06), transparent 60%),
+      #08111f;
+  }
+  .b .wires path { stroke: #31516b; stroke-width: 1.4; filter: drop-shadow(0 0 3px rgba(34,211,238,.15)); }
+  .b .node {
+    border: 1px solid #203a52; background: rgba(14,28,45,.92); padding: 9px 11px;
+    border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .b .node .n-label { color: #6f8aa6; }
+  .b .node strong { color: #e6f6ff; }
+  .b .node small { color: #58748f; }
+  .b .node.hot { border-color: #22d3ee; box-shadow: 0 0 0 1px rgba(34,211,238,.22), 0 0 26px rgba(34,211,238,.12); }
+  .b .node.hot strong { color: #67e8f9; }
+  .b .zone { color: #3f5d77; }
+  .b .node.out { background: rgba(10,22,36,.8); border-color: #1b3349; }
+  .b select, .b input {
+    border: 1px solid #284864; background: #0a1827; color: #c9e9f8;
+    border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 11px;
+  }
+  .b .mux { border: 1px solid #284864; background: #0c1b2c; width: 34px; height: 62px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; }
+  .b .mux i { width: 7px; height: 7px; border: 1px solid #3c5e7a; border-radius: 50%; }
+  .b .mux i.on { background: #22d3ee; border-color: #22d3ee; box-shadow: 0 0 10px #22d3ee; }
+  .b .zoom { background: rgba(10,23,38,.85); border-color: #203a52; color: #c9e9f8; }
+  .b .zoom button { color: #c9e9f8; }
+  .b .zoom button:hover { background: rgba(34,211,238,.1); }
+  .b .zoom .level { color: #6f8aa6; }
+  .b .caption { color: #58748f; }
+  .b .caption b { color: #b7d7ea; }
+
+  /* ── C. Soft cards ──────────────────────────────────────────── */
+  .c {
+    background:
+      radial-gradient(900px 600px at 15% 0%, #eef2ff 0%, transparent 60%),
+      radial-gradient(800px 600px at 100% 100%, #e8fbf5 0%, transparent 55%),
+      #f6f8fc;
+  }
+  .c .wires path { stroke: #b6c4dd; stroke-width: 1.6; }
+  .c .node {
+    border: 1px solid rgba(255,255,255,.9); background: rgba(255,255,255,.86);
+    padding: 10px 12px; border-radius: 14px;
+    box-shadow: 0 10px 26px rgba(45,71,120,.10);
+    backdrop-filter: blur(8px);
+  }
+  .c .node .n-label { color: #8896b2; }
+  .c .node strong { color: #1c2b51; }
+  .c .node small { color: #95a3bb; }
+  .c .node.hot { border-color: #6d7cff; box-shadow: 0 14px 32px rgba(88,102,255,.18); }
+  .c .node.hot strong { color: #4353d8; }
+  .c .zone { color: #a3b0c8; }
+  .c .node.out { background: rgba(255,255,255,.7); border-color: rgba(255,255,255,.8); }
+  .c select, .c input {
+    border: 1px solid #dfe6f5; background: #f8faff; color: #2b3a5c;
+    border-radius: 9px; padding: 5px 7px; font: inherit; font-size: 11px;
+  }
+  .c .mux { border: 1px solid #e3eaff; background: #fff; width: 34px; height: 62px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(45,71,120,.08); }
+  .c .mux i { width: 7px; height: 7px; border: 1px solid #c8d3e8; border-radius: 50%; }
+  .c .mux i.on { background: #6d7cff; border-color: #6d7cff; }
+
+  /* ── D. Editorial ───────────────────────────────────────────── */
+  .d { background: #fdf6e3; }
+  .d .wires path { stroke: #141414; stroke-width: 2; }
+  .d .node {
+    border: 2px solid #141414; background: #fffdf4; padding: 7px 10px;
+    border-radius: 0; box-shadow: 5px 5px 0 #141414;
+    font-family: "Arial", "Helvetica Neue", sans-serif;
+  }
+  .d .node .n-label { color: #6b5f43; letter-spacing: .1em; }
+  .d .node strong { color: #111; font-size: 16px; }
+  .d .node small { color: #6b5f43; }
+  .d .node.hot { background: #ffd400; box-shadow: 5px 5px 0 #141414; }
+  .d .node.hot small { color: #5b4b00; }
+  .d .zone { color: #6b5f43; font-weight: 700; letter-spacing: .1em; }
+  .d .node.out { background: #f3e9c8; }
+  .d select, .d input {
+    border: 2px solid #141414; background: #fffdf4; color: #111;
+    border-radius: 0; padding: 3px 5px; font: inherit; font-size: 11px; font-weight: 700;
+  }
+  .d .mux { border: 2px solid #141414; background: #fffdf4; width: 34px; height: 62px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; box-shadow: 4px 4px 0 #141414; }
+  .d .mux i { width: 7px; height: 7px; border: 2px solid #141414; border-radius: 50%; }
+  .d .mux i.on { background: #ffd400; }
+  .d .zoom button, .d .zoom { border-radius: 0; border: 2px solid #141414; box-shadow: 4px 4px 0 #141414; }
+  .d .zoom button { font-weight: 700; }
+
+  .node .row { display: flex; align-items: center; gap: 5px; }
+  .node .row .x { color: #8896b2; font-size: 11px; }
+  .node select { max-width: 96px; }
+  .node input { width: 42px; }
+  .mux-wrap { position: absolute; display: flex; align-items: center; justify-content: center; }
+  .switch { display: flex; gap: 10px; align-items: center; }
+  .switch label { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--ui-muted); }
+  .b .switch label { color: #7e9ab5; }
+  .d .switch label { color: #5b4b00; }
+  .switch input { width: auto; }
+  @media (max-width: 900px) {
+    .chooser { height: auto; padding: 12px 16px; flex-wrap: wrap; }
+    .stage { height: calc(100vh - 112px); }
+    .tabs { flex-wrap: wrap; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="chooser">
+  <div class="brand"><strong>Clock UI Concepts</strong><span>F1 clock configuration · choose one</span></div>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-stage="a"><i>A</i>蓝图工程</button>
+    <button class="tab" data-stage="b"><i>B</i>深空仪表</button>
+    <button class="tab" data-stage="c"><i>C</i>柔光卡片</button>
+    <button class="tab" data-stage="d"><i>D</i>编辑风格</button>
+  </div>
+  <div class="hint" id="hint">A · 工程图纸：网格、等宽字体、硬边卡片</div>
+</div>
+
+<div id="stages"></div>
+
+<script>
+const NODES = [
+  { id:'lse', x:20, y:52, w:104, h:58, label:'LSE', value:'32.768 kHz', sub:'RTC / LSE', kind:'input' },
+  { id:'hse128', x:134, y:38, w:86, h:22, label:'HSE / 128', sub:'', kind:'tiny' },
+  { id:'hsi', x:20, y:198, w:104, h:58, label:'HSI RC', value:'8 MHz', sub:'Internal', kind:'input' },
+  { id:'hse', x:20, y:432, w:104, h:58, label:'HSE', value:'8 MHz', sub:'4–16 MHz', kind:'input', hot:true },
+  { id:'hseDiv', x:20, y:522, w:104, h:58, label:'HSE DIVIDER', value:'/ 1', sub:'PLL XTPRE', kind:'input', ctl:'div' },
+  { id:'rtcMux', x:174, y:86, w:34, h:62, label:'', kind:'mux', dots:3, on:0 },
+  { id:'rtcOut', x:266, y:86, w:140, h:34, label:'To RTC', value:'40.00 kHz', kind:'out', disabled:true },
+  { id:'iwdg', x:266, y:166, w:140, h:34, label:'To IWDG', value:'40 kHz', kind:'out' },
+  { id:'flitf', x:424, y:166, w:140, h:34, label:'To FLITFCLK', value:'8 MHz', kind:'out' },
+  { id:'pllMux', x:232, y:318, w:34, h:62, label:'', kind:'mux', dots:2, on:0 },
+  { id:'pll', x:332, y:300, w:178, h:92, label:'PLL', kind:'pll' },
+  { id:'sysMux', x:520, y:248, w:34, h:62, label:'', kind:'mux', dots:3, on:2 },
+  { id:'sysclk', x:624, y:254, w:136, h:50, label:'SYSCLK', value:'72 MHz', sub:'max 72 MHz', kind:'hot' },
+  { id:'ahb', x:790, y:242, w:122, h:74, label:'AHB PRESCALER', kind:'ctl', ctl:'ahb', value:'HCLK 72 MHz' },
+  { id:'apb1', x:790, y:332, w:122, h:86, label:'APB1 PRESCALER', kind:'ctl', ctl:'apb1', value:'PCLK1 36 MHz / max 36' },
+  { id:'apb2', x:790, y:438, w:122, h:86, label:'APB2 PRESCALER', kind:'ctl', ctl:'apb2', value:'PCLK2 72 MHz / max 72' },
+  { id:'adcPre', x:790, y:544, w:122, h:76, label:'ADC PRESCALER', kind:'ctl', ctl:'adc', value:'ADC 36 MHz' },
+  { id:'usb', x:500, y:404, w:130, h:70, label:'USB PRESCALER', kind:'ctl', ctl:'usb', value:'48 MHz' },
+  { id:'hclk', x:934, y:254, w:170, h:34, label:'HCLK to AHB / core / DMA', value:'72 MHz', kind:'out' },
+  { id:'apb1p', x:998, y:332, w:132, h:34, label:'APB1 peripheral', value:'36 MHz', kind:'out' },
+  { id:'apb1t', x:998, y:382, w:132, h:34, label:'APB1 timer', value:'72 MHz', kind:'out' },
+  { id:'apb2p', x:998, y:438, w:132, h:34, label:'APB2 peripheral', value:'72 MHz', kind:'out' },
+  { id:'apb2t', x:998, y:488, w:132, h:34, label:'APB2 timer', value:'72 MHz', kind:'out' },
+  { id:'adc', x:998, y:544, w:132, h:34, label:'ADC', value:'36 MHz', kind:'out', disabled:true },
+  { id:'sdio', x:998, y:604, w:132, h:34, label:'SDIO', value:'36 MHz', kind:'out', disabled:true },
+  { id:'fsmc', x:998, y:654, w:132, h:34, label:'FSMC', value:'72 MHz', kind:'out', disabled:true },
+  { id:'mcoMux', x:232, y:622, w:34, h:46, label:'', kind:'mux', dots:1, on:0 },
+  { id:'mco', x:332, y:612, w:188, h:56, label:'MCO SOURCE', kind:'ctl', ctl:'mco', value:'Disable' },
+  { id:'hseMode', x:20, y:630, w:188, h:78, label:'HSE MODE', kind:'rcc' }
+];
+
+const WIRES = [
+  'M124 81 H152 V104 H174','M124 81 H152 V228 H232','M124 81 H152 V200 H424',
+  'M266 104 H174','M266 184 H424','M124 228 H232 V318','M124 461 H152 V361 H232',
+  'M124 461 H152 V280 H520','M266 349 H332','M510 346 H520 V279',
+  'M554 279 H624','M760 279 H790','M912 279 H934','M790 279 V332','M790 279 V438',
+  'M912 375 H1038','M912 375 V382 H1038','M912 481 H1038','M912 481 V488 H1038',
+  'M912 582 H1038','M912 279 V604 H1038','M912 279 V654 H1038','M510 349 H500 V404 H500',
+  'M630 404 H660 V279','M554 279 V645 H520','M332 645 H366'
+];
+
+const ZONES = [
+  [20,18,'OSCILLATORS'],[174,18,'RTC CLOCK MUX'],[330,272,'PLL SOURCE MUX'],
+  [520,220,'SYSTEM CLOCK MUX'],[790,214,'BUS PRESCALERS'],[1032,214,'PERIPHERAL CLOCKS']
+];
+
+const CTLS = {
+  ahb: { options:['/ 1','/ 2','/ 4','/ 8','/ 16'], at:0, input:false },
+  apb1:{ options:['/ 1','/ 2','/ 4','/ 8','/ 16'], at:1 },
+  apb2:{ options:['/ 1','/ 2','/ 4','/ 8','/ 16'], at:0 },
+  adc: { options:['/ 2','/ 4','/ 6','/ 8'], at:0 },
+  usb: { options:['/ 1.5','/ 1'], at:0 },
+  div: { options:['/ 1','/ 2'], at:0 },
+  mco: { options:['Disable','HSI','HSE','PLL / 2'], at:0 }
+};
+
+function esc(v){ return String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function nodeHtml(n){
+  if (n.kind === 'mux') {
+    return `<div class="mux" style="left:${n.x}px;top:${n.y}px">${Array.from({length:n.dots},(_,i)=>`<i class="${i===n.on?'on':''}"></i>`).join('')}</div>`;
+  }
+  const cls = `node ${n.kind==='out'?'out':''} ${n.hot?'hot':''} ${n.disabled?'disabled':''}`;
+  const style = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;
+  if (n.kind === 'pll') {
+    return `<div class="${cls}" style="${style}">
+      <span class="n-label">PLL</span>
+      <div class="row"><select><option>HSE</option><option>HSI / 2</option></select><span class="x">×</span><input value="9" /><select><option>/ 1</option><option>/ 2</option></select></div>
+      <small>PLLCLK 72 MHz</small></div>`;
+  }
+  if (n.kind === 'ctl') {
+    const c = CTLS[n.ctl];
+    return `<div class="${cls}" style="${style}">
+      <span class="n-label">${n.label}</span>
+      <div class="row"><select>${c.options.map((o,i)=>`<option ${i===c.at?'selected':''}>${o}</option>`).join('')}</select></div>
+      <small>${n.value}</small></div>`;
+  }
+  if (n.kind === 'rcc') {
+    return `<div class="${cls}" style="${style}">
+      <span class="n-label">HSE MODE</span>
+      <select><option>Crystal / Oscillator</option><option>Bypass</option></select>
+      <div class="switch"><label><input type="checkbox" /> LSE</label><label><input type="checkbox" /> CSS</label></div></div>`;
+  }
+  if (n.kind === 'tiny') {
+    return `<div class="${cls}" style="${style}"><span class="n-label">${n.label}</span></div>`;
+  }
+  if (n.kind === 'input') {
+    const ctl = n.ctl ? `<select><option>/ 1</option><option>/ 2</option></select>` : '';
+    return `<div class="${cls}" style="${style}">
+      <span class="n-label">${n.label}</span>
+      <strong>${n.value}</strong>
+      ${ctl || `<small>${n.sub}</small>`}</div>`;
+  }
+  return `<div class="${cls}" style="${style}">
+    <span class="n-label">${n.label}</span>
+    <strong>${n.value}</strong></div>`;
+}
+
+function buildStage(id, hint){
+  const stage = document.createElement('section');
+  stage.className = `stage ${id}`;
+  stage.dataset.stage = id;
+  stage.innerHTML = `
+    <div class="viewport">
+      <div class="canvas">
+        <svg class="wires" viewBox="0 0 1120 740" preserveAspectRatio="none">${WIRES.map(d=>`<path d="${d}" />`).join('')}</svg>
+        ${ZONES.map(([x,y,t])=>`<div class="zone" style="left:${x}px;top:${y}px">${t}</div>`).join('')}
+        ${NODES.map(nodeHtml).join('')}
+      </div>
+    </div>
+    <div class="caption"><b>${id.toUpperCase()}</b><span class="dot"></span><span>${hint}</span><span class="dot"></span><span>滚轮缩放 · 拖拽平移</span></div>
+    <div class="zoom">
+      <button data-act="out" title="缩小">−</button><span class="level">100%</span><button data-act="in" title="放大">+</button>
+      <span class="divider"></span><button data-act="one" title="1:1">1:1</button><button data-act="fit" title="适应窗口">Fit</button>
+    </div>`;
+  const viewport = stage.querySelector('.viewport');
+  const canvas = stage.querySelector('.canvas');
+  const level = stage.querySelector('.level');
+  let s = 1, x = 0, y = 0, drag = null;
+  const apply = () => { canvas.style.transform = `translate(${x}px,${y}px) scale(${s})`; level.textContent = `${Math.round(s*100)}%`; };
+  const fit = () => {
+    const r = viewport.getBoundingClientRect();
+    s = Math.min(r.width / 1180, r.height / 780, 1.25);
+    x = (r.width - 1140 * s) / 2; y = (r.height - 740 * s) / 2; apply();
+  };
+  stage.querySelector('[data-act="in"]').onclick = () => { s = Math.min(1.8, s + .1); apply(); };
+  stage.querySelector('[data-act="out"]').onclick = () => { s = Math.max(.4, s - .1); apply(); };
+  stage.querySelector('[data-act="one"]').onclick = () => { s = 1; x = 24; y = 20; apply(); };
+  stage.querySelector('[data-act="fit"]').onclick = fit;
+  viewport.addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault(); s = Math.min(1.8, Math.max(.4, s + (e.deltaY < 0 ? .08 : -.08))); apply();
+  }, { passive:false });
+  viewport.addEventListener('pointerdown', e => {
+    if (e.target.closest('.node, .zoom')) return;
+    drag = { x:e.clientX, y:e.clientY, ox:x, oy:y }; viewport.classList.add('dragging');
+    viewport.setPointerCapture(e.pointerId);
+  });
+  viewport.addEventListener('pointermove', e => {
+    if (!drag) return; x = drag.ox + e.clientX - drag.x; y = drag.oy + e.clientY - drag.y; apply();
+  });
+  viewport.addEventListener('pointerup', () => { drag = null; viewport.classList.remove('dragging'); });
+  stage._fit = fit;
+  return stage;
+}
+
+const hints = {
+  a: 'Blueprint · orthogonal traces and paper grid',
+  b: 'Dark cockpit · signal glow and dense telemetry',
+  c: 'Soft cards · airy groups and calm hierarchy',
+  d: 'Editorial · hard outlines and typographic contrast'
+};
+const host = document.getElementById('stages');
+for (const id of ['a','b','c','d']) host.appendChild(buildStage(id, hints[id]));
+const tabs = [...document.querySelectorAll('.tab')];
+const stages = [...document.querySelectorAll('.stage')];
+let active = 'a';
+function show(id){
+  active = id;
+  tabs.forEach(t => t.classList.toggle('on', t.dataset.stage === id));
+  stages.forEach(s => s.classList.toggle('on', s.dataset.stage === id));
+  document.getElementById('hint').textContent = `${id.toUpperCase()} · ${hints[id]}`;
+  requestAnimationFrame(() => { const s = stages.find(v=>v.dataset.stage===id); s && s._fit(); });
+}
+tabs.forEach(t => t.onclick = () => show(t.dataset.stage));
+window.addEventListener('resize', () => { const s = stages.find(v=>v.dataset.stage===active); s && s._fit(); });
+const initial = new URLSearchParams(location.search).get('v') || 'a';
+show(['a','b','c','d'].includes(initial) ? initial : 'a');
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+/* MGCODE generated file: Core/Src/mg_dma.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "mg_dma.h"
+
+void MG_DMA_Init(void)
+{
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd({% for c in dmaControllers %}RCC_AHBPeriph_{{ c }}{% if not loop.last %} | {% endif %}{% endfor %}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd({% for c in dmaControllers %}RCC_AHB1Periph_{{ c }}{% if not loop.last %} | {% endif %}{% endfor %}, ENABLE);
+{% endif %}
+}
