@@ -355,3 +355,28 @@ RW-data=0
 ZI-data=16544
 0 Error(s)
 ```
+
+
+### GD32F103ZE 验证
+
+官方：512 KB Flash / 64 KB SRAM / LQFP144。
+
+生成：
+
+```text
+startup_gd32f10x_hd.s
+GD32F103ZE_FLASH.ld → FLASH 512K / RAM 64K
+GD32F10X_HD
+```
+
+CMake 编译通过；MDK：
+
+```text
+Code=928
+RO-data=320
+RW-data=0
+ZI-data=16480
+0 Error(s)
+```
+
+说明：512 KB 属于高密度器件，使用 hd 启动文件；xd 用于更大容量器件。
