@@ -122,6 +122,7 @@ function mainSource(r: ResolvedProject): string {
   const hasDma = Object.entries(r.file.peripherals ?? {}).some(([, cfg]) => Array.isArray(cfg.dma) && cfg.dma.length > 0);
   const hasDac = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^DAC/.test(name) && cfg.mode === 'Enabled');
   const hasSpi = Object.entries(r.file.peripherals ?? {}).some(([name, cfg]) => /^SPI\d+$/.test(name) && cfg.mode === 'Enabled');
+  const hasWdg = r.file.peripherals?.IWDG?.mode === 'Enabled' || r.file.peripherals?.WWDG?.mode === 'Enabled';
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
@@ -132,6 +133,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasDma ? ['#include "mg_dma.h"'] : []),
     ...(hasDac ? ['#include "mg_dac.h"'] : []),
     ...(hasSpi ? ['#include "mg_spi.h"'] : []),
+    ...(hasWdg ? ['#include "mg_wdg.h"'] : []),
   ].join('\n');
   const calls = [
     ...(hasUart ? ['    MG_UART1_Init();'] : []),
@@ -141,6 +143,7 @@ function mainSource(r: ResolvedProject): string {
     ...(hasDma ? ['    MG_DMA_Init();'] : []),
     ...(hasDac ? ['    MG_DAC_Init();'] : []),
     ...(hasSpi ? ['    MG_SPI0_Init();'] : []),
+    ...(hasWdg ? ['    MG_WDG_Init();'] : []),
   ].join('\n');
   return `/* MGCODE generated: Core/Src/main.c */
 ${includes}
@@ -430,6 +433,26 @@ ${pins.map((pin) => `    rcu_periph_clock_enable(RCU_GPIO${pin!.port});\n    gpi
   ];
 }
 
+function watchdogFiles(r: ResolvedProject): GeneratedFile[] {
+  const iwdg = r.file.peripherals?.IWDG?.mode === 'Enabled';
+  const wwdg = r.file.peripherals?.WWDG?.mode === 'Enabled';
+  if (!iwdg && !wwdg) return [];
+  return [
+    { path: 'Core/Inc/mg_wdg.h', ownership: 'generated', content: '#ifndef MG_WDG_H\n#define MG_WDG_H\nvoid MG_WDG_Init(void);\n#endif\n' },
+    {
+      path: 'Core/Src/mg_wdg.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_wdg.h"
+
+void MG_WDG_Init(void)
+{
+${iwdg ? `    fwdgt_config(625U, FWDGT_PSC_DIV64);\n    fwdgt_enable();\n` : ''}${wwdg ? `    rcu_periph_clock_enable(RCU_WWDGT);\n    wwdgt_config(127U, 80U, WWDGT_PSC_DIV8);\n    wwdgt_enable();\n` : ''}}
+`,
+    },
+  ];
+}
+
 function mdkProject(r: ResolvedProject): string {
   const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
   const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
@@ -457,6 +480,9 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>mg_dac.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_dac.c</FilePath></File>
           <File><FileName>gd32f10x_spi.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_spi.c</FilePath></File>
           <File><FileName>mg_spi.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_spi.c</FilePath></File>
+          <File><FileName>gd32f10x_fwdgt.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_fwdgt.c</FilePath></File>
+          <File><FileName>gd32f10x_wwdgt.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_wwdgt.c</FilePath></File>
+          <File><FileName>mg_wdg.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_wdg.c</FilePath></File>
         </Files></Group>
       </Groups>`;
   return template
@@ -478,7 +504,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n#include "gd32f10x_dac.h"\n#include "gd32f10x_spi.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n#include "gd32f10x_adc.h"\n#include "gd32f10x_dma.h"\n#include "gd32f10x_dac.h"\n#include "gd32f10x_spi.h"\n#include "gd32f10x_fwdgt.h"\n#include "gd32f10x_wwdgt.h"\n' },
     ...uartFiles(r),
     ...timerFiles(r),
     ...nvicFiles(r),
@@ -486,6 +512,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
     ...dmaFiles(r),
     ...dacFiles(r),
     ...spiFiles(r),
+    ...watchdogFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -528,7 +555,10 @@ add_executable(${target}
   Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c
   Core/Src/mg_dac.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_spi.c
-  Core/Src/mg_spi.c)
+  Core/Src/mg_spi.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_fwdgt.c
+  Drivers/GD32F10x/Firmware/src/gd32f10x_wwdgt.c
+  Core/Src/mg_wdg.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -557,6 +587,10 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/src/gd32f10x_adc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_adc.c'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_dac.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_dac.h'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_spi.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_spi.h'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_fwdgt.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_fwdgt.h'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_wwdgt.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_wwdgt.h'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_fwdgt.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_fwdgt.c'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_wwdgt.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_wwdgt.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_spi.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_spi.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_dac.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dac.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_dma.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_dma.c'],

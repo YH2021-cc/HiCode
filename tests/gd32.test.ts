@@ -130,6 +130,17 @@ describe('GD32 vendor backend', () => {
     expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_SPI0_Init()');
   });
 
+  it('生成 GD32 看门狗代码', () => {
+    const wdgProject = {
+      ...project,
+      file: { ...project.file, peripherals: { IWDG: { mode: 'Enabled', params: { reload: 625 } } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(wdgProject);
+    const wdg = files.find((file) => file.path === 'Core/Src/mg_wdg.c')?.content ?? '';
+    expect(wdg).toContain('fwdgt_config(625U, FWDGT_PSC_DIV64)');
+    expect(files.find((file) => file.path === 'Core/Src/main.c')?.content).toContain('MG_WDG_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
