@@ -48,6 +48,14 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   B: { name: 'LQFP208', pinCount: 208 },
 };
 
+function normalizeKvSignal(signal: string): string {
+  return signal
+    .replace(/USART([1-9])/g, (_, n) => `USART${Number(n) - 1}`)
+    .replace(/SPI([1-9])/g, (_, n) => `SPI${Number(n) - 1}`)
+    .replace(/I2C([1-9])/g, (_, n) => `I2C${Number(n) - 1}`)
+    .replace(/TIM([1-9])/g, (_, n) => `TIMER${Number(n) - 1}`);
+}
+
 function officialRam(name: string, fallback: number): number {
   const upper = name.toUpperCase();
   if (/^GD32F4(05|07)/.test(upper)) return 196_608;
@@ -157,7 +165,9 @@ export function toPackDraft(devices: ImportedDevice[], options: ImportOptions): 
     const packages = device.packages.map((pkg) => ({
       name: pkg.name,
       pinCount: pkg.pinCount,
-      pins: (pinPackages?.[pkg.name] ?? []).map(normalizePin),
+      pins: (pinPackages?.[pkg.name] ?? []).map((pin) => normalizePin(options.packId.includes('gd32f10x')
+        ? { ...pin, mux: (pin.mux ?? []).map((entry) => ({ ...entry, signal: normalizeKvSignal(entry.signal) })) }
+        : pin)),
     }));
     return ({
     schema: 'mgcode.device/v1',

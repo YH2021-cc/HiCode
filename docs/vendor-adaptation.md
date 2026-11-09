@@ -250,3 +250,74 @@ PLL 公式按官方示例：HXTAL=8 MHz、PLLM=4，PLLIN=2 MHz，VCO=PLLIN×PLLN
 GD32F407IG_FLASH.ld → RAM LENGTH = 192K
 GD32F450ZG_FLASH.ld → RAM LENGTH = 192K
 ```
+
+
+## GD32F10x 官方文档核验
+
+来源：
+
+- [GD32F103xx Datasheet Rev3.1](https://www.gigadevice.com.cn/Public/Uploads/uploadfile/files/20250315/GD32F103xxDatasheet_Rev3.1.pdf)
+
+核验结果：
+
+| 项目 | 官方值 |
+| --- | --- |
+| HCLK | 108 MHz |
+| APB1 | 54 MHz |
+| APB2 | 108 MHz |
+| GD32F103C8 | 64 KB Flash / 20 KB SRAM / LQFP48 |
+| GD32F103RC | 256 KB Flash / 48 KB SRAM / LQFP64 |
+| GD32F103ZE | 512 KB Flash / 64 KB SRAM / LQFP144 |
+
+### 外设编号
+
+官方 AF 表使用 GD32 编号：
+
+```text
+PA9  → USART0_TX
+PA10 → USART0_RX
+PA2  → USART1_TX
+PA3  → USART1_RX
+PB10 → USART2_TX
+PB11 → USART2_RX
+```
+
+STM32 风格侧车数据导入 GD32F10x Pack 时会自动转换：
+
+```text
+USART1 → USART0
+USART2 → USART1
+USART3 → USART2
+SPI1 → SPI0
+I2C1 → I2C0
+TIM2 → TIMER1
+```
+
+### 启动文件与链接脚本
+
+```text
+64/128 KB → startup_gd32f10x_md.s
+256/512 KB → startup_gd32f10x_hd.s
+>512 KB → startup_gd32f10x_xd.s
+```
+
+链接脚本按器件 memory 生成：
+
+```text
+GD32F103C8 → 64K/20K
+GD32F103RC → 256K/48K
+```
+
+MDK 器件与密度宏也按实际器件生成：
+
+```text
+GD32F103C8 + GD32F10X_MD
+GD32F103RC + GD32F10X_HD
+```
+
+已实际编译：
+
+```text
+GD32F103C8 CMake/MDK：通过
+GD32F103RC CMake/MDK：通过
+```
