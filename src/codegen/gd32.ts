@@ -3,6 +3,7 @@ import type { VendorFile } from './sdk.js';
 import type { ResolvedProject } from '../core/types.js';
 import { repoRoot } from '../core/paths.js';
 import { isAbsolute } from 'node:path';
+import { registerCodegenBackend } from './backends.js';
 
 const STARTUP = `/* MGCODE generated GD32 startup */
   .syntax unified
@@ -187,3 +188,9 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
   );
   return pairs.map(([from, path]) => ({ path, from: isAbsolute(from) ? from : `${sdk}/${from}` }));
 }
+
+registerCodegenBackend({
+  id: 'gd32-spl',
+  render: renderGd32Project,
+  vendorFiles: planGd32SdkFiles,
+});

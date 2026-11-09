@@ -2,7 +2,8 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
 import { expandEnv } from './generate.js';
-import { planGd32SdkFiles } from './gd32.js';
+import { getCodegenBackend } from './backends.js';
+import { resolveVendorAdapter } from '../vendor/registry.js';
 
 export interface VendorFile {
   /** 相对工程根目录的目标路径 */
@@ -33,7 +34,9 @@ export async function planSdkFiles(
   r: ResolvedProject,
   neededSources?: ReadonlySet<string>,
 ): Promise<VendorFile[]> {
-  if (r.file.device.pack.startsWith('gd.gd32f10x')) return planGd32SdkFiles(r);
+  const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
+  const backend = adapter ? getCodegenBackend(adapter.codegenBackend) : undefined;
+  if (backend) return backend.vendorFiles(r);
   const mode = r.file.sdk.mode ?? 'copy';
   if (mode === 'reference') return [];
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderGd32Project } from '../src/codegen/gd32.js';
+import { getCodegenBackend } from '../src/codegen/backends.js';
 import type { ResolvedProject } from '../src/core/types.js';
 
 describe('GD32 vendor backend', () => {
@@ -17,6 +18,10 @@ describe('GD32 vendor backend', () => {
       { name: 'PA1', port: 'A', index: 1, signal: 'GPIO_Input', label: 'KEY', mode: 'gpio-in' },
     ],
   } as unknown as ResolvedProject;
+
+  it('注册 GD32 CodegenBackend', () => {
+    expect(getCodegenBackend('gd32-spl')?.render).toBe(renderGd32Project);
+  });
 
   it('生成 GD32 main.h 引脚宏和 main.c', () => {
     const files = renderGd32Project(project);
