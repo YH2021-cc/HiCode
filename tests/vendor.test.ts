@@ -11,6 +11,7 @@ import { solveClock } from '../src/solver/clock.js';
 import type { ClockSpec, ProjectFile } from '../src/core/types.js';
 import { resolveProject } from '../src/core/resolve.js';
 import { listVendorAdapters, resolveVendorAdapter } from '../src/vendor/registry.js';
+import { auditVendorPack } from '../src/vendor/baseline.js';
 
 const fixture = join(process.cwd(), 'tests', 'fixtures', 'sample.pdsc');
 
@@ -83,6 +84,21 @@ describe('CMSIS-Pack 自动导入', () => {
       const resolved = await resolveProject(project, { packsRoot: root });
       expect(resolved.pkg.pins.length).toBe(3);
       expect(resolved.clock.sysclk).toBe(8_000_000);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('验收器报告引脚/时钟/后端缺口', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mgcode-vendor-audit-'));
+    try {
+      const devices = await readCmsisPdsc(fixture);
+      await writeVendorPack(toPackDraft(devices, { packId: 'acme.f1' }), join(root, 'acme.f1'));
+      const report = await auditVendorPack(join(root, 'acme.f1'));
+      expect(report.devices).toBe(2);
+      expect(report.withClock).toBe(2);
+      expect(report.pins).toBe(0);
+      expect(report.warnings.some((warning) => warning.includes('没有任何引脚数据'))).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

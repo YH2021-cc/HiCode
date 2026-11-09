@@ -168,3 +168,33 @@ IarProjectBackend
 - CMSIS-Pack 不能单独提供引脚复用与厂商时钟树语义。
 - 在阶段 2/3 完成前，导入的器件不能直接用于完整代码生成。
 - STM32F1/F4 现有流程不受影响。
+
+## 第三品牌基线：ABOV A31G1
+
+使用 Keil 缓存中的 `ABOV.A31G1xx_Series.pdsc` 验证通用导入链路：
+
+```text
+导入器件：4
+封装：4
+引脚：0（该 pdsc 无 pinmux）
+时钟描述：4
+SDK adapter：4
+```
+
+新增通用验收命令：
+
+```bash
+npm run mg -- vendor-audit --pack packs/vendor.family
+```
+
+它会检查：
+
+- 器件数量
+- 封装数量
+- 引脚数量
+- 时钟描述
+- SDK adapter
+- 模板目录
+- 缺失项警告
+
+ABOV 目前只完成导入基线；需要供应商 pinmux、SVD 和 SDK backend 才能进入代码生成。

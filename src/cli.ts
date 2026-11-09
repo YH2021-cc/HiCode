@@ -13,6 +13,7 @@ import { readCmsisPdsc, toPackDraft } from './vendor/cmsis-pack.js';
 import { writeVendorPack } from './vendor/import.js';
 import { readSvd } from './vendor/svd.js';
 import { readPinMux } from './vendor/pinmux.js';
+import { auditVendorPack } from './vendor/baseline.js';
 import { detectTooling, flash, probe, type FlashRunner } from './toolchain/flash.js';
 import { formatHz } from './solver/clock.js';
 import type { Diagnostic, ProjectFile, ResolvedProject } from './core/types.js';
@@ -101,6 +102,26 @@ program
       await writeVendorPack(draft, resolve(opts.out));
       console.log(`✓ 导入 ${draft.devices.length} 个器件 → ${resolve(opts.out)}`);
       for (const warning of draft.warnings) console.warn(`  ! ${warning}`);
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
+  .command('vendor-audit')
+  .description('验收任意厂商器件包：器件、引脚、时钟、SDK adapter、模板')
+  .requiredOption('--pack <dir>', '器件包目录')
+  .option('--json', 'JSON 输出')
+  .action(async (opts: { pack: string; json?: boolean }) => {
+    try {
+      const report = await auditVendorPack(resolve(opts.pack));
+      if (opts.json) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`厂商包 ${report.packId} (${report.vendor})`);
+        console.log(`  器件 ${report.devices} · 封装 ${report.packages} · 引脚 ${report.pins}`);
+        console.log(`  时钟 ${report.withClock} · SDK adapter ${report.withSdkAdapter} · 模板 ${report.templates}`);
+        for (const warning of report.warnings) console.log(`  ! ${warning}`);
+      }
     } catch (error) {
       fail(error);
     }
