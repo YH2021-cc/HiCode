@@ -35,6 +35,16 @@ describe('GD32 vendor backend', () => {
     expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(true);
   });
 
+  it('生成 GD32 MDK 工程', () => {
+    const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
+    const files = renderGd32Project(mdk);
+    const projectFile = files.find((file) => file.path === 'Project.uvprojx')?.content ?? '';
+    expect(projectFile).toContain('<Device>GD32F103C8</Device>');
+    expect(projectFile).toContain('USE_STDPERIPH_DRIVER,GD32F10X_MD');
+    expect(projectFile).toContain('startup_gd32f10x_md.s');
+    expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(false);
+  });
+
   it('生成 GD32 启动向量和链接脚本', () => {
     const files = renderGd32Project(project);
     const startup = files.find((file) => file.path.endsWith('.s'))?.content ?? '';

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { GeneratedFile } from './generate.js';
 import type { VendorFile } from './sdk.js';
 import type { ResolvedProject } from '../core/types.js';
@@ -131,12 +133,51 @@ int main(void)
 `;
 }
 
+function mdkProject(r: ResolvedProject): string {
+  const template = readFileSync(join(repoRoot, 'packs/st.stm32f1/templates/project/mdk.base.uvprojx'), 'utf8');
+  const target = (r.file.name || 'gd32_demo').replace(/[^A-Za-z0-9_]/g, '_');
+  const include = '.\\Core\\Inc;.\\Drivers\\GD32F10x\\Include;.\\Drivers\\GD32F10x\\Firmware\\inc;.\\Drivers\\CMSIS\\Include';
+  const groups = `      <Groups>
+        <Group><GroupName>Application</GroupName><Files>
+          <File><FileName>main.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\main.c</FilePath></File>
+          <File><FileName>system_gd32f10x.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Source\\system_gd32f10x.c</FilePath></File>
+          <File><FileName>startup_gd32f10x_md.s</FileName><FileType>2</FileType><FilePath>.\\startup_gd32f10x_md.s</FilePath></File>
+        </Files></Group>
+        <Group><GroupName>GD32</GroupName><Files>
+          <File><FileName>gd32f10x_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_gpio.c</FilePath></File>
+          <File><FileName>gd32f10x_rcu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rcu.c</FilePath></File>
+          <File><FileName>gd32f10x_misc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_misc.c</FilePath></File>
+        </Files></Group>
+      </Groups>`;
+  return template
+    .replace('<TargetName>Target 1</TargetName>', `<TargetName>${target}</TargetName>`)
+    .replace('<Device>STM32F103C8</Device>', '<Device>GD32F103C8</Device>')
+    .replace('<Vendor>STMicroelectronics</Vendor>', '<Vendor>GigaDevice</Vendor>')
+    .replace('<PackID>Keil.STM32F1xx_DFP.2.2.0</PackID>', '<PackID>GigaDevice.GD32F10x_DFP.2.0.2</PackID>')
+    .replace('<PackURL>http://www.keil.com/pack/</PackURL>', '<PackURL>https://www.keil.com/pack/</PackURL>')
+    .replace(/<RegisterFile>[^<]*<\/RegisterFile>/, '<RegisterFile>Device\\Include\\gd32f10x.h</RegisterFile>')
+    .replace(/<SFDFile>[^<]*<\/SFDFile>/, '<SFDFile>SVD\\GD32F10x\\GD32F10x_MD.svd</SFDFile>')
+    .replace('<OutputName>Project</OutputName>', `<OutputName>${target}</OutputName>`)
+    .replace('<Define>USE_STDPERIPH_DRIVER</Define>', '<Define>USE_STDPERIPH_DRIVER,GD32F10X_MD</Define>')
+    .replace(/<IncludePath>[^<]*<\/IncludePath>/g, `<IncludePath>${include}</IncludePath>`)
+    .replace(/\s*<Groups>[\s\S]*?<\/Groups>/, `\n${groups}`);
+}
+
 export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
-  return [
+  const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
     { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n' },
+  ];
+  if (r.file.toolchain.id === 'mdk') {
+    return [
+      ...common,
+      { path: 'Project.uvprojx', ownership: 'managed', content: mdkProject(r) },
+    ];
+  }
+  return [
+    ...common,
     { path: 'Core/Src/startup_gd32f10x_md.s', ownership: 'generated', content: STARTUP },
     { path: 'GD32F103C8Tx_FLASH.ld', ownership: 'generated', content: LINKER },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: 'set(CMAKE_SYSTEM_NAME Generic)\nset(CMAKE_C_COMPILER arm-none-eabi-gcc)\nset(CMAKE_ASM_COMPILER arm-none-eabi-gcc)\nset(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n' },
@@ -178,6 +219,7 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/src/gd32f10x_gpio.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_rcu.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
+    ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
   ];
   const cmsis = `${repoRoot}/packages/st.spl.f1/Libraries/CMSIS/Include`;
   pairs.push(

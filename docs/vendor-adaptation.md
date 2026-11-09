@@ -98,6 +98,13 @@ npm run mg -- import-cmsis-pack \
 
 ## 真实品牌验证（GD32F10x）
 
+GD32 已完成 CMake 与 MDK 最小工程编译：
+
+```text
+CMake: gd32-demo.elf (824 bytes)
+MDK:   gd32_mdk_demo.axf (0 Error(s))
+```
+
 使用 `GigaDevice.GD32F10x_DFP.2.0.2.pack` 验证阶段 1/2：
 
 ```text
