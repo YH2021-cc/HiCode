@@ -120,12 +120,14 @@ function mainSource(r: ResolvedProject): string {
 #include "main.h"
 
 #include "mg_uart.h"
+#include "mg_timer.h"
 
 int main(void)
 {
     rcu_periph_clock_enable(RCU_GPIO${port});
     gpio_init(GPIO${port}, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin});
     MG_UART1_Init();
+    MG_TIMER2_Init();
     for (;;) {
         gpio_bit_set(GPIO${port}, GPIO_PIN_${pin});
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
@@ -151,6 +153,8 @@ function mdkProject(r: ResolvedProject): string {
           <File><FileName>gd32f10x_rcu.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_rcu.c</FilePath></File>
           <File><FileName>gd32f10x_misc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_misc.c</FilePath></File>
           <File><FileName>gd32f10x_usart.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_usart.c</FilePath></File>
+          <File><FileName>gd32f10x_timer.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_timer.c</FilePath></File>
+          <File><FileName>mg_timer.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_timer.c</FilePath></File>
           <File><FileName>mg_uart.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_uart.c</FilePath></File>
         </Files></Group>
       </Groups>`;
@@ -211,13 +215,55 @@ void MG_UART1_Init(void)
   ];
 }
 
+function timerFiles(r: ResolvedProject): GeneratedFile[] {
+  const entries = Object.entries(r.file.peripherals ?? {}).filter(
+    ([instance, cfg]) => /^TIM\d+$/.test(instance) && cfg.mode === 'Enabled',
+  );
+  if (entries.length === 0) return [];
+  const [instance, cfg] = entries[0]!;
+  const params = (cfg.params ?? {}) as Record<string, unknown>;
+  const prescaler = Number(params.prescaler ?? 0);
+  const period = Number(params.counterPeriod ?? 999);
+  const timer = instance.replace(/^TIM/, 'TIMER');
+  return [
+    {
+      path: 'Core/Inc/mg_timer.h',
+      ownership: 'generated',
+      content: '#ifndef MG_TIMER_H\n#define MG_TIMER_H\nvoid MG_TIMER2_Init(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_timer.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_timer.h"
+
+void MG_TIMER2_Init(void)
+{
+    timer_parameter_struct initpara;
+    rcu_periph_clock_enable(RCU_${timer});
+    timer_struct_para_init(&initpara);
+    initpara.prescaler = ${prescaler}U;
+    initpara.alignedmode = TIMER_COUNTER_EDGE;
+    initpara.counterdirection = TIMER_COUNTER_UP;
+    initpara.period = ${period}U;
+    initpara.clockdivision = TIMER_CKDIV_DIV1;
+    initpara.repetitioncounter = 0U;
+    timer_init(${timer}, &initpara);
+    timer_enable(${timer});
+}
+`,
+    },
+  ];
+}
+
 export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   const target = (r.file.name || 'mgcode_gd32').replace(/[^A-Za-z0-9_]/g, '_');
   const common: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: mainHeader(r) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: mainSource(r) },
-    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n' },
+    { path: 'Core/Inc/gd32f10x_libopt.h', ownership: 'generated', content: '#include "gd32f10x_gpio.h"\n#include "gd32f10x_rcu.h"\n#include "gd32f10x_misc.h"\n#include "gd32f10x_usart.h"\n#include "gd32f10x_timer.h"\n' },
     ...uartFiles(r),
+    ...timerFiles(r),
   ];
   if (r.file.toolchain.id === 'mdk') {
     return [
@@ -249,7 +295,9 @@ add_executable(${target}
   Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c
   Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c
-  Core/Src/mg_uart.c)
+  Drivers/GD32F10x/Firmware/src/gd32f10x_timer.c
+  Core/Src/mg_uart.c
+  Core/Src/mg_timer.c)
 target_link_options(${target} PRIVATE -T\${CMAKE_SOURCE_DIR}/GD32F103C8Tx_FLASH.ld -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections -mcpu=cortex-m3 -mthumb)
 set_target_properties(${target} PROPERTIES OUTPUT_NAME "${r.file.name}" SUFFIX ".elf")
 `,
@@ -270,7 +318,9 @@ export function planGd32SdkFiles(r: ResolvedProject): VendorFile[] {
     ['Device/Firmware/Peripherals/src/gd32f10x_gpio.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_rcu.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c'],
     ['Device/Firmware/Peripherals/inc/gd32f10x_usart.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_usart.h'],
+    ['Device/Firmware/Peripherals/inc/gd32f10x_timer.h', 'Drivers/GD32F10x/Firmware/inc/gd32f10x_timer.h'],
     ['Device/Firmware/Peripherals/src/gd32f10x_usart.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_usart.c'],
+    ['Device/Firmware/Peripherals/src/gd32f10x_timer.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_timer.c'],
     ['Device/Firmware/Peripherals/src/gd32f10x_misc.c', 'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c'],
     ['Device/Source/ARM/startup_gd32f10x_md.s', 'startup_gd32f10x_md.s'],
   ];

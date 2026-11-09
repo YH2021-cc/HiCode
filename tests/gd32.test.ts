@@ -54,6 +54,20 @@ describe('GD32 vendor backend', () => {
     expect(main).toContain('MG_UART1_Init()');
   });
 
+  it('生成 GD32 TIM 代码', () => {
+    const timerProject = {
+      ...project,
+      file: { ...project.file, peripherals: { TIM2: { mode: 'Enabled', params: { prescaler: 71, counterPeriod: 999 } } } },
+    } as unknown as ResolvedProject;
+    const files = renderGd32Project(timerProject);
+    const timer = files.find((file) => file.path === 'Core/Src/mg_timer.c')?.content ?? '';
+    const main = files.find((file) => file.path === 'Core/Src/main.c')?.content ?? '';
+    expect(timer).toContain('timer_init(TIMER2, &initpara)');
+    expect(timer).toContain('initpara.prescaler = 71U');
+    expect(timer).toContain('initpara.period = 999U');
+    expect(main).toContain('MG_TIMER2_Init()');
+  });
+
   it('生成 GD32 MDK 工程', () => {
     const mdk = { ...project, file: { ...project.file, toolchain: { id: 'mdk', compiler: 'armcc' } } } as unknown as ResolvedProject;
     const files = renderGd32Project(mdk);
