@@ -44,10 +44,17 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   R: { name: 'LQFP64', pinCount: 64 },
   V: { name: 'LQFP100', pinCount: 100 },
   Z: { name: 'LQFP144', pinCount: 144 },
-  I: { name: 'LQFP176', pinCount: 176 },
+  I: { name: 'BGA176', pinCount: 176 },
   B: { name: 'LQFP208', pinCount: 208 },
-  G: { name: 'LQFP64', pinCount: 64 },
 };
+
+function officialMaxClock(name: string, fallback: number): number {
+  const upper = name.toUpperCase();
+  if (/^GD32F4(03|05|07)/.test(upper)) return 168_000_000;
+  if (/^GD32F4(25|27|50)/.test(upper)) return 200_000_000;
+  if (/^GD32F470/.test(upper)) return 240_000_000;
+  return fallback;
+}
 
 export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDevice[] {
   const devices: ImportedDevice[] = [];
@@ -87,7 +94,7 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
       packages.push({ name: packageName, pinCount: pinCountMatch ? Number(pinCountMatch[1]) : undefined });
     }
     if (packages.length === 0) {
-      const code = (name.match(/([A-Z])(\d+)$/i)?.[1] ?? name.match(/([A-Z])$/i)?.[1])?.toUpperCase();
+      const code = (name.match(/([A-Z])([A-Z])$/i)?.[1] ?? name.match(/([A-Z])(\d+)$/i)?.[1] ?? name.match(/([A-Z])$/i)?.[1])?.toUpperCase();
       const known = code ? PACKAGE_CODES[code] : undefined;
       packages.push(known ? { name: known.name, pinCount: known.pinCount } : { name: 'Package', pinCount: undefined });
     }
@@ -98,7 +105,7 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
       vendor: attr(attrs, 'Dvendor') ?? attr(familyAttrs, 'Dvendor') ?? 'Unknown',
       core: {
         arch: core,
-        maxClockHz: clock > 0 ? clock : 1,
+        maxClockHz: officialMaxClock(name, clock > 0 ? clock : 1),
         fpu: core === 'cortex-m4' || core === 'cortex-m7' ? true : false,
         nvicPrioBits: 4,
       },

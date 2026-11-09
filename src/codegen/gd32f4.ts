@@ -550,7 +550,8 @@ void MG_RTC_Init(void)
 }
 
 function clockFiles(r: ResolvedProject): GeneratedFile[] {
-  const pllN = Math.max(2, Math.round((r.clock?.sysclk ?? 168_000_000) / 1_000_000));
+  const requested = r.file.clocks?.targets?.SYSCLK ?? r.clock?.sysclk ?? 168_000_000;
+  const pllN = Math.max(2, Math.round(Math.min(requested, r.device.core.maxClockHz) / 1_000_000));
   return [
     { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: '#ifndef MG_CLOCK_H\n#define MG_CLOCK_H\nvoid MG_Clock_Init(void);\n#endif\n' },
     {

@@ -198,3 +198,33 @@ npm run mg -- vendor-audit --pack packs/vendor.family
 - 缺失项警告
 
 ABOV 目前只完成导入基线；需要供应商 pinmux、SVD 和 SDK backend 才能进入代码生成。
+
+
+## GD32F4 官方文档核验（2026-11）
+
+来源：
+
+- [AN056 GD32F4xx Hardware Development Guide Rev1.0](https://www.gd32mcu.com/data/documents/userManual/AN056_GD32F4xx_Hardware_Development_Guide_Rev1.0_CN.pdf)
+- [GD32F407xx Datasheet Rev2.9](https://www.gigadevice.com.cn/Public/Uploads/uploadfile/files/20250315/GD32F407xxDatasheet_Rev2.9.pdf)
+- [GD32F403xx Datasheet Rev1.5](https://www.gd32mcu.com/data/documents/datasheet/GD32F403xx_Datasheet_Rev1.5.pdf)
+
+已核验并修正：
+
+| 项目 | 官方结论 | 代码处理 |
+| --- | --- | --- |
+| GD32F405/F407 最高主频 | 168 MHz | 导入时覆盖 `maxClockHz` |
+| GD32F425/F427/F450 最高主频 | 200 MHz | 导入时覆盖 `maxClockHz` |
+| GD32F470 最高主频 | 240 MHz | 导入时覆盖 `maxClockHz` |
+| APB1 上限 | 50 MHz | PLL/APB 分频约束 |
+| APB2 上限 | 100 MHz | PLL/APB 分频约束 |
+| GD32F403 封装 R/V/Z | LQFP64 / LQFP100 / LQFP144 | 按器件后缀解析 |
+| GD32F407I | BGA176 | 按器件后缀解析 |
+
+PLL 公式按官方示例：HXTAL=8 MHz、PLLM=4，PLLIN=2 MHz，VCO=PLLIN×PLLN，SYSCLK=VCO/PLLP。当前生成 PLLP=2，因此：
+
+```text
+168 MHz → PLLN=168
+200 MHz → PLLN=200
+```
+
+封装后缀解析规则调整为“最后两位字母中取封装位”，例如 `GD32F407IG` → `I`（BGA176），`GD32F450ZG` → `Z`（LQFP144）。
