@@ -380,3 +380,23 @@ ZI-data=16480
 ```
 
 说明：512 KB 属于高密度器件，使用 hd 启动文件；xd 用于更大容量器件。
+
+
+### GD32F1 重映射
+
+已支持常见 AFIO 重映射：
+
+```text
+PB6/PB7 USART0 → GPIO_USART0_REMAP
+PB3/PB4/PB5 SPI0 → GPIO_SPI0_REMAP
+PB8/PB9 I2C0 → GPIO_I2C0_REMAP
+```
+
+实际生成：
+
+```c
+rcu_periph_clock_enable(RCU_AF);
+gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE);
+```
+
+USART0 重映射工程已通过 CMake 编译。

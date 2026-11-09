@@ -54,6 +54,17 @@ describe('GD32 vendor backend', () => {
     expect(main).toContain('MG_UART1_Init()');
   });
 
+  it('生成 GD32 USART0 重映射代码', () => {
+    const remapProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PB6', port: 'B', index: 6, signal: 'USART0_TX', mode: 'af' }, { name: 'PB7', port: 'B', index: 7, signal: 'USART0_RX', mode: 'af' }],
+      uarts: [{ instance: 'USART0', baudRate: 115200, wordLength: '8b', parity: 'none', stopBits: '1', clockHz: 108000000, mode: 'Asynchronous', base: '0x40013800', bus: 'APB2', irq: [] }],
+    } as unknown as ResolvedProject;
+    const uart = renderGd32Project(remapProject).find((file) => file.path === 'Core/Src/mg_uart.c')?.content ?? '';
+    expect(uart).toContain('gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE)');
+    expect(uart).toContain('usart_baudrate_set(USART0');
+  });
+
   it('生成 GD32 TIM 代码', () => {
     const timerProject = {
       ...project,

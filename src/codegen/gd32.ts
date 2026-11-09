@@ -186,6 +186,20 @@ ${calls ? calls + '\n' : ''}    for (;;) {
 `;
 }
 
+function remapLines(instance: string, pins: Array<{ port: string; index: number } | undefined>): string {
+  const has = (port: string, index: number) => pins.some((pin) => pin?.port === port && pin?.index === index);
+  if (instance === 'USART0' && (has('B', 6) || has('B', 7))) {
+    return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE);\n';
+  }
+  if (instance === 'SPI0' && (has('B', 3) || has('B', 4) || has('B', 5))) {
+    return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_SPI0_REMAP, ENABLE);\n';
+  }
+  if (instance === 'I2C0' && (has('B', 8) || has('B', 9))) {
+    return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_I2C0_REMAP, ENABLE);\n';
+  }
+  return '';
+}
+
 function uartFiles(r: ResolvedProject): GeneratedFile[] {
   const uarts = r.uarts ?? [];
   if (uarts.length === 0) return [];
@@ -213,6 +227,7 @@ void MG_UART1_Init(void)
     rcu_periph_clock_enable(RCU_GPIO${tx.port});
     rcu_periph_clock_enable(RCU_GPIO${rx.port});
     rcu_periph_clock_enable(RCU_${uart.instance});
+${remapLines(uart.instance, [tx, rx])}
     gpio_init(GPIO${tx.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${tx.index});
     gpio_init(GPIO${rx.port}, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_50MHZ, GPIO_PIN_${rx.index});
     usart_deinit(${uart.instance});
