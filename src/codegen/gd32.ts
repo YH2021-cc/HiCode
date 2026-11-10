@@ -191,6 +191,9 @@ function remapLines(instance: string, pins: Array<{ port: string; index: number 
   if (instance === 'USART0' && (has('B', 6) || has('B', 7))) {
     return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE);\n';
   }
+  if (instance === 'USART1' && (has('D', 5) || has('D', 6))) {
+    return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_USART1_REMAP, ENABLE);\n';
+  }
   if (instance === 'SPI0' && (has('B', 3) || has('B', 4) || has('B', 5))) {
     return '    rcu_periph_clock_enable(RCU_AF);\n    gpio_pin_remap_config(GPIO_SPI0_REMAP, ENABLE);\n';
   }
@@ -414,7 +417,7 @@ void MG_DMA_Init(void)
 function dacFiles(r: ResolvedProject): GeneratedFile[] {
   const entry = Object.entries(r.file.peripherals ?? {}).find(([name, cfg]) => /^DAC/.test(name) && cfg.mode === 'Enabled');
   if (!entry) return [];
-  const pin = r.pins.find((candidate) => /DAC_OUT/.test(candidate.signal ?? ''));
+  const pin = r.pins.find((candidate) => /DAC0?_OUT/.test(candidate.signal ?? ''));
   if (!pin) return [];
   return [
     {

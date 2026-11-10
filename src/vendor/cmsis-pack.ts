@@ -48,11 +48,18 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   B: { name: 'LQFP208', pinCount: 208 },
 };
 
+function gd32ExtraMux(pinName: string): string | undefined {
+  if (pinName === 'PA4') return 'DAC0_OUT0';
+  if (pinName === 'PA5') return 'DAC0_OUT1';
+  return undefined;
+}
+
 function normalizeKvSignal(signal: string): string {
   return signal
     .replace(/USART([1-9])/g, (_, n) => `USART${Number(n) - 1}`)
     .replace(/SPI([1-9])/g, (_, n) => `SPI${Number(n) - 1}`)
     .replace(/I2C([1-9])/g, (_, n) => `I2C${Number(n) - 1}`)
+    .replace(/ADC[0-9]+_IN(\d+)/g, 'ADC012_IN$1')
     .replace(/TIM([1-9])/g, (_, n) => `TIMER${Number(n) - 1}`);
 }
 
@@ -166,7 +173,7 @@ export function toPackDraft(devices: ImportedDevice[], options: ImportOptions): 
       name: pkg.name,
       pinCount: pkg.pinCount,
       pins: (pinPackages?.[pkg.name] ?? []).map((pin) => normalizePin(options.packId.includes('gd32f10x')
-        ? { ...pin, mux: (pin.mux ?? []).map((entry) => ({ ...entry, signal: normalizeKvSignal(entry.signal) })) }
+        ? { ...pin, mux: [...(pin.mux ?? []).map((entry) => ({ ...entry, signal: normalizeKvSignal(entry.signal) })), ...(gd32ExtraMux(pin.name) && !(pin.mux ?? []).some((entry) => normalizeKvSignal(entry.signal) === gd32ExtraMux(pin.name)) ? [{ signal: gd32ExtraMux(pin.name)!, af: 'ANALOG' }] : [])] }
         : pin)),
     }));
     return ({
