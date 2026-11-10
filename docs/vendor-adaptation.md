@@ -416,3 +416,16 @@ GD32F103C8 全外设 ADC012/DAC0 命名 CMake：通过
 GD32F103ZE USART1 PD5/PD6 重映射 CMake：通过
 GD32F103ZE LQFP144 引脚数据：已导入
 ```
+
+
+### F1 重映射 MDK 验证
+
+```text
+GD32F103ZE USART1 PD5/PD6 重映射：
+Code=1952，0 Error(s)
+
+GD32F103ZE TIMER3 PD12 重映射：
+Code=2160，0 Error(s)
+```
+
+STM32F103ZET6 硬件测试固件已生成，但当前无 ST-LINK，未执行烧录。
