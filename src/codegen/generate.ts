@@ -1767,13 +1767,23 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
       content: `/* MGCODE generated file: Core/Inc/FreeRTOSConfig.h */
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
+#define CMSIS_device_header "stm32f10x.h"
+#define xPortPendSVHandler PendSV_Handler
+#define vPortSVCHandler SVC_Handler
 
 #define configUSE_PREEMPTION                     ${freertos.options?.usePreemption === 'Disabled' ? 0 : 1}
 #define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                      ${freertos.useTickHook ? 1 : 0}
 #define configCPU_CLOCK_HZ                       ${r.clock.sysclk}U
+#define configPRIO_BITS                          4U
+#define configLIBRARY_LOWEST_INTERRUPT_PRIORITY  15U
+#define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 5U
+#define configKERNEL_INTERRUPT_PRIORITY          ( configLIBRARY_LOWEST_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY      ( configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
+#define configUSE_TIME_SLICING                   1
+
 #define configTICK_RATE_HZ                       ${freertos.tickRate}U
-#define configMAX_PRIORITIES                     ${freertos.maxPriorities}U
+#define configMAX_PRIORITIES                     ${freertos.cmsisV2 ? 56 : freertos.maxPriorities}U
 #define configMINIMAL_STACK_SIZE                 ${freertos.minimalStackSize}U
 #define configMAX_TASK_NAME_LEN                  ${freertos.maxTaskNameLen}U
 #define configUSE_16_BIT_TICKS                   ${freertos.options?.use16BitTicks === 'Enabled' ? 1 : 0}
@@ -1782,7 +1792,7 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
 #define configUSE_MUTEXES                        ${freertos.useMutexes ? 1 : 0}
 #define configUSE_RECURSIVE_MUTEXES              ${freertos.useRecursiveMutexes ? 1 : 0}
 #define configUSE_COUNTING_SEMAPHORES            ${freertos.useCountingSemaphores ? 1 : 0}
-#define configUSE_TRACE_FACILITY                 ${freertos.useTraceFacility ? 1 : 0}
+#define configUSE_TRACE_FACILITY                 1
 #define configQUEUE_REGISTRY_SIZE                ${freertos.queueRegistrySize}U
 #define configCHECK_FOR_STACK_OVERFLOW           ${freertos.options?.checkStackOverflowMode === 'Option2' ? 2 : freertos.options?.checkStackOverflowMode === 'Option1' ? 1 : 0}
 #define configUSE_MALLOC_FAILED_HOOK             ${freertos.useMallocFailedHook ? 1 : 0}
@@ -1806,6 +1816,25 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
 #define configUSE_NEWLIB_REENTRANT               ${freertos.options?.useNewlibReentrant === 'Enabled' ? 1 : 0}
 #define INCLUDE_vTaskDelay                       1
 #define INCLUDE_xTaskGetSchedulerState           1
+#define INCLUDE_xSemaphoreGetMutexHolder         1
+#define INCLUDE_xTaskGetCurrentTaskHandle        1
+#define INCLUDE_xTimerPendFunctionCall           1
+#define INCLUDE_xEventGroupSetBitFromISR         1
+#define INCLUDE_vTaskSuspend                     1
+#define INCLUDE_vTaskDelete                      1
+#define INCLUDE_uxTaskGetStackHighWaterMark      1
+#define INCLUDE_uxTaskPriorityGet                1
+#define INCLUDE_vTaskPrioritySet                 1
+#define INCLUDE_eTaskGetState                    1
+#define INCLUDE_xTaskDelayUntil                  1
+#define INCLUDE_xTaskAbortDelay                  1
+#define INCLUDE_uxTaskGetSystemState             1
+#define INCLUDE_xTaskGetIdleTaskHandle           1
+#define INCLUDE_xTimerGetTimerDaemonTaskHandle   1
+#define configUSE_QUEUE_SETS                     0
+#define configUSE_EVENT_GROUPS                   1
+#define configUSE_STREAM_BUFFERS                 1
+
 ${Object.entries(freertos.includeParams ?? {}).filter(([, enabled]) => enabled).map(([name]) => `#define INCLUDE_${name} 1`).join('\n')}
 ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#define ${item.name} ${item.value}`).join('\n')}
 
