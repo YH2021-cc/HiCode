@@ -370,7 +370,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   }
 
   const gpio: GpioModel[] = r.pins
-    .filter((p) => p.mode === 'gpio-out' || Boolean(p.extiMode))
+    .filter((p) => p.signal.startsWith('GPIO_') || Boolean(p.extiMode))
     .map((p) => {
       const label = p.label;
       return {
