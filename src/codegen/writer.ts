@@ -45,8 +45,8 @@ export interface WriteOptions {
   deleteUnused?: boolean;
 }
 
-const MGCODE_REGION = /\/\* mgcode:user:begin ([\w.-]+) \*\/([\s\S]*?)\/\* mgcode:user:end \1 \*\//g;
-const CUBE_REGION = /\/\* USER CODE BEGIN ([\w.-]+) \*\/([\s\S]*?)\/\* USER CODE END \1 \*\//g;
+const MGCODE_REGION = /\/\* mgcode:user:begin ([\w.\- ]+) \*\/([\s\S]*?)\/\* mgcode:user:end \1 \*\//g;
+const CUBE_REGION = /\/\* USER CODE BEGIN ([\w.\- ]+) \*\/([\s\S]*?)\/\* USER CODE END \1 \*\//g;
 
 export function extractUserRegions(text: string): Map<string, string> {
   const regions = new Map<string, string>();
@@ -68,7 +68,7 @@ export function mergeUserRegions(next: string, previous: string): string {
     output = output.replace(regex, (whole, id: string) => {
       const body = regions.get(id);
       if (body === undefined) return whole;
-      const marker = whole.match(/^(\/\* (?:USER CODE BEGIN|mgcode:user:begin) ([\w.-]+) \*\/)([\s\S]*?)(\/\* (?:USER CODE END|mgcode:user:end) \2 \*\/)$/);
+      const marker = whole.match(/^(\/\* (?:USER CODE BEGIN|mgcode:user:begin) ([\w.\- ]+) \*\/)([\s\S]*?)(\/\* (?:USER CODE END|mgcode:user:end) \2 \*\/)$/);
       return marker ? `${marker[1]}${body}${marker[4]}` : whole;
     });
   }
