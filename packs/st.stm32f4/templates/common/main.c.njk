@@ -7,7 +7,9 @@
 #include "main.h"
 #include "mg_config.h"
 #include "mg_clock.h"
+{%- if gpio.length %}
 #include "mg_gpio.h"
+{%- endif %}
 {%- if exti.length %}
 #include "mg_exti.h"
 {%- endif %}
@@ -93,7 +95,9 @@
 int main(void)
 {
     MG_NVIC_Init();
+{%- if gpio.length %}
     MG_GPIO_Init();
+{%- endif %}
 {%- if exti.length %}
     MG_EXTI_Init();
 {%- endif %}

@@ -871,7 +871,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     'Core/Src/main.c',
     'Core/Src/mg_clock.c',
     'Core/Src/mg_nvic.c',
-    'Core/Src/mg_gpio.c',
+    ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
   ];
   if (exti.length > 0 && isF1Device) coreSources.push('Core/Src/mg_exti.c');
   if (uarts.length > 0) coreSources.push('Core/Src/mg_uart.c');
@@ -1208,6 +1208,7 @@ function toUartPin(u: ResolvedUart, p: ResolvedPin): UartPinModel {
     sourceMacro: `GPIO_PinSource${p.index}`,
     afMacro: p.af ? `GPIO_AF_${u.instance}` : 'GPIO_AF_EVENTOUT',
     signal: p.signal,
+    input: /_RX$/.test(p.signal),
     af: p.af,
     otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
     speedMacro: SPEED_MACROS[p.speed ?? 'veryhigh'],
@@ -1579,12 +1580,17 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/mg_clock.c', ownership: 'generated', content: render('spl/mg_clock.c.njk') },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: render('spl/mg_nvic.h.njk') },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: render('spl/mg_nvic.c.njk') },
-    { path: 'Core/Inc/mg_gpio.h', ownership: 'generated', content: render('spl/mg_gpio.h.njk') },
+    ...(model.gpio.length > 0
+      ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
+      : []),
     ...(model.exti.length > 0 && model.family.startsWith('STM32F1') ? [
       { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
       { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
     ] : []),
-    { path: 'Core/Src/mg_gpio.c', ownership: 'generated', content: render('spl/mg_gpio.c.njk') },    {
+    ...(model.gpio.length > 0
+      ? [{ path: 'Core/Src/mg_gpio.c', ownership: 'generated' as const, content: render('spl/mg_gpio.c.njk') }]
+      : []),
+    {
       path:
         model.family.startsWith('STM32F1')
           ? 'Core/Inc/stm32f10x_conf.h'
