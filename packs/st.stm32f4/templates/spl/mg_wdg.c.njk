@@ -21,3 +21,9 @@ void MG_WDG_Init(void)
 {% endif %}
 {% endif %}
 }
+{% if wdg.wwdg and wdg.wwdg.ewi %}
+void WWDG_IRQHandler(void)
+{
+    WWDG_ClearFlag();
+}
+{% endif %}

@@ -35,6 +35,8 @@ void MG_{{ f.id }}_Init(void)
     FSMC_NORSRAMInitTypeDef init;
     FSMC_NORSRAMTimingInitTypeDef timing;
     FSMC_NORSRAMTimingInitTypeDef writeTiming;
+    init.FSMC_ReadWriteTimingStruct = &timing;
+    init.FSMC_WriteTimingStruct = &writeTiming;
 
 {% if family == 'STM32F1' %}
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_FSMC, ENABLE);
