@@ -1480,11 +1480,27 @@ function renderMainHeader(model: CodegenModel): string {
     '#ifndef __MAIN_H',
     '#define __MAIN_H',
     '',
+    '/* USER CODE BEGIN Header */',
+    '/* USER CODE END Header */',
+    '',
     '#ifdef __cplusplus',
     'extern "C" {',
     '#endif',
     '',
+    '/* Includes ------------------------------------------------------------------*/',
     `#include "${device}"`,
+    '',
+    '/* Private includes ----------------------------------------------------------*/',
+    '/* USER CODE BEGIN Includes */',
+    '/* USER CODE END Includes */',
+    '',
+    '/* Exported types ------------------------------------------------------------*/',
+    '/* USER CODE BEGIN ET */',
+    '/* USER CODE END ET */',
+    '',
+    '/* Exported constants --------------------------------------------------------*/',
+    '/* USER CODE BEGIN EC */',
+    '/* USER CODE END EC */',
     '',
     '/* Private defines -----------------------------------------------------------*/',
     ...model.pinLabels.flatMap((pin) => [
@@ -1495,6 +1511,22 @@ function renderMainHeader(model: CodegenModel): string {
     '/* USER CODE BEGIN Private defines */',
     '/* USER CODE END Private defines */',
     '',
+    '/* Exported macro ------------------------------------------------------------*/',
+    '/* USER CODE BEGIN EM */',
+    '/* USER CODE END EM */',
+    '',
+    '/* Exported functions prototypes ---------------------------------------------*/',
+    '/* USER CODE BEGIN EFP */',
+    '/* USER CODE END EFP */',
+    '',
+    '/* Private variables ---------------------------------------------------------*/',
+    '/* USER CODE BEGIN PV */',
+    '/* USER CODE END PV */',
+    '',
+    '/* Private function prototypes -----------------------------------------------*/',
+    '/* USER CODE BEGIN PFP */',
+    '/* USER CODE END PFP */',
+    '',
     '#ifdef __cplusplus',
     '}',
     '#endif',
@@ -1502,6 +1534,23 @@ function renderMainHeader(model: CodegenModel): string {
     '#endif /* __MAIN_H */',
     '',
   ].join('\n');
+}
+
+function addCubeUserSections(file: GeneratedFile): GeneratedFile {
+  if (!/^Core\/(Src|Inc)\/mg_[^/]+\.(c|h)$/.test(file.path)) return file;
+  if (file.content.includes('USER CODE BEGIN Includes')) return file;
+  const isHeader = file.path.endsWith('.h');
+  const lines = file.content.split('\n');
+  let lastInclude = -1;
+  for (let i = 0; i < lines.length; i += 1) if (/^#include\s/.test(lines[i]!)) lastInclude = i;
+  const insertAt = lastInclude >= 0 ? lastInclude + 1 : Math.min(1, lines.length);
+  const header = isHeader
+    ? ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', '', '/* USER CODE BEGIN Private defines */', '/* USER CODE END Private defines */', '', '/* USER CODE BEGIN PV */', '/* USER CODE END PV */', '', '/* USER CODE BEGIN PFP */', '/* USER CODE END PFP */']
+    : ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', '', '/* USER CODE BEGIN PV */', '/* USER CODE END PV */', '', '/* USER CODE BEGIN PFP */', '/* USER CODE END PFP */', '', '/* USER CODE BEGIN 0 */', '/* USER CODE END 0 */'];
+  lines.splice(insertAt, 0, ...header);
+  const tail = isHeader ? ['', '/* USER CODE BEGIN Extra */', '/* USER CODE END Extra */'] : ['', '/* USER CODE BEGIN 1 */', '/* USER CODE END 1 */'];
+  if (!lines.some((line) => line.includes('USER CODE BEGIN Extra') || line.includes('USER CODE BEGIN 1'))) lines.push(...tail);
+  return { ...file, content: lines.join('\n') };
 }
 
 export function renderProject(r: ResolvedProject): GeneratedFile[] {
@@ -1758,7 +1807,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
       file.content += block;
     }
   }
-  return files;
+  return files.map(addCubeUserSections);
 }
 
 function sanitizeMacro(name: string): string {

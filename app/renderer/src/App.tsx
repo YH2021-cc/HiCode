@@ -38,7 +38,8 @@ export default function App() {
       .info()
       .then(async (data) => {
         setInfo(data);
-        const open = new URLSearchParams(window.location.search).get('open');
+        const startup = await window.mgcode.takeStartupProject();
+        const open = startup ?? new URLSearchParams(window.location.search).get('open');
         if (open) {
           try {
             const next = await window.mgcode.openRecent(open);
@@ -58,6 +59,18 @@ export default function App() {
       })
       .catch((error: unknown) => setToast({ message: String(error), bad: true }));
     return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    return window.mgcode.onOpenProject(async (projectPath) => {
+      try {
+        const next = await window.mgcode.openRecent(projectPath);
+        setState(next);
+        setScreen('config');
+      } catch (error) {
+        setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
+      }
+    });
   }, []);
 
   useEffect(() => {

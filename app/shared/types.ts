@@ -384,6 +384,8 @@ export interface MgApi {
   info(): Promise<AppInfo>;
   openDevice(packId: string, deviceId: string): Promise<GuiState>;
   openRecent(path: string): Promise<GuiState>;
+  takeStartupProject(): Promise<string | null>;
+  onOpenProject(callback: (path: string) => void): () => void;
   assign(pin: string, signal: string | null): Promise<GuiState>;
   assignMany(entries: { pin: string; signal: string | null }[]): Promise<GuiState>;
   setLabel(pin: string, label: string): Promise<GuiState>;

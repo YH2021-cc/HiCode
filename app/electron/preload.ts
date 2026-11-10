@@ -5,6 +5,12 @@ const api: MgApi = {
   info: () => ipcRenderer.invoke('mg:info'),
   openDevice: (packId, deviceId) => ipcRenderer.invoke('mg:open-device', { packId, deviceId }),
   openRecent: (path) => ipcRenderer.invoke('mg:open-recent', { path }),
+  takeStartupProject: () => ipcRenderer.invoke('mg:take-startup-project'),
+  onOpenProject: (callback) => {
+    const handler = (_event: unknown, projectPath: string) => callback(projectPath);
+    ipcRenderer.on('mg:open-project', handler);
+    return () => ipcRenderer.removeListener('mg:open-project', handler);
+  },
   assign: (pin, signal) => ipcRenderer.invoke('mg:assign', { pin, signal }),
   assignMany: (entries) => ipcRenderer.invoke('mg:assign-many', { entries }),
   setLabel: (pin, label) => ipcRenderer.invoke('mg:set-label', { pin, label }),

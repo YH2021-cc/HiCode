@@ -74,6 +74,10 @@ interface ProjectContext {
 
 let ctx: ProjectContext | null = null;
 let mainWindow: BrowserWindow | null = null;
+let startupProjectPath: string | null = (() => {
+  const arg = process.argv.slice(1).find((item) => item.toLowerCase().endsWith('.mgproj'));
+  return arg ? path.resolve(arg) : null;
+})();
 let splashWindow: BrowserWindow | null = null;
 
 async function listPackDirs(base: string): Promise<string[]> {
@@ -2019,6 +2023,12 @@ async function createWindow(): Promise<void> {
 app.whenReady().then(async () => {
   ipcMain.handle('mg:info', () => appInfo());
 
+  ipcMain.handle('mg:take-startup-project', () => {
+    const project = startupProjectPath;
+    startupProjectPath = null;
+    return project;
+  });
+
   ipcMain.handle('mg:open-device', (_event, payload: { packId: string; deviceId: string }) =>
     openDevice(payload.packId, payload.deviceId),
   );
@@ -2801,6 +2811,21 @@ app.whenReady().then(async () => {
     });
     if (result.canceled) return null;
     return result.filePaths[0] ?? null;
+  });
+
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+    return;
+  }
+  app.on('second-instance', (_event, argv) => {
+    const project = argv.find((item) => item.toLowerCase().endsWith('.mgproj'));
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      if (project) mainWindow.webContents.send('mg:open-project', path.resolve(project));
+    }
   });
 
   await loadPackageDirSetting();
