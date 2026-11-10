@@ -29,8 +29,10 @@ describe('GD32 vendor backend', () => {
     const mainC = files.find((file) => file.path === 'Core/Src/main.c')?.content ?? '';
     expect(mainH).toContain('#define LED_Pin GPIO_PIN_0');
     expect(mainH).toContain('#define KEY_Pin GPIO_PIN_1');
-    expect(mainC).toContain('rcu_periph_clock_enable(RCU_GPIOA)');
-    expect(mainC).toContain('gpio_init(GPIOA, GPIO_MODE_OUT_PP');
+    expect(mainC).toContain('MG_GPIO_Init()');
+    const gpioC = files.find((file) => file.path === 'Core/Src/mg_gpio.c')?.content ?? '';
+    expect(gpioC).toContain('rcu_periph_clock_enable(RCU_GPIOA)');
+    expect(gpioC).toContain('gpio_init(GPIOA, GPIO_MODE_OUT_PP');
     expect(files.some((file) => file.path === 'Core/Src/startup_gd32f10x_md.s')).toBe(true);
     expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(true);
   });

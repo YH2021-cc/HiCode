@@ -105,6 +105,42 @@ function pinsOf(r: ResolvedProject): Array<{ name: string; port: string; index: 
   return r.pins.map((pin) => ({ name: pin.name, port: pin.port, index: pin.index, label: pin.label }));
 }
 
+function gpioFiles(r: ResolvedProject): GeneratedFile[] {
+  const output = pinsOf(r).find((pin) => pin.label) ?? pinsOf(r)[0];
+  const port = output?.port ?? 'A';
+  const pin = output?.index ?? 0;
+  return [
+    {
+      path: 'Core/Inc/mg_gpio.h',
+      ownership: 'generated',
+      content: '#ifndef MG_GPIO_H\n#define MG_GPIO_H\nvoid MG_GPIO_Init(void);\nvoid MG_GPIO_Toggle(void);\n#endif\n',
+    },
+    {
+      path: 'Core/Src/mg_gpio.c',
+      ownership: 'managed',
+      content: `#include "gd32f10x.h"
+#include "mg_gpio.h"
+
+void MG_GPIO_Init(void)
+{
+    rcu_periph_clock_enable(RCU_GPIO${port});
+    gpio_init(GPIO${port}, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin});
+    gpio_bit_reset(GPIO${port}, GPIO_PIN_${pin});
+}
+
+void MG_GPIO_Toggle(void)
+{
+    if (gpio_output_bit_get(GPIO${port}, GPIO_PIN_${pin})) {
+        gpio_bit_reset(GPIO${port}, GPIO_PIN_${pin});
+    } else {
+        gpio_bit_set(GPIO${port}, GPIO_PIN_${pin});
+    }
+}
+`,
+    },
+  ];
+}
+
 function mainHeader(r: ResolvedProject): string {
   const used = new Set<string>();
   const macros = pinsOf(r).filter((pin) => pin.label).flatMap((pin) => {
@@ -144,6 +180,7 @@ function mainSource(r: ResolvedProject): string {
   const includes = [
     '#include "gd32f10x.h"',
     '#include "main.h"',
+    '#include "mg_gpio.h"',
     ...(hasUart ? ['#include "mg_uart.h"'] : []),
     ...(hasTimer ? ['#include "mg_timer.h"'] : []),
     ...(hasNvic ? ['#include "mg_nvic.h"'] : []),
@@ -174,12 +211,11 @@ ${includes}
 
 int main(void)
 {
-    rcu_periph_clock_enable(RCU_GPIO${port});
-    gpio_init(GPIO${port}, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${pin});
+    MG_GPIO_Init();
 ${calls ? calls + '\n' : ''}    for (;;) {
-        gpio_bit_set(GPIO${port}, GPIO_PIN_${pin});
+        MG_GPIO_Toggle();
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
-        gpio_bit_reset(GPIO${port}, GPIO_PIN_${pin});
+        MG_GPIO_Toggle();
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
     }
 }
@@ -616,6 +652,7 @@ function mdkProject(r: ResolvedProject, startupName: string, deviceName: string,
           <File><FileName>gd32f10x_timer.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_timer.c</FilePath></File>
           <File><FileName>mg_timer.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_timer.c</FilePath></File>
           <File><FileName>mg_uart.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_uart.c</FilePath></File>
+          <File><FileName>mg_gpio.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_gpio.c</FilePath></File>
           <File><FileName>mg_nvic.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_nvic.c</FilePath></File>
           <File><FileName>gd32f10x_adc.c</FileName><FileType>1</FileType><FilePath>.\\Drivers\\GD32F10x\\Firmware\\src\\gd32f10x_adc.c</FilePath></File>
           <File><FileName>mg_adc.c</FileName><FileType>1</FileType><FilePath>.\\Core\\Src\\mg_adc.c</FilePath></File>
@@ -672,6 +709,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
     ...i2cFiles(r),
     ...rtcFiles(r),
     ...clockFiles(r),
+    ...gpioFiles(r),
   ];
   const present = new Set(common.map((file) => file.path));
   for (const name of ['uart','timer','nvic','adc','dma','dac','spi','wdg','i2c','rtc','clock']) {
@@ -688,6 +726,7 @@ export function renderGd32Project(r: ResolvedProject): GeneratedFile[] {
   };
   const sourceList = [
     'Core/Src/main.c', `Core/Src/${startupName}`, 'Drivers/GD32F10x/Source/system_gd32f10x.c',
+    'Core/Src/mg_gpio.c',
     'Drivers/GD32F10x/Firmware/src/gd32f10x_gpio.c',
     'Drivers/GD32F10x/Firmware/src/gd32f10x_rcu.c',
     'Drivers/GD32F10x/Firmware/src/gd32f10x_misc.c',
