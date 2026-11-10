@@ -400,3 +400,19 @@ gpio_pin_remap_config(GPIO_USART0_REMAP, ENABLE);
 ```
 
 USART0、SPI0、I2C0 重映射工程均已通过 CMake 编译。
+
+
+### F1 补充：ADC/DAC 官方命名与 USART1 重映射
+
+- `ADC1_INx` / `ADC2_INx` 统一转换为官方 `ADC012_INx`
+- PA4 → `DAC0_OUT0`
+- PA5 → `DAC0_OUT1`
+- USART1 重映射支持 PD5/PD6 → `GPIO_USART1_REMAP`
+
+已验证：
+
+```text
+GD32F103C8 全外设 ADC012/DAC0 命名 CMake：通过
+GD32F103ZE USART1 PD5/PD6 重映射 CMake：通过
+GD32F103ZE LQFP144 引脚数据：已导入
+```
