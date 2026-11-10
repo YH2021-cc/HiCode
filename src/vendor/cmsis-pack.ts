@@ -60,6 +60,7 @@ function normalizeKvSignal(signal: string): string {
     .replace(/SPI([1-9])/g, (_, n) => `SPI${Number(n) - 1}`)
     .replace(/I2C([1-9])/g, (_, n) => `I2C${Number(n) - 1}`)
     .replace(/ADC[0-9]+_IN(\d+)/g, 'ADC012_IN$1')
+    .replace(/TIM([1-9])_CH([1-4])/g, (_, n, ch) => `TIMER${Number(n) - 1}_CH${Number(ch) - 1}`)
     .replace(/TIM([1-9])/g, (_, n) => `TIMER${Number(n) - 1}`);
 }
 

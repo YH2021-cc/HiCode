@@ -257,6 +257,7 @@ function timerFiles(r: ResolvedProject): GeneratedFile[] {
   const prescaler = Number(params.prescaler ?? 0);
   const period = Number(params.counterPeriod ?? 999);
   const timer = /^TIMER/.test(instance) ? instance : `TIMER${Number(instance.slice(3)) - 1}`;
+  const timerPin = r.pins.find((pin) => pin.signal === `${timer}_CH0`) ?? r.pins.find((pin) => new RegExp(`^${timer}_CH`).test(pin.signal ?? ''));
   return [
     {
       path: 'Core/Inc/mg_timer.h',
@@ -274,6 +275,7 @@ void MG_${timer}_Init(void)
     timer_parameter_struct initpara;
     timer_oc_parameter_struct ocpara;
     rcu_periph_clock_enable(RCU_${timer});
+${timerPin ? `    rcu_periph_clock_enable(RCU_GPIO${timerPin.port});\n    gpio_init(GPIO${timerPin.port}, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_${timerPin.index});\n` : ''}
     timer_struct_para_init(&initpara);
     initpara.prescaler = ${prescaler}U;
     initpara.alignedmode = TIMER_COUNTER_EDGE;
