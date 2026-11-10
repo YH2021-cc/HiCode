@@ -80,6 +80,17 @@ describe('GD32 vendor backend', () => {
     expect(main).toContain('MG_TIMER1_Init()');
   });
 
+  it('生成 GD32 TIMER3 重映射与 PWM 引脚', () => {
+    const timerProject = {
+      ...project,
+      pins: [...project.pins, { name: 'PD12', port: 'D', index: 12, signal: 'TIMER3_CH0', mode: 'af' }],
+      file: { ...project.file, peripherals: { TIMER3: { mode: 'Enabled', params: { prescaler: 71, counterPeriod: 999 } } } },
+    } as unknown as ResolvedProject;
+    const timer = renderGd32Project(timerProject).find((file) => file.path === 'Core/Src/mg_timer.c')?.content ?? '';
+    expect(timer).toContain('gpio_pin_remap_config(GPIO_TIMER3_REMAP, ENABLE)');
+    expect(timer).toContain('gpio_init(GPIOD, GPIO_MODE_AF_PP');
+  });
+
   it('生成 GD32 NVIC 代码', () => {
     const nvicProject = {
       ...project,
