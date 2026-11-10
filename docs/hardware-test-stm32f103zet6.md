@@ -50,7 +50,11 @@ GND   → GND
 ## 预期结果
 
 1. 程序运行后 PB0 周期性翻转，可用 LED 或示波器观察。
-2. USART1 配置为 115200 8N1；当前生成固件仅初始化 UART，未主动发送数据。
+2. USART1 PA9/PA10 115200 8N1 启动后发送：
+
+```text
+MGCode STM32F103ZET6 OK
+```
 
 ## 当前状态
 
@@ -61,3 +65,12 @@ No ST-LINK detected!
 ```
 
 需要连接 ST-LINK 后才能执行烧录与硬件验证。
+
+
+## 一键烧录脚本
+
+```powershell
+pwsh -File scripts/flash-stm32f103zet6.ps1
+```
+
+脚本会先检测 ST-LINK；未连接时直接退出并提示。
