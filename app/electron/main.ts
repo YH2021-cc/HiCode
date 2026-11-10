@@ -242,7 +242,8 @@ async function defaultSdkPath(family = 'STM32F4', adapter = ''): Promise<string>
   if (adapter.startsWith('gd32')) {
     return path.join(root, 'packages', family.includes('F4') ? 'gd32.spl.f4' : 'gd32.spl.f1');
   }
-  const suffix = family.includes('F1') ? 'F1' : family.includes('F0') ? 'F0' : 'F4';
+  const adapterSuffix = adapter.endsWith('f1') ? 'F1' : adapter.endsWith('f4') ? 'F4' : '';
+  const suffix = adapterSuffix || (family.includes('F1') ? 'F1' : family.includes('F0') ? 'F0' : 'F4');
   const env = process.env[`MGCODE_SDK_${suffix}`];
   if (env) return env;
   try {
@@ -251,6 +252,8 @@ async function defaultSdkPath(family = 'STM32F4', adapter = ''): Promise<string>
   } catch {
     // 继续使用示例 SDK
   }
+  const fallback = path.join(root, 'packages', `st.spl.${suffix.toLowerCase()}`);
+  if (existsSync(fallback)) return fallback;
   try {
     const sample = JSON.parse(
       await readFile(path.join(root, 'examples/blinky/blinky.mgproj'), 'utf8'),
