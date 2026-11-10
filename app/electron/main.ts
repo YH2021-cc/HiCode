@@ -238,7 +238,10 @@ async function appInfo(): Promise<AppInfo> {
   };
 }
 
-async function defaultSdkPath(family = 'STM32F4'): Promise<string> {
+async function defaultSdkPath(family = 'STM32F4', adapter = ''): Promise<string> {
+  if (adapter.startsWith('gd32')) {
+    return path.join(root, 'packages', family.includes('F4') ? 'gd32.spl.f4' : 'gd32.spl.f1');
+  }
   const suffix = family.includes('F1') ? 'F1' : family.includes('F0') ? 'F0' : 'F4';
   const env = process.env[`MGCODE_SDK_${suffix}`];
   if (env) return env;
@@ -309,7 +312,7 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
     schema: 'mgcode.project/v1',
     name: short.toLowerCase(),
     device: { id: device.id, package: pkg.name, pack: `${packId}@${pack.manifest.version}` },
-    sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family), mode: 'copy' },
+    sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family, device.sdk?.adapter), mode: 'copy' },
     toolchain: { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },
     clocks: {
       sources: { HSE: { enabled: true, freq: 8_000_000 } },
