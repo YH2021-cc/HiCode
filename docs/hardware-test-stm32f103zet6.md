@@ -70,7 +70,7 @@ No ST-LINK detected!
 ## 一键烧录脚本
 
 ```powershell
-pwsh -File scripts/flash-stm32f103zet6.ps1
+powershell -NoProfile -File scripts/flash-stm32f103zet6.ps1
 ```
 
 脚本会先检测 ST-LINK；未连接时直接退出并提示。
