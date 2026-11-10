@@ -74,6 +74,7 @@ interface AdcModel {
   irqEnabled: boolean;
   irqHandler: string;
   emitHandler: boolean;
+  pins: UartPinModel[];
 }
 
 interface DacModel {
@@ -82,6 +83,7 @@ interface DacModel {
   dma: { request: string; stream: string; direction: string; priority: string }[];
   irqHandler?: string;
   emitHandler?: boolean;
+  pins: UartPinModel[];
 }
 
 interface SpiModel {
@@ -112,6 +114,7 @@ interface CanModel {
     fifo: string;
   }[];
   irqEnabled: boolean;
+  pins: UartPinModel[];
 }
 
 interface SdioModel {
@@ -119,6 +122,7 @@ interface SdioModel {
   params: Record<string, unknown>;
   dma: { request: string; stream: string; direction: string; priority: string }[];
   irqEnabled: boolean;
+  pins: UartPinModel[];
 }
 
 interface RtcModel {
@@ -450,6 +454,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           instance === 'ADC1' ||
           instance === 'ADC3' ||
           (instance === 'ADC2' && !adcInstances.includes('ADC1')),
+        pins: r.pins.filter((pin) => pin.signal.startsWith(`${instance}_IN`)).map(toGpioPin),
         dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -476,6 +481,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       params: cfg.params ?? {},
       irqHandler,
       emitHandler: Boolean(irqHandler) && !(f100 && tim6Enabled),
+      pins: r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -588,6 +594,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         params,
         filters,
         irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        pins: r.pins.filter((pin) => pin.signal.startsWith('CAN_')).map(toGpioPin),
       };
     });
 
@@ -597,6 +604,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       instance,
       params: cfg.params ?? {},
       irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -1196,6 +1204,23 @@ function buildUart(u: ResolvedUart): UartModel {
               },
             ]
           : [],
+  };
+}
+
+function toGpioPin(p: ResolvedPin): UartPinModel {
+  return {
+    port: p.port,
+    portName: `GPIO${p.port}`,
+    index: p.index,
+    pinMacro: `GPIO_Pin_${p.index}`,
+    sourceMacro: `GPIO_PinSource${p.index}`,
+    afMacro: '',
+    signal: p.signal,
+    af: p.af,
+    otypeMacro: '',
+    speedMacro: '',
+    pullMacro: '',
+    input: /_RX$|_MISO$/.test(p.signal),
   };
 }
 

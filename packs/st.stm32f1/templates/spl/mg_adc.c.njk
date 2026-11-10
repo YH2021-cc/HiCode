@@ -6,6 +6,23 @@
 void MG_{{ a.instance }}_Init(void)
 {
     ADC_InitTypeDef adc;
+{% if a.pins.length %}
+    GPIO_InitTypeDef gpio;
+{% for p in a.pins %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AIN;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AN;
+    gpio.GPIO_PuPd = GPIO_PuPd_NONE;
+{% endif %}
+    GPIO_Init({{ p.portName }}, &gpio);
+{% endfor %}
+{% endif %}
 {% if family != 'STM32F1' %}
     ADC_CommonInitTypeDef common;
 {% endif %}
