@@ -60,19 +60,102 @@
       "firmwares": [
         {
           "id": "gd32.spl.f1",
-          "family": "F1",
+          "family": "GD32F10x",
           "name": "GD32F10x Firmware Library",
           "version": "2.0.2",
-          "url": "bundled://gd32.spl.f1",
-          "size": "bundled"
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F10x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F10x 标准外设库（Cortex-M3）"
         },
         {
           "id": "gd32.spl.f4",
-          "family": "F4",
+          "family": "GD32F4xx",
           "name": "GD32F4xx Firmware Library",
           "version": "2.1.0",
-          "url": "bundled://gd32.spl.f4",
-          "size": "bundled"
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F4xx_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F4xx 标准外设库（Cortex-M4）"
+        },
+        {
+          "id": "gd32.spl.f1x0",
+          "family": "GD32F1x0",
+          "name": "GD32F1x0 Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F1x0_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F1x0 标准外设库（Cortex-M3）"
+        },
+        {
+          "id": "gd32.spl.f20x",
+          "family": "GD32F20x",
+          "name": "GD32F20x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F20x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F20x 标准外设库（Cortex-M3）"
+        },
+        {
+          "id": "gd32.spl.f30x",
+          "family": "GD32F30x",
+          "name": "GD32F30x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F30x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F30x 标准外设库（Cortex-M4）"
+        },
+        {
+          "id": "gd32.spl.f3x0",
+          "family": "GD32F3x0",
+          "name": "GD32F3x0 Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F3x0_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F3x0 标准外设库（Cortex-M4）"
+        },
+        {
+          "id": "gd32.spl.f403",
+          "family": "GD32F403",
+          "name": "GD32F403 Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F403_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32F403 标准外设库（Cortex-M4）"
+        },
+        {
+          "id": "gd32.spl.e10x",
+          "family": "GD32E10x",
+          "name": "GD32E10x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E10x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32E10x 标准外设库（Cortex-M4）"
+        },
+        {
+          "id": "gd32.spl.e23x",
+          "family": "GD32E23x",
+          "name": "GD32E23x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E23x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32E23x 标准外设库（Cortex-M23）"
+        },
+        {
+          "id": "gd32.spl.e50x",
+          "family": "GD32E50x",
+          "name": "GD32E50x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E50x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32E50x 标准外设库（Cortex-M33）"
+        },
+        {
+          "id": "gd32.spl.l23x",
+          "family": "GD32L23x",
+          "name": "GD32L23x Firmware Library",
+          "version": "latest",
+          "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32L23x_Firmware_Library/zip/refs/heads/main",
+          "size": "GitHub 官方",
+          "description": "GigaDevice 官方 GD32L23x 低功耗标准外设库（Cortex-M23）"
         }
       ]
     },
