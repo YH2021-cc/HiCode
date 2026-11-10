@@ -102,10 +102,12 @@ void MG_{{ s.instance }}_Init(void)
     }
 {% endif %}
 }
+{% if s.irqEnabled %}
 void {{ s.instance }}_IRQHandler(void)
 {
     if (SPI_I2S_GetITStatus({{ s.instance }}, SPI_I2S_IT_RXNE) != RESET) {
         (void)SPI_I2S_ReceiveData({{ s.instance }});
     }
 }
+{% endif %}
 {% endfor %}

@@ -50,6 +50,7 @@ void MG_RTC_Init(void)
 {% endif %}
 {% endif %}
 }
+{% if rtc.irqEnabled %}
 {% if family == 'STM32F1' %}
 void RTCAlarm_IRQHandler(void)
 {
@@ -60,4 +61,5 @@ void RTC_Alarm_IRQHandler(void)
 {
     RTC_ClearITPendingBit(RTC_IT_ALRA);
 }
+{% endif %}
 {% endif %}

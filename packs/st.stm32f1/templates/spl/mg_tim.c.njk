@@ -133,7 +133,7 @@ void MG_{{ t.instance }}_Init(void)
 {%- endif %}
     TIM_Cmd({{ t.instance }}, ENABLE);
 }
-{% if t.emitHandler %}
+{% if t.irqEnabled %}
 void {{ t.irqHandler }}(void)
 {
     if (TIM_GetITStatus({{ t.instance }}, TIM_IT_Update) != RESET) {

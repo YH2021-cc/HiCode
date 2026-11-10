@@ -40,6 +40,7 @@ void MG_{{ c.instance }}_Init(void)
     CAN_ITConfig({{ c.instance }}, CAN_IT_FMP0 | CAN_IT_FMP1, ENABLE);
 {% endif %}
 }
+{% if c.irqEnabled %}
 void {{ c.instance }}_RX0_IRQHandler(void)
 {
     CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP0);
@@ -48,4 +49,5 @@ void {{ c.instance }}_RX1_IRQHandler(void)
 {
     CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP1);
 }
+{% endif %}
 {% endfor %}

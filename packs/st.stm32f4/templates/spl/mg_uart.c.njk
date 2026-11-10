@@ -95,10 +95,12 @@ void MG_{{ u.funcPrefix }}_Init(void)
     }
 {%- endif %}
 }
+{% if u.nvic.enabled %}
 void {{ u.instance }}_IRQHandler(void)
 {
     if (USART_GetITStatus({{ u.instance }}, USART_IT_RXNE) != RESET) {
         (void)USART_ReceiveData({{ u.instance }});
     }
 }
+{% endif %}
 {%- endfor %}

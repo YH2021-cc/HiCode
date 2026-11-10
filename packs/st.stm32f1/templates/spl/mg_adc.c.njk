@@ -132,7 +132,7 @@ void MG_{{ a.instance }}_Init(void)
     }
 {% endif %}
 }
-{% if a.emitHandler %}
+{% if a.irqEnabled %}
 void {{ a.irqHandler }}(void)
 {
     if (ADC_GetITStatus({{ a.instance }}, ADC_IT_EOC) != RESET) {

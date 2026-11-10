@@ -405,7 +405,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         handler: `${group}_IRQHandler`,
       };
     });
-  const extiGroups: ExtiGroupModel[] = [...new Set(exti.map((e) => e.group))].map((name) => ({
+  const extiGroups: ExtiGroupModel[] = [...new Set(exti.filter((e) => e.mode === 'EXTI_Mode_Interrupt').map((e) => e.group))].map((name) => ({
     name,
     irq: `${name}_IRQn`,
     lines: exti.filter((e) => e.group === name),
@@ -1598,7 +1598,7 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     },
     {
       path: model.family.startsWith('STM32F1') ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c',
-      ownership: 'generated',
+      ownership: 'managed',
       content: render(model.family.startsWith('STM32F1') ? 'spl/stm32f10x_it.c.njk' : 'spl/stm32f4xx_it.c.njk'),
     },
   );

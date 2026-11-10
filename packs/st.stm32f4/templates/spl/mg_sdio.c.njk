@@ -61,10 +61,12 @@ void MG_SDIO_Init(void)
     SDIO_DMACmd(ENABLE);
 {% endif %}
 }
+{% if s.irqEnabled %}
 void SDIO_IRQHandler(void)
 {
     SDIO_ClearITPendingBit(SDIO_IT_CMDREND);
 }
+{% endif %}
 void MG_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait)
 {
     SDIO_CmdInitTypeDef cmd;
