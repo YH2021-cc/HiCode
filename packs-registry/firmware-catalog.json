@@ -57,7 +57,24 @@
     {
       "id": "gd",
       "name": "GigaDevice",
-      "firmwares": []
+      "firmwares": [
+        {
+          "id": "gd32.spl.f1",
+          "family": "F1",
+          "name": "GD32F10x Firmware Library",
+          "version": "2.0.2",
+          "url": "bundled://gd32.spl.f1",
+          "size": "bundled"
+        },
+        {
+          "id": "gd32.spl.f4",
+          "family": "F4",
+          "name": "GD32F4xx Firmware Library",
+          "version": "2.1.0",
+          "url": "bundled://gd32.spl.f4",
+          "size": "bundled"
+        }
+      ]
     },
     {
       "id": "nxp",
