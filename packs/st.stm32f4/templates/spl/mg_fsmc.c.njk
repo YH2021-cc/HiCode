@@ -1,11 +1,37 @@
 /* MGCODE generated file: Core/Src/mg_fsmc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_fsmc.h"
+{% if fsmcs.length %}
+static void MG_FSMC_GPIO_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+{% for p in fsmcs[0].pins %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_PuPd = GPIO_PuPd_UP;
+    gpio.GPIO_Speed = GPIO_Speed_100MHz;
+{% endif %}
+    GPIO_Init({{ p.portName }}, &gpio);
+{% if family != 'STM32F1' %}    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, GPIO_AF_FSMC);
+{% endif %}
+{% endfor %}
+}
+{% endif %}
+
+
 
 {% for f in fsmcs %}
 {% if f.kind == 'nor' %}
 void MG_{{ f.id }}_Init(void)
 {
+    MG_FSMC_GPIO_Init();
     FSMC_NORSRAMInitTypeDef init;
     FSMC_NORSRAMTimingInitTypeDef timing;
     FSMC_NORSRAMTimingInitTypeDef writeTiming;
@@ -56,6 +82,7 @@ void MG_{{ f.id }}_Init(void)
 {% elif f.kind == 'nand' %}
 void MG_{{ f.id }}_Init(void)
 {
+    MG_FSMC_GPIO_Init();
     FSMC_NANDInitTypeDef nand;
     FSMC_NAND_PCCARDTimingInitTypeDef common;
     FSMC_NAND_PCCARDTimingInitTypeDef attr;
@@ -89,6 +116,7 @@ void MG_{{ f.id }}_Init(void)
 {% else %}
 void MG_{{ f.id }}_Init(void)
 {
+    MG_FSMC_GPIO_Init();
     FSMC_PCCARDInitTypeDef card;
     FSMC_NAND_PCCARDTimingInitTypeDef common;
     FSMC_NAND_PCCARDTimingInitTypeDef attr;

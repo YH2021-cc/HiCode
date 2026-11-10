@@ -1,6 +1,7 @@
 /* MGCODE generated file: Core/Src/mg_tim.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"
-#include "stm32f10x_dac.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "stm32f10x_dac.h"
+#include "stm32f10x_dma.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
 
 {%- for t in timers %}
@@ -125,6 +126,30 @@ void MG_{{ t.instance }}_Init(void)
 {%- for d in t.dma %}
     TIM_DMACmd({{ t.instance }}, {% if d.channel == 'UP' %}TIM_DMA_Update{% elif d.channel == 'CH1' %}TIM_DMA_CC1{% elif d.channel == 'CH2' %}TIM_DMA_CC2{% elif d.channel == 'CH3' %}TIM_DMA_CC3{% elif d.channel == 'CH4' %}TIM_DMA_CC4{% elif d.channel == 'TRIG' %}TIM_DMA_Trigger{% else %}TIM_DMA_COM{% endif %}, ENABLE);
 {%- endfor %}
+{% if family == 'STM32F1' %}
+{% for d in t.dma %}
+    {
+        static uint16_t tim_dma_buffer = 0;
+        DMA_InitTypeDef dma;
+        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_{{ d.stream.split(' ')[0] }}, ENABLE);
+        DMA_DeInit({{ d.stream|replace(' ', '_') }});
+        DMA_StructInit(&dma);
+        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if d.channel == 'UP' %}ARR{% elif d.channel == 'CH1' %}CCR1{% elif d.channel == 'CH2' %}CCR2{% elif d.channel == 'CH3' %}CCR3{% elif d.channel == 'CH4' %}CCR4{% else %}CCR1{% endif %};
+        dma.DMA_MemoryBaseAddr = (uint32_t)&tim_dma_buffer;
+        dma.DMA_DIR = {% if d.direction == 'p2m' %}DMA_DIR_PeripheralSRC{% else %}DMA_DIR_PeripheralDST{% endif %};
+        dma.DMA_BufferSize = 1U;
+        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+        dma.DMA_MemoryInc = DMA_MemoryInc_Disable;
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+        dma.DMA_Mode = DMA_Mode_Circular;
+        dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+        dma.DMA_M2M = DMA_M2M_Disable;
+        DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+        DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
+    }
+{% endfor %}
+{% endif %}
 {%- if t.advanced %}
     TIM_CtrlPWMOutputs({{ t.instance }}, ENABLE);
 {%- endif %}

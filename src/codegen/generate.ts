@@ -156,7 +156,7 @@ interface TimerModel {
   advanced: boolean;
   pins: UartPinModel[];
   params: Record<string, unknown>;
-  dma: { request: string; channel: string }[];
+  dma: { request: string; channel: string; stream: string; direction: string; priority: string }[];
   irqEnabled: boolean;
   irqHandler: string;
   emitHandler: boolean;
@@ -629,6 +629,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         }
       : undefined;
 
+  const fsmcPins = r.pins.filter((pin) => pin.signal.startsWith('FSMC_')).map(toGpioPin);
   const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')
     .map(([id, cfg]) => {
@@ -640,6 +641,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           bank: 0,
           bankMacro: 'FSMC_Bank4',
           params: cfg.params ?? {},
+          pins: fsmcPins,
         };
       }
       if (/^FSMC_NAND/.test(id)) {
@@ -654,6 +656,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               ? 'FSMC_Bank2_NAND'
               : 'FSMC_Bank3_NAND',
           params: cfg.params ?? {},
+          pins: fsmcPins,
         };
       }
       const n = Number(id.slice(-1));
@@ -663,6 +666,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         bank: n,
         bankMacro: `FSMC_Bank1_NORSRAM${n}`,
         params: cfg.params ?? {},
+        pins: fsmcPins,
       };
     });
 
@@ -803,6 +807,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               return {
                 request,
                 channel: request.replace(new RegExp(`^${instance}_`), ''),
+                stream: String(item.stream ?? ''),
+                direction: String(item.direction ?? 'm2p'),
+                priority: String(item.priority ?? 'low'),
               };
             })
           : [],
@@ -923,6 +930,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   if (exti.length > 0) splSources.push('stm32f10x_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
+    if (timers.some((t) => t.dma.length > 0)) {
+      splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
+    }
   }
   if (adcs.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_adc.c' : 'stm32f4xx_adc.c');
