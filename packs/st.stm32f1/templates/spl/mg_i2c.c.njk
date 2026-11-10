@@ -8,6 +8,13 @@ void MG_{{ i.instance }}_Init(void)
     I2C_InitTypeDef i2c;
 {% if family == 'STM32F1' %}
     GPIO_InitTypeDef gpio;
+{% for p in i.pins %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
+{% endif %}
+{% endfor %}
 {% for g in i.pins|groupby('port') %}
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.grouper }}, ENABLE);
 {% endfor %}
