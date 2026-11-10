@@ -74,3 +74,40 @@ powershell -NoProfile -File scripts/flash-stm32f103zet6.ps1
 ```
 
 脚本会先检测 ST-LINK；未连接时直接退出并提示。
+
+
+## 实测结果（2026-11-10）
+
+ST-LINK：
+
+```text
+SN: 36FF6D065250303514342443
+FW: V2J46S7
+```
+
+烧录：
+
+```text
+Memory programmed in 0s and 344ms.
+Verification...OK
+Programming Complete.
+MCU Reset.
+Application started.
+```
+
+串口 COM6 / 115200 8N1 实际收到：
+
+```text
+MGCode STM32F103ZET6 OK
+```
+
+PB0 通过 ST-LINK HOTPLUG 读取 GPIOB_ODR：
+
+```text
+0x40010C0C : 00000011
+0x40010C0C : 00000010
+0x40010C0C : 00000011
+0x40010C0C : 00000010
+```
+
+结论：PB0 正常翻转，USART1 正常输出，硬件测试通过。
