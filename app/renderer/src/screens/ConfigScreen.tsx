@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import type {
   ClockOverrides,
+  GenerateResult,
   DmaRow,
   GuiState,
   NvicEntry,
@@ -26,6 +27,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
   const [tab, setTab] = useState<Tab>('pinout');
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
+  const [generated, setGenerated] = useState<GenerateResult | null>(null);
   const latestState = useRef(state);
 
   useEffect(() => {
@@ -287,6 +289,32 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
           />
         )}
       </div>
+
+      {generated && (() => {
+        const out = (generated.outDir ?? '').replace(/[\\/]+$/, '');
+        const open = async (relative: string) => {
+          if (!out) return;
+          const result = await window.mgcode.openPath(`${out}/${relative}`);
+          if (!result.ok) onToast({ message: result.message ?? '打开失败', bad: true });
+        };
+        const projectFile = state.project.toolchain === 'mdk' ? 'Project.uvprojx' : 'CMakeLists.txt';
+        return (
+          <div className="modal-backdrop" onMouseDown={() => setGenerated(null)}>
+            <div className="gen-done-card" onMouseDown={(event) => event.stopPropagation()}>
+              <div className="gen-done-icon">✓</div>
+              <h3>代码生成完成</h3>
+              <p>已生成 {generated.appFiles ?? 0} 个应用文件，{generated.vendorFiles ?? 0} 个厂商依赖。</p>
+              <code className="gen-done-path">{out || '未返回输出目录'}</code>
+              <div className="gen-done-actions">
+                <button className="btn primary" disabled={!out} onClick={() => open('')}>打开项目文件夹</button>
+                <button className="btn" disabled={!out} onClick={() => open('Core/Src/main.c')}>打开 main.c</button>
+                <button className="btn" disabled={!out} onClick={() => open(projectFile)}>打开工程文件</button>
+                <button className="btn" onClick={() => setGenerated(null)}>关闭</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {conflict && (
         <div className="modal-backdrop">

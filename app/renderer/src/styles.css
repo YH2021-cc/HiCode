@@ -4839,3 +4839,29 @@ button.clock-node2 { cursor: pointer; }
 .mw-card-actions .btn.danger:hover { background: #fef2f2; border-color: #fecaca; }
 .pack-action > .btn.danger { padding: 4px 10px; border-color: transparent; background: transparent; color: #dc2626; font-size: 11px; }
 .pack-action > .btn.danger:hover { background: #fef2f2; border-color: #fecaca; }
+
+.gen-done-card {
+  width: min(560px, calc(100vw - 48px));
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #dbe4ef);
+  border-radius: 18px;
+  padding: 26px 28px 22px;
+  box-shadow: 0 24px 70px rgba(15, 30, 50, .28);
+  text-align: center;
+}
+.gen-done-icon {
+  width: 46px; height: 46px; margin: 0 auto 12px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: #e8f8ee; color: #16a34a; font-size: 24px; font-weight: 700;
+}
+.gen-done-card h3 { margin: 0 0 6px; font-size: 20px; }
+.gen-done-card p { margin: 0 0 14px; color: var(--muted, #64748b); font-size: 13px; }
+.gen-done-path {
+  display: block; margin: 0 auto 18px; padding: 9px 12px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--soft, #f3f7fb); border-radius: 8px;
+  color: var(--muted, #475569); font-size: 12px; text-align: left;
+}
+.gen-done-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.gen-done-actions .btn { min-width: 120px; }

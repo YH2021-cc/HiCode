@@ -41,6 +41,7 @@ const api: MgApi = {
   choosePackageDir: () => ipcRenderer.invoke('mg:choose-package-dir'),
   downloadPack: (pack, dir) => ipcRenderer.invoke('mg:download-pack', { pack, dir }),
   openOutput: () => ipcRenderer.invoke('mg:open-output'),
+  openPath: (target) => ipcRenderer.invoke('mg:open-path', target),
   chooseDirectory: () => ipcRenderer.invoke('mg:choose-directory'),
   windowControl: (action) => ipcRenderer.invoke('win:control', action),
   ready: () => ipcRenderer.send('mg:ready'),

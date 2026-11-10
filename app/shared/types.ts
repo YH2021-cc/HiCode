@@ -242,6 +242,7 @@ export interface FirmwareEntry {
   version: string;
   url: string;
   size?: string;
+  description?: string;
   installed?: boolean;
   path?: string;
 }
@@ -440,6 +441,7 @@ export interface MgApi {
     dir: string,
   ): Promise<InstallPackResult>;
   openOutput(): Promise<void>;
+  openPath(target: string): Promise<{ ok: boolean; message?: string }>;
   chooseDirectory(): Promise<string | null>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
   ready(): void;

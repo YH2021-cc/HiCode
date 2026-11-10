@@ -2771,6 +2771,22 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('mg:open-path', async (_event, target: string) => {
+    try {
+      const { project, projectPath } = requireContext();
+      const outDir = outputDirOf(project, projectPath);
+      const resolved = path.resolve(String(target));
+      if (!resolved.startsWith(path.resolve(outDir) + path.sep) && resolved !== path.resolve(outDir)) {
+        return { ok: false, message: '只能打开当前工程输出目录内的文件' };
+      }
+      if (!existsSync(resolved)) return { ok: false, message: `文件不存在: ${resolved}` };
+      const error = await shell.openPath(resolved);
+      return { ok: !error, message: error || undefined };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   ipcMain.handle('mg:open-output', async () => {
     const { project, projectPath } = requireContext();
     const dir = outputDirOf(project, projectPath);
