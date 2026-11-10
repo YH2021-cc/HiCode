@@ -190,7 +190,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                 </div>
                 <div className="pack-id">{firmware.id}</div>
                 <div className="pack-desc">
-                  STM32{firmware.family} Standard Peripheral Library · CMSIS + StdPeriph Driver
+                  {firmware.description ?? `${firmware.family} Standard Peripheral Library`}
                 </div>
                 <div className="pack-meta">
                   <span>{firmware.size ?? '—'}</span>
