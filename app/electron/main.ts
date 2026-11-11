@@ -381,9 +381,18 @@ async function saveProject(): Promise<void> {
 }
 
 async function openRecent(projectFile: string): Promise<GuiState> {
-  const project = JSON.parse(await readFile(projectFile, 'utf8')) as ProjectFile;
+  let file = projectFile;
+  let project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
+  const canonical = path.join(projectRootOf(project, file), `${safeFolderName(project.name)}.mgproj`);
+  if (canonical !== file && existsSync(canonical)) {
+    file = canonical;
+    project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
+  }
   if (!project.sdk?.path) project.sdk = { ...project.sdk, path: await defaultSdkPath() };
-  ctx = { project, projectPath: projectFile };
+  if (file !== projectFile && path.resolve(projectFile).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`)) {
+    await rm(projectFile, { force: true }).catch(() => undefined);
+  }
+  ctx = { project, projectPath: file };
   return getState();
 }
 
