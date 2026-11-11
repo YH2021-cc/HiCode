@@ -294,6 +294,29 @@ export default function PinoutTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
+  const pinConflicts = useMemo(() => {
+    const signals = new Map<string, string[]>();
+    const exti = new Map<number, string[]>();
+    for (const pin of state.pins) {
+      if (pin.signal && !pin.signal.startsWith('GPIO_')) {
+        const list = signals.get(pin.signal) ?? [];
+        list.push(pin.name);
+        signals.set(pin.signal, list);
+      }
+      if (pin.extiMode) {
+        const line = pin.extiLine ?? pin.index;
+        const list = exti.get(line) ?? [];
+        list.push(pin.name);
+        exti.set(line, list);
+      }
+    }
+    return {
+      signals: [...signals.entries()].filter(([, pins]) => pins.length > 1),
+      exti: [...exti.entries()].filter(([, pins]) => pins.length > 1),
+    };
+  }, [state.pins]);
+  const pinErrors = state.diagnostics.filter((item) => item.severity === 'error');
+
   const [leftWidth, setLeftWidth] = useState(330);
   const [treeFilter, setTreeFilter] = useState('');
   const layout = useRef<HTMLDivElement>(null);
@@ -595,6 +618,32 @@ export default function PinoutTab({
       />
 
       <section className="pinout-right">
+        {(pinConflicts.signals.length > 0 || pinConflicts.exti.length > 0 || pinErrors.length > 0) && (
+          <div className="pin-conflicts">
+            <div className="pin-conflicts-head">
+              <strong>引脚冲突检查</strong>
+              <span>{pinConflicts.signals.length + pinConflicts.exti.length} 个冲突 · {pinErrors.length} 个错误</span>
+            </div>
+            {pinConflicts.signals.map(([signal, names]) => (
+              <div className="pin-conflict-row" key={'signal-' + signal}>
+                <span><b>{signal}</b> 被分配给 {names.join('、')}</span>
+                <button className="btn" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>保留 {names[0]}，解除其余</button>
+              </div>
+            ))}
+            {pinConflicts.exti.map(([line, names]) => (
+              <div className="pin-conflict-row" key={'exti-' + line}>
+                <span><b>EXTI{line}</b> 被 {names.join('、')} 同时占用</span>
+                <button className="btn" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>保留 {names[0]}，解除其余</button>
+              </div>
+            ))}
+            {pinErrors.filter((item) => !item.code.startsWith('PIN_DUPLICATE') && !item.code.startsWith('EXTI_LINE')).map((item) => (
+              <div className="pin-conflict-row" key={item.code + item.message}>
+                <span><b>{item.code}</b> {item.message}</span>
+              </div>
+            ))}
+            <p className="hint">解决方式：解除重复引脚、改选其他候选功能，或关闭产生冲突的外设。</p>
+          </div>
+        )}
         <ChipView
           pins={state.pins}
           deviceName={state.project.deviceName}

@@ -179,6 +179,11 @@ export default function ChipView({
   }, [pins, bga, BODY.w, BODY.h, BODY.x, BODY.y]);
 
   const unused = pins.filter((p) => !p.signal).length;
+  const signalCounts = new Map<string, number>();
+  for (const pin of pins) {
+    if (pin.signal && !pin.signal.startsWith('GPIO_')) signalCounts.set(pin.signal, (signalCounts.get(pin.signal) ?? 0) + 1);
+  }
+  const conflictSignals = new Set([...signalCounts.entries()].filter(([, count]) => count > 1).map(([signal]) => signal));
 
   useEffect(() => {
     if (!query.trim()) {
@@ -390,6 +395,7 @@ export default function ChipView({
               pin.name === selected ? 'selected' : '',
               related.includes(pin.name) ? 'related' : '',
               hit ? 'hit' : '',
+              pin.signal && conflictSignals.has(pin.signal) ? 'conflict' : '',
             ]
               .filter(Boolean)
               .join(' ');
