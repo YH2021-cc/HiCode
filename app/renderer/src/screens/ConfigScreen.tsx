@@ -32,6 +32,18 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
   const latestState = useRef(state);
 
   useEffect(() => {
+    if (!generated) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        setGenerated(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [generated]);
+
+  useEffect(() => {
     latestState.current = state;
   }, [state]);
 
