@@ -94,7 +94,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
               <svg className="clock-v2-wires" viewBox="0 0 820 570">
                 <path className="clock-v2-wire hot" d="M164 79 H215 V86 H250" />
                 <path className="clock-v2-wire" d="M164 233 H215 V255 H250" />
-                <path className="clock-v2-wire rtc" d="M164 387 H215 V435 H250" />
+                {state.rcc.lse && <path className="clock-v2-wire rtc" d="M164 387 H215 V435 H250" />}
                 <path className="clock-v2-wire hot" d="M340 118 V238" />
                 <path className="clock-v2-wire hot" d="M430 271 H492 V55 H548" />
                 <path className="clock-v2-wire apb1" d="M430 271 H492 V145 H548" />
