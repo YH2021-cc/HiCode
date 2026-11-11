@@ -201,6 +201,7 @@ export interface UartModel {
   prescaler: number;
   smartcardNackMacro: string;
   irq: string;
+  irqEnabled: boolean;
   nvic: { enabled: boolean; preempt: number; sub: number };
   irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
   dma: { request: string; stream: string; direction: string; priority: string }[];
@@ -1198,6 +1199,7 @@ function buildUart(u: ResolvedUart): UartModel {
     prescaler: u.prescaler ?? 0,
     smartcardNackMacro: u.smartcardNack === 'enable' ? 'ENABLE' : 'DISABLE',
     irq: u.irq[0] ?? `${u.instance}_IRQn`,
+    irqEnabled: Boolean(u.irqs?.some((entry) => entry.enabled)),
     nvic: u.nvic ?? { enabled: false, preempt: 0, sub: 0 },
     dma: [],
     irqs:

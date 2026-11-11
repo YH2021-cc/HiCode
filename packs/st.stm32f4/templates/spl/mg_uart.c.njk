@@ -62,7 +62,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
     USART_SmartCardNACKCmd({{ u.instance }}, {{ u.smartcardNackMacro }});
 {%- endif %}
 
-{%- if u.nvic.enabled %}
+{%- if u.irqEnabled %}
     USART_ITConfig({{ u.instance }}, USART_IT_RXNE, ENABLE);
 {%- endif %}
     USART_Cmd({{ u.instance }}, ENABLE);
@@ -95,7 +95,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
     }
 {%- endif %}
 }
-{% if u.nvic.enabled %}
+{% if u.irqEnabled %}
 void {{ u.instance }}_IRQHandler(void)
 {
     if (USART_GetITStatus({{ u.instance }}, USART_IT_RXNE) != RESET) {
