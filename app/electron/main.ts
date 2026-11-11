@@ -2342,14 +2342,18 @@ app.whenReady().then(async () => {
     if (action === 'close') win.close();
   });
 
-  ipcMain.handle('mg:generate', async (): Promise<GenerateResult> => {
+  ipcMain.handle('mg:generate', async (event): Promise<GenerateResult> => {
+    const progress = (percent: number, label: string) => event.sender.send('mg:generate-progress', { percent, label });
     try {
+      progress(5, '准备生成工程');
       const { project, projectPath } = requireContext();
+      progress(15, '解析工程与外设配置');
       const resolved = await resolveProject(project, { packsRoot });
       const errors = resolved.diagnostics.filter((d) => d.severity === 'error');
       if (errors.length > 0) {
         return { ok: false, error: errors.map((e) => e.message).join('; ') };
       }
+      progress(30, '生成源文件内容');
       const files = renderProject(resolved);
       const outDir = outputDirOf(project, projectPath);
       await saveProject();
@@ -2357,7 +2361,9 @@ app.whenReady().then(async () => {
       const neededSources = new Set(
         [...projectList.matchAll(/(?:stm32f10x|stm32f4xx)_[a-z0-9_]+\.c|misc\.c/g)].map((match) => match[0]),
       );
+      progress(45, '准备厂商依赖文件');
       const vendor = await planSdkFiles(resolved, neededSources);
+      progress(60, '写入工程文件');
       const result = await writeFiles(outDir, files, {
         generatorVersion: '0.1.0',
         deviceId: resolved.device.id,
@@ -2376,6 +2382,7 @@ app.whenReady().then(async () => {
         await cp(source, target, { recursive: true });
         return true;
       };
+      progress(85, '复制中间件');
       const mw = project.middleware ?? {};
       const fr = mw.freertos;
       const lv = mw.lvgl;
@@ -2384,6 +2391,7 @@ app.whenReady().then(async () => {
       const frCopied = await copyMiddleware(Boolean(fr?.enabled), frId, 'FreeRTOS');
       const lvCopied = await copyMiddleware(Boolean(lv?.enabled), `lvgl-${lv?.version ?? 'v8.4.0'}`.replace('lvgl-v', 'lvgl-'), 'LVGL');
 
+      progress(100, '生成完成');
       return {
         ok: true,
         outDir,

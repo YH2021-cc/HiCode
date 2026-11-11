@@ -9,6 +9,7 @@ interface Props {
   onUpdate: (patch: ProjectPatch) => Promise<void>;
   onGenerate: () => void;
   onClose: () => void;
+  progress?: { percent: number; label: string } | null;
 }
 
 type Section = 'project' | 'codegen' | 'structure';
@@ -142,7 +143,7 @@ function TreeView({
   );
 }
 
-export default function ProjectManager({ state, busy, onUpdate, onGenerate, onClose }: Props) {
+export default function ProjectManager({ state, busy, onUpdate, onGenerate, onClose, progress }: Props) {
   const [section, setSection] = useState<Section>('project');
   const [name, setName] = useState(state.project.name);
   const [heapSize, setHeapSize] = useState(state.project.heapSize);
@@ -281,6 +282,18 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             <button className="btn primary" onClick={onGenerate} disabled={busy}>{busy ? '处理中…' : '生成代码'}</button>
           </div>
         </header>
+
+      {progress && (
+        <div className="gen-progress" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+          <div className="gen-progress-head">
+            <span>{progress.label}</span>
+            <b>{Math.max(1, progress.percent)}%</b>
+          </div>
+          <div className="gen-progress-track">
+            <div className="gen-progress-fill" style={{ width: `${Math.max(1, progress.percent)}%` }} />
+          </div>
+        </div>
+      )}
 
       <div className="project-content">
         {section === 'project' && (

@@ -422,6 +422,7 @@ export interface MgApi {
   setHseFrequency(freqHz: number): Promise<GuiState>;
   updateProject(patch: ProjectPatch): Promise<GuiState>;
   generate(): Promise<GenerateResult>;
+  onGenerateProgress(callback: (progress: { percent: number; label: string }) => void): () => void;
   flash(): Promise<FlashResult>;
   installPack(id: string): Promise<InstallPackResult>;
   getPackCatalog(): Promise<PackCatalog>;

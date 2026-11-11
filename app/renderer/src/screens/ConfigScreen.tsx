@@ -28,6 +28,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
   const [generated, setGenerated] = useState<GenerateResult | null>(null);
+  const [generateProgress, setGenerateProgress] = useState<{ percent: number; label: string } | null>(null);
   const latestState = useRef(state);
 
   useEffect(() => {

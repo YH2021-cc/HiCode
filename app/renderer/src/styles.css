@@ -4865,3 +4865,9 @@ button.clock-node2 { cursor: pointer; }
 }
 .gen-done-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .gen-done-actions .btn { min-width: 120px; }
+.gen-progress { margin: 0 22px 12px; padding: 11px 14px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.gen-progress-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; color: var(--muted); font-size: 11.5px; }
+.gen-progress-head b { color: var(--accent); font-size: 11px; }
+.gen-progress-track { height: 6px; overflow: hidden; border-radius: 99px; background: var(--accent-soft); }
+.gen-progress-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), #6c8cff); transition: width .25s ease; }
+.dd-tip { max-width: min(360px, calc(100vw - 24px)); }

@@ -26,6 +26,11 @@ const api: MgApi = {
   setHseFrequency: (freqHz) => ipcRenderer.invoke('mg:set-hse-frequency', { freqHz }),
   updateProject: (patch) => ipcRenderer.invoke('mg:update-project', patch),
   generate: () => ipcRenderer.invoke('mg:generate'),
+  onGenerateProgress: (callback) => {
+    const handler = (_event: unknown, progress: { percent: number; label: string }) => callback(progress);
+    ipcRenderer.on('mg:generate-progress', handler);
+    return () => ipcRenderer.removeListener('mg:generate-progress', handler);
+  },
   flash: () => ipcRenderer.invoke('mg:flash'),
   installPack: (id) => ipcRenderer.invoke('mg:install-pack', { id }),
   getPackCatalog: () => ipcRenderer.invoke('mg:get-pack-catalog'),
