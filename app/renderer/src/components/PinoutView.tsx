@@ -66,16 +66,18 @@ export default function PinoutView({ pins, selected, onSelect }: Props) {
                 .join(' ');
               const title = [
                 p.name,
+                p.label ? `标签 ${p.label}` : '',
                 p.signal ?? '未分配',
                 p.af ? `复用 ${p.af}` : '',
                 MODE_LABEL[p.mode] ?? '',
               ]
                 .filter(Boolean)
                 .join(' · ');
+              const pinText = p.label?.trim() || shortSignal(p.signal);
               return (
                 <button className={cls} key={p.name} title={title} onClick={() => onSelect(p.name)}>
                   <span className="num">{p.name}</span>
-                  <span className="sig">{shortSignal(p.signal)}</span>
+                  <span className="sig">{pinText}</span>
                 </button>
               );
             })}
