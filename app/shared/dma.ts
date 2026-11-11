@@ -17,6 +17,8 @@ export const DMA_DEFAULTS = {
   periphDataWidth: 'byte',
   memDataWidth: 'byte',
   periphBurst: 'single',
+  buffer: 'adc_dma_buffer',
+  bufferSize: 16,
   memBurst: 'single',
 };
 

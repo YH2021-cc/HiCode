@@ -70,8 +70,12 @@ interface AdcModel {
   instance: string;
   params: Record<string, unknown>;
   channels: { channel: string; samplingTime: string }[];
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode: string; periphInc: boolean; memInc: boolean; periphDataWidth: string; memDataWidth: string; buffer: string; bufferSize: number }[];
   irqEnabled: boolean;
+  dmaIrqEnabled: boolean;
+  ports: string[];
+  dmaHandler: string;
+  dmaFlag: string;
   irqHandler: string;
   emitHandler: boolean;
   pins: UartPinModel[];
@@ -443,19 +447,32 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       const adcInstances = Object.keys(r.file.peripherals ?? {}).filter((name) =>
         /^ADC\d+$/.test(name),
       );
+      const adcDmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
+      const adcDmaChannel = Number(adcDmaStream.split(' ')[1]?.replace('Channel', '') ?? 0);
+      const adcDmaHandler = adcDmaStream.startsWith('DMA1')
+        ? adcDmaChannel === 1 ? 'DMA1_Channel1_IRQHandler' : adcDmaChannel <= 3 ? 'DMA1_Channel2_3_IRQHandler' : 'DMA1_Channel4_7_IRQHandler'
+        : adcDmaStream.startsWith('DMA2')
+          ? `DMA2_Channel${adcDmaChannel}_IRQHandler`
+          : '';
+      const adcDmaFlag = adcDmaStream.startsWith('DMA1') ? `DMA1_IT_TC${adcDmaChannel}` : `DMA_IT_TCIF${adcDmaChannel}`;
+      const adcPins = r.pins.filter((pin) => pin.signal.startsWith(`${instance}_IN`));
       return {
         instance,
         params: cfg.params ?? {},
         channels: Array.isArray(cfg.params?.channels)
           ? (cfg.params.channels as { channel: string; samplingTime: string }[])
           : [{ channel: '0', samplingTime: '3' }],
-        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+        dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
+        dmaHandler: adcDmaHandler,
+        dmaFlag: adcDmaFlag,
+        ports: [...new Set(adcPins.map((pin) => pin.port))],
         irqHandler: adcIrqHandler(instance, r.device.family, r.device.id.split('/')[1] ?? ''),
         emitHandler:
           instance === 'ADC1' ||
           instance === 'ADC3' ||
           (instance === 'ADC2' && !adcInstances.includes('ADC1')),
-        pins: r.pins.filter((pin) => pin.signal.startsWith(`${instance}_IN`)).map(toGpioPin),
+        pins: adcPins.map(toGpioPin),
         dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -464,6 +481,13 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'halfword'),
+              memDataWidth: String(item.memDataWidth ?? 'halfword'),
+              buffer: String(item.buffer ?? 'adc_dma_buffer'),
+              bufferSize: Number(item.bufferSize ?? 16) || 16,
             };
           })
         : [],

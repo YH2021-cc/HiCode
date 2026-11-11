@@ -8,14 +8,19 @@ void MG_{{ a.instance }}_Init(void)
     ADC_InitTypeDef adc;
 {% if a.pins.length %}
     GPIO_InitTypeDef gpio;
+{% for port in a.ports %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
+{% endif %}
+{% endfor %}
 {% for p in a.pins %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AIN;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AN;
     gpio.GPIO_PuPd = GPIO_PuPd_NONE;
@@ -107,46 +112,51 @@ void MG_{{ a.instance }}_Init(void)
     }
 {% endif %}
 {% if a.dma.length %}
-    {
-        static uint16_t adc_dma_buffer[16];
-        DMA_InitTypeDef dma;
+    static {% if a.dma[0].memDataWidth == 'byte' %}uint8_t{% elif a.dma[0].memDataWidth == 'word' %}uint32_t{% else %}uint16_t{% endif %} {{ a.dma[0].buffer }}[{{ a.dma[0].bufferSize }}];
+    DMA_InitTypeDef dma;
 {% for d in a.dma %}
 {% if family == 'STM32F1' %}
-        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% else %}
-        RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% endif %}
 {% endfor %}
 {% for d in a.dma %}
-        DMA_DeInit({{ d.stream|replace(' ', '_') }});
-        DMA_StructInit(&dma);
+    DMA_DeInit({{ d.stream|replace(' ', '_') }});
+    DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
-        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-        dma.DMA_MemoryBaseAddr = (uint32_t)adc_dma_buffer;
-        dma.DMA_DIR = DMA_DIR_PeripheralSRC;
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
+    dma.DMA_MemoryBaseAddr = (uint32_t){{ d.buffer }};
+    dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
-        dma.DMA_Channel = DMA_Channel_0;
-        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-        dma.DMA_Memory0BaseAddr = (uint32_t)adc_dma_buffer;
-        dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
+    dma.DMA_Channel = DMA_Channel_0;
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
+    dma.DMA_Memory0BaseAddr = (uint32_t){{ d.buffer }};
+    dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
-        dma.DMA_BufferSize = 16U;
-        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-        dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
-        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
-        dma.DMA_Mode = DMA_Mode_Circular;
-        dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+    dma.DMA_BufferSize = {{ d.bufferSize }}U;
+    dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
+    dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'byte' %}Byte{% elif d.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'byte' %}Byte{% elif d.memDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
+    dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
+    dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
 {% if family == 'STM32F1' %}
-        dma.DMA_M2M = DMA_M2M_Disable;
+    dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-        dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
+    dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
 {% endif %}
-        DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
-        DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
-        ADC_DMACmd({{ a.instance }}, ENABLE);
+    DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+    DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
+    ADC_DMACmd({{ a.instance }}, ENABLE);
+{% if a.dmaIrqEnabled %}
+    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
+{% endif %}
 {% endfor %}
-    }
+{% endif %}
+
+{% if a.params.extTrigger == 'software' %}
+    ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
 {% endif %}
 }
 {% if a.irqEnabled %}
@@ -155,6 +165,14 @@ void {{ a.irqHandler }}(void)
     if (ADC_GetITStatus({{ a.instance }}, ADC_IT_EOC) != RESET) {
         (void)ADC_GetConversionValue({{ a.instance }});
         ADC_ClearITPendingBit({{ a.instance }}, ADC_IT_EOC);
+    }
+}
+{% endif %}
+{% if a.dmaIrqEnabled and a.dmaHandler %}
+void {{ a.dmaHandler }}(void)
+{
+    if (DMA_GetITStatus({{ a.dmaFlag }}) != RESET) {
+        DMA_ClearITPendingBit({{ a.dmaFlag }});
     }
 }
 {% endif %}

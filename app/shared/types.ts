@@ -83,6 +83,8 @@ export interface DmaRow {
   memDataWidth?: string;
   periphBurst?: string;
   memBurst?: string;
+  buffer?: string;
+  bufferSize?: number;
 }
 
 export interface GuiPeripheralParam {
