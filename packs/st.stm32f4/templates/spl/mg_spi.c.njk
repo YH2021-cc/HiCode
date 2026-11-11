@@ -67,9 +67,7 @@ void MG_{{ s.instance }}_Init(void)
 {% endif %}
     SPI_Cmd({{ s.instance }}, ENABLE);
 {% if s.dma.length %}
-    {
-        static uint8_t spi_dma_buffer[16];
-        DMA_InitTypeDef dma;
+    DMA_InitTypeDef dma;
 {% for row in s.dma %}
 {% if family == 'STM32F1' %}
         RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
@@ -91,11 +89,11 @@ void MG_{{ s.instance }}_Init(void)
         dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
         dma.DMA_BufferSize = 16U;
-        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-        dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
-        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
-        dma.DMA_Mode = DMA_Mode_Normal;
+        dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
+        dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'word' %}Word{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'word' %}Word{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+        dma.DMA_Mode = {% if row.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
         dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
 {% if family == 'STM32F1' %}
         dma.DMA_M2M = DMA_M2M_Disable;
@@ -106,7 +104,6 @@ void MG_{{ s.instance }}_Init(void)
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
 {% endfor %}
-    }
 {% endif %}
 }
 {% if s.irqEnabled %}

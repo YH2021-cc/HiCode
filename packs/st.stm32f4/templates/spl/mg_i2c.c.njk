@@ -14,14 +14,6 @@ void MG_{{ i.instance }}_Init(void)
 {% else %}
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
 {% endif %}
-{% if i.dmaIrqEnabled and i.dmaIrqHandler %}
-void {{ i.dmaIrqHandler }}(void)
-{
-    if (DMA_GetITStatus({{ i.dmaIrqFlag }}) != RESET) {
-        DMA_ClearITPendingBit({{ i.dmaIrqFlag }});
-    }
-}
-{% endif %}
 {% endfor %}
 {% for g in i.pins|groupby('port') %}
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.grouper }}, ENABLE);

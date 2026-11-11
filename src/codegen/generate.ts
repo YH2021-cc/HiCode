@@ -530,8 +530,13 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             return {
               request: String(item.request ?? ''),
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'm2p'),
+              direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'byte'),
+              memDataWidth: String(item.memDataWidth ?? 'byte'),
             };
           })
         : [],
@@ -668,6 +673,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               stream: String(item.stream ?? 'DMA2 Stream3'),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'word'),
+              memDataWidth: String(item.memDataWidth ?? 'word'),
             };
           })
         : [],
@@ -865,6 +875,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
                 stream: String(item.stream ?? ''),
                 direction: String(item.direction ?? 'm2p'),
                 priority: String(item.priority ?? 'low'),
+                mode: String(item.mode ?? 'normal'),
+                periphInc: Boolean(item.periphInc),
+                memInc: item.memInc !== false,
+                periphDataWidth: String(item.periphDataWidth ?? 'halfword'),
+                memDataWidth: String(item.memDataWidth ?? 'halfword'),
               };
             })
           : [],

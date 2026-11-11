@@ -44,7 +44,6 @@ void MG_SDIO_Init(void)
     SDIO_ITConfig(SDIO_IT_CMDREND, ENABLE);
 {% endif %}
 {% if s.dma.length %}
-    static uint32_t sdio_dma_buffer[128];
     DMA_InitTypeDef dma;
 {% if family == 'STM32F1' %}
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA2, ENABLE);
@@ -65,8 +64,8 @@ void MG_SDIO_Init(void)
     dma.DMA_BufferSize = 128U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
     dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Word;
-    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_Word;
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'byte' %}Byte{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Word{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'byte' %}Byte{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Word{% endif %};
     dma.DMA_Mode = DMA_Mode_Normal;
     dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
 {% if family == 'STM32F1' %}

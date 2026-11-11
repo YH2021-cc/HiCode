@@ -81,10 +81,7 @@ void MG_DAC_Init(void)
 {% endif %}
 {% endif %}
 {% if d.dma.length %}
-    {
-        static uint16_t dac_dma_buffer1[16];
-        static uint16_t dac_dma_buffer2[16];
-        DMA_InitTypeDef dma;
+    DMA_InitTypeDef dma;
 {% for row in d.dma %}
 {% if family == 'STM32F1' %}
         RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
@@ -108,8 +105,8 @@ void MG_DAC_Init(void)
         dma.DMA_BufferSize = 16U;
         dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
         dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
-        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'byte' %}Byte{% elif row.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'byte' %}Byte{% elif row.memDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
         dma.DMA_Mode = DMA_Mode_Circular;
         dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
 {% if family == 'STM32F1' %}
@@ -121,7 +118,6 @@ void MG_DAC_Init(void)
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         DAC_DMACmd({% if row.request == 'DAC2' %}DAC_Channel_2{% else %}DAC_Channel_1{% endif %}, ENABLE);
 {% endfor %}
-    }
 {% endif %}
 }
 {% if d.emitHandler %}
