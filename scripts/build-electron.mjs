@@ -15,7 +15,6 @@ await build({
   entryPoints: ['app/electron/main.ts'],
   outfile: 'app/dist-electron/main.cjs',
   external: ['electron'],
-  packages: 'external',
   banner: {
     js: "const path = require('path'); process.env.MGCODE_ROOT = process.env.MGCODE_ROOT || path.resolve(__dirname, '../..');",
   },
