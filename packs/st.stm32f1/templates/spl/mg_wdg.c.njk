@@ -5,6 +5,9 @@
 void MG_WDG_Init(void)
 {
 {% if wdg.iwdg %}
+    RCC_LSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
+    }
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
     IWDG_SetPrescaler(IWDG_Prescaler_{{ wdg.iwdg.prescaler or 4 }});
     IWDG_SetReload({{ wdg.iwdg.reload or 4095 }}U);

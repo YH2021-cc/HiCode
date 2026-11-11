@@ -40,7 +40,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
     onPeripheral(kind, 'Enabled', { [key]: value });
 
   const isF4 = family.startsWith('STM32F4');
-  const lsi = 32000;
+  const lsi = isF4 ? 32000 : 40000;
 
   const iwdgPrescaler = Number(params.prescaler) || 4;
   const iwdgReload = Number(params.reload) || 4095;
@@ -81,7 +81,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
         <span>Clock</span>
         <span>
           {kind === 'IWDG'
-            ? `LSI ${(lsi / 1000).toFixed(0)} kHz`
+            ? `LSI ${(lsi / 1000).toFixed(1)} kHz (${isF4 ? 'F4' : 'F1'})`
             : `PCLK1 ${(pclk1 / 1e6).toFixed(1)} MHz`}
         </span>
       </div>

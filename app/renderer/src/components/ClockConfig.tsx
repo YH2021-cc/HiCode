@@ -37,6 +37,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const defaultAdcDiv = state.project.family.startsWith('STM32F1') ? 6 : 4;
   const adcHz = clock.pclk2 / Number(o.adcDiv ?? defaultAdcDiv);
   const adcMax = state.project.family.startsWith('STM32F1') ? 14_000_000 : 36_000_000;
+  const lsiLabel = state.project.family.startsWith('STM32F4') ? '32 kHz' : '40 kHz';
   const adcOk = adcHz <= adcMax;
   const maxReached = clock.sysclk >= limits.sysclk;
   const ok = clock.sysclk <= limits.deviceMax && clock.hclk <= limits.hclk && clock.pclk1 <= limits.pclk1 && clock.pclk2 <= limits.pclk2 && adcOk && (!clock.usbHz || clock.usbHz === 48_000_000);
@@ -66,7 +67,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
             <button className={'clock-v2-source ' + (source === 'HSE' ? 'on' : '')} onClick={() => void set({ source: 'HSE' })}><span className="clock-v2-source-icon">∿</span><div><b>HSE</b><small>外部晶振 · {MHz(clock.inputHz)}</small></div><span className="clock-v2-source-state">{source === 'HSE' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (source === 'HSI' ? 'on' : '')} onClick={() => void set({ source: 'HSI' })}><span className="clock-v2-source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span className="clock-v2-source-state">{source === 'HSI' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (state.rcc.lse ? 'on' : '')} onClick={() => void onRcc({ lse: !state.rcc.lse })}><span className="clock-v2-source-icon">◷</span><div><b>LSE</b><small>RTC 晶振 · 32.768 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lse ? 'ON' : 'OFF'}</span></button>
-            <button className={'clock-v2-source ' + (state.rcc.lsi ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · 40 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi ? 'ON' : 'OFF'}</span></button>
+            <button className={'clock-v2-source ' + (state.rcc.lsi ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · {lsiLabel}</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi ? 'ON' : 'OFF'}</span></button>
           </div>
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>
