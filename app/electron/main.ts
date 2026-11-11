@@ -368,8 +368,16 @@ const DEFAULT_NVIC_CORE: NvicEntry[] = [
 
 async function saveProject(): Promise<void> {
   const { project, projectPath } = requireContext();
-  await mkdir(path.dirname(projectPath), { recursive: true });
-  await writeFile(projectPath, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+  const outputDir = outputDirOf(project, projectPath);
+  const projectName = safeFolderName(project.name);
+  const target = path.join(outputDir, `${projectName}.mgproj`);
+  await mkdir(outputDir, { recursive: true });
+  await writeFile(target, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+  if (target !== projectPath) {
+    const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
+    ctx = { project, projectPath: target };
+    if (insideWorkspace) await rm(projectPath, { force: true }).catch(() => undefined);
+  }
 }
 
 async function openRecent(projectFile: string): Promise<GuiState> {

@@ -308,7 +308,6 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
               <code className="gen-done-path">{out || '未返回输出目录'}</code>
               <div className="gen-done-actions">
                 <button className="btn primary" disabled={!out} onClick={() => open('')}>打开项目文件夹</button>
-                <button className="btn" disabled={!out} onClick={() => open('Core/Src/main.c')}>打开 main.c</button>
                 <button className="btn" disabled={!out} onClick={() => open(projectFile)}>打开工程文件</button>
                 <button className="btn" onClick={() => setGenerated(null)}>关闭</button>
               </div>
