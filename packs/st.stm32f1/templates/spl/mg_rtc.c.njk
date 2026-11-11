@@ -13,6 +13,7 @@ void MG_RTC_Init(void)
      * 本次复位不重新配置；不相等才初始化并写入标记。 */
     if (BKP_ReadBackupRegister(BKP_DR1) != MG_RTC_INIT_MAGIC) {
 {% if rtc.params.clockSource == 'lsi' %}
+        RCC_LSICmd(ENABLE);
         while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
         }
         RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);

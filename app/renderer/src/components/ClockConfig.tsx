@@ -38,6 +38,9 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const adcHz = clock.pclk2 / Number(o.adcDiv ?? defaultAdcDiv);
   const adcMax = state.project.family.startsWith('STM32F1') ? 14_000_000 : 36_000_000;
   const lsiLabel = state.project.family.startsWith('STM32F4') ? '32 kHz' : '40 kHz';
+  const rtcParams = (state.objectConfigs?.RTC?.params ?? {}) as Record<string, unknown>;
+  const rtcSource = String(rtcParams.clockSource ?? (state.rcc.lse ? 'lse' : 'lsi'));
+  const rtcHz = rtcSource === 'lse' ? 32_768 : rtcSource === 'hse' ? 8_000_000 / 128 : (state.project.family.startsWith('STM32F4') ? 32_000 : 40_000);
   const adcOk = adcHz <= adcMax;
   const maxReached = clock.sysclk >= limits.sysclk;
   const ok = clock.sysclk <= limits.deviceMax && clock.hclk <= limits.hclk && clock.pclk1 <= limits.pclk1 && clock.pclk2 <= limits.pclk2 && adcOk && (!clock.usbHz || clock.usbHz === 48_000_000);
@@ -67,7 +70,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
             <button className={'clock-v2-source ' + (source === 'HSE' ? 'on' : '')} onClick={() => void set({ source: 'HSE' })}><span className="clock-v2-source-icon">∿</span><div><b>HSE</b><small>外部晶振 · {MHz(clock.inputHz)}</small></div><span className="clock-v2-source-state">{source === 'HSE' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (source === 'HSI' ? 'on' : '')} onClick={() => void set({ source: 'HSI' })}><span className="clock-v2-source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span className="clock-v2-source-state">{source === 'HSI' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (state.rcc.lse ? 'on' : '')} onClick={() => void onRcc({ lse: !state.rcc.lse })}><span className="clock-v2-source-icon">◷</span><div><b>LSE</b><small>RTC 晶振 · 32.768 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lse ? 'ON' : 'OFF'}</span></button>
-            <button className={'clock-v2-source ' + (state.rcc.lsi ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · {lsiLabel}</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi ? 'ON' : 'OFF'}</span></button>
+            <button className={'clock-v2-source ' + (state.rcc.lsi || rtcSource === 'lsi' ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · {lsiLabel}</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi || rtcSource === 'lsi' ? 'ON' : 'OFF'}</span></button>
           </div>
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>
@@ -94,7 +97,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
               <svg className="clock-v2-wires" viewBox="0 0 820 570">
                 <path className="clock-v2-wire hot" d="M164 79 H215 V86 H250" />
                 <path className="clock-v2-wire" d="M164 233 H215 V255 H250" />
-                {state.rcc.lse && <path className="clock-v2-wire rtc" d="M164 387 H215 V435 H250" />}
+                {rtcSource === 'lse' && state.rcc.lse && <path className="clock-v2-wire rtc" d="M164 387 H215 V435 H250" />}
                 <path className="clock-v2-wire hot" d="M340 118 V238" />
                 <path className="clock-v2-wire hot" d="M430 271 H492 V55 H548" />
                 <path className="clock-v2-wire apb1" d="M430 271 H492 V145 H548" />
@@ -110,7 +113,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
               <div className="clock-v2-node n-lse"><small>LSE</small><b>{state.rcc.lse ? KHZ(32_768) : 'OFF'}</b><em>RTC Crystal</em><span>{state.rcc.lse ? 'ON' : 'OFF'}</span></div>
               <div className="clock-v2-node n-pll hot"><small>PLL</small><b>{MHz(clock.sysclk)}</b><em>{clock.pllM > 1 ? `${source} / ${clock.pllM} × ${Math.round(clock.pllN)}` : `${source} × ${Math.round(clock.pllN)}`}</em><span>LOCK</span></div>
               <div className="clock-v2-node n-sys hot"><small>SYSCLK</small><b>{MHz(clock.sysclk)}</b><em>System Clock</em><span>{maxReached ? 'MAX' : 'OK'}</span></div>
-              <div className="clock-v2-node n-rtc rtc"><small>RTC</small><b>{state.rcc.lse ? KHZ(32_768) : '40 kHz'}</b><em>{state.rcc.lse ? 'LSE / 1' : 'LSI'}</em></div>
+              <div className="clock-v2-node n-rtc rtc"><small>RTC</small><b>{rtcHz >= 1_000_000 ? MHz(rtcHz) : KHZ(rtcHz)}</b><em>{rtcSource === 'lse' ? 'LSE / 1' : rtcSource === 'hse' ? 'HSE / 128' : 'LSI'}</em></div>
               <div className="clock-v2-node n-hclk"><small>AHB / {clock.ahbDiv}</small><b>HCLK {MHz(clock.hclk)}</b><em>Cortex-M3 · Memory</em></div>
               <div className="clock-v2-node n-apb1 apb1"><small>APB1 / {clock.apb1Div}</small><b>PCLK1 {MHz(clock.pclk1)}</b><em>USART2 · I2C · TIM2-4</em></div>
               <div className="clock-v2-node n-apb2"><small>APB2 / {clock.apb2Div}</small><b>PCLK2 {MHz(clock.pclk2)}</b><em>USART1 · SPI1 · GPIO</em></div>
