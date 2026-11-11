@@ -76,6 +76,10 @@ export function mergeUserRegions(next: string, previous: string): string {
 }
 
 
+function stripBlankLines(text: string): string {
+  return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n');
+}
+
 export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
@@ -120,6 +124,8 @@ export async function writeFiles(
         status = 'merged';
       }
     }
+
+    content = stripBlankLines(content);
 
     if (previous !== null && previous === content) {
       manifest.files[rel] = { owner: file.ownership, hash: sha256(content) };

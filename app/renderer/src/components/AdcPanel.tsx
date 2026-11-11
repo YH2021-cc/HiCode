@@ -1013,30 +1013,6 @@ export default function AdcPanel({
                 </div>
               </div>
 
-              <div className="dma-settings-row">
-                <span>Buffer Name</span>
-                <div className="dma-span2">
-                  <input
-                    value={selectedDmaRow.buffer ?? 'adc_dma_buffer'}
-                    disabled={busy || !enabled}
-                    onChange={(event) => updateDma(selectedDmaRow.request, { buffer: event.target.value })}
-                  />
-                </div>
-              </div>
-              <div className="dma-settings-row">
-                <span>Buffer Size</span>
-                <div className="dma-span2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={1024}
-                    value={selectedDmaRow.bufferSize ?? 16}
-                    disabled={busy || !enabled}
-                    onChange={(event) => updateDma(selectedDmaRow.request, { bufferSize: Math.max(1, Math.min(1024, Number(event.target.value) || 1)) })}
-                  />
-                </div>
-              </div>
-
               {!family?.startsWith('STM32F1') && (
                 <>
                   <div className="dma-settings-row">
