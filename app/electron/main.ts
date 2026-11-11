@@ -11,13 +11,14 @@ import { planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
 import { flash as flashDevice } from '../../src/toolchain/flash.js';
 import { requestsForInstance } from '../shared/dma.js';
-import type { ProjectFile } from '../../src/core/types.js';
+import type { ProjectFile, ResolvedProject } from '../../src/core/types.js';
 import type {
   AppInfo,
   BrandInfo,
   ClockOverrides,
   DeviceSummary,
   GenerateResult,
+  GuiFile,
   GuiPeripheral,
   GuiPin,
   GuiState,
@@ -73,6 +74,8 @@ interface ProjectContext {
 }
 
 let ctx: ProjectContext | null = null;
+let lastGeneratedFiles: GuiFile[] = [];
+let lastState: GuiState | null = null;
 let mainWindow: BrowserWindow | null = null;
 let startupProjectPath: string | null = (() => {
   const arg = process.argv.slice(1).find((item) => item.toLowerCase().endsWith('.mgproj'));
@@ -330,6 +333,7 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
     codegen: { outputDir: 'generated', generateProject: true },
   };
   ctx = { project, projectPath };
+  lastGeneratedFiles = [];
   await saveProject();
   return getState();
 }
@@ -393,6 +397,7 @@ async function openRecent(projectFile: string): Promise<GuiState> {
     await rm(projectFile, { force: true }).catch(() => undefined);
   }
   ctx = { project, projectPath: file };
+  lastGeneratedFiles = [];
   return getState();
 }
 
@@ -424,9 +429,9 @@ const CATEGORY: Record<string, string> = {
   gpio: 'System Core',
 };
 
-async function getState(): Promise<GuiState> {
+async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
   const { project, projectPath } = requireContext();
-  const resolved = await resolveProject(project, { packsRoot });
+  const resolved = resolvedOverride ?? await resolveProject(project, { packsRoot });
 
   const assigned = new Map(resolved.pins.map((p) => [p.name, p]));
   const ioPins = resolved.pkg.pins.filter((p) => p.type === 'io');
@@ -590,10 +595,10 @@ async function getState(): Promise<GuiState> {
   const apb2Node = resolved.clockSpec.nodes.find((n) => n.id === 'APB2');
 
   const errors = resolved.diagnostics.some((d) => d.severity === 'error');
-  const files = errors ? [] : renderProject(resolved).map((f) => ({ path: f.path, content: f.content }));
+  const files = errors ? [] : lastGeneratedFiles;
   const outputDir = outputDirOf(project, projectPath);
 
-  return {
+  const state: GuiState = {
     project: {
       name: project.name,
       path: projectPath,
@@ -740,6 +745,8 @@ async function getState(): Promise<GuiState> {
     outputDir,
     outputDirRel: path.relative(path.dirname(projectPath), outputDir) || '.',
   };
+  lastState = state;
+  return state;
 }
 
 async function createWindow(): Promise<void> {
@@ -2148,12 +2155,18 @@ app.whenReady().then(async () => {
     return getState();
   });
 
-  ipcMain.handle('mg:set-label', async (_event, payload: { pin: string; label: string }) => {    const { project } = requireContext();
+  ipcMain.handle('mg:set-label', async (_event, payload: { pin: string; label: string }) => {
+    const { project } = requireContext();
     const cfg = project.pins?.[payload.pin];
     if (!cfg) throw new Error('请先为该引脚分配功能');
     if (payload.label.trim()) cfg.label = payload.label.trim();
     else delete cfg.label;
     await saveProject();
+    if (lastState) {
+      const pins = lastState.pins.map((pin) => pin.name === payload.pin ? { ...pin, label: cfg.label } : pin);
+      lastState = { ...lastState, pins };
+      return lastState;
+    }
     return getState();
   });
 
@@ -2372,6 +2385,7 @@ app.whenReady().then(async () => {
       }
       progress(30, '生成源文件内容');
       const files = renderProject(resolved);
+      lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
       await saveProject();
       const projectList = files.find((file) => file.path === 'CMakeLists.txt')?.content ?? files.find((file) => file.path === 'Project.uvprojx')?.content ?? '';

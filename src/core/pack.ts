@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readValidated, readJson } from './json.js';
 import type {
@@ -19,7 +19,19 @@ export interface LoadedPack {
   templatesRoot: string;
 }
 
+const packCache = new Map<string, { mtimeMs: number; promise: Promise<LoadedPack> }>();
+
 export async function loadPack(dir: string): Promise<LoadedPack> {
+  let mtimeMs = 0;
+  try { mtimeMs = (await stat(join(dir, 'pack.json'))).mtimeMs; } catch { /* 让加载过程给出原始错误 */ }
+  const cached = packCache.get(dir);
+  if (cached && cached.mtimeMs === mtimeMs) return cached.promise;
+  const promise = loadPackUncached(dir);
+  packCache.set(dir, { mtimeMs, promise });
+  return promise;
+}
+
+async function loadPackUncached(dir: string): Promise<LoadedPack> {
   const manifest = await readValidated<PackManifest>('pack', join(dir, 'pack.json'));
 
   const devices = new Map<string, DeviceDescriptor>();
