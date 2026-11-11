@@ -55,6 +55,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
         maxHeight: 320,
       });
       setQuery('');
+      setTip(null);
     }
     setOpen((v) => !v);
   };
@@ -170,6 +171,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
                   }}
                   onMouseLeave={() => setTip(null)}
                   onClick={() => {
+                    setTip(null);
                     onChange(option.value);
                     setOpen(false);
                   }}
