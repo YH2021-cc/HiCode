@@ -63,10 +63,10 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
         <aside className="clock-v2-left">
           <div className="clock-v2-pane-head"><strong>时钟源与 PLL</strong><span>{state.project.deviceName}</span></div>
           <div className="clock-v2-sources">
-            <div className={'clock-v2-source ' + (state.rcc.hse === 'on' ? 'on' : '')}><span className="clock-v2-source-icon">∿</span><div><b>HSE</b><small>外部晶振 · {MHz(clock.inputHz)}</small></div><span className="clock-v2-source-state">ON</span></div>
-            <div className="clock-v2-source"><span className="clock-v2-source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span className="clock-v2-source-state muted">备用</span></div>
+            <button className={'clock-v2-source ' + (source === 'HSE' ? 'on' : '')} onClick={() => void set({ source: 'HSE' })}><span className="clock-v2-source-icon">∿</span><div><b>HSE</b><small>外部晶振 · {MHz(clock.inputHz)}</small></div><span className="clock-v2-source-state">{source === 'HSE' ? 'ON' : 'OFF'}</span></button>
+            <button className={'clock-v2-source ' + (source === 'HSI' ? 'on' : '')} onClick={() => void set({ source: 'HSI' })}><span className="clock-v2-source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span className="clock-v2-source-state">{source === 'HSI' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (state.rcc.lse ? 'on' : '')} onClick={() => void onRcc({ lse: !state.rcc.lse })}><span className="clock-v2-source-icon">◷</span><div><b>LSE</b><small>RTC 晶振 · 32.768 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lse ? 'ON' : 'OFF'}</span></button>
-            <div className="clock-v2-source"><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · 40 kHz</small></div><span className="clock-v2-source-state muted">备用</span></div>
+            <button className={'clock-v2-source ' + (state.rcc.lsi ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · 40 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi ? 'ON' : 'OFF'}</span></button>
           </div>
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>

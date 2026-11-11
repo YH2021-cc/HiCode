@@ -115,6 +115,7 @@ export interface GuiPeripheral {
 export interface RccConfig {
   hse: 'on' | 'bypass';
   lse: boolean;
+  lsi?: boolean;
   css: boolean;
   mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll';
   mcoDiv: number;

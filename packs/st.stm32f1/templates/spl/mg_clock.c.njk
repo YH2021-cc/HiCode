@@ -7,6 +7,11 @@
 void MG_Clock_Init(void)
 {
     RCC_DeInit();
+{% if rcc.lsi %}
+    RCC_LSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
+    }
+{% endif %}
 {% if clock.source == 'HSI' %}
     RCC_HSICmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {

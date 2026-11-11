@@ -338,7 +338,7 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
   return getState();
 }
 
-const DEFAULT_RCC: RccConfig = { hse: 'on', lse: false, css: false, mco: 'none', mcoDiv: 1 };
+const DEFAULT_RCC: RccConfig = { hse: 'on', lse: false, lsi: false, css: false, mco: 'none', mcoDiv: 1 };
 const DEFAULT_SYS: SysConfig = { vectorTable: 'flash', vectorOffset: '0x0000', debug: 'swd' };
 
 const DEFAULT_NVIC_CORE: NvicEntry[] = [

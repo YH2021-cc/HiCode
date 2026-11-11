@@ -135,6 +135,7 @@
       "properties": {
         "hse": { "enum": ["on", "bypass"] },
         "lse": { "type": "boolean" },
+        "lsi": { "type": "boolean" },
         "css": { "type": "boolean" },
         "mco": { "enum": ["none", "lse", "hsi", "hse", "pll"] },
         "mcoDiv": { "type": "integer", "minimum": 1, "maximum": 5 }
