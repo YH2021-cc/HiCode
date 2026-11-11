@@ -2,7 +2,7 @@
 
 多品牌 MCU 图形化配置与标准外设库代码生成工具。
 
-> **v1.0.0** · Electron + React + TypeScript · STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
+> **v1.0.1** · Electron + React + TypeScript · STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
 
 MGCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
 

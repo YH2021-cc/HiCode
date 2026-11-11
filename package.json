@@ -1,6 +1,6 @@
 {
   "name": "mgcode",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Multi-vendor MCU standard-library graphical configuration and code generation tool",
   "type": "module",

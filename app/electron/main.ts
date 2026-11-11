@@ -240,7 +240,7 @@ async function appInfo(): Promise<AppInfo> {
     packs,
     devices: devices.sort((a, b) => b.name.localeCompare(a.name)),
     recents,
-    version: '1.0.0',
+    version: '1.0.1',
     packageDir,
   };
 }
