@@ -465,13 +465,16 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         /^ADC\d+$/.test(name),
       );
       const adcDmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
-      const adcDmaChannel = Number(adcDmaStream.split(' ')[1]?.replace('Channel', '') ?? 0);
-      const adcDmaHandler = adcDmaStream.startsWith('DMA1')
-        ? adcDmaChannel === 1 ? 'DMA1_Channel1_IRQHandler' : adcDmaChannel <= 3 ? 'DMA1_Channel2_3_IRQHandler' : 'DMA1_Channel4_7_IRQHandler'
-        : adcDmaStream.startsWith('DMA2')
-          ? `DMA2_Channel${adcDmaChannel}_IRQHandler`
+      const adcDmaMatch = adcDmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
+      const adcDmaController = adcDmaMatch?.[1] ?? '';
+      const adcDmaKind = adcDmaMatch?.[2] ?? '';
+      const adcDmaChannel = Number(adcDmaMatch?.[3] ?? 0);
+      const adcDmaHandler = adcDmaKind === 'Channel'
+        ? adcDmaChannel === 1 ? `${adcDmaController}_Channel1_IRQHandler` : adcDmaChannel <= 3 ? `${adcDmaController}_Channel2_3_IRQHandler` : `${adcDmaController}_Channel4_7_IRQHandler`
+        : adcDmaKind === 'Stream'
+          ? `${adcDmaController}_Stream${adcDmaChannel}_IRQHandler`
           : '';
-      const adcDmaFlag = adcDmaStream.startsWith('DMA1') ? `DMA1_IT_TC${adcDmaChannel}` : `DMA_IT_TCIF${adcDmaChannel}`;
+      const adcDmaFlag = adcDmaKind === 'Channel' ? `${adcDmaController}_IT_TC${adcDmaChannel}` : `DMA_IT_TCIF${adcDmaChannel}`;
       const adcPins = r.pins.filter((pin) => pin.signal.startsWith(`${instance}_IN`));
       return {
         instance,
@@ -579,7 +582,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             };
           })
         : [],
-      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
     }));
 
   const i2cs: I2cModel[] = Object.entries(r.file.peripherals ?? {})
@@ -618,7 +621,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             };
           })
         : [],
-      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
       dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
       dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const n = Number(stream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0); return stream.startsWith('DMA1') ? `DMA1_IT_TC${n}` : `DMA_IT_TCIF${n}`; })(),
@@ -653,7 +656,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         instance: instance === 'CAN' ? 'CAN1' : instance,
         params,
         filters,
-        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         pins: r.pins.filter((pin) => pin.signal.startsWith('CAN_')).map(toGpioPin),
       };
     });
@@ -663,7 +666,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => ({
       instance,
       params: cfg.params ?? {},
-      irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
@@ -689,7 +692,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       ? {
           params: rtcConfig.params ?? {},
           irqEnabled: Boolean(
-            rtcConfig.nvic?.enabled || rtcConfig.irqs?.some((irq) => irq.enabled),
+            rtcConfig.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA')),
           ),
         }
       : undefined;
@@ -835,7 +838,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,
-        irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+        irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         irqHandler: timerIrqHandler(
           instance,
           r.device.family,
@@ -1268,7 +1271,7 @@ function buildUart(u: ResolvedUart): UartModel {
     prescaler: u.prescaler ?? 0,
     smartcardNackMacro: u.smartcardNack === 'enable' ? 'ENABLE' : 'DISABLE',
     irq: u.irq[0] ?? `${u.instance}_IRQn`,
-    irqEnabled: Boolean(u.irqs?.some((entry) => entry.enabled)),
+    irqEnabled: Boolean(u.irqs?.some((entry) => entry.enabled && !String(entry.irq).startsWith('DMA'))),
     nvic: u.nvic ?? { enabled: false, preempt: 0, sub: 0 },
     dma: [],
     irqs:
