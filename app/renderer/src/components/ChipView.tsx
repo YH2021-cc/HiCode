@@ -198,14 +198,11 @@ export default function ChipView({
   }, [query, pins]);
 
   useEffect(() => {
-    if (!menu && !labelEdit) return;
-    const close = () => {
-      setMenu(null);
-      setLabelEdit(null);
-    };
+    if (!menu) return;
+    const close = () => setMenu(null);
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
-  }, [menu, labelEdit]);
+  }, [menu]);
 
   useEffect(() => {
     if (hits.length === 0) return;
@@ -271,6 +268,12 @@ export default function ChipView({
     setLabelText(pin.label ?? '');
     setLabelEdit({ pin, ...position(event) });
     setMenu(null);
+  };
+
+  const commitLabel = (clear = false) => {
+    if (!labelEdit) return;
+    onLabel(labelEdit.pin.name, clear ? '' : labelText.trim());
+    setLabelEdit(null);
   };
 
   return (
@@ -540,27 +543,24 @@ export default function ChipView({
               <input
                 value={labelText}
                 onChange={(e) => setLabelText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitLabel();
+                  }
+                }}
                 placeholder="例如 LED / KEY"
                 autoFocus
               />
               <div className="label-actions">
-                <button
-                  className="btn primary"
-                  onClick={() => {
-                    onLabel(labelEdit.pin.name, labelText.trim());
-                    setLabelEdit(null);
-                  }}
-                >
+                <button className="btn primary" onClick={() => commitLabel()}>
                   保存
                 </button>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    onLabel(labelEdit.pin.name, '');
-                    setLabelEdit(null);
-                  }}
-                >
+                <button className="btn" onClick={() => commitLabel(true)}>
                   清除
+                </button>
+                <button className="btn" onClick={() => setLabelEdit(null)}>
+                  取消
                 </button>
               </div>
             </>

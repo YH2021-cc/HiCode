@@ -23,7 +23,6 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
   const [autoContext, setAutoContext] = useState('');
   const activeContext = context || autoContext;
   const [pos, setPos] = useState({ left: 0, top: 0, width: 0, maxHeight: 320 });
-  const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -55,7 +54,6 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
         maxHeight: 320,
       });
       setQuery('');
-      setTip(null);
     }
     setOpen((v) => !v);
   };
@@ -158,20 +156,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
                   key={option.value}
                   type="button"
                   className={`dropdown-item ${option.value === value ? 'active' : ''}`}
-                  onMouseEnter={(event) => {
-                    const text = option.description ?? optionTip(option.label, activeContext);
-                    if (!text) { setTip(null); return; }
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const width = Math.min(360, window.innerWidth - 24);
-                    setTip({
-                      text,
-                      left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
-                      top: Math.min(rect.bottom + 5, window.innerHeight - 90),
-                    });
-                  }}
-                  onMouseLeave={() => setTip(null)}
                   onClick={() => {
-                    setTip(null);
                     onChange(option.value);
                     setOpen(false);
                   }}
@@ -185,13 +170,6 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
               {filtered.length === 0 && <p className="dropdown-empty">无匹配项</p>}
             </div>
           </div>,
-          document.body,
-        )}
-      {open && tip &&
-        createPortal(
-          <span className="help-pop dd-tip" style={{ left: tip.left, top: tip.top }} role="tooltip">
-            {tip.text}
-          </span>,
           document.body,
         )}
     </div>

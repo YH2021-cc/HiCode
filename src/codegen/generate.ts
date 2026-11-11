@@ -70,7 +70,7 @@ interface AdcModel {
   instance: string;
   params: Record<string, unknown>;
   channels: { channel: string; samplingTime: string }[];
-  dma: { request: string; stream: string; direction: string; priority: string; mode: string; periphInc: boolean; memInc: boolean; periphDataWidth: string; memDataWidth: string; buffer: string; bufferSize: number }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string; buffer: string; bufferSize: number }[];
   irqEnabled: boolean;
   dmaIrqEnabled: boolean;
   ports: string[];
@@ -84,7 +84,7 @@ interface AdcModel {
 interface DacModel {
   instance: string;
   params: Record<string, unknown>;
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqHandler?: string;
   emitHandler?: boolean;
   pins: UartPinModel[];
@@ -94,15 +94,18 @@ interface SpiModel {
   instance: string;
   params: Record<string, unknown>;
   pins: UartPinModel[];
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
+  dmaIrqEnabled?: boolean;
+  dmaIrqHandler?: string;
+  dmaIrqFlag?: string;
 }
 
 interface I2cModel {
   instance: string;
   params: Record<string, unknown>;
   pins: UartPinModel[];
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
 }
 
@@ -124,7 +127,7 @@ interface CanModel {
 interface SdioModel {
   instance: string;
   params: Record<string, unknown>;
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
   pins: UartPinModel[];
 }
@@ -206,9 +209,12 @@ export interface UartModel {
   smartcardNackMacro: string;
   irq: string;
   irqEnabled: boolean;
+  dmaIrqEnabled?: boolean;
+  dmaIrqHandler?: string;
+  dmaIrqFlag?: string;
   nvic: { enabled: boolean; preempt: number; sub: number };
   irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
-  dma: { request: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
 }
 
 export interface ClockModel {
@@ -425,8 +431,14 @@ export function buildModel(r: ResolvedProject): CodegenModel {
 
   const uarts = r.uarts.map((u) => {
     const cfg = r.file.peripherals?.[u.instance];
+    const dmaIrq = cfg?.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
+    const dmaStream = Array.isArray(cfg?.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
+    const dmaChannel = Number(dmaStream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0);
     return {
       ...buildUart(u),
+      dmaIrqEnabled: Boolean(dmaIrq),
+      dmaIrqHandler: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQHandler') : '',
+      dmaIrqFlag: dmaStream.startsWith('DMA1') ? `DMA1_IT_TC${dmaChannel}` : `DMA_IT_TCIF${dmaChannel}`,
       dma: Array.isArray(cfg?.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -435,6 +447,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'byte'),
+              memDataWidth: String(item.memDataWidth ?? 'byte'),
             };
           })
         : [],
@@ -549,6 +566,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'byte'),
+              memDataWidth: String(item.memDataWidth ?? 'byte'),
             };
           })
         : [],
@@ -583,10 +605,18 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
+              mode: String(item.mode ?? 'normal'),
+              periphInc: Boolean(item.periphInc),
+              memInc: item.memInc !== false,
+              periphDataWidth: String(item.periphDataWidth ?? 'byte'),
+              memDataWidth: String(item.memDataWidth ?? 'byte'),
             };
           })
         : [],
       irqEnabled: Boolean(cfg.nvic?.enabled || cfg.irqs?.some((irq) => irq.enabled)),
+      dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
+      dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
+      dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const n = Number(stream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0); return stream.startsWith('DMA1') ? `DMA1_IT_TC${n}` : `DMA_IT_TCIF${n}`; })(),
     }));
 
   const cans: CanModel[] = Object.entries(r.file.peripherals ?? {})

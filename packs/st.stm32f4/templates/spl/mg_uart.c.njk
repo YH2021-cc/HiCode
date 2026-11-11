@@ -67,9 +67,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {%- endif %}
     USART_Cmd({{ u.instance }}, ENABLE);
 {%- if u.dma.length %}
-    {
-        static uint8_t uart_dma_buffer[64];
-        DMA_InitTypeDef dma;
+    DMA_InitTypeDef dma;
 {%- for d in u.dma %}
         RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {%- endfor %}
@@ -81,18 +79,20 @@ void MG_{{ u.funcPrefix }}_Init(void)
         dma.DMA_Memory0BaseAddr = (uint32_t)uart_dma_buffer;
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
         dma.DMA_BufferSize = 64U;
-        dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-        dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
-        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
-        dma.DMA_Mode = DMA_Mode_Normal;
+        dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
+        dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'word' %}Word{% elif d.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'word' %}Word{% elif d.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+        dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
         dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
         dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
         USART_DMACmd({{ u.instance }}, {% if d.direction == 'm2p' %}USART_DMAReq_Tx{% else %}USART_DMAReq_Rx{% endif %}, ENABLE);
+{% if u.dmaIrqEnabled %}
+        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
+{% endif %}
 {%- endfor %}
-    }
 {%- endif %}
 }
 {% if u.irqEnabled %}
@@ -100,6 +100,14 @@ void {{ u.instance }}_IRQHandler(void)
 {
     if (USART_GetITStatus({{ u.instance }}, USART_IT_RXNE) != RESET) {
         (void)USART_ReceiveData({{ u.instance }});
+    }
+}
+{% endif %}
+{% if u.dmaIrqEnabled and u.dmaIrqHandler %}
+void {{ u.dmaIrqHandler }}(void)
+{
+    if (DMA_GetITStatus({{ u.dmaIrqFlag }}) != RESET) {
+        DMA_ClearITPendingBit({{ u.dmaIrqFlag }});
     }
 }
 {% endif %}

@@ -300,8 +300,8 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
         };
         const projectFile = state.project.toolchain === 'mdk' ? 'Project.uvprojx' : 'CMakeLists.txt';
         return (
-          <div className="modal-backdrop" onMouseDown={() => setGenerated(null)}>
-            <div className="gen-done-card" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="modal-backdrop">
+            <div className="gen-done-card">
               <div className="gen-done-icon">✓</div>
               <h3>代码生成完成</h3>
               <p>已生成 {generated.appFiles ?? 0} 个应用文件，{generated.vendorFiles ?? 0} 个厂商依赖。</p>
