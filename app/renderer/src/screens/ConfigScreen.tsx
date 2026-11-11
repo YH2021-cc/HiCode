@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   ClockOverrides,
   GenerateResult,
@@ -34,6 +34,8 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
   useEffect(() => {
     latestState.current = state;
   }, [state]);
+
+  useEffect(() => window.mgcode.onGenerateProgress((next) => setGenerateProgress(next)), []);
 
   const errors = state.diagnostics.filter((d) => d.severity === 'error').length;
 
@@ -179,17 +181,14 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
   const generate = async () => {
     if (busy) return;
     setBusy(true);
+    setGenerateProgress({ percent: 1, label: '准备生成工程' });
     try {
       const result = await window.mgcode.generate();
-      onToast(
-        result.ok
-          ? {
-              message: `已生成 ${result.appFiles ?? 0} 个应用文件 + ${result.vendorFiles ?? 0} 个厂商依赖`,
-            }
-          : { message: `生成失败：${result.error}`, bad: true },
-      );
+      if (result.ok) setGenerated(result);
+      else onToast({ message: `生成失败：${result.error}`, bad: true });
     } finally {
       setBusy(false);
+      setGenerateProgress(null);
     }
   };
 
@@ -286,6 +285,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
             busy={busy}
             onUpdate={update}
             onGenerate={generate}
+            progress={generateProgress}
             onClose={() => setTab('pinout')}
           />
         )}
