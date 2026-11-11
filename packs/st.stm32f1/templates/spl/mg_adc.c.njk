@@ -2,6 +2,12 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_adc.h"
 
+/* USER CODE BEGIN ADC_DMA_BUFFER */
+/* Define the DMA buffer in user code, for example:
+   uint16_t adc_dma_buffer[16];
+   Then set the same name in ADC DMA Settings > Buffer Name. */
+/* USER CODE END ADC_DMA_BUFFER */
+
 {% for a in adcs %}
 void MG_{{ a.instance }}_Init(void)
 {
@@ -112,7 +118,6 @@ void MG_{{ a.instance }}_Init(void)
     }
 {% endif %}
 {% if a.dma.length %}
-    static {% if a.dma[0].memDataWidth == 'byte' %}uint8_t{% elif a.dma[0].memDataWidth == 'word' %}uint32_t{% else %}uint16_t{% endif %} {{ a.dma[0].buffer }}[{{ a.dma[0].bufferSize }}];
     DMA_InitTypeDef dma;
 {% for d in a.dma %}
 {% if family == 'STM32F1' %}
