@@ -102,7 +102,7 @@ void MG_{{ i.instance }}_Init(void)
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         I2C_DMACmd({{ i.instance }}, ENABLE);
 {% if i.dmaIrqEnabled %}
-{% if row.irqTc %}
+{% if row.irqTc is not defined or row.irqTc %}
         DMA_ITConfig({{ row.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
 {% endif %}
 {% if row.irqHt %}

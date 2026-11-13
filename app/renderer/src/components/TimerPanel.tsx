@@ -157,6 +157,7 @@ export default function TimerPanel({
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;
     if (spec.source === 'TIM_IT_COM' || spec.source === 'TIM_IT_Break') return kind === 'advanced';
+    if (spec.source === 'TIM_IT_Trigger') return kind !== 'basic';
     return true;
   });
   const timerIrqs: NvicEntry[] = timerSources.map((spec) => {

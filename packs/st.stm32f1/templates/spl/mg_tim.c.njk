@@ -156,7 +156,7 @@ void MG_{{ t.instance }}_Init(void)
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
 {% if t.dmaIrqEnabled %}
-{% if d.irqTc %}
+{% if d.irqTc is not defined or d.irqTc %}
         DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
 {% endif %}
 {% if d.irqHt %}

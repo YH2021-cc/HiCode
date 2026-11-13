@@ -249,7 +249,7 @@ export default function UartConfig({
     const usartIrq = `${peripheral.instance}_IRQn`;
     const global = peripheral.irqs.find((entry) => entry.irq === usartIrq && !entry.source);
     const sourceKind = peripheral.instance.startsWith('USART') ? 'USART' : 'UART';
-    for (const spec of INTERRUPT_SOURCES[sourceKind] ?? []) {
+    for (const spec of (INTERRUPT_SOURCES[sourceKind] ?? []).filter((item) => !(/^UART[45]$/.test(peripheral.instance) && item.source === 'USART_IT_CTS'))) {
       const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
       const legacyEnabled =
         !peripheral.irqs.some((entry) => entry.source) &&
