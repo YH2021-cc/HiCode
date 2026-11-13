@@ -221,6 +221,7 @@ export interface UartModel {
   dmaIrqHandler?: string;
   dmaIrqFlag?: string;
   irqSources?: { source: string; name: string }[];
+  irqGroups?: { register: string; mask: string }[];
   nvic: { enabled: boolean; preempt: number; sub: number };
   irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
@@ -456,6 +457,28 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     const dmaChannel = Number(dmaStream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0);
     return {
       ...buildUart(u),
+      irqGroups: (() => {
+        const map: Record<string, { register: string; mask: string }> = {
+          USART_IT_RXNE: { register: 'CR1', mask: 'USART_CR1_RXNEIE' },
+          USART_IT_TXE: { register: 'CR1', mask: 'USART_CR1_TXEIE' },
+          USART_IT_TC: { register: 'CR1', mask: 'USART_CR1_TCIE' },
+          USART_IT_IDLE: { register: 'CR1', mask: 'USART_CR1_IDLEIE' },
+          USART_IT_PE: { register: 'CR1', mask: 'USART_CR1_PEIE' },
+          USART_IT_LBD: { register: 'CR2', mask: 'USART_CR2_LBDIE' },
+          USART_IT_CTS: { register: 'CR3', mask: 'USART_CR3_CTSIE' },
+        };
+        const grouped = new Map<string, string[]>();
+        for (const irq of cfg?.irqs ?? []) {
+          if (!irq.enabled || !irq.source) continue;
+          const spec = map[irq.source];
+          if (!spec) continue;
+          const masks = grouped.get(spec.register) ?? [];
+          masks.push(spec.mask);
+          grouped.set(spec.register, masks);
+        }
+        if (grouped.size === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) grouped.set('CR1', ['USART_CR1_RXNEIE']);
+        return [...grouped.entries()].map(([register, masks]) => ({ register, mask: [...new Set(masks)].join(' | ') }));
+      })(),
       irqSources: (() => {
         const rows = (cfg?.irqs ?? []).filter((entry) => entry.enabled && entry.source).map((entry) => ({ source: entry.source!, name: entry.name }));
         if (rows.length === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) rows.push({ source: 'USART_IT_RXNE', name: 'RXNE' });
