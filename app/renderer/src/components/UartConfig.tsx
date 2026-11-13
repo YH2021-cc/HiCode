@@ -122,10 +122,8 @@ const DMA_STREAMS: Record<string, Record<string, string[]>> = {
     USART2_TX: ['DMA1 Channel7'],
     USART3_RX: ['DMA1 Channel3'],
     USART3_TX: ['DMA1 Channel2'],
-    UART4_RX: ['DMA1 Channel2'],
-    UART4_TX: ['DMA1 Channel5'],
-    UART5_RX: ['DMA1 Channel2'],
-    UART5_TX: ['DMA1 Channel7'],
+    UART4_RX: ['DMA2 Channel3'],
+    UART4_TX: ['DMA2 Channel5'],
   },
 };
 
@@ -288,11 +286,13 @@ export default function UartConfig({
   }, [selectedDma, tab]);
 
   useEffect(() => {
-    const normalized = peripheral.dma.map((row) => {
-      const options = streamOptions(row.request);
-      const stream = options.includes(row.stream) ? row.stream : (options[0] ?? row.stream);
-      return { ...row, stream, direction: directionFor(row.request) };
-    });
+    const normalized = peripheral.dma
+      .filter((row) => streamOptions(row.request).length > 0)
+      .map((row) => {
+        const options = streamOptions(row.request);
+        const stream = options.includes(row.stream) ? row.stream : options[0]!;
+        return { ...row, stream, direction: directionFor(row.request) };
+      });
     if (JSON.stringify(normalized) !== JSON.stringify(peripheral.dma)) {
       onConfig(peripheral.instance, { dma: normalized });
     }
@@ -635,9 +635,7 @@ export default function UartConfig({
                         dma: peripheral.dma.filter((_, i) => i !== index),
                       })
                     }
-                  >
-                    ×
-                  </button>
+                  ><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
                 </div>
               ))
             )}

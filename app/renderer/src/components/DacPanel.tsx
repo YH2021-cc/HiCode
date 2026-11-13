@@ -246,6 +246,19 @@ export default function DacPanel({
     }
   };
 
+  useEffect(() => {
+    if (!family?.startsWith('STM32F1')) return;
+    const specs = requestsForInstance('DAC', family);
+    const normalized = peripheral.dma.map((row) => {
+      const spec = specs.find((item) => item.request === row.request);
+      if (!spec || spec.streams.includes(row.stream)) return row;
+      return { ...row, stream: spec.streams[0]! };
+    });
+    if (JSON.stringify(normalized) !== JSON.stringify(peripheral.dma)) {
+      onConfig(peripheral.instance, { dma: normalized });
+    }
+  }, [family, peripheral.dma, peripheral.instance, onConfig]);
+
   const selectedDmaRow =
     peripheral.dma.find((row) => row.request === selectedDma) ?? null;
 
@@ -648,9 +661,7 @@ export default function DacPanel({
                     });
                     if (selectedDma === row.request) setSelectedDma(null);
                   }}
-                >
-                  ×
-                </button>
+                ><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
               </div>
             ))}
           </div>
