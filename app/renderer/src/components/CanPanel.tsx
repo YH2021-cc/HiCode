@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -197,13 +198,28 @@ export default function CanPanel({
       sub: 0,
     },
   ];
-  const irqs = peripheral.irqs.length > 0 ? peripheral.irqs : defaultIrqs;
+  const canIrqFor = (source: string) => {
+    if (source === 'CAN_IT_TME') return `${peripheral.instance}_TX_IRQn`;
+    if (['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(source)) return `${peripheral.instance}_RX0_IRQn`;
+    if (['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(source)) return `${peripheral.instance}_RX1_IRQn`;
+    return `${peripheral.instance}_SCE_IRQn`;
+  };
+  const irqs: NvicEntry[] = (INTERRUPT_SOURCES.CAN ?? []).map((spec) => {
+    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+    return {
+      name: spec.label,
+      irq: canIrqFor(spec.source),
+      source: spec.source,
+      enabled: Boolean(saved?.enabled),
+      preempt: saved?.preempt ?? 0,
+      sub: saved?.sub ?? 0,
+    };
+  });
   const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
     onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) => (entry.irq === irq ? { ...entry, ...patch } : entry)),
+      irqs: irqs.map((entry) => ((entry.source ?? entry.irq) === irq ? { ...entry, ...patch } : entry)),
     });
   };
-
   const prescaler = Math.max(1, Number(params.prescaler) || 1);
   const bs1 = Math.max(1, Number(params.bs1) || 1);
   const bs2 = Math.max(1, Number(params.bs2) || 1);
@@ -524,27 +540,27 @@ export default function CanPanel({
             <span>Sub Priority</span>
           </div>
           {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { enabled: event.target.checked })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={busy || !enabled}
                 onChange={(event) =>
-                  updateIrq(irq.irq, { preempt: Number(event.target.value) })
+                  updateIrq(irq.source ?? irq.irq, { preempt: Number(event.target.value) })
                 }
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { sub: Number(event.target.value) })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { sub: Number(event.target.value) })}
               />
             </div>
           ))}

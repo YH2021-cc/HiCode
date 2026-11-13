@@ -118,6 +118,8 @@ interface I2cModel {
 interface CanModel {
   instance: string;
   params: Record<string, unknown>;
+  irqSources?: { source: string; name: string }[];
+  irqGroups?: { handler: string; sources: string[] }[];
   filters: {
     bank: number;
     mode: string;
@@ -714,9 +716,19 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               },
             ]
           : [];
+      const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => irq.source!);
+      const canGroups = [
+        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`, sources: canSources.filter((src) => src === 'CAN_IT_TME') },
+        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX0_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(src)) },
+        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX1_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
+        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_SCE_IRQHandler`, sources: canSources.filter((src) => !src.startsWith('CAN_IT_TME') && !['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0', 'CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
+      ].filter((group) => group.sources.length > 0);
+      const canSourceRows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
       return {
         instance: instance === 'CAN' ? 'CAN1' : instance,
         params,
+        irqSources: canSourceRows,
+        irqGroups: canGroups,
         filters,
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         pins: r.pins.filter((pin) => pin.signal.startsWith('CAN_')).map(toGpioPin),

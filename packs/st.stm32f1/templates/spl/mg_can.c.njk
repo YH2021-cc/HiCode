@@ -67,17 +67,19 @@ void MG_{{ c.instance }}_Init(void)
     CAN_FilterInit(&filter);
 {% endfor %}
 {% if c.irqEnabled %}
-    CAN_ITConfig({{ c.instance }}, CAN_IT_FMP0 | CAN_IT_FMP1, ENABLE);
+{% for src in c.irqSources %}
+    CAN_ITConfig({{ c.instance }}, {{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 }
-{% if c.irqEnabled %}
-void {{ c.instance }}_RX0_IRQHandler(void)
+{% for g in c.irqGroups %}
+void {{ g.handler }}(void)
 {
-    CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP0);
+{% for src in g.sources %}
+    if (CAN_GetITStatus({{ c.instance }}, {{ src }}) != RESET) {
+        CAN_ClearITPendingBit({{ c.instance }}, {{ src }});
+    }
+{% endfor %}
 }
-void {{ c.instance }}_RX1_IRQHandler(void)
-{
-    CAN_ClearITPendingBit({{ c.instance }}, CAN_IT_FMP1);
-}
-{% endif %}
+{% endfor %}
 {% endfor %}

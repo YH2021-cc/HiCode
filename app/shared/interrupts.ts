@@ -31,6 +31,23 @@ const ADC: IrqSourceSpec[] = [
   { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
 ];
 
+const CAN: IrqSourceSpec[] = [
+  { source: 'CAN_IT_TME', label: 'Transmit mailbox empty (TME)' },
+  { source: 'CAN_IT_FMP0', label: 'FIFO 0 message pending (FMP0)' },
+  { source: 'CAN_IT_FMP1', label: 'FIFO 1 message pending (FMP1)' },
+  { source: 'CAN_IT_FF0', label: 'FIFO 0 full (FF0)' },
+  { source: 'CAN_IT_FF1', label: 'FIFO 1 full (FF1)' },
+  { source: 'CAN_IT_FOV0', label: 'FIFO 0 overrun (FOV0)' },
+  { source: 'CAN_IT_FOV1', label: 'FIFO 1 overrun (FOV1)' },
+  { source: 'CAN_IT_EWG', label: 'Error warning (EWG)' },
+  { source: 'CAN_IT_EPV', label: 'Error passive (EPV)' },
+  { source: 'CAN_IT_BOF', label: 'Bus-off (BOF)' },
+  { source: 'CAN_IT_LEC', label: 'Last error code (LEC)' },
+  { source: 'CAN_IT_ERR', label: 'Error interrupt (ERR)' },
+  { source: 'CAN_IT_WKU', label: 'Wakeup (WKU)' },
+  { source: 'CAN_IT_SLK', label: 'Sleep (SLK)' },
+];
+
 const DAC: IrqSourceSpec[] = [
   { source: 'DAC_IT_DMAUDR', label: 'DMA underrun error (DMAUDR)' },
 ];
@@ -65,6 +82,7 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   I2C,
   SPI,
   ADC,
+  CAN,
   DAC,
   SDIO,
   TIM,
