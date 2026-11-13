@@ -22,7 +22,9 @@ void MG_GPIO_Init(void)
     gpio.GPIO_OType = {{ p.otypeMacro }};
     gpio.GPIO_PuPd  = {{ p.pullMacro }};
 {% endif %}
+{% if not p.input and not p.analog %}
     gpio.GPIO_Speed = {{ p.speedMacro }};
+{% endif %}
     GPIO_Init({{ p.portName }}, &gpio);
 {% if not p.input and not p.analog %}
     GPIO_WriteBit({{ p.portName }}, {{ p.pinMacro }}, {{ p.initLevel }});

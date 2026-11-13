@@ -7,9 +7,6 @@ extern "C" {
 #endif
 
 void MG_EXTI_Init(void);
-{% for e in exti %}
-void MG_EXTI_Line{{ e.line }}_Callback(void);
-{% endfor %}
 
 #ifdef __cplusplus
 }

@@ -318,6 +318,13 @@ const SPEED_MACROS = {
   veryhigh: 'GPIO_Speed_100MHz',
 } as const;
 
+const F1_SPEED_MACROS = {
+  low: 'GPIO_Speed_2MHz',
+  medium: 'GPIO_Speed_10MHz',
+  high: 'GPIO_Speed_50MHz',
+  veryhigh: 'GPIO_Speed_50MHz',
+} as const;
+
 const OTYPE_MACROS = {
   pushpull: 'GPIO_OType_PP',
   opendrain: 'GPIO_OType_OD',
@@ -397,7 +404,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         initHigh: p.initHigh === true,
         initLevel: p.initHigh === true ? 'Bit_SET' : 'Bit_RESET',
         otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
-        speedMacro: SPEED_MACROS[p.speed ?? 'high'],
+        speedMacro: (r.device.family.startsWith('STM32F1') ? F1_SPEED_MACROS : SPEED_MACROS)[p.speed ?? 'high'],
         pullMacro: PULL_MACROS[p.pull ?? 'none'],
         input: p.mode !== 'gpio-out',
         pullMode: p.pull ?? 'none',

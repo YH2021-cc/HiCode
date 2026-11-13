@@ -2,18 +2,6 @@
 #include "stm32f10x.h"
 #include "mg_exti.h"
 
-#if defined(__CC_ARM)
-#define MG_WEAK __weak
-#else
-#define MG_WEAK __attribute__((weak))
-#endif
-
-{% for e in exti %}
-MG_WEAK void MG_EXTI_Line{{ e.line }}_Callback(void)
-{
-}
-{% endfor %}
-
 void MG_EXTI_Init(void)
 {
     EXTI_InitTypeDef exti;
@@ -36,15 +24,3 @@ void MG_EXTI_Init(void)
     NVIC_Init(&nvic);
 {% endfor %}
 }
-
-{% for g in extiGroups %}
-void {{ g.name }}_IRQHandler(void)
-{
-{% for e in g.lines %}
-    if (EXTI_GetITStatus(EXTI_Line{{ e.line }}) != RESET) {
-        EXTI_ClearITPendingBit(EXTI_Line{{ e.line }});
-        MG_EXTI_Line{{ e.line }}_Callback();
-    }
-{% endfor %}
-}
-{% endfor %}

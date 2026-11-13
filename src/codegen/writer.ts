@@ -76,6 +76,31 @@ export function mergeUserRegions(next: string, previous: string): string {
 }
 
 
+function stripGeneratedInterrupts(text: string): string {
+  let out = text.replace(/(?:MG_WEAK\s+)?void\s+MG_EXTI_Line\d+_Callback\s*\(void\)\s*;\s*\n/g, '');
+  const pattern = /(?:MG_WEAK\s+)?void\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{/g;
+  let result = '';
+  let cursor = 0;
+  for (;;) {
+    pattern.lastIndex = cursor;
+    const match = pattern.exec(out);
+    if (!match) { result += out.slice(cursor); break; }
+    const name = match[1]!;
+    const shouldRemove = /_IRQHandler$/.test(name) || /^MG_EXTI_Line\d+_Callback$/.test(name);
+    if (!shouldRemove) { result += out.slice(cursor, match.index + match[0].length); cursor = match.index + match[0].length; continue; }
+    const braceStart = match.index + match[0].length - 1;
+    let depth = 0;
+    let end = braceStart;
+    for (; end < out.length; end += 1) {
+      if (out[end] === '{') depth += 1;
+      else if (out[end] === '}') { depth -= 1; if (depth === 0) break; }
+    }
+    result += out.slice(cursor, match.index);
+    cursor = Math.min(out.length, end + 1);
+  }
+  return result;
+}
+
 function stripBlankLines(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n');
 }
@@ -125,6 +150,7 @@ export async function writeFiles(
       }
     }
 
+    content = stripGeneratedInterrupts(content);
     content = stripBlankLines(content);
 
     if (previous !== null && previous === content) {
