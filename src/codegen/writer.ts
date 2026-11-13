@@ -86,7 +86,7 @@ function stripGeneratedInterrupts(text: string): string {
     const match = pattern.exec(out);
     if (!match) { result += out.slice(cursor); break; }
     const name = match[1]!;
-    const shouldRemove = /_IRQHandler$/.test(name) || /^MG_EXTI_Line\d+_Callback$/.test(name);
+    const shouldRemove = /^MG_EXTI_Line\d+_Callback$/.test(name);
     if (!shouldRemove) { result += out.slice(cursor, match.index + match[0].length); cursor = match.index + match[0].length; continue; }
     const braceStart = match.index + match[0].length - 1;
     let depth = 0;

@@ -24,3 +24,13 @@ void MG_EXTI_Init(void)
     NVIC_Init(&nvic);
 {% endfor %}
 }
+{% for g in extiGroups %}
+void {{ g.name }}_IRQHandler(void)
+{
+{% for e in g.lines %}
+    if (EXTI_GetITStatus(EXTI_Line{{ e.line }}) != RESET) {
+        EXTI_ClearITPendingBit(EXTI_Line{{ e.line }});
+    }
+{% endfor %}
+}
+{% endfor %}
