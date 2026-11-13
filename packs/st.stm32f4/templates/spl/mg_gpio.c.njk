@@ -11,11 +11,21 @@ void MG_GPIO_Init(void)
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
     GPIO_StructInit(&gpio);
     gpio.GPIO_Pin   = {{ p.pinMacro }};
+{% if p.analog %}
+    gpio.GPIO_Mode  = GPIO_Mode_AN;
+    gpio.GPIO_PuPd  = GPIO_PuPd_NOPULL;
+{% elif p.input %}
+    gpio.GPIO_Mode  = GPIO_Mode_IN;
+    gpio.GPIO_PuPd  = {{ p.pullMacro }};
+{% else %}
     gpio.GPIO_Mode  = GPIO_Mode_OUT;
     gpio.GPIO_OType = {{ p.otypeMacro }};
-    gpio.GPIO_Speed = {{ p.speedMacro }};
     gpio.GPIO_PuPd  = {{ p.pullMacro }};
+{% endif %}
+    gpio.GPIO_Speed = {{ p.speedMacro }};
     GPIO_Init({{ p.portName }}, &gpio);
+{% if not p.input and not p.analog %}
     GPIO_WriteBit({{ p.portName }}, {{ p.pinMacro }}, {{ p.initLevel }});
+{% endif %}
 {%- endfor %}
 }

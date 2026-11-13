@@ -64,6 +64,8 @@ export interface UartPinModel {
   speedMacro: string;
   pullMacro: string;
   input?: boolean;
+  otype?: string;
+  analog?: boolean;
 }
 
 interface AdcModel {
@@ -399,6 +401,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         pullMacro: PULL_MACROS[p.pull ?? 'none'],
         input: p.mode !== 'gpio-out',
         pullMode: p.pull ?? 'none',
+        otype: p.otype ?? 'pushpull',
+        analog: p.mode === 'analog' || p.signal === 'GPIO_Analog',
       };
     });
 
