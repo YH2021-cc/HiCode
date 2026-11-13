@@ -47,6 +47,10 @@ void MG_{{ t.instance }}_Init(void)
     timeBase.TIM_ClockDivision = TIM_CKD_DIV{{ t.clockDivision }};
     timeBase.TIM_CounterMode = {% if t.counterMode == 'down' %}TIM_CounterMode_Down{% elif t.counterMode == 'center' %}TIM_CounterMode_CenterAligned1{% else %}TIM_CounterMode_Up{% endif %};
     TIM_TimeBaseInit({{ t.instance }}, &timeBase);
+{% if t.irqEnabled %}
+    /* 清除 TIM_TimeBaseInit 产生的更新标志，避免开启中断后立即进入一次中断 */
+    TIM_ClearFlag({{ t.instance }}, TIM_FLAG_Update);
+{% endif %}
 
 {%- if t.enabledChannels.length > 0 %}
 {%- for channel in t.enabledChannels %}

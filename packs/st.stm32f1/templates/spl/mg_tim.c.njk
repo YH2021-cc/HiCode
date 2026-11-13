@@ -54,6 +54,10 @@ void MG_{{ t.instance }}_Init(void)
     timeBase.TIM_RepetitionCounter = {{ t.params.repetitionCounter or 0 }}U;
 {%- endif %}
     TIM_TimeBaseInit({{ t.instance }}, &timeBase);
+{% if t.irqEnabled %}
+    /* 清除 TIM_TimeBaseInit 产生的更新标志，避免开启中断后立即进入一次中断 */
+    TIM_ClearFlag({{ t.instance }}, TIM_FLAG_Update);
+{% endif %}
 
 {%- if t.channels > 0 and t.params.encoderMode and t.params.encoderMode != 'disable' %}
     TIM_EncoderInterfaceConfig({{ t.instance }}, {% if t.params.encoderMode == 'ti1' %}TIM_EncoderMode_TI1{% elif t.params.encoderMode == 'ti2' %}TIM_EncoderMode_TI2{% else %}TIM_EncoderMode_TI12{% endif %}, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);
