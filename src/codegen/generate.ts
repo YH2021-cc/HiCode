@@ -509,6 +509,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'byte'),
               memDataWidth: String(item.memDataWidth ?? 'byte'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
             };
           })
         : [],
@@ -568,6 +571,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'halfword'),
               memDataWidth: String(item.memDataWidth ?? 'halfword'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
               buffer: String(item.buffer ?? 'adc_dma_buffer'),
               bufferSize: Number(item.bufferSize ?? 16) || 16,
             };
@@ -603,6 +609,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'byte'),
               memDataWidth: String(item.memDataWidth ?? 'byte'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
             };
           })
         : [],
@@ -642,6 +651,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'byte'),
               memDataWidth: String(item.memDataWidth ?? 'byte'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
             };
           })
         : [],
@@ -682,6 +694,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'byte'),
               memDataWidth: String(item.memDataWidth ?? 'byte'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
             };
           })
         : [],
@@ -757,6 +772,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               memInc: item.memInc !== false,
               periphDataWidth: String(item.periphDataWidth ?? 'word'),
               memDataWidth: String(item.memDataWidth ?? 'word'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
             };
           })
         : [],
@@ -977,6 +995,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
                 memInc: item.memInc !== false,
                 periphDataWidth: String(item.periphDataWidth ?? 'halfword'),
                 memDataWidth: String(item.memDataWidth ?? 'halfword'),
+              irqTc: item.irqTc !== false,
+              irqHt: Boolean(item.irqHt),
+              irqTe: Boolean(item.irqTe),
               };
             })
           : [],

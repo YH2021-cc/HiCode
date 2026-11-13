@@ -141,7 +141,15 @@ void MG_{{ a.instance }}_Init(void)
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
     ADC_DMACmd({{ a.instance }}, ENABLE);
 {% if a.dmaIrqEnabled %}
+{% if d.irqTc %}
     DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
+{% endif %}
+{% if d.irqHt %}
+    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_HT, ENABLE);
+{% endif %}
+{% if d.irqTe %}
+    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TE, ENABLE);
+{% endif %}
 {% endif %}
 {% endfor %}
 {% endif %}
@@ -175,6 +183,12 @@ void {{ a.dmaHandler }}(void)
 {
     if (DMA_GetITStatus({{ a.dmaFlag }}) != RESET) {
         DMA_ClearITPendingBit({{ a.dmaFlag }});
+    }
+    if (DMA_GetITStatus({{ a.dmaFlag|replace('TC','HT') }}) != RESET) {
+        DMA_ClearITPendingBit({{ a.dmaFlag|replace('TC','HT') }});
+    }
+    if (DMA_GetITStatus({{ a.dmaFlag|replace('TC','TE') }}) != RESET) {
+        DMA_ClearITPendingBit({{ a.dmaFlag|replace('TC','TE') }});
     }
 }
 {% endif %}

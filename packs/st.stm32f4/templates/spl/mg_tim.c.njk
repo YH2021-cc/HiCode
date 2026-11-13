@@ -131,6 +131,12 @@ void {{ t.dmaIrqHandler }}(void)
     if (DMA_GetITStatus({{ t.dmaIrqFlag }}) != RESET) {
         DMA_ClearITPendingBit({{ t.dmaIrqFlag }});
     }
+    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','HT') }}) != RESET) {
+        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','HT') }});
+    }
+    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','TE') }}) != RESET) {
+        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','TE') }});
+    }
 }
 {% endif %}
 {%- endfor %}

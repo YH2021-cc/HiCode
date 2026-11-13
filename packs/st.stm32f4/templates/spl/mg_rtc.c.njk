@@ -51,6 +51,9 @@ void MG_RTC_Init(void)
     RTC_SetAlarm(RTC_Format_BIN, RTC_Alarm_A, &alarm);
     RTC_ITConfig(RTC_IT_ALRA, ENABLE);
 {% endif %}
+{% for src in rtc.irqSources %}
+    RTC_ITConfig({{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 }
 {% if rtc.irqEnabled %}
@@ -68,6 +71,16 @@ void RTC_IRQHandler(void)
 void RTC_Alarm_IRQHandler(void)
 {
     RTC_ClearITPendingBit(RTC_IT_ALRA);
+    RTC_ClearITPendingBit(RTC_IT_ALRB);
+}
+void RTC_WKUP_IRQHandler(void)
+{
+    RTC_ClearITPendingBit(RTC_IT_WUT);
+}
+void TAMP_STAMP_IRQHandler(void)
+{
+    RTC_ClearITPendingBit(RTC_IT_TS);
+    RTC_ClearITPendingBit(RTC_IT_TAMP);
 }
 {% endif %}
 {% endif %}

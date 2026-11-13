@@ -85,6 +85,9 @@ export interface DmaRow {
   memBurst?: string;
   buffer?: string;
   bufferSize?: number;
+  irqTc?: boolean;
+  irqHt?: boolean;
+  irqTe?: boolean;
 }
 
 export interface GuiPeripheralParam {

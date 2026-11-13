@@ -262,10 +262,10 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
     setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
   };
 
-  const rtcIrqs: NvicEntry[] = (INTERRUPT_SOURCES.RTC ?? []).map((spec) => {
+  const rtcIrqs: NvicEntry[] = (INTERRUPT_SOURCES[isF1 ? 'RTC' : 'RTC_F4'] ?? []).map((spec) => {
     const irq = isF1
       ? spec.source === 'RTC_IT_ALR' ? 'RTCAlarm_IRQn' : 'RTC_IRQn'
-      : 'RTC_Alarm_IRQn';
+      : spec.source === 'RTC_IT_WUT' ? 'RTC_WKUP_IRQn' : spec.source === 'RTC_IT_TS' || spec.source === 'RTC_IT_TAMP' ? 'TAMP_STAMP_IRQn' : 'RTC_Alarm_IRQn';
     const saved = irqs.find((entry) => entry.source === spec.source);
     return { name: spec.label, irq, source: spec.source, enabled: Boolean(saved?.enabled), preempt: saved?.preempt ?? 0, sub: saved?.sub ?? 0 };
   });

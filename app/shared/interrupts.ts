@@ -37,6 +37,14 @@ const RTC: IrqSourceSpec[] = [
   { source: 'RTC_IT_OW', label: 'Overflow interrupt (OW)' },
 ];
 
+const RTC_F4: IrqSourceSpec[] = [
+  { source: 'RTC_IT_ALRA', label: 'Alarm A interrupt (ALRA)' },
+  { source: 'RTC_IT_ALRB', label: 'Alarm B interrupt (ALRB)' },
+  { source: 'RTC_IT_WUT', label: 'Wakeup timer interrupt (WUT)' },
+  { source: 'RTC_IT_TS', label: 'Timestamp interrupt (TS)' },
+  { source: 'RTC_IT_TAMP', label: 'Tamper interrupt (TAMP)' },
+];
+
 const CAN: IrqSourceSpec[] = [
   { source: 'CAN_IT_TME', label: 'Transmit mailbox empty (TME)' },
   { source: 'CAN_IT_FMP0', label: 'FIFO 0 message pending (FMP0)' },
@@ -90,6 +98,7 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   ADC,
   CAN,
   RTC,
+  RTC_F4,
   DAC,
   SDIO,
   TIM,

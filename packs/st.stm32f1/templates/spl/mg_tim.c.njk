@@ -156,7 +156,15 @@ void MG_{{ t.instance }}_Init(void)
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
 {% if t.dmaIrqEnabled %}
+{% if d.irqTc %}
         DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
+{% endif %}
+{% if d.irqHt %}
+        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_HT, ENABLE);
+{% endif %}
+{% if d.irqTe %}
+        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TE, ENABLE);
+{% endif %}
 {% endif %}
 {% endfor %}
 {% endif %}
@@ -193,6 +201,12 @@ void {{ t.dmaIrqHandler }}(void)
 {
     if (DMA_GetITStatus({{ t.dmaIrqFlag }}) != RESET) {
         DMA_ClearITPendingBit({{ t.dmaIrqFlag }});
+    }
+    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','HT') }}) != RESET) {
+        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','HT') }});
+    }
+    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','TE') }}) != RESET) {
+        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','TE') }});
     }
 }
 {% endif %}

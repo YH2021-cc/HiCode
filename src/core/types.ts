@@ -183,6 +183,9 @@ export interface DmaConfig {
   fifoThreshold?: string;
   periphDataWidth?: string;
   memDataWidth?: string;
+  irqTc?: boolean;
+  irqHt?: boolean;
+  irqTe?: boolean;
   periphBurst?: string;
   memBurst?: string;
 }
