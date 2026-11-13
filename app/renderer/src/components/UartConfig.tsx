@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -244,23 +245,30 @@ export default function UartConfig({
       : { fifo: false, burst: false };
 
   const irqRows = (() => {
-    const rows: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[] = [];
+    const rows: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[] = [];
     const usartIrq = `${peripheral.instance}_IRQn`;
-    const usart = peripheral.irqs.find((entry) => entry.irq === usartIrq);
-    rows.push(
-      usart ?? {
-        name: `${peripheral.instance} global interrupt`,
+    const global = peripheral.irqs.find((entry) => entry.irq === usartIrq && !entry.source);
+    const sourceKind = peripheral.instance.startsWith('USART') ? 'USART' : 'UART';
+    for (const spec of INTERRUPT_SOURCES[sourceKind] ?? []) {
+      const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+      const legacyEnabled =
+        !peripheral.irqs.some((entry) => entry.source) &&
+        Boolean(global?.enabled) &&
+        spec.source === 'USART_IT_RXNE';
+      rows.push({
+        name: spec.label,
         irq: usartIrq,
-        enabled: peripheral.nvic.enabled,
-        preempt: peripheral.nvic.preempt,
-        sub: peripheral.nvic.sub,
-      },
-    );
+        source: spec.source,
+        enabled: saved?.enabled ?? legacyEnabled,
+        preempt: saved?.preempt ?? global?.preempt ?? 0,
+        sub: saved?.sub ?? global?.sub ?? 0,
+      });
+    }
     for (const row of peripheral.dma) {
       const stream = row.stream;
       if (!stream || stream === '0') continue;
       const irq = streamIrq(stream);
-      const existing = peripheral.irqs.find((entry) => entry.irq === irq);
+      const existing = peripheral.irqs.find((entry) => entry.irq === irq && !entry.source);
       rows.push(
         existing ?? {
           name: `${streamLabel(stream)} global interrupt`,
@@ -271,7 +279,7 @@ export default function UartConfig({
         },
       );
     }
-    return [...new Map(rows.map((row) => [row.irq, row])).values()];
+    return rows;
   })();
 
   useEffect(() => {
@@ -304,10 +312,10 @@ export default function UartConfig({
   }, [peripheral.irqs, peripheral.dma]);
 
   const updateIrq = (
-    irq: string,
+    key: string,
     patch: Partial<{ enabled: boolean; preempt: number; sub: number }>,
   ) => {
-    const next = irqRows.map((row) => (row.irq === irq ? { ...row, ...patch } : row));
+    const next = irqRows.map((row) => ((row.source ?? row.irq) === key ? { ...row, ...patch } : row));
     onConfig(peripheral.instance, { irqs: next });
   };
 
@@ -548,27 +556,27 @@ export default function UartConfig({
               <span>Sub Priority</span>
             </div>
             {irqRows.map((row) => (
-              <div className="nvic-row" key={row.irq}>
+              <div className="nvic-row" key={row.source ?? row.irq}>
                 <span>{row.name}</span>
                 <input
                   type="checkbox"
                   checked={row.enabled}
                   disabled={!active}
-                  onChange={(e) => updateIrq(row.irq, { enabled: e.target.checked })}
+                  onChange={(e) => updateIrq(row.source ?? row.irq, { enabled: e.target.checked })}
                 />
                 <input
                   type="text"
                   inputMode="numeric"
                   value={row.preempt}
                   disabled={!active || !row.enabled}
-                  onChange={(e) => updateIrq(row.irq, { preempt: Number(e.target.value) })}
+                  onChange={(e) => updateIrq(row.source ?? row.irq, { preempt: Number(e.target.value) })}
                 />
                 <input
                   type="text"
                   inputMode="numeric"
                   value={row.sub}
                   disabled={!active || !row.enabled}
-                  onChange={(e) => updateIrq(row.irq, { sub: Number(e.target.value) })}
+                  onChange={(e) => updateIrq(row.source ?? row.irq, { sub: Number(e.target.value) })}
                 />
               </div>
             ))}

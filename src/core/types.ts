@@ -194,7 +194,7 @@ export interface PeripheralConfig {
   constants?: { name: string; value: string }[];
   nvic?: { enabled: boolean; preempt: number; sub: number };
   dma?: DmaConfig[];
-  irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+  irqs?: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
 }
 
 export interface ClockOverrides {
@@ -228,6 +228,7 @@ export interface SysConfig {
 export interface NvicEntry {
   name: string;
   irq: string;
+  source?: string;
   enabled: boolean;
   preempt: number;
   sub: number;
@@ -343,7 +344,7 @@ export interface ResolvedUart {
   prescaler?: number;
   smartcardNack?: string;
   nvic?: { enabled: boolean; preempt: number; sub: number };
-  irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+  irqs?: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
   pins: { tx: ResolvedPin; rx: ResolvedPin; ck?: ResolvedPin; cts?: ResolvedPin; rts?: ResolvedPin };
 }
 

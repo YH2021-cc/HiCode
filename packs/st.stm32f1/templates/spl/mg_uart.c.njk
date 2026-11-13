@@ -53,7 +53,9 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {%- endif %}
 
 {%- if u.irqEnabled %}
-    USART_ITConfig({{ u.instance }}, USART_IT_RXNE, ENABLE);
+{%- for s in u.irqSources %}
+    USART_ITConfig({{ u.instance }}, {{ s.source }}, ENABLE);
+{%- endfor %}
 {%- endif %}
     USART_Cmd({{ u.instance }}, ENABLE);
 {%- if u.dma.length %}
@@ -86,9 +88,11 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {% if u.irqEnabled %}
 void {{ u.instance }}_IRQHandler(void)
 {
-    if (USART_GetITStatus({{ u.instance }}, USART_IT_RXNE) != RESET) {
-        (void)USART_ReceiveData({{ u.instance }});
+{%- for s in u.irqSources %}
+    if (USART_GetITStatus({{ u.instance }}, {{ s.source }}) != RESET) {
+        {% if s.source == 'USART_IT_RXNE' %}(void)USART_ReceiveData({{ u.instance }});{% else %}USART_ClearITPendingBit({{ u.instance }}, {{ s.source }});{% endif %}
     }
+{%- endfor %}
 }
 {% endif %}
 {% if u.dmaIrqEnabled and u.dmaIrqHandler %}

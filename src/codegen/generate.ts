@@ -220,6 +220,7 @@ export interface UartModel {
   dmaIrqEnabled?: boolean;
   dmaIrqHandler?: string;
   dmaIrqFlag?: string;
+  irqSources?: { source: string; name: string }[];
   nvic: { enabled: boolean; preempt: number; sub: number };
   irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
@@ -455,6 +456,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     const dmaChannel = Number(dmaStream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0);
     return {
       ...buildUart(u),
+      irqSources: (() => {
+        const rows = (cfg?.irqs ?? []).filter((entry) => entry.enabled && entry.source).map((entry) => ({ source: entry.source!, name: entry.name }));
+        if (rows.length === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) rows.push({ source: 'USART_IT_RXNE', name: 'RXNE' });
+        return rows;
+      })(),
       dmaIrqEnabled: Boolean(dmaIrq),
       dmaIrqHandler: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQHandler') : '',
       dmaIrqFlag: dmaStream.startsWith('DMA1') ? `DMA1_IT_TC${dmaChannel}` : `DMA_IT_TCIF${dmaChannel}`,

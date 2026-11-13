@@ -109,7 +109,7 @@ export interface GuiPeripheral {
   constants: { name: string; value: string }[];
   nvic: { enabled: boolean; preempt: number; sub: number };
   dma: DmaRow[];
-  irqs: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
+  irqs: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
 }
 
 export interface RccConfig {
@@ -130,6 +130,7 @@ export interface SysConfig {
 export interface NvicEntry {
   name: string;
   irq: string;
+  source?: string;
   enabled: boolean;
   preempt: number;
   sub: number;
