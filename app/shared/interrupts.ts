@@ -31,6 +31,19 @@ const ADC: IrqSourceSpec[] = [
   { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
 ];
 
+const SDIO: IrqSourceSpec[] = [
+  { source: 'SDIO_IT_CMDREND', label: 'Command response received (CMDREND)' },
+  { source: 'SDIO_IT_CMDSENT', label: 'Command sent (CMDSENT)' },
+  { source: 'SDIO_IT_DATAEND', label: 'Data transfer end (DATAEND)' },
+  { source: 'SDIO_IT_DBCKEND', label: 'Data block end (DBCKEND)' },
+  { source: 'SDIO_IT_TXFIFOHE', label: 'TX FIFO half empty (TXFIFOHE)' },
+  { source: 'SDIO_IT_RXFIFOHF', label: 'RX FIFO half full (RXFIFOHF)' },
+  { source: 'SDIO_IT_CCRCFAIL', label: 'Command response CRC fail (CCRCFAIL)' },
+  { source: 'SDIO_IT_DCRCFAIL', label: 'Data CRC fail (DCRCFAIL)' },
+  { source: 'SDIO_IT_CTIMEOUT', label: 'Command timeout (CTIMEOUT)' },
+  { source: 'SDIO_IT_DTIMEOUT', label: 'Data timeout (DTIMEOUT)' },
+];
+
 const TIM: IrqSourceSpec[] = [
   { source: 'TIM_IT_Update', label: 'Update interrupt' },
   { source: 'TIM_IT_CC1', label: 'Capture/compare 1 interrupt' },
@@ -48,5 +61,6 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   I2C,
   SPI,
   ADC,
+  SDIO,
   TIM,
 };

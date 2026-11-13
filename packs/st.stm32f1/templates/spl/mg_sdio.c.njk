@@ -41,7 +41,9 @@ void MG_SDIO_Init(void)
     sdio.SDIO_ClockDiv = {{ s.params.clockDiv or 0 }}U;
     SDIO_Init(&sdio);
 {% if s.irqEnabled %}
-    SDIO_ITConfig(SDIO_IT_CMDREND, ENABLE);
+{% for src in s.irqSources %}
+    SDIO_ITConfig({{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 {% if s.dma.length %}
     DMA_InitTypeDef dma;
@@ -81,7 +83,11 @@ void MG_SDIO_Init(void)
 {% if s.irqEnabled %}
 void SDIO_IRQHandler(void)
 {
-    SDIO_ClearITPendingBit(SDIO_IT_CMDREND);
+{% for src in s.irqSources %}
+    if (SDIO_GetITStatus({{ src.source }}) != RESET) {
+        SDIO_ClearITPendingBit({{ src.source }});
+    }
+{% endfor %}
 }
 {% endif %}
 void MG_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait)

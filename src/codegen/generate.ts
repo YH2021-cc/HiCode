@@ -132,6 +132,7 @@ interface CanModel {
 interface SdioModel {
   instance: string;
   params: Record<string, unknown>;
+  irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
   pins: UartPinModel[];
@@ -726,6 +727,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       instance,
       params: cfg.params ?? {},
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
       pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {

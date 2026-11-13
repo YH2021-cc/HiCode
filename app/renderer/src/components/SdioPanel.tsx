@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -77,16 +78,18 @@ export default function SdioPanel({
       ],
     });
   };
-  const irqs: NvicEntry[] =
-    peripheral.irqs.length > 0
-      ? peripheral.irqs
-      : IRQS.map((irq) => ({
-          name: `${peripheral.instance} global interrupt`,
-          irq,
-          enabled: false,
-          preempt: 0,
-          sub: 0,
-        }));
+  const legacy = peripheral.irqs.find((entry) => !entry.source);
+  const irqs: NvicEntry[] = (INTERRUPT_SOURCES.SDIO ?? []).map((spec) => {
+    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+    return {
+      name: spec.label,
+      irq: 'SDIO_IRQn',
+      source: spec.source,
+      enabled: saved?.enabled ?? (spec.source === 'SDIO_IT_CMDREND' ? Boolean(legacy?.enabled) : false),
+      preempt: saved?.preempt ?? legacy?.preempt ?? 0,
+      sub: saved?.sub ?? legacy?.sub ?? 0,
+    };
+  });
 
   return (
     <div className="adc-config">
@@ -205,7 +208,7 @@ export default function SdioPanel({
             <span>Sub Priority</span>
           </div>
           {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
@@ -214,7 +217,7 @@ export default function SdioPanel({
                 onChange={(event) =>
                   onConfig(peripheral.instance, {
                     irqs: irqs.map((entry) =>
-                      entry.irq === irq.irq ? { ...entry, enabled: event.target.checked } : entry,
+                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, enabled: event.target.checked } : entry,
                     ),
                   })
                 }
@@ -226,7 +229,7 @@ export default function SdioPanel({
                 onChange={(event) =>
                   onConfig(peripheral.instance, {
                     irqs: irqs.map((entry) =>
-                      entry.irq === irq.irq
+                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq)
                         ? { ...entry, preempt: Number(event.target.value) }
                         : entry,
                     ),
@@ -240,7 +243,7 @@ export default function SdioPanel({
                 onChange={(event) =>
                   onConfig(peripheral.instance, {
                     irqs: irqs.map((entry) =>
-                      entry.irq === irq.irq ? { ...entry, sub: Number(event.target.value) } : entry,
+                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, sub: Number(event.target.value) } : entry,
                     ),
                   })
                 }
