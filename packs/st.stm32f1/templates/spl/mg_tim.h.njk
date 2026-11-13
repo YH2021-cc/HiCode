@@ -2,7 +2,7 @@
 #ifndef MG_TIM_H
 #define MG_TIM_H
 
-{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f10x.h"{% endif %}
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 
 #ifdef __cplusplus
 extern "C" {
