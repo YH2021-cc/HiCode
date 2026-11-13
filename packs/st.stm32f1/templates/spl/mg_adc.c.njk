@@ -107,9 +107,7 @@ void MG_{{ a.instance }}_Init(void)
     DMA_InitTypeDef dma;
 {% for d in a.dma %}
 {% if family == 'STM32F1' %}
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% endif %}
 {% endfor %}
 {% for d in a.dma %}

@@ -46,9 +46,7 @@ void MG_SDIO_Init(void)
 {% if s.dma.length %}
     DMA_InitTypeDef dma;
 {% if family == 'STM32F1' %}
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA2, ENABLE);
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
 {% endif %}
 {% for row in s.dma %}
     DMA_DeInit({{ row.stream|replace(' ', '_') }});

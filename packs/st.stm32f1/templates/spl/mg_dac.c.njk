@@ -84,9 +84,7 @@ void MG_DAC_Init(void)
     DMA_InitTypeDef dma;
 {% for row in d.dma %}
 {% if family == 'STM32F1' %}
-        RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% else %}
-        RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ row.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {% endif %}
 {% endfor %}
 {% for row in d.dma %}

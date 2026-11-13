@@ -262,7 +262,7 @@ export const requestSpec = (request: string, family = 'STM32F4') =>
 /** STM32F1 的 DMA 是通道模型，不是 F4 的 Stream 模型。 */
 export const F1_REQUESTS: DmaRequestSpec[] = [
   { request: 'ADC1', instance: 'ADC1', direction: 'p2m', channel: 1, streams: ['DMA1 Channel1'] },
-  { request: 'ADC3', instance: 'ADC3', direction: 'p2m', channel: 1, streams: ['DMA2 Channel1'] },
+  { request: 'ADC3', instance: 'ADC3', direction: 'p2m', channel: 5, streams: ['DMA2 Channel5'] },
   { request: 'USART1_RX', instance: 'USART1', direction: 'p2m', channel: 5, streams: ['DMA1 Channel5'] },
   { request: 'USART1_TX', instance: 'USART1', direction: 'm2p', channel: 4, streams: ['DMA1 Channel4'] },
   { request: 'USART2_RX', instance: 'USART2', direction: 'p2m', channel: 6, streams: ['DMA1 Channel6'] },
@@ -313,8 +313,8 @@ export const F1_REQUESTS: DmaRequestSpec[] = [
   { request: 'TIM5_CH4', instance: 'TIM5', direction: 'p2m', channel: 1, streams: ['DMA2 Channel1'] },
   { request: 'TIM5_TRIG', instance: 'TIM5', direction: 'p2m', channel: 1, streams: ['DMA2 Channel1'] },
   { request: 'TIM5_UP', instance: 'TIM5', direction: 'p2m', channel: 2, streams: ['DMA2 Channel2'] },
-  { request: 'TIM6_UP', instance: 'TIM6', direction: 'p2m', channel: 3, streams: ['DMA2 Channel3', 'DMA1 Channel3'] },
-  { request: 'TIM7_UP', instance: 'TIM7', direction: 'p2m', channel: 4, streams: ['DMA2 Channel4', 'DMA1 Channel4'] },
+  { request: 'TIM6_UP', instance: 'TIM6', direction: 'p2m', channel: 3, streams: ['DMA2 Channel3'] },
+  { request: 'TIM7_UP', instance: 'TIM7', direction: 'p2m', channel: 4, streams: ['DMA2 Channel4'] },
   { request: 'TIM8_CH1', instance: 'TIM8', direction: 'p2m', channel: 3, streams: ['DMA2 Channel3'] },
   { request: 'TIM8_CH2', instance: 'TIM8', direction: 'p2m', channel: 5, streams: ['DMA2 Channel5'] },
   { request: 'TIM8_CH3', instance: 'TIM8', direction: 'p2m', channel: 1, streams: ['DMA2 Channel1'] },
@@ -330,8 +330,8 @@ export const F1_REQUESTS: DmaRequestSpec[] = [
   { request: 'TIM16_CH1', instance: 'TIM16', direction: 'p2m', channel: 6, streams: ['DMA1 Channel6'] },
   { request: 'TIM17_UP', instance: 'TIM17', direction: 'p2m', channel: 7, streams: ['DMA1 Channel7'] },
   { request: 'TIM17_CH1', instance: 'TIM17', direction: 'p2m', channel: 7, streams: ['DMA1 Channel7'] },
-  { request: 'SDIO_RX', instance: 'SDIO', direction: 'p2m', channel: 3, streams: ['DMA2 Channel3'] },
-  { request: 'SDIO_TX', instance: 'SDIO', direction: 'm2p', channel: 3, streams: ['DMA2 Channel3'] },
+  { request: 'SDIO_RX', instance: 'SDIO', direction: 'p2m', channel: 4, streams: ['DMA2 Channel4'] },
+  { request: 'SDIO_TX', instance: 'SDIO', direction: 'm2p', channel: 4, streams: ['DMA2 Channel4'] },
 ];
 
 export const requestsForInstance = (instance: string, family = 'STM32F4') =>

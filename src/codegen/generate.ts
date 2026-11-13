@@ -164,8 +164,14 @@ interface TimerModel {
   enabledChannels: number[];
   advanced: boolean;
   pins: UartPinModel[];
+  ports: string[];
   params: Record<string, unknown>;
   dma: { request: string; channel: string; stream: string; direction: string; priority: string }[];
+  irq: string;
+  dmaIrq?: string;
+  dmaIrqEnabled?: boolean;
+  dmaIrqHandler?: string;
+  dmaIrqFlag?: string;
   irqEnabled: boolean;
   irqHandler: string;
   emitHandler: boolean;
@@ -838,8 +844,19 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
         }));
+      const dmaIrq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
+      const dmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
+      const dmaMatch = dmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
+      const dmaNumber = Number(dmaMatch?.[3] ?? 0);
+      const dmaIrqHandler = dmaMatch
+        ? dmaMatch[2] === 'Stream'
+          ? `${dmaMatch[1]}_Stream${dmaNumber}_IRQHandler`
+          : `${dmaMatch[1]}_Channel${dmaNumber}_IRQHandler`
+        : '';
+      const dmaIrqFlag = dmaMatch?.[2] === 'Stream' ? `DMA_IT_TCIF${dmaNumber}` : dmaMatch ? `${dmaMatch[1]}_IT_TC${dmaNumber}` : '';
       return {
         instance,
+        ports: [...new Set(pins.map((pin) => pin.port))],
         bus: (dev?.bus === 'APB2' ? 'APB2' : 'APB1') as 'APB1' | 'APB2',
         afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
         channels,
@@ -849,7 +866,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,
-        irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+        irq: timerIrqHandler(instance, r.device.family, r.device.id.split('/')[1] ?? '', r.device.memory.flash).replace('_IRQHandler', '_IRQn'),
+        dmaIrq: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQn') : '',
+        dmaIrqEnabled: Boolean(dmaIrq),
+        dmaIrqHandler,
+        dmaIrqFlag,
+        irqEnabled: Boolean(params.updateInterrupt || cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         irqHandler: timerIrqHandler(
           instance,
           r.device.family,
@@ -935,6 +957,17 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         sub: irq.sub,
       });
     }
+  }
+  for (const timer of timers) {
+    if (timer.dmaIrqEnabled && timer.dmaIrq) {
+      peripheralIrqs.set(timer.dmaIrq, { irq: timer.dmaIrq, preempt: 0, sub: 0 });
+    }
+    if (!timer.irqEnabled) continue;
+    peripheralIrqs.set(timer.irq, {
+      irq: timer.irq,
+      preempt: Number(timer.params.updatePreempt) || 0,
+      sub: Number(timer.params.updateSub) || 0,
+    });
   }
   const nvic: NvicModel = {
     group: r.file.nvic?.priorityGroup ?? 4,

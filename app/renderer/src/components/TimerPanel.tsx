@@ -347,13 +347,17 @@ export default function TimerPanel({
             <span className="uart-label">Counter Mode</span>
             <Dropdown
               value={String(params.counterMode)}
-              options={[
-                { value: 'up', label: 'Up' },
-                { value: 'down', label: 'Down' },
-                { value: 'center1', label: 'Center Aligned Mode 1' },
-                { value: 'center2', label: 'Center Aligned Mode 2' },
-                { value: 'center3', label: 'Center Aligned Mode 3' },
-              ]}
+              options={
+                kind === 'basic'
+                  ? [{ value: 'up', label: 'Up' }]
+                  : [
+                      { value: 'up', label: 'Up' },
+                      { value: 'down', label: 'Down' },
+                      { value: 'center1', label: 'Center Aligned Mode 1' },
+                      { value: 'center2', label: 'Center Aligned Mode 2' },
+                      { value: 'center3', label: 'Center Aligned Mode 3' },
+                    ]
+              }
               disabled={!enabled}
               onChange={(value) => setValue('counterMode', value)}
             />
@@ -396,6 +400,7 @@ export default function TimerPanel({
               />
             </div>
           )}
+          {kind !== 'basic' && (
           <div className="watchdog-row">
             <span className="uart-label">Auto-reload Preload</span>
             <div className="uart-control">
@@ -407,6 +412,7 @@ export default function TimerPanel({
               />
             </div>
           </div>
+          )}
           {kind !== 'basic' && (
             <div className="watchdog-row">
               <span className="uart-label">One Pulse Mode</span>
@@ -420,32 +426,27 @@ export default function TimerPanel({
               </div>
             </div>
           )}
-          <div className="watchdog-row">
-            <span className="uart-label">Trigger Output (TRGO)</span>
-            <Dropdown
-              value={String(params.triggerOutput)}
-              options={
-                kind === 'basic'
-                  ? [
-                      { value: 'reset', label: 'Reset' },
-                      { value: 'enable', label: 'Enable' },
-                      { value: 'update', label: 'Update Event' },
-                    ]
-                  : [
-                      { value: 'reset', label: 'Reset' },
-                      { value: 'enable', label: 'Enable' },
-                      { value: 'update', label: 'Update Event' },
-                      { value: 'oc1', label: 'Compare Pulse OC1' },
-                      { value: 'oc1ref', label: 'OC1REF' },
-                      { value: 'oc2ref', label: 'OC2REF' },
-                      { value: 'oc3ref', label: 'OC3REF' },
-                      { value: 'oc4ref', label: 'OC4REF' },
-                    ]
-              }
-              disabled={!enabled}
-              onChange={(value) => setValue('triggerOutput', value)}
-            />
-          </div>
+          {kind !== 'basic' && (
+            <div className="watchdog-row">
+              <span className="uart-label">Trigger Output (TRGO)</span>
+              <Dropdown
+                value={String(params.triggerOutput)}
+                options={[
+                  { value: 'reset', label: 'Reset' },
+                  { value: 'enable', label: 'Enable' },
+                  { value: 'update', label: 'Update Event' },
+                  { value: 'oc1', label: 'Compare Pulse OC1' },
+                  { value: 'oc1ref', label: 'OC1REF' },
+                  { value: 'oc2ref', label: 'OC2REF' },
+                  { value: 'oc3ref', label: 'OC3REF' },
+                  { value: 'oc4ref', label: 'OC4REF' },
+                ]}
+                disabled={!enabled}
+                onChange={(value) => setValue('triggerOutput', value)}
+              />
+            </div>
+          )}
+
           {kind !== 'basic' && (
             <div className="watchdog-row">
               <span className="uart-label">Master/Slave Mode</span>

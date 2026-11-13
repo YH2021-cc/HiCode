@@ -107,6 +107,22 @@ void {{ t.irqHandler }}(void)
     if (TIM_GetITStatus({{ t.instance }}, TIM_IT_Update) != RESET) {
         TIM_ClearITPendingBit({{ t.instance }}, TIM_IT_Update);
     }
+{% if t.clearDacUnderrun %}
+    if (DAC_GetITStatus(DAC_Channel_1, DAC_IT_DMAUDR) != RESET) {
+        DAC_ClearITPendingBit(DAC_Channel_1, DAC_IT_DMAUDR);
+    }
+    if (DAC_GetITStatus(DAC_Channel_2, DAC_IT_DMAUDR) != RESET) {
+        DAC_ClearITPendingBit(DAC_Channel_2, DAC_IT_DMAUDR);
+    }
+{% endif %}
+}
+{% endif %}
+{% if t.dmaIrqEnabled and t.dmaIrqHandler %}
+void {{ t.dmaIrqHandler }}(void)
+{
+    if (DMA_GetITStatus({{ t.dmaIrqFlag }}) != RESET) {
+        DMA_ClearITPendingBit({{ t.dmaIrqFlag }});
+    }
 }
 {% endif %}
 {%- endfor %}

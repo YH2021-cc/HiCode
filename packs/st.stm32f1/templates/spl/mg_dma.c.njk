@@ -2,6 +2,9 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_dma.h"
 
+/* MG_DMA_Init 只负责使能工程实际使用的 DMA 控制器时钟；
+ * 各外设文件负责自己的 DMA 通道/Stream 配置。 */
+
 void MG_DMA_Init(void)
 {
 {% if family == 'STM32F1' %}

@@ -69,7 +69,6 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {%- if u.dma.length %}
     DMA_InitTypeDef dma;
 {%- for d in u.dma %}
-        RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA{{ d.stream.split(' ')[0].replace('DMA', '') }}, ENABLE);
 {%- endfor %}
 {%- for d in u.dma %}
         DMA_DeInit({{ d.stream|replace(' ', '_') }});
