@@ -31,6 +31,12 @@ const ADC: IrqSourceSpec[] = [
   { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
 ];
 
+const RTC: IrqSourceSpec[] = [
+  { source: 'RTC_IT_ALR', label: 'Alarm interrupt (ALR)' },
+  { source: 'RTC_IT_SEC', label: 'Second interrupt (SEC)' },
+  { source: 'RTC_IT_OW', label: 'Overflow interrupt (OW)' },
+];
+
 const CAN: IrqSourceSpec[] = [
   { source: 'CAN_IT_TME', label: 'Transmit mailbox empty (TME)' },
   { source: 'CAN_IT_FMP0', label: 'FIFO 0 message pending (FMP0)' },
@@ -83,6 +89,7 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   SPI,
   ADC,
   CAN,
+  RTC,
   DAC,
   SDIO,
   TIM,

@@ -144,6 +144,7 @@ interface SdioModel {
 interface RtcModel {
   params: Record<string, unknown>;
   irqEnabled: boolean;
+  irqSources: { source: string; irq: string; preempt: number; sub: number }[];
 }
 
 interface WdgModel {
@@ -766,9 +767,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     rtcConfig?.mode === 'Enabled'
       ? {
           params: rtcConfig.params ?? {},
-          irqEnabled: Boolean(
-            rtcConfig.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA')),
-          ),
+          irqEnabled: Boolean(rtcConfig.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+          irqSources: (rtcConfig.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, irq: irq.irq, preempt: irq.preempt, sub: irq.sub })),
         }
       : undefined;
 
@@ -1030,6 +1030,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       sub: Number(timer.params.updateSub) || 0,
     });
   }
+  if (rtc) {
+    for (const source of rtc.irqSources) {
+      peripheralIrqs.set(source.irq, { irq: source.irq, preempt: source.preempt, sub: source.sub });
+    }
+  }
+
   const nvic: NvicModel = {
     group: r.file.nvic?.priorityGroup ?? 4,
     forceDma,

@@ -22,6 +22,9 @@ void MG_RTC_Init(void)
     RTC_WaitForLastTask();
     RTC_ITConfig(RTC_IT_ALR, ENABLE);
 {% endif %}
+{% for src in rtc.irqSources %}
+    RTC_ITConfig({{ src.source }}, ENABLE);
+{% endfor %}
 {% else %}
     RTC_InitTypeDef init;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
@@ -55,6 +58,11 @@ void MG_RTC_Init(void)
 void RTCAlarm_IRQHandler(void)
 {
     RTC_ClearITPendingBit(RTC_IT_ALR);
+}
+void RTC_IRQHandler(void)
+{
+    RTC_ClearITPendingBit(RTC_IT_SEC);
+    RTC_ClearITPendingBit(RTC_IT_OW);
 }
 {% else %}
 void RTC_Alarm_IRQHandler(void)

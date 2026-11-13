@@ -877,6 +877,8 @@ export default function PinoutTab({
                   config={state.objectConfigs.RTC}
                   family={family}
                   onPeripheral={onPeripheral}
+                  onConfig={onConfig}
+                  irqs={state.peripherals.find((p) => p.instance === 'RTC')?.irqs ?? []}
                 />
               ) : ['GPIO', 'DMA', 'NVIC', 'IWDG', 'EXTI', 'Debug', 'WWDG'].includes(selection.id) ||
                 selection.id.startsWith('ADC') ||

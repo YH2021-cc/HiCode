@@ -1,9 +1,13 @@
 import Dropdown from './Dropdown';
+import type { NvicEntry } from '../../../shared/types';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 
 interface Props {
   config?: { mode?: string; params?: Record<string, unknown> };
   family?: string;
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
+  onConfig?: (instance: string, patch: { irqs?: NvicEntry[] }) => void | Promise<void>;
+  irqs?: NvicEntry[];
 }
 
 const DEFAULTS: Record<string, unknown> = {
@@ -245,7 +249,7 @@ function AlarmFields({
   );
 }
 
-export default function RtcPanel({ config, family, onPeripheral }: Props) {
+export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs = [] }: Props) {
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
@@ -257,6 +261,14 @@ export default function RtcPanel({ config, family, onPeripheral }: Props) {
     if (!Number.isFinite(parsed)) return;
     setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
   };
+
+  const rtcIrqs: NvicEntry[] = (INTERRUPT_SOURCES.RTC ?? []).map((spec) => {
+    const irq = isF1
+      ? spec.source === 'RTC_IT_ALR' ? 'RTCAlarm_IRQn' : 'RTC_IRQn'
+      : 'RTC_Alarm_IRQn';
+    const saved = irqs.find((entry) => entry.source === spec.source);
+    return { name: spec.label, irq, source: spec.source, enabled: Boolean(saved?.enabled), preempt: saved?.preempt ?? 0, sub: saved?.sub ?? 0 };
+  });
 
   return (
     <div className="adc-config">
@@ -738,6 +750,23 @@ export default function RtcPanel({ config, family, onPeripheral }: Props) {
       </div>
         </>
       )}
+      <div className="adc-group-title">NVIC Settings</div>
+      <div className="nvic-table">
+        <div className="nvic-head">
+          <span>NVIC Interrupt Table</span>
+          <span>Enable</span>
+          <span>Preemption Priority</span>
+          <span>Sub Priority</span>
+        </div>
+        {rtcIrqs.map((irq) => (
+          <div className="nvic-row" key={irq.source ?? irq.irq}>
+            <span>{irq.name}</span>
+            <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, enabled: event.target.checked } : row) })} />
+            <input type="text" value={irq.preempt} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, preempt: Number(event.target.value) } : row) })} />
+            <input type="text" value={irq.sub} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, sub: Number(event.target.value) } : row) })} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
