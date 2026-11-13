@@ -817,7 +817,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           ? 0
           : number === 1 || number === 8
             ? 4
-            : number === 9 || number === 12
+            : number === 9 || number === 12 || number === 15
               ? 2
               : number >= 10
                 ? 1
