@@ -92,7 +92,9 @@ void MG_{{ a.instance }}_Init(void)
     ADC_AnalogWatchdogCmd({{ a.instance }}, ADC_AnalogWatchdog_SingleRegEnable);
 {% endif %}
 {% if a.irqEnabled %}
-    ADC_ITConfig({{ a.instance }}, ADC_IT_EOC, ENABLE);
+{% for src in a.irqSources %}
+    ADC_ITConfig({{ a.instance }}, {{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 {% if a.dma.length %}
     DMA_InitTypeDef dma;
@@ -151,10 +153,12 @@ void MG_{{ a.instance }}_Init(void)
 {% if a.irqEnabled %}
 void {{ a.irqHandler }}(void)
 {
-    if (ADC_GetITStatus({{ a.instance }}, ADC_IT_EOC) != RESET) {
-        (void)ADC_GetConversionValue({{ a.instance }});
-        ADC_ClearITPendingBit({{ a.instance }}, ADC_IT_EOC);
+{% for src in a.irqSources %}
+    if (ADC_GetITStatus({{ a.instance }}, {{ src.source }}) != RESET) {
+        {% if src.source == 'ADC_IT_EOC' %}(void)ADC_GetConversionValue({{ a.instance }});{% endif %}
+        ADC_ClearITPendingBit({{ a.instance }}, {{ src.source }});
     }
+{% endfor %}
 }
 {% endif %}
 {% if a.dmaIrqEnabled and a.dmaHandler %}

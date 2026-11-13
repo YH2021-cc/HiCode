@@ -101,16 +101,20 @@ void MG_{{ t.instance }}_Init(void)
     TIM_CtrlPWMOutputs({{ t.instance }}, ENABLE);
 {%- endif %}
 {%- if t.irqEnabled %}
-    TIM_ITConfig({{ t.instance }}, TIM_IT_Update, ENABLE);
+{%- for src in t.irqSources %}
+    TIM_ITConfig({{ t.instance }}, {{ src.source }}, ENABLE);
+{%- endfor %}
 {%- endif %}
     TIM_Cmd({{ t.instance }}, ENABLE);
 }
 {% if t.irqEnabled %}
 void {{ t.irqHandler }}(void)
 {
-    if (TIM_GetITStatus({{ t.instance }}, TIM_IT_Update) != RESET) {
-        TIM_ClearITPendingBit({{ t.instance }}, TIM_IT_Update);
+{%- for src in t.irqSources %}
+    if (TIM_GetITStatus({{ t.instance }}, {{ src.source }}) != RESET) {
+        TIM_ClearITPendingBit({{ t.instance }}, {{ src.source }});
     }
+{%- endfor %}
 {% if t.clearDacUnderrun %}
     if (DAC_GetITStatus(DAC_Channel_1, DAC_IT_DMAUDR) != RESET) {
         DAC_ClearITPendingBit(DAC_Channel_1, DAC_IT_DMAUDR);

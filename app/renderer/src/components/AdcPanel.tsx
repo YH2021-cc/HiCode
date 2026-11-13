@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { ADC_CHANNEL_PINS } from '../../../shared/adc';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface AdcChannel {
@@ -346,29 +347,26 @@ export default function AdcPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const irqs: NvicEntry[] =
-    (peripheral.irqs.length > 0
-      ? peripheral.irqs
-      : [
-          {
-            name: 'ADC global interrupt',
-            irq: family?.startsWith('STM32F1') ? 'ADC1_2_IRQn' : 'ADC_IRQn',
-            enabled: false,
-            preempt: 0,
-            sub: 0,
-          },
-        ]
-    ).filter(
-      (entry) =>
-        !(
-          family?.startsWith('STM32F1') &&
-          entry.irq.startsWith('DMA') &&
-          !entry.irq.includes('Channel')
-        ),
-    );
+  const adcIrq = family?.startsWith('STM32F1')
+    ? peripheral.instance === 'ADC3' ? 'ADC3_IRQn' : 'ADC1_2_IRQn'
+    : 'ADC_IRQn';
+  const legacyAdc = peripheral.irqs.find((entry) => entry.irq === adcIrq && !entry.source);
+  const adcSourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES.ADC ?? []).map((spec) => {
+    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+    return {
+      name: spec.label,
+      irq: adcIrq,
+      source: spec.source,
+      enabled: saved?.enabled ?? (spec.source === 'ADC_IT_EOC' ? Boolean(legacyAdc?.enabled) : false),
+      preempt: saved?.preempt ?? legacyAdc?.preempt ?? 0,
+      sub: saved?.sub ?? legacyAdc?.sub ?? 0,
+    };
+  });
+  const dmaIrqs = peripheral.irqs.filter((entry) => entry.irq.startsWith('DMA'));
+  const irqs: NvicEntry[] = [...adcSourceIrqs, ...dmaIrqs];
 
   const updateIrq = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
-    const next = irqs.map((entry) => (entry.irq === irq.irq ? { ...entry, ...patch } : entry));
+    const next = irqs.map((entry) => ((entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, ...patch } : entry));
     onConfig(peripheral.instance, { irqs: next });
   };
 
@@ -844,7 +842,7 @@ export default function AdcPanel({
             <span>Sub Priority</span>
           </div>
           {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"

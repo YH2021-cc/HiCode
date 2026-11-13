@@ -25,9 +25,28 @@ const SPI: IrqSourceSpec[] = [
   { source: 'SPI_I2S_IT_ERR', label: 'Error interrupt (ERR)' },
 ];
 
+const ADC: IrqSourceSpec[] = [
+  { source: 'ADC_IT_EOC', label: 'End of conversion (EOC)' },
+  { source: 'ADC_IT_JEOC', label: 'Injected end of conversion (JEOC)' },
+  { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
+];
+
+const TIM: IrqSourceSpec[] = [
+  { source: 'TIM_IT_Update', label: 'Update interrupt' },
+  { source: 'TIM_IT_CC1', label: 'Capture/compare 1 interrupt' },
+  { source: 'TIM_IT_CC2', label: 'Capture/compare 2 interrupt' },
+  { source: 'TIM_IT_CC3', label: 'Capture/compare 3 interrupt' },
+  { source: 'TIM_IT_CC4', label: 'Capture/compare 4 interrupt' },
+  { source: 'TIM_IT_Trigger', label: 'Trigger interrupt' },
+  { source: 'TIM_IT_COM', label: 'Commutation interrupt' },
+  { source: 'TIM_IT_Break', label: 'Break interrupt' },
+];
+
 export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   USART,
   UART: USART,
   I2C,
   SPI,
+  ADC,
+  TIM,
 };

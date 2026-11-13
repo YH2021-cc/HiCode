@@ -75,6 +75,7 @@ interface AdcModel {
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string; buffer: string; bufferSize: number }[];
   irqEnabled: boolean;
   dmaIrqEnabled: boolean;
+  irqSources?: { source: string; name: string }[];
   ports: string[];
   dmaHandler: string;
   dmaFlag: string;
@@ -168,6 +169,7 @@ interface TimerModel {
   pins: UartPinModel[];
   ports: string[];
   params: Record<string, unknown>;
+  irqSources?: { source: string; name: string }[];
   dma: { request: string; channel: string; stream: string; direction: string; priority: string }[];
   irq: string;
   dmaIrq?: string;
@@ -534,6 +536,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           : [{ channel: '0', samplingTime: '3' }],
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
+        irqSources: (() => {
+          const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
+          if (rows.length === 0 && cfg.irqs?.some((irq) => irq.enabled && !irq.source)) rows.push({ source: 'ADC_IT_EOC', name: 'EOC' });
+          return rows;
+        })(),
         dmaHandler: adcDmaHandler,
         dmaFlag: adcDmaFlag,
         ports: [...new Set(adcPins.map((pin) => pin.port))],
@@ -879,6 +886,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
         }));
+      const irqSources = (cfg.irqs ?? []).filter((entry) => entry.enabled && entry.source).map((entry) => ({ source: entry.source!, name: entry.name }));
+      if (irqSources.length === 0 && (params.updateInterrupt || cfg.irqs?.some((entry) => entry.enabled && !entry.source))) irqSources.push({ source: 'TIM_IT_Update', name: 'Update interrupt' });
       const dmaIrq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
       const dmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
       const dmaMatch = dmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
@@ -901,6 +910,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,
+        irqSources,
         irq: timerIrqHandler(instance, r.device.family, r.device.id.split('/')[1] ?? '', r.device.memory.flash).replace('_IRQHandler', '_IRQn'),
         dmaIrq: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQn') : '',
         dmaIrqEnabled: Boolean(dmaIrq),

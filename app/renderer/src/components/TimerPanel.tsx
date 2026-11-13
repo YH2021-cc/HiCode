@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import {
   DMA_DEFAULTS,
   directionLabel,
@@ -15,7 +16,7 @@ interface Props {
   peripheral?: GuiPeripheral;
   pins?: GuiPin[];
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
-  onConfig?: (instance: string, patch: { dma?: DmaRow[] }) => void | Promise<void>;
+  onConfig?: (instance: string, patch: { dma?: DmaRow[]; irqs?: NvicEntry[] }) => void | Promise<void>;
   onAssignMany?: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
   onPinConfig?: (
     pin: string,
@@ -151,6 +152,26 @@ export default function TimerPanel({
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const { kind, channels } = timerInfo(id);
   const dmaRows = peripheral?.dma ?? [];
+  const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id + '_IRQn';
+  const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
+    const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
+    if (cc) return Number(cc[1]) <= channels;
+    if (spec.source === 'TIM_IT_COM' || spec.source === 'TIM_IT_Break') return kind === 'advanced';
+    return true;
+  });
+  const timerIrqs: NvicEntry[] = timerSources.map((spec) => {
+    const saved = peripheral?.irqs.find((entry) => entry.source === spec.source);
+    const legacy = spec.source === 'TIM_IT_Update' ? peripheral?.irqs.find((entry) => !entry.source) : undefined;
+    return {
+      name: spec.label,
+      irq: timerIrq,
+      source: spec.source,
+      enabled: saved?.enabled ?? (spec.source === 'TIM_IT_Update' ? Boolean(params.updateInterrupt || legacy?.enabled) : false),
+      preempt: saved?.preempt ?? legacy?.preempt ?? (Number(params.updatePreempt) || 0),
+      sub: saved?.sub ?? legacy?.sub ?? (Number(params.updateSub) || 0),
+    };
+  });
+
   const dmaRequests = requestsForInstance(id, family);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
     const channelMatch = /^TIM\d+_CH(\d)$/.exec(spec.request);
@@ -893,27 +914,39 @@ export default function TimerPanel({
             <span>Preemption Priority</span>
             <span>Sub Priority</span>
           </div>
-          <div className="nvic-row">
-            <span>{id} update interrupt</span>
-            <input
-              type="checkbox"
-              checked={Boolean(params.updateInterrupt)}
-              disabled={!enabled}
-              onChange={(event) => setValue('updateInterrupt', event.target.checked)}
-            />
-            <input
-              type="text"
-              value={Number(params.updatePreempt)}
-              disabled={!enabled}
-              onChange={(event) => setNumber('updatePreempt', event.target.value, 0, 15)}
-            />
-            <input
-              type="text"
-              value={Number(params.updateSub)}
-              disabled={!enabled}
-              onChange={(event) => setNumber('updateSub', event.target.value, 0, 15)}
-            />
-          </div>
+          {timerIrqs.map((irq) => (
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
+              <span>{irq.name}</span>
+              <input
+                type="checkbox"
+                checked={irq.enabled}
+                disabled={!enabled}
+                onChange={(event) => {
+                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, enabled: event.target.checked } : row);
+                  void onConfig?.(id, { irqs: next });
+                  if (irq.source === 'TIM_IT_Update') setValue('updateInterrupt', event.target.checked);
+                }}
+              />
+              <input
+                type="text"
+                value={irq.preempt}
+                disabled={!enabled}
+                onChange={(event) => {
+                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, preempt: Number(event.target.value) } : row);
+                  void onConfig?.(id, { irqs: next });
+                }}
+              />
+              <input
+                type="text"
+                value={irq.sub}
+                disabled={!enabled}
+                onChange={(event) => {
+                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, sub: Number(event.target.value) } : row);
+                  void onConfig?.(id, { irqs: next });
+                }}
+              />
+            </div>
+          ))}
         </div>
       )}
       {tab === 'dma' && (
