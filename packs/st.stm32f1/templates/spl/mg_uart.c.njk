@@ -53,8 +53,8 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {%- endif %}
 
 {%- if u.irqEnabled %}
-{%- for g in u.irqGroups %}
-    {{ u.instance }}->{{ g.register }} |= {{ g.mask }};
+{%- for s in u.irqSources %}
+    USART_ITConfig({{ u.instance }}, {{ s.source }}, ENABLE);
 {%- endfor %}
 {%- endif %}
     USART_Cmd({{ u.instance }}, ENABLE);
