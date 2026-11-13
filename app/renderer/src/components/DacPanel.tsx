@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -299,6 +300,20 @@ export default function DacPanel({
   const dacIrqs = peripheral.irqs.filter(
     (entry) => entry.irq !== 'EXTI9_5_IRQn' || Boolean(params.externalTrigger),
   );
+  const dacSource = peripheral.irqs.find((entry) => entry.source === 'DAC_IT_DMAUDR');
+  if (enabled) {
+    const existing = dacIrqs.find((entry) => entry.source === 'DAC_IT_DMAUDR');
+    if (!existing) {
+      dacIrqs.unshift({
+        name: 'DMA underrun error (DMAUDR)',
+        irq: 'TIM6_DAC_IRQn',
+        source: 'DAC_IT_DMAUDR',
+        enabled: Boolean(dacSource?.enabled),
+        preempt: dacSource?.preempt ?? 0,
+        sub: dacSource?.sub ?? 0,
+      });
+    }
+  }
   if (enabled && !dacIrqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
     dacIrqs.unshift({
       name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
@@ -322,7 +337,7 @@ export default function DacPanel({
   }
 
   const updateIrq = (irq: string, patch: Partial<{ enabled: boolean; preempt: number; sub: number }>) => {
-    const next = dacIrqs.map((entry) => (entry.irq === irq ? { ...entry, ...patch } : entry));
+    const next = dacIrqs.map((entry) => ((entry.source ?? entry.irq) === irq ? { ...entry, ...patch } : entry));
     if (irq === 'EXTI9_5_IRQn') {
       if (patch.enabled !== undefined) setValue('extiInterrupt', patch.enabled);
       if (patch.preempt !== undefined) setValue('extiPreempt', patch.preempt);
@@ -835,25 +850,25 @@ export default function DacPanel({
             <span>Sub Priority</span>
           </div>
           {dacIrqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { enabled: event.target.checked })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { preempt: Number(event.target.value) })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { preempt: Number(event.target.value) })}
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { sub: Number(event.target.value) })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { sub: Number(event.target.value) })}
               />
             </div>
           ))}

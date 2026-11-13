@@ -87,6 +87,7 @@ interface AdcModel {
 interface DacModel {
   instance: string;
   params: Record<string, unknown>;
+  irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqHandler?: string;
   emitHandler?: boolean;
@@ -577,13 +578,14 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => {
       const f100 = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100');
       const tim6Enabled = r.file.peripherals?.TIM6?.mode === 'Enabled';
-      const irqHandler =
-        !r.device.family.startsWith('STM32F1') || f100 ? 'TIM6_DAC_IRQHandler' : undefined;
+      const irqHandler = 'TIM6_DAC_IRQHandler';
+      const irqSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
       return {
       instance,
       params: cfg.params ?? {},
+      irqSources,
       irqHandler,
-      emitHandler: Boolean(irqHandler) && !(f100 && tim6Enabled),
+      emitHandler: (Boolean(irqHandler) && !(f100 && tim6Enabled)) || (irqSources.length > 0 && !tim6Enabled),
       pins: r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {

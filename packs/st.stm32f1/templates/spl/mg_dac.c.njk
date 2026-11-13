@@ -64,8 +64,10 @@ void MG_DAC_Init(void)
     dac.DAC_OutputBuffer = {% if d.params.out1Buffer == false %}DAC_OutputBuffer_Disable{% else %}DAC_OutputBuffer_Enable{% endif %};
     DAC_Init(DAC_Channel_1, &dac);
     DAC_Cmd(DAC_Channel_1, ENABLE);
-{% if d.params.out1Underrun and d.irqHandler %}
-    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);
+{% if d.irqSources.length %}
+{% for src in d.irqSources %}
+    DAC_ITConfig(DAC_Channel_1, {{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 {% endif %}
 {% if d.params.out2 %}
@@ -76,8 +78,10 @@ void MG_DAC_Init(void)
     dac.DAC_OutputBuffer = {% if d.params.out2Buffer == false %}DAC_OutputBuffer_Disable{% else %}DAC_OutputBuffer_Enable{% endif %};
     DAC_Init(DAC_Channel_2, &dac);
     DAC_Cmd(DAC_Channel_2, ENABLE);
-{% if d.params.out2Underrun and d.irqHandler %}
-    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);
+{% if d.irqSources.length %}
+{% for src in d.irqSources %}
+    DAC_ITConfig(DAC_Channel_2, {{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
 {% endif %}
 {% if d.dma.length %}
