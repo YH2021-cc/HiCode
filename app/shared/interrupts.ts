@@ -31,6 +31,10 @@ const ADC: IrqSourceSpec[] = [
   { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
 ];
 
+const DAC: IrqSourceSpec[] = [
+  { source: 'DAC_IT_DMAUDR', label: 'DMA underrun error (DMAUDR)' },
+];
+
 const SDIO: IrqSourceSpec[] = [
   { source: 'SDIO_IT_CMDREND', label: 'Command response received (CMDREND)' },
   { source: 'SDIO_IT_CMDSENT', label: 'Command sent (CMDSENT)' },
@@ -61,6 +65,7 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   I2C,
   SPI,
   ADC,
+  DAC,
   SDIO,
   TIM,
 };
