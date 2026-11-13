@@ -1,7 +1,8 @@
 /* MGCODE generated file: Core/Src/mg_tim.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"
-#include "stm32f10x_dac.h"
-#include "stm32f10x_dma.h"{% else %}#include "stm32f4xx.h"{% endif %}
+{% if hasTimerDac %}#include "stm32f10x_dac.h"
+{% endif %}{% if hasTimerDma %}#include "stm32f10x_dma.h"
+{% endif %}{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
 
 {%- for t in timers %}

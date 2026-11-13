@@ -279,6 +279,8 @@ export interface CodegenModel {
   led?: GpioModel;
   uarts: UartModel[];
   timers: TimerModel[];
+  hasTimerDma: boolean;
+  hasTimerDac: boolean;
   adcs: AdcModel[];
   dacs: DacModel[];
   spis: SpiModel[];
@@ -1235,6 +1237,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     crc,
     fsmcs,
     timers,
+    hasTimerDma: timers.some((timer) => timer.dma.length > 0),
+    hasTimerDac: timers.some((timer) => Boolean(timer.clearDacUnderrun)),
     family: r.device.family,
     startupFile,
     deviceDefine,
