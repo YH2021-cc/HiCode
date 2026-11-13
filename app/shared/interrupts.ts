@@ -13,7 +13,21 @@ const USART: IrqSourceSpec[] = [
   { source: 'USART_IT_CTS', label: 'CTS change (CTS)' },
 ];
 
+const I2C: IrqSourceSpec[] = [
+  { source: 'I2C_IT_EVT', label: 'Event interrupt (EVT)' },
+  { source: 'I2C_IT_BUF', label: 'Buffer interrupt (BUF)' },
+  { source: 'I2C_IT_ERR', label: 'Error interrupt (ERR)' },
+];
+
+const SPI: IrqSourceSpec[] = [
+  { source: 'SPI_I2S_IT_RXNE', label: 'Receive buffer not empty (RXNE)' },
+  { source: 'SPI_I2S_IT_TXE', label: 'Transmit buffer empty (TXE)' },
+  { source: 'SPI_I2S_IT_ERR', label: 'Error interrupt (ERR)' },
+];
+
 export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   USART,
   UART: USART,
+  I2C,
+  SPI,
 };

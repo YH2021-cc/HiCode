@@ -61,7 +61,9 @@ void MG_{{ i.instance }}_Init(void)
     I2C_GeneralCallCmd({{ i.instance }}, ENABLE);
 {% endif %}
 {% if i.irqEnabled %}
-    I2C_ITConfig({{ i.instance }}, I2C_IT_EVT | I2C_IT_ERR, ENABLE);
+{% for s in i.irqSources %}
+    I2C_ITConfig({{ i.instance }}, {{ s.source }}, ENABLE);
+{% endfor %}
 {% endif %}
     I2C_Cmd({{ i.instance }}, ENABLE);
 {%- if i.dma.length %}

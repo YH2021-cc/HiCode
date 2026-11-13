@@ -96,6 +96,7 @@ interface SpiModel {
   instance: string;
   params: Record<string, unknown>;
   pins: UartPinModel[];
+  irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
   dmaIrqEnabled?: boolean;
@@ -107,6 +108,7 @@ interface I2cModel {
   instance: string;
   params: Record<string, unknown>;
   pins: UartPinModel[];
+  irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
 }
@@ -631,6 +633,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           })
         : [],
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
     }));
 
   const i2cs: I2cModel[] = Object.entries(r.file.peripherals ?? {})
@@ -670,6 +673,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           })
         : [],
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
       dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
       dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const n = Number(stream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0); return stream.startsWith('DMA1') ? `DMA1_IT_TC${n}` : `DMA_IT_TCIF${n}`; })(),

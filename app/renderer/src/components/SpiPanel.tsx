@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -216,19 +217,27 @@ export default function SpiPanel({
     });
   };
 
-  const defaultIrqs: NvicEntry[] = [
-    {
-      name: `${peripheral.instance} global interrupt`,
-      irq: `${peripheral.instance}_IRQn`,
-      enabled: false,
-      preempt: 0,
-      sub: 0,
-    },
-  ];
-  const irqs = peripheral.irqs.length > 0 ? peripheral.irqs : defaultIrqs;
-  const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
+  const sourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES['SPI'] ?? []).map((spec) => {
+    const irq = false
+      ? spec.source === 'I2C_IT_ERR'
+        ? `${peripheral.instance}_ER_IRQn`
+        : `${peripheral.instance}_EV_IRQn`
+      : `${peripheral.instance}_IRQn`;
+    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+    const legacy = peripheral.irqs.find((entry) => entry.irq === irq && !entry.source);
+    return {
+      name: spec.label,
+      irq,
+      source: spec.source,
+      enabled: saved?.enabled ?? (spec.source === 'SPI_I2S_IT_RXNE' ? Boolean(legacy?.enabled) : false),
+      preempt: saved?.preempt ?? legacy?.preempt ?? 0,
+      sub: saved?.sub ?? legacy?.sub ?? 0,
+    };
+  });
+  const irqs = sourceIrqs.length > 0 ? sourceIrqs : peripheral.irqs;
+  const updateIrq = (key: string, patch: Partial<NvicEntry>) => {
     onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) => (entry.irq === irq ? { ...entry, ...patch } : entry)),
+      irqs: irqs.map((entry) => ((entry.source ?? entry.irq) === key ? { ...entry, ...patch } : entry)),
     });
   };
 
@@ -434,27 +443,27 @@ export default function SpiPanel({
             <span>Sub Priority</span>
           </div>
           {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
+            <div className="nvic-row" key={irq.source ?? irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { enabled: event.target.checked })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={busy || !enabled}
                 onChange={(event) =>
-                  updateIrq(irq.irq, { preempt: Number(event.target.value) })
+                  updateIrq(irq.source ?? irq.irq, { preempt: Number(event.target.value) })
                 }
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { sub: Number(event.target.value) })}
+                onChange={(event) => updateIrq(irq.source ?? irq.irq, { sub: Number(event.target.value) })}
               />
             </div>
           ))}

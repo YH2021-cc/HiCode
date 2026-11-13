@@ -63,7 +63,9 @@ void MG_{{ s.instance }}_Init(void)
     SPI_CalculateCRC({{ s.instance }}, ENABLE);
 {% endif %}
 {% if s.irqEnabled %}
-    SPI_I2S_ITConfig({{ s.instance }}, SPI_I2S_IT_RXNE, ENABLE);
+{% for src in s.irqSources %}
+    SPI_I2S_ITConfig({{ s.instance }}, {{ src.source }}, ENABLE);
+{% endfor %}
 {% endif %}
     SPI_Cmd({{ s.instance }}, ENABLE);
 {% if s.dma.length %}
