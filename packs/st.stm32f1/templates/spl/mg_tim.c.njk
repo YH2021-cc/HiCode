@@ -92,7 +92,7 @@ void MG_{{ t.instance }}_Init(void)
 
 {%- if t.enabledChannels.length > 0 %}
 {%- for channel in t.enabledChannels %}
-{%- if not (channel == 2 and t.params.ch1Mode == 'pwmi') %}
+{%- if not ((channel == 2 and t.params.ch1Mode == 'pwmi') or (channel == 1 and t.params.ch2Mode == 'pwmi')) %}
 {%- if t.params['ch' ~ channel ~ 'Mode'] == 'pwmi' %}
     TIM_ICStructInit(&ic);
     ic.TIM_Channel = TIM_Channel_{{ channel }};

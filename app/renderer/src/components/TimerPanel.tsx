@@ -696,21 +696,30 @@ export default function TimerPanel({
                     { value: 'output', label: 'Output Compare' },
                     { value: 'pwm', label: 'PWM Generation' },
                     { value: 'input', label: 'Input Capture' },
-                    ...(channel === 1 && channels >= 2
+                    ...(channel <= 2 && channels >= 2
                       ? [{ value: 'pwmi', label: 'PWM Input' }]
                       : []),
                   ]}
                   disabled={!enabled}
                   onChange={(value) => {
                     if (value === 'pwmi') {
-                      onPeripheral(id, 'Enabled', {
-                        ch1Mode: 'pwmi',
-                        ch1InputSelection: 'direct',
-                        ch2Mode: 'input',
-                        ch2InputSelection: 'indirect',
-                        triggerSource: 'ti1fp1',
-                        slaveMode: 'reset',
-                      });
+                      onPeripheral(id, 'Enabled', channel === 1
+                        ? {
+                            ch1Mode: 'pwmi',
+                            ch1InputSelection: 'direct',
+                            ch2Mode: 'input',
+                            ch2InputSelection: 'indirect',
+                            triggerSource: 'ti1fp1',
+                            slaveMode: 'reset',
+                          }
+                        : {
+                            ch1Mode: 'input',
+                            ch1InputSelection: 'indirect',
+                            ch2Mode: 'pwmi',
+                            ch2InputSelection: 'direct',
+                            triggerSource: 'ti2fp2',
+                            slaveMode: 'reset',
+                          });
                     } else {
                       setValue(`ch${channel}Mode`, value);
                     }
