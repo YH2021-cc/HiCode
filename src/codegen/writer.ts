@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { GeneratedFile, Ownership } from './generate.js';
 
@@ -189,6 +189,23 @@ export async function writeFiles(
       await writeFile(abs, source, 'utf8');
     }
     statuses.push({ path: item.path, status, kind: 'vendor' });
+  }
+
+  if (opts.deleteUnused && opts.vendor && opts.vendor.length > 0) {
+    const keepVendor = new Set(opts.vendor.map((item) => item.path.replaceAll('\\', '/')));
+    const drivers = join(root, 'Drivers');
+    try {
+      const entries = await readdir(drivers, { recursive: true, withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const parent = entry.parentPath ?? entry.path;
+        const abs = join(parent, entry.name);
+        const rel = abs.slice(root.length + 1).replaceAll('\\', '/');
+        if (!keepVendor.has(rel)) await rm(abs, { force: true }).catch(() => undefined);
+      }
+    } catch {
+      // 没有 Drivers 目录时无需清理
+    }
   }
 
   if (opts.deleteUnused) {
