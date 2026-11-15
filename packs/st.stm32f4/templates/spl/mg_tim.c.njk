@@ -10,7 +10,7 @@ void MG_{{ t.instance }}_Init(void)
     GPIO_InitTypeDef gpio;
 {%- endif %}
     TIM_TimeBaseInitTypeDef timeBase;
-{%- if t.enabledChannels.length > 0 %}
+{%- if t.needsOc %}
     TIM_OCInitTypeDef oc;
 {%- endif %}
 {%- if t.needsIc %}

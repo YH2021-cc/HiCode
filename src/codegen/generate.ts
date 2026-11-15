@@ -171,6 +171,7 @@ interface TimerModel {
   channels: number;
   enabledChannels: number[];
   needsIc: boolean;
+  needsOc: boolean;
   advanced: boolean;
   pins: UartPinModel[];
   ports: string[];
@@ -947,6 +948,9 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             params[`ch${channel}Mode`] === 'input' &&
             !(params.encoderMode && params.encoderMode !== 'disable' && channel <= 2),
         ),
+        needsOc: Array.from({ length: channels }, (_, i) => i + 1)
+          .filter((channel) => params[`ch${channel}Mode`] !== 'disable')
+          .some((channel) => params[`ch${channel}Mode`] !== 'input'),
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,
