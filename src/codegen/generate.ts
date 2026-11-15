@@ -170,6 +170,7 @@ interface TimerModel {
   afMacro: string;
   channels: number;
   enabledChannels: number[];
+  needsIc: boolean;
   advanced: boolean;
   pins: UartPinModel[];
   ports: string[];
@@ -940,6 +941,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         channels,
         enabledChannels: Array.from({ length: channels }, (_, i) => i + 1).filter(
           (channel) => params[`ch${channel}Mode`] !== 'disable',
+        ),
+        needsIc: Array.from({ length: channels }, (_, i) => i + 1).some(
+          (channel) =>
+            params[`ch${channel}Mode`] === 'input' &&
+            !(params.encoderMode && params.encoderMode !== 'disable' && channel <= 2),
         ),
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,

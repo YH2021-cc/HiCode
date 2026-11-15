@@ -454,6 +454,7 @@ export default function TimerPanel({
               <Dropdown
                 value={String(params.triggerOutput)}
                 options={[
+                  { value: 'disable', label: 'Disable' },
                   { value: 'reset', label: 'Reset' },
                   { value: 'enable', label: 'Enable' },
                   { value: 'update', label: 'Update Event' },

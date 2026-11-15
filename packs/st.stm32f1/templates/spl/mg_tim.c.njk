@@ -15,6 +15,8 @@ void MG_{{ t.instance }}_Init(void)
     TIM_TimeBaseInitTypeDef timeBase;
 {%- if t.enabledChannels.length > 0 %}
     TIM_OCInitTypeDef oc;
+{%- endif %}
+{%- if t.needsIc %}
     TIM_ICInitTypeDef ic;
 {%- endif %}
 {%- if t.advanced %}
@@ -73,9 +75,11 @@ void MG_{{ t.instance }}_Init(void)
 {%- if t.channels > 0 and t.params.onePulse %}
     TIM_SelectOnePulseMode({{ t.instance }}, TIM_OPMode_Single);
 {%- endif %}
-{% if t.channels > 0 %}
+{% if t.channels > 0 and t.params.triggerOutput and t.params.triggerOutput != 'disable' %}
     TIM_SelectOutputTrigger({{ t.instance }}, {% if t.params.triggerOutput == 'enable' %}TIM_TRGOSource_Enable{% elif t.params.triggerOutput == 'update' %}TIM_TRGOSource_Update{% elif t.params.triggerOutput == 'oc1' %}TIM_TRGOSource_OC1{% elif t.params.triggerOutput == 'oc1ref' %}TIM_TRGOSource_OC1Ref{% elif t.params.triggerOutput == 'oc2ref' %}TIM_TRGOSource_OC2Ref{% elif t.params.triggerOutput == 'oc3ref' %}TIM_TRGOSource_OC3Ref{% elif t.params.triggerOutput == 'oc4ref' %}TIM_TRGOSource_OC4Ref{% else %}TIM_TRGOSource_Reset{% endif %});
-    TIM_SelectMasterSlaveMode({{ t.instance }}, {% if t.params.masterSlaveMode == 'enable' %}TIM_MasterSlaveMode_Enable{% else %}TIM_MasterSlaveMode_Disable{% endif %});
+{% endif %}
+{% if t.channels > 0 and t.params.masterSlaveMode == 'enable' %}
+    TIM_SelectMasterSlaveMode({{ t.instance }}, TIM_MasterSlaveMode_Enable);
 {% endif %}
 
 {%- if t.enabledChannels.length > 0 %}
@@ -105,8 +109,12 @@ void MG_{{ t.instance }}_Init(void)
     oc.TIM_OCIdleState = {% if t.params['ch' ~ channel ~ 'IdleState'] == 'set' %}TIM_OCIdleState_Set{% else %}TIM_OCIdleState_Reset{% endif %};
 {% endif %}
     TIM_OC{{ channel }}Init({{ t.instance }}, &oc);
-    TIM_OC{{ channel }}PreloadConfig({{ t.instance }}, {% if t.params['ch' ~ channel ~ 'Preload'] %}TIM_OCPreload_Enable{% else %}TIM_OCPreload_Disable{% endif %});
-    TIM_OC{{ channel }}FastConfig({{ t.instance }}, {% if t.params['ch' ~ channel ~ 'FastMode'] %}TIM_OCFast_Enable{% else %}TIM_OCFast_Disable{% endif %});
+{% if t.params['ch' ~ channel ~ 'Preload'] %}
+    TIM_OC{{ channel }}PreloadConfig({{ t.instance }}, TIM_OCPreload_Enable);
+{% endif %}
+{% if t.params['ch' ~ channel ~ 'FastMode'] %}
+    TIM_OC{{ channel }}FastConfig({{ t.instance }}, TIM_OCFast_Enable);
+{% endif %}
 {%- endif %}
 {%- endfor %}
 {%- endif %}
@@ -131,8 +139,8 @@ void MG_{{ t.instance }}_Init(void)
     {{ t.instance }}->BDTR |= (({{ t.params.breakFilter or 0 }}U & 0xFU) << 8);
 {%- endif %}
 
-{% if t.channels > 0 %}
-    TIM_ARRPreloadConfig({{ t.instance }}, {% if t.params.autoReloadPreload %}ENABLE{% else %}DISABLE{% endif %});
+{% if t.channels > 0 and t.params.autoReloadPreload %}
+    TIM_ARRPreloadConfig({{ t.instance }}, ENABLE);
 {% endif %}
 {%- for d in t.dma %}
     TIM_DMACmd({{ t.instance }}, {% if d.channel == 'UP' %}TIM_DMA_Update{% elif d.channel == 'CH1' %}TIM_DMA_CC1{% elif d.channel == 'CH2' %}TIM_DMA_CC2{% elif d.channel == 'CH3' %}TIM_DMA_CC3{% elif d.channel == 'CH4' %}TIM_DMA_CC4{% elif d.channel == 'TRIG' %}TIM_DMA_Trigger{% else %}TIM_DMA_COM{% endif %}, ENABLE);
