@@ -7,7 +7,7 @@ import path from 'node:path';
 import { resolveProject } from '../../src/core/resolve.js';
 import { loadPack } from '../../src/core/pack.js';
 import { renderProject } from '../../src/codegen/generate.js';
-import { planSdkFiles } from '../../src/codegen/sdk.js';
+import { filterConfIncludes, planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
 import { flash as flashDevice } from '../../src/toolchain/flash.js';
 import { requestsForInstance } from '../shared/dma.js';
@@ -2392,8 +2392,16 @@ app.whenReady().then(async () => {
       const neededSources = new Set(
         [...projectList.matchAll(/(?:stm32f10x|stm32f4xx)_[a-z0-9_]+\.c|misc\.c/g)].map((match) => match[0]),
       );
+      const neededHeaders = new Set(
+        [...neededSources].map((name) => name.replace(/\.c$/, '.h')),
+      );
+      neededHeaders.add('misc.h');
+      const confFile = files.find(
+        (file) => file.path === 'Core/Inc/stm32f10x_conf.h' || file.path === 'Core/Inc/stm32f4xx_conf.h',
+      );
+      if (confFile) confFile.content = filterConfIncludes(confFile.content, neededHeaders);
       progress(45, '准备厂商依赖文件');
-      const vendor = await planSdkFiles(resolved, neededSources);
+      const vendor = await planSdkFiles(resolved, neededSources, neededHeaders);
       progress(60, '写入工程文件');
       const result = await writeFiles(outDir, files, {
         generatorVersion: '0.1.0',

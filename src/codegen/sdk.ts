@@ -33,6 +33,7 @@ function patchStartup(text: string, heap?: string, stack?: string): string {
 export async function planSdkFiles(
   r: ResolvedProject,
   neededSources?: ReadonlySet<string>,
+  neededHeaders?: ReadonlySet<string>,
 ): Promise<VendorFile[]> {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   const backend = adapter ? getCodegenBackend(adapter.codegenBackend) : undefined;
@@ -103,6 +104,7 @@ export async function planSdkFiles(
     await addDir(
       join(sdk, 'Libraries/STM32F10x_StdPeriph_Driver/inc'),
       'Drivers/STM32F10x_StdPeriph_Driver/inc',
+      necessary && neededHeaders ? (name) => neededHeaders.has(name) : undefined,
     );
     await addDir(
       join(sdk, 'Libraries/STM32F10x_StdPeriph_Driver/src'),
@@ -139,6 +141,7 @@ export async function planSdkFiles(
   await addDir(
     join(sdk, 'Libraries/STM32F4xx_StdPeriph_Driver/inc'),
     'Drivers/STM32F4xx_StdPeriph_Driver/inc',
+    necessary && neededHeaders ? (name) => neededHeaders.has(name) : undefined,
   );
   await addDir(
     join(sdk, 'Libraries/STM32F4xx_StdPeriph_Driver/src'),
@@ -157,4 +160,14 @@ export async function planSdkFiles(
   }
 
   return files;
+}
+
+export function filterConfIncludes(text: string, headers: ReadonlySet<string>): string {
+  return text
+    .split('\n')
+    .filter((line) => {
+      const match = /^#include "(stm32f10x_|stm32f4xx_|misc\.)[^"]+\.h"/.exec(line.trim());
+      return !match || headers.has(line.trim().match(/"([^"]+)"/)?.[1] ?? '');
+    })
+    .join('\n');
 }
