@@ -232,10 +232,11 @@ export default function TimerPanel({
     for (let channel = 1; channel <= channels; channel += 1) {
       const signal = `${id}_CH${channel}`;
       const mode = params[`ch${channel}Mode`];
+      const isInput = mode === 'input' || mode === 'pwmi';
       const inputDirect =
-        mode === 'input' && params[`ch${channel}InputSelection`] !== 'indirect' &&
+        isInput && params[`ch${channel}InputSelection`] !== 'indirect' &&
         params[`ch${channel}InputSelection`] !== 'trc';
-      const shouldUse = mode !== 'disable' && (mode !== 'input' || inputDirect);
+      const shouldUse = mode !== 'disable' && (!isInput || inputDirect);
       const assigned = pins.find((pin) => pin.signal === signal);
       if (!shouldUse) {
         if (assigned) entries.push({ pin: assigned.name, signal: null });
@@ -251,6 +252,7 @@ export default function TimerPanel({
         kind === 'advanced' &&
         mode !== 'disable' &&
         mode !== 'input' &&
+        mode !== 'pwmi' &&
         Boolean(params[`ch${channel}Complementary`]);
       const nAssigned = pins.find((item) => item.signal === nSignal);
       if (!nWanted) {
@@ -694,9 +696,25 @@ export default function TimerPanel({
                     { value: 'output', label: 'Output Compare' },
                     { value: 'pwm', label: 'PWM Generation' },
                     { value: 'input', label: 'Input Capture' },
+                    ...(channel === 1 && channels >= 2
+                      ? [{ value: 'pwmi', label: 'PWM Input' }]
+                      : []),
                   ]}
                   disabled={!enabled}
-                  onChange={(value) => setValue(`ch${channel}Mode`, value)}
+                  onChange={(value) => {
+                    if (value === 'pwmi') {
+                      onPeripheral(id, 'Enabled', {
+                        ch1Mode: 'pwmi',
+                        ch1InputSelection: 'direct',
+                        ch2Mode: 'input',
+                        ch2InputSelection: 'indirect',
+                        triggerSource: 'ti1fp1',
+                        slaveMode: 'reset',
+                      });
+                    } else {
+                      setValue(`ch${channel}Mode`, value);
+                    }
+                  }}
                 />
               </div>
               {params[`ch${channel}Mode`] !== 'disable' && (
@@ -720,7 +738,7 @@ export default function TimerPanel({
                       />
                     </div>
                   )}
-                  {params[`ch${channel}Mode`] === 'input' && (
+                  {['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
                     <>
                       <div className="watchdog-row">
                         <span className="uart-label">Input Capture Prescaler</span>
@@ -736,6 +754,7 @@ export default function TimerPanel({
                           onChange={(value) => setValue(`ch${channel}InputPrescaler`, value)}
                         />
                       </div>
+                      {params[`ch${channel}Mode`] !== 'pwmi' && (
                       <div className="watchdog-row">
                         <span className="uart-label">Input Capture Selection</span>
                         <Dropdown
@@ -759,6 +778,7 @@ export default function TimerPanel({
                           }}
                         />
                       </div>
+                      )}
                       <div className="watchdog-row">
                         <span className="uart-label">Input Filter</span>
                         <div className="uart-control">
@@ -775,7 +795,7 @@ export default function TimerPanel({
                       </div>
                     </>
                   )}
-                  {params[`ch${channel}Mode`] !== 'input' && (
+                  {!['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
                     <div className="watchdog-row">
                       <span className="uart-label">Pulse</span>
                       <div className="uart-control">

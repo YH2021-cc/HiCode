@@ -905,7 +905,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
         .filter((pin) => {
           const channel = pin.signal.slice(`${instance}_CH`.length);
-          if (params[`ch${channel}Mode`] !== 'input') return true;
+          if (!['input', 'pwmi'].includes(String(params[`ch${channel}Mode`]))) return true;
           return params[`ch${channel}InputSelection`] === 'direct';
         })
         .map((pin) => ({
@@ -917,7 +917,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
           af: pin.af,
           signal: pin.signal,
-          input: params[`ch${pin.signal.slice(`${instance}_CH`.length)}Mode`] === 'input',
+          input: ['input', 'pwmi'].includes(String(params[`ch${pin.signal.slice(`${instance}_CH`.length)}Mode`])),
           otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
@@ -945,12 +945,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         ),
         needsIc: Array.from({ length: channels }, (_, i) => i + 1).some(
           (channel) =>
-            params[`ch${channel}Mode`] === 'input' &&
+            ['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) &&
             !(params.encoderMode && params.encoderMode !== 'disable' && channel <= 2),
         ),
         needsOc: Array.from({ length: channels }, (_, i) => i + 1)
           .filter((channel) => params[`ch${channel}Mode`] !== 'disable')
-          .some((channel) => params[`ch${channel}Mode`] !== 'input'),
+          .some((channel) => ['output', 'pwm'].includes(String(params[`ch${channel}Mode`]))),
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,

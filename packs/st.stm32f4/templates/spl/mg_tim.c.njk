@@ -70,7 +70,16 @@ void MG_{{ t.instance }}_Init(void)
 
 {%- if t.enabledChannels.length > 0 %}
 {%- for channel in t.enabledChannels %}
-{%- if t.params['ch' ~ channel ~ 'Mode'] == 'input' %}
+{%- if not (channel == 2 and t.params.ch1Mode == 'pwmi') %}
+{%- if t.params['ch' ~ channel ~ 'Mode'] == 'pwmi' %}
+    TIM_ICStructInit(&ic);
+    ic.TIM_Channel = TIM_Channel_{{ channel }};
+    ic.TIM_ICPolarity = {% if t.params['ch' ~ channel ~ 'Polarity'] == 'low' %}TIM_ICPolarity_Falling{% else %}TIM_ICPolarity_Rising{% endif %};
+    ic.TIM_ICSelection = TIM_ICSelection_DirectTI;
+    ic.TIM_ICPrescaler = {% if t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div2' %}TIM_ICPSC_DIV2{% elif t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div4' %}TIM_ICPSC_DIV4{% elif t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div8' %}TIM_ICPSC_DIV8{% else %}TIM_ICPSC_DIV1{% endif %};
+    ic.TIM_ICFilter = {{ t.params['ch' ~ channel ~ 'InputFilter'] or 0 }}U;
+    TIM_PWMIConfig({{ t.instance }}, &ic);
+{%- elif t.params['ch' ~ channel ~ 'Mode'] == 'input' and not (channel == 2 and t.params.ch1Mode == 'pwmi') %}
 {%- if not (t.params.encoderMode and t.params.encoderMode != 'disable' and channel <= 2) %}
     TIM_ICStructInit(&ic);
     ic.TIM_Channel = TIM_Channel_{{ channel }};
@@ -93,6 +102,7 @@ void MG_{{ t.instance }}_Init(void)
 {% if t.params['ch' ~ channel ~ 'FastMode'] %}
     TIM_OC{{ channel }}FastConfig({{ t.instance }}, TIM_OCFast_Enable);
 {% endif %}
+{%- endif %}
 {%- endif %}
 {%- endfor %}
 {%- endif %}
