@@ -56,9 +56,14 @@ void MG_{{ t.instance }}_Init(void)
     TIM_ClearFlag({{ t.instance }}, TIM_FLAG_Update);
 {% endif %}
 
+{%- if t.channels > 0 and t.params.encoderMode and t.params.encoderMode != 'disable' %}
+    TIM_EncoderInterfaceConfig({{ t.instance }}, {% if t.params.encoderMode == 'ti1' %}TIM_EncoderMode_TI1{% elif t.params.encoderMode == 'ti2' %}TIM_EncoderMode_TI2{% else %}TIM_EncoderMode_TI12{% endif %}, {% if t.params.ch1Polarity == 'low' %}TIM_ICPolarity_Falling{% else %}TIM_ICPolarity_Rising{% endif %}, {% if t.params.ch2Polarity == 'low' %}TIM_ICPolarity_Falling{% else %}TIM_ICPolarity_Rising{% endif %});
+{%- endif %}
+
 {%- if t.enabledChannels.length > 0 %}
 {%- for channel in t.enabledChannels %}
 {%- if t.params['ch' ~ channel ~ 'Mode'] == 'input' %}
+{%- if not (t.params.encoderMode and t.params.encoderMode != 'disable' and channel <= 2) %}
     TIM_ICStructInit(&ic);
     ic.TIM_Channel = TIM_Channel_{{ channel }};
     ic.TIM_ICPolarity = TIM_ICPolarity_Rising;
@@ -66,6 +71,7 @@ void MG_{{ t.instance }}_Init(void)
     ic.TIM_ICPrescaler = {% if t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div2' %}TIM_ICPSC_DIV2{% elif t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div4' %}TIM_ICPSC_DIV4{% elif t.params['ch' ~ channel ~ 'InputPrescaler'] == 'div8' %}TIM_ICPSC_DIV8{% else %}TIM_ICPSC_DIV1{% endif %};
     ic.TIM_ICFilter = {{ t.params['ch' ~ channel ~ 'InputFilter'] or 0 }}U;
     TIM_ICInit({{ t.instance }}, &ic);
+{%- endif %}
 {%- else %}
     TIM_OCStructInit(&oc);
     oc.TIM_OCMode = TIM_OCMode_PWM1;
