@@ -3484,11 +3484,46 @@ input[type='number'] {
 .generic-enable {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--accent-soft);
   color: var(--text);
   font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.generic-enable input {
+  order: 2;
+  appearance: none;
+  width: 38px;
+  height: 21px;
+  margin: 0;
+  flex: none;
+  border-radius: 999px;
+  background: var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.generic-enable input::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(20,35,60,.25);
+  transition: transform .15s ease;
+}
+.generic-enable input:checked { background: var(--accent); }
+.generic-enable input:checked::after { transform: translateX(17px); }
+.generic-enable:has(input:disabled) { opacity: .55; cursor: default; }
 
 /* force-hide native number spinners everywhere */
 input[type='number']::-webkit-inner-spin-button,
@@ -4629,7 +4664,7 @@ button.clock-node2 { cursor: pointer; }
 .mw-readout { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); padding: 5px 0; border-top: 1px dashed #e6edf8; }
 .mw-readout b { color: var(--text); font-weight: 600; }
 
-.mw-section-title { margin-top: 4px; padding-top: 10px; border-top: 1px dashed #e6edf8; color: var(--ink); font-size: 12px; font-weight: 700; }
+.mw-section-title { margin-top: 4px; padding-top: 10px; border-top: 1px dashed #e6edf8; color: var(--text); font-size: 12px; font-weight: 700; }
 .mw-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .mw-grid2 .mw-check { font-size: 11.5px; }
 
@@ -4683,10 +4718,10 @@ button.clock-node2 { cursor: pointer; }
 .config-modal.mw-wide { width: min(1260px, 97vw); }
 
 /* FreeRTOS: align with the rest of the app (FSMC/UART style) */
-.frtos-tabs, .frtos-subtabs { display: flex; flex-wrap: wrap; gap: 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow: visible; margin-top: 6px; background: transparent; }
-.frtos-tabs button, .frtos-subtabs button { border: 1px solid var(--line); border-bottom: none; border-radius: 6px 6px 0 0; background: var(--panel-2); color: var(--muted); padding: 7px 12px; font: inherit; font-size: 11.5px; cursor: pointer; text-align: center; white-space: nowrap; }
+.frtos-tabs, .frtos-subtabs { display: flex; flex-wrap: wrap; gap: 3px; width: fit-content; max-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); margin: 6px 0 12px; overflow: visible; }
+.frtos-tabs button, .frtos-subtabs button { border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); padding: 8px 14px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center; white-space: nowrap; }
 .frtos-tabs button i, .frtos-subtabs button i { display: none; }
-.frtos-tabs button.on, .frtos-subtabs button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.frtos-tabs button.on, .frtos-subtabs button.on { background: var(--panel); color: var(--accent); border-color: var(--line); box-shadow: 0 2px 8px rgba(30,50,90,.12); font-weight: 600; }
 .frtos-pane { border: 0; border-radius: 0; padding: 14px 0 2px; background: transparent; }
 .frtos-table-block { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
 .frtos-table-title { background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--text); padding: 7px 10px; font-size: 12px; font-weight: 600; }
@@ -4733,37 +4768,37 @@ button.clock-node2 { cursor: pointer; }
 .frtos-toolbar { max-width: 760px; }
 
 /* FreeRTOS layout A: summary cards + four grouped setting cards */
-.frtos2 { display: flex; flex-direction: column; gap: 14px; background: #fbfdff; }
+.frtos2 { display: flex; flex-direction: column; gap: 14px; background: transparent; }
 .frtos2-top { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1fr; gap: 12px; }
-.frtos2-summary { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; box-shadow: 0 3px 10px rgba(25,55,115,.035); min-width: 0; }
+.frtos2-summary { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; box-shadow: 0 3px 10px rgba(25,55,115,.035); min-width: 0; }
 .frtos2-label { font-size: 10.5px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .frtos2-summary small { font-size: 10.5px; color: var(--muted); }
 .frtos2-summary .dropdown { width: 100%; }
 .frtos2-summary .dropdown-trigger { width: 100%; justify-content: space-between; }
-.frtos2-switch { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.frtos2-switch { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
 .frtos2-switch input { position: absolute; opacity: 0; pointer-events: none; }
-.frtos2-switch span { width: 34px; height: 19px; border-radius: 999px; background: var(--green); position: relative; flex: 0 0 34px; }
+.frtos2-switch span { width: 34px; height: 19px; border-radius: 999px; background: var(--accent); position: relative; flex: 0 0 34px; }
 .frtos2-switch span::after { content: ''; position: absolute; width: 15px; height: 15px; border-radius: 50%; background: #fff; top: 2px; right: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-.frtos2-switch input:not(:checked) + span { background: #c7d2e3; }
+.frtos2-switch input:not(:checked) + span { background: var(--line-strong); }
 .frtos2-switch input:not(:checked) + span::after { right: auto; left: 2px; }
 .frtos2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-.frtos2-card { border: 1px solid var(--line); background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 3px 10px rgba(25,55,115,.035); }
-.frtos2-card h3 { margin: 0; padding: 10px 14px; background: #f7faff; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.frtos2-card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; overflow: hidden; box-shadow: 0 3px 10px rgba(25,55,115,.035); }
+.frtos2-card h3 { margin: 0; padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
 .frtos2-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 6px; }
 .frtos2-rows { padding: 7px 14px 11px; }
 .frtos2-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1.1fr); gap: 14px; align-items: center; min-height: 31px; border-bottom: 1px dashed #edf2fa; }
 .frtos2-row:last-child { border-bottom: 0; }
-.frtos2-row > span { font-size: 11.5px; color: #5d6f8c; text-align: left; }
-.frtos2-row > b { font-size: 11.5px; color: var(--ink); text-align: left; font-weight: 500; }
+.frtos2-row > span { font-size: 11.5px; color: var(--muted); text-align: left; }
+.frtos2-row > b { font-size: 11.5px; color: var(--text); text-align: left; font-weight: 500; }
 .frtos2-row .dropdown { width: 100%; }
 .frtos2-row .dropdown-trigger { width: 100%; justify-content: space-between; }
-.frtos2-input { width: 100%; height: 30px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 7px; padding: 0 10px; font: inherit; font-size: 11.5px; color: var(--ink); }
+.frtos2-input { width: 100%; height: 30px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 7px; padding: 0 10px; font: inherit; font-size: 11.5px; color: var(--text); }
 @media (max-width: 1100px) { .frtos2-top { grid-template-columns: 1fr 1fr; } .frtos2-grid { grid-template-columns: 1fr; } }
 
 /* HelpTip labels inside FreeRTOS cards */
 .frtos2-row .help-field, .frtos2-label .help-field, .frtos2-card h3 .help-field { display: inline-block; min-height: 0; padding: 0; }
-.frtos2-row .help-label, .frtos2-label .help-label { color: #5d6f8c; font-size: 11.5px; }
-.frtos2-card h3 .help-label { color: var(--ink); font-size: 12px; font-weight: 600; }
+.frtos2-row .help-label, .frtos2-label .help-label { color: var(--muted); font-size: 11.5px; }
+.frtos2-card h3 .help-label { color: var(--text); font-size: 12px; font-weight: 600; }
 .frtos2-label .help-field { width: 100%; }
 
 .frtos2-control { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -4805,7 +4840,7 @@ button.clock-node2 { cursor: pointer; }
 .frtos-error-dialog .btn { float: right; }
 
 .frtos-kv .help-field { display: inline-block; min-height: 0; padding: 0; }
-.frtos-kv .help-label { color: #5d6f8c; font-size: 11.5px; }
+.frtos-kv .help-label { color: var(--muted); font-size: 11.5px; }
 
 .frtos-toolbar { justify-content: flex-start; gap: 10px; align-items: center; }
 .frtos-switch-hint { color: var(--muted); font-size: 10.5px; }
