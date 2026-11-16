@@ -97,6 +97,7 @@ interface DacModel {
 interface SpiModel {
   instance: string;
   params: Record<string, unknown>;
+  ports: string[];
   pins: UartPinModel[];
   irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
@@ -625,6 +626,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => ({
       instance,
       params: cfg.params ?? {},
+      ports: [...new Set(r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.port))],
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
         .map((pin) => ({
