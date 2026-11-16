@@ -3050,25 +3050,36 @@ select {
 .uart-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 12px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
 }
 
 .uart-tabs button {
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
   color: var(--muted);
-  padding: 7px 12px;
+  padding: 8px 14px;
   font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.uart-tabs button:hover {
+  color: var(--text);
+}
+
 .uart-tabs button.active {
-  background: var(--accent-soft);
+  background: var(--panel);
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--line);
+  box-shadow: 0 2px 8px rgba(30, 50, 90, .12);
 }
 
 .uart-pane {
