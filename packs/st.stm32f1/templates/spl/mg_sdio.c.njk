@@ -2,8 +2,6 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_sdio.h"
 
-/* TODO: 用户可修改 DMA 缓冲区大小和内容 */
-static uint32_t sdio_dma_buffer[128];
 
 {% for s in sdios %}
 void MG_SDIO_Init(void)
