@@ -40,7 +40,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${SPL}/inc
 )
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F40_41xxx)
+target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F40_41xxx HSE_VALUE={{ clock.inputHz }}UL)
 
 set(CPU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 

@@ -2,6 +2,10 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_dac.h"
 
+/* TODO: 用户可修改 DMA 缓冲区大小和内容 */
+static uint16_t dac_dma_buffer1[16];
+static uint16_t dac_dma_buffer2[16];
+
 {% for d in dacs %}
 static uint32_t dac_trigger_1(void)
 {
@@ -50,7 +54,7 @@ void MG_DAC_Init(void)
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AN;
-    gpio.GPIO_PuPd = GPIO_PuPd_NONE;
+    gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
 {% endif %}
     GPIO_Init({{ p.portName }}, &gpio);
 {% endfor %}

@@ -2,6 +2,9 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_spi.h"
 
+/* TODO: 用户可修改 DMA 缓冲区大小和内容 */
+static uint8_t spi_dma_buffer[16];
+
 {% for s in spis %}
 void MG_{{ s.instance }}_Init(void)
 {

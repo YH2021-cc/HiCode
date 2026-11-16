@@ -2,6 +2,9 @@
 #include "stm32f10x.h"
 #include "mg_uart.h"
 
+/* TODO: 用户可修改 DMA 缓冲区大小和内容 */
+static uint8_t uart_dma_buffer[64];
+
 {%- for u in uarts %}
 
 void MG_{{ u.funcPrefix }}_Init(void)

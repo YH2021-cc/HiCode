@@ -27,8 +27,7 @@ describe('工程解析与代码生成', () => {
     expect(byPath.get('Core/Src/main.c')!.content).toContain('USER CODE BEGIN 3');
 
     expect(byPath.has('Core/Src/mg_clock.c')).toBe(true);
-    // F4 时钟初始化接线尚未处理，先保持现状；F1 由 mg_clock.c 验证。
-    expect(byPath.get('Core/Src/main.c')!.content).not.toContain('MG_Clock_Init');
+    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_Clock_Init();');
     expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_NVIC_Init();');
     expect(byPath.get('Core/Src/mg_nvic.c')!.content).toContain('NVIC_PriorityGroupConfig');
     expect(byPath.get('Core/Src/mg_gpio.c')!.content).toContain('GPIO_Pin_10');

@@ -681,7 +681,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           index: pin.index,
           pinMacro: `GPIO_Pin_${pin.index}`,
           sourceMacro: `GPIO_PinSource${pin.index}`,
-          afMacro: /^AF\d+$/.test(pin.af ?? '') ? `GPIO_AF_${instance}` : (pin.af ?? `GPIO_AF_${instance}`),
+          afMacro: `GPIO_AF_${instance}`,
           af: pin.af,
           signal: pin.signal,
           otypeMacro: 'GPIO_OType_OD',
@@ -1558,7 +1558,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>${includePath}</IncludePath>`)
     .replace(
       /<Define>[\s\S]*?<\/Define>/,
-      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine}</Define>`,
+      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine},HSE_VALUE=${model.clock.inputHz}UL</Define>`,
     )
     .replace(/<Groups>[\s\S]*?<\/Groups>/, `<Groups>\n${groups}\n      </Groups>`)
     .replaceAll('STM32F103C8', model.mdkDevice)

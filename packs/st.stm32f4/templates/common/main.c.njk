@@ -94,6 +94,9 @@
 /******************************************************************************/
 int main(void)
 {
+{% if clock.initRequired %}
+    MG_Clock_Init();
+{% endif %}
     MG_NVIC_Init();
 {%- if gpio.length %}
     MG_GPIO_Init();

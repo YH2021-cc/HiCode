@@ -5,6 +5,9 @@
 {% endif %}{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
 
+/* TODO: 用户可修改 DMA 缓冲区大小和内容 */
+static uint16_t tim_dma_buffer[1];
+
 {%- for t in timers %}
 
 void MG_{{ t.instance }}_Init(void)

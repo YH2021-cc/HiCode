@@ -14,26 +14,32 @@ void MG_RTC_Init(void)
     RCC_RTCCLKCmd(ENABLE);
     RTC_WaitForSynchro();
     RTC_SetPrescaler({{ rtc.params.prescaler or 32767 }}U);
-    RTC_WaitForLastTask();
     RTC_SetCounter(0U);
-    RTC_WaitForLastTask();
 {% if rtc.params.alarmAEnable %}
     RTC_SetAlarm({{ rtc.params.alarmValue or 0 }}U);
-    RTC_WaitForLastTask();
 {% endif %}
 {% for src in rtc.irqSources %}
     RTC_ITConfig({{ src.source }}, ENABLE);
 {% endfor %}
-    RTC_WaitForLastTask();
 {% else %}
     RTC_InitTypeDef init;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
+{% if rtc.params.clockSource == 'lsi' %}
+    RCC_LSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
+    }
+    RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);
+{% elif rtc.params.clockSource == 'hse' %}
+    RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE_Div32);
+{% else %}
     RCC_LSEConfig(RCC_LSE_ON);
     while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
     }
     RCC_RTCCLKConfig(RCC_RTCCLKSource_LSE);
+{% endif %}
     RCC_RTCCLKCmd(ENABLE);
+    RTC_WaitForSynchro();
     RTC_StructInit(&init);
     init.RTC_HourFormat = RTC_HourFormat_24;
     init.RTC_AsynchPrediv = {{ rtc.params.asyncPrescaler or 127 }}U;
@@ -53,7 +59,6 @@ void MG_RTC_Init(void)
 {% for src in rtc.irqSources %}
     RTC_ITConfig({{ src.source }}, ENABLE);
 {% endfor %}
-    RTC_WaitForLastTask();
 {% endif %}
 }
 {% if rtc.irqEnabled %}
