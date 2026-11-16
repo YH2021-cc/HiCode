@@ -33,23 +33,19 @@ void MG_RTC_Init(void)
         RTC_WaitForLastTask();
 
         BKP_WriteBackupRegister(BKP_DR1, MG_RTC_INIT_MAGIC);
+    } else {
+        RTC_WaitForSynchro();
+        RTC_WaitForLastTask();
     }
 
 {% if rtc.params.alarmAEnable %}
     RTC_SetAlarm({{ rtc.params.alarmValue or 0 }}U);
     RTC_WaitForLastTask();
-    {
-        NVIC_InitTypeDef nvic;
-        nvic.NVIC_IRQChannel = RTCAlarm_IRQn;
-        nvic.NVIC_IRQChannelPreemptionPriority = {{ rtc.params.alarmPreempt or 0 }};
-        nvic.NVIC_IRQChannelSubPriority = {{ rtc.params.alarmSub or 0 }};
-        nvic.NVIC_IRQChannelCmd = ENABLE;
-        NVIC_Init(&nvic);
-    }
 {% endif %}
 {% for src in rtc.irqSources %}
     RTC_ITConfig({{ src.source }}, ENABLE);
 {% endfor %}
+    RTC_WaitForLastTask();
 {% else %}
     RTC_InitTypeDef init;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);

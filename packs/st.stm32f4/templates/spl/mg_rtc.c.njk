@@ -24,6 +24,7 @@ void MG_RTC_Init(void)
 {% for src in rtc.irqSources %}
     RTC_ITConfig({{ src.source }}, ENABLE);
 {% endfor %}
+    RTC_WaitForLastTask();
 {% else %}
     RTC_InitTypeDef init;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
@@ -52,6 +53,7 @@ void MG_RTC_Init(void)
 {% for src in rtc.irqSources %}
     RTC_ITConfig({{ src.source }}, ENABLE);
 {% endfor %}
+    RTC_WaitForLastTask();
 {% endif %}
 }
 {% if rtc.irqEnabled %}
