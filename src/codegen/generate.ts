@@ -125,8 +125,10 @@ interface CanModel {
     bank: number;
     mode: string;
     scale: string;
-    id: number;
-    mask: number;
+    idHigh: number;
+    idLow: number;
+    maskHigh: number;
+    maskLow: number;
     fifo: string;
   }[];
   irqEnabled: boolean;
@@ -715,27 +717,23 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .filter(([instance, cfg]) => /^CAN\d*$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => {
       const params = cfg.params ?? {};
-      const filters = Array.isArray(params.filters)
-        ? (params.filters as Record<string, unknown>[]).map((filter, index) => ({
-            bank: Number(filter.bank ?? index),
-            mode: String(filter.mode ?? 'mask'),
-            scale: String(filter.scale ?? '32'),
-            id: Number(filter.id ?? 0),
-            mask: Number(filter.mask ?? 0),
-            fifo: String(filter.fifo ?? 'fifo0'),
-          }))
+      const rawFilters = Array.isArray(params.filters)
+        ? (params.filters as Record<string, unknown>[])
         : params.filterEnabled
-          ? [
-              {
-                bank: Number(params.filterBank ?? 0),
-                mode: String(params.filterMode ?? 'mask'),
-                scale: String(params.filterScale ?? '32'),
-                id: Number(params.filterId ?? 0),
-                mask: Number(params.filterMask ?? 0),
-                fifo: 'fifo0',
-              },
-            ]
+          ? [{ bank: params.filterBank, mode: params.filterMode, scale: params.filterScale, id: params.filterId, mask: params.filterMask }]
           : [];
+      const filters = rawFilters.map((filter, index) => {
+        const scale = String(filter.scale ?? '32');
+        const mode = String(filter.mode ?? 'mask');
+        const id = Number(filter.id ?? 0);
+        const mask = Number(filter.mask ?? 0);
+        const id2 = Number(filter.id2 ?? 0);
+        const idHigh = filter.idHigh === undefined ? (scale === '16' ? (id << 5) & 0xffff : (id >> 13) & 0xffff) : Number(filter.idHigh) & 0xffff;
+        const idLow = filter.idLow === undefined ? (scale === '16' ? (id2 << 5) & 0xffff : ((id << 3) | 0x4) & 0xffff) : Number(filter.idLow) & 0xffff;
+        const maskHigh = filter.maskHigh === undefined ? (scale === '16' ? (mask << 5) & 0xffff : (mask >> 13) & 0xffff) : Number(filter.maskHigh) & 0xffff;
+        const maskLow = filter.maskLow === undefined ? (scale === '16' ? 0 : ((mask << 3) | 0x4) & 0xffff) : Number(filter.maskLow) & 0xffff;
+        return { bank: Number(filter.bank ?? index), mode, scale, idHigh, idLow, maskHigh, maskLow, fifo: String(filter.fifo ?? 'fifo0') };
+      });
       const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => irq.source!);
       const canGroups = [
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`, sources: canSources.filter((src) => src === 'CAN_IT_TME') },

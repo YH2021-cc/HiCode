@@ -79,6 +79,7 @@ export default function CanPanel({
   family,
 }: Props) {
   const [tab, setTab] = useState('params');
+  const [paramTab, setParamTab] = useState<'timing' | 'basic' | 'filter' | 'advanced'>('timing');
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
@@ -97,6 +98,10 @@ export default function CanPanel({
     id: number;
     id2?: number;
     mask: number;
+    idHigh?: number;
+    idLow?: number;
+    maskHigh?: number;
+    maskLow?: number;
     fifo: string;
   };
   const filters: CanFilterRow[] =
@@ -113,6 +118,19 @@ export default function CanPanel({
             fifo: 'fifo0',
           },
         ];
+  const filterField = (
+    row: CanFilterRow,
+    field: 'idHigh' | 'idLow' | 'maskHigh' | 'maskLow',
+  ): number => {
+    const explicit = row[field];
+    if (explicit !== undefined) return Number(explicit) & 0xffff;
+    const sixteen = row.scale === '16';
+    if (field === 'idHigh') return sixteen ? (row.id << 5) & 0xffff : (row.id >> 13) & 0xffff;
+    if (field === 'idLow') return sixteen ? ((row.id2 ?? 0) << 5) & 0xffff : ((row.id << 3) | 0x4) & 0xffff;
+    if (field === 'maskHigh') return sixteen ? (row.mask << 5) & 0xffff : (row.mask >> 13) & 0xffff;
+    return sixteen ? 0 : ((row.mask << 3) | 0x4) & 0xffff;
+  };
+
   const setFilters = (next: CanFilterRow[]) => setValue('filters', next);
   const patchFilter = (index: number, patch: Partial<CanFilterRow>) =>
     setFilters(filters.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -264,9 +282,18 @@ export default function CanPanel({
 
       {tab === 'params' && (
         <>
+          <div className="uart-tabs can-subtabs">
+            {([['timing', 'Bit Timings'], ['basic', 'Basic'], ['filter', 'CAN Filter'], ['advanced', 'Advanced']] as const).map(([key, label]) => (
+              <button key={key} className={paramTab === key ? 'active' : ''} onClick={() => setParamTab(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {paramTab === 'timing' && (
+            <>
           <div className="adc-group-title">Bit Timings Parameters</div>
           <div className="watchdog-row">
-            <span className="uart-label">Prescaler (for Time Quantum)</span>
+            <span className="uart-label" title="CAN 位时间预分频，决定一个 Time Quantum 的长度">Prescaler (for Time Quantum)</span>
             <div className="uart-control">
               <input
                 type="text"
@@ -282,7 +309,7 @@ export default function CanPanel({
             <span className="uart-value">{(tqSeconds * 1e9).toFixed(14)} ns</span>
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Time Quanta in Bit Segment 1</span>
+            <span className="uart-label" title="BS1 段长度，影响采样点位置">Time Quanta in Bit Segment 1</span>
             <Dropdown
               value={String(params.bs1)}
               options={TQ_OPTIONS(16)}
@@ -291,7 +318,7 @@ export default function CanPanel({
             />
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Time Quanta in Bit Segment 2</span>
+            <span className="uart-label" title="BS2 段长度，影响采样点位置">Time Quanta in Bit Segment 2</span>
             <Dropdown
               value={String(params.bs2)}
               options={TQ_OPTIONS(8)}
@@ -308,7 +335,7 @@ export default function CanPanel({
             <span className="uart-value">{Math.round(baudRate)} bit/s</span>
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">ReSynchronization Jump Width</span>
+            <span className="uart-label" title="SJW 重新同步跳转宽度，用于吸收时钟误差">ReSynchronization Jump Width</span>
             <Dropdown
               value={String(params.sjw)}
               options={TQ_OPTIONS(4)}
@@ -317,37 +344,48 @@ export default function CanPanel({
             />
           </div>
 
+            </>
+          )}
+          {paramTab === 'basic' && (
+            <>
           <div className="adc-group-title">Basic Parameters</div>
           <div className="watchdog-row">
-            <span className="uart-label">Time Triggered Communication Mode</span>
+            <span className="uart-label" title="时间触发通信模式，报文携带时间戳">Time Triggered Communication Mode</span>
             {toggle('ttcm')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Automatic Bus-Off Management</span>
+            <span className="uart-label" title="总线关闭后自动恢复，无需软件重新初始化">Automatic Bus-Off Management</span>
             {toggle('abom')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Automatic Wake-Up Mode</span>
+            <span className="uart-label" title="检测到总线活动时自动退出睡眠；Disable 时需软件唤醒">Automatic Wake-Up Mode</span>
             {toggle('awum')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Automatic Retransmission</span>
+            <span className="uart-label" title="Disable 表示发送失败不自动重传，对应 CAN_NART=ENABLE">Automatic Retransmission</span>
             <Dropdown
               value={params.nart ? 'disabled' : 'enabled'}
-              options={ENABLE_OPTIONS}
+              options={[
+                { value: 'disabled', label: 'Disable', description: '发送失败不自动重传，生成 CAN_NART=ENABLE' },
+                { value: 'enabled', label: 'Enable', description: '发送失败自动重传，生成 CAN_NART=DISABLE' },
+              ]}
               disabled={!enabled}
               onChange={(value) => setValue('nart', value === 'disabled')}
             />
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Receive Fifo Locked Mode</span>
+            <span className="uart-label" title="FIFO 满后锁定，新报文被丢弃；Disable 时覆盖旧报文">Receive Fifo Locked Mode</span>
             {toggle('rflm')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Transmit Fifo Priority</span>
+            <span className="uart-label" title="Enable 按请求顺序发送；Disable 按标识符优先级发送">Transmit Fifo Priority</span>
             {toggle('txfrq')}
           </div>
 
+            </>
+          )}
+          {paramTab === 'filter' && (
+            <>
           <div className="adc-group-title">CAN Filter</div>
           <div className="watchdog-row">
             <span className="uart-label">Enable Filter</span>
@@ -392,7 +430,7 @@ export default function CanPanel({
                     </div>
                   </div>
                   <div className="watchdog-row">
-                    <span className="uart-label">Filter Mode</span>
+                    <span className="uart-label" title="Mask 模式按屏蔽位匹配；List 模式使用标识符列表">Filter Mode</span>
                     <Dropdown
                       value={row.mode}
                       options={[
@@ -404,7 +442,7 @@ export default function CanPanel({
                     />
                   </div>
                   <div className="watchdog-row">
-                    <span className="uart-label">Filter Scale</span>
+                    <span className="uart-label" title="选择 16 位还是 32 位滤波器">Filter Scale</span>
                     <Dropdown
                       value={row.scale}
                       options={[
@@ -412,57 +450,71 @@ export default function CanPanel({
                         { value: '32', label: '32-bit' },
                       ]}
                       disabled={!enabled}
-                      onChange={(value) => patchFilter(index, { scale: value })}
+                      onChange={(value) => patchFilter(index, { scale: value, idHigh: undefined, idLow: undefined, maskHigh: undefined, maskLow: undefined })}
                     />
                   </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">Filter ID</span>
+                  <div className="watchdog-row" title="FilterIdHigh：滤波器 ID 高 16 位">
+                    <span className="uart-label">Filter ID High</span>
                     <div className="uart-control">
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={row.id}
+                        value={filterField(row, 'idHigh')}
                         disabled={!enabled}
                         onChange={(event) =>
-                          patchFilter(index, { id: Number(event.target.value) || 0 })
+                          patchFilter(index, { idHigh: Number(event.target.value) || 0 })
                         }
                       />
                     </div>
                   </div>
-                  {row.scale === '16' && row.mode === 'list' && (
-                    <div className="watchdog-row">
-                      <span className="uart-label">Second Filter ID</span>
-                      <div className="uart-control">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={row.id2 ?? 0}
-                          disabled={!enabled}
-                          onChange={(event) =>
-                            patchFilter(index, { id2: Number(event.target.value) || 0 })
-                          }
-                        />
-                      </div>
+                  <div className="watchdog-row" title="FilterIdLow：滤波器 ID 低 16 位">
+                    <span className="uart-label">Filter ID Low</span>
+                    <div className="uart-control">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={filterField(row, 'idLow')}
+                        disabled={!enabled}
+                        onChange={(event) =>
+                          patchFilter(index, { idLow: Number(event.target.value) || 0 })
+                        }
+                      />
                     </div>
-                  )}
+                  </div>
                   {row.mode === 'mask' && (
-                    <div className="watchdog-row">
-                      <span className="uart-label">Filter Mask</span>
-                      <div className="uart-control">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={row.mask}
-                          disabled={!enabled}
-                          onChange={(event) =>
-                            patchFilter(index, { mask: Number(event.target.value) || 0 })
-                          }
-                        />
+                    <>
+                      <div className="watchdog-row" title="FilterMaskIdHigh：滤波器屏蔽值高 16 位">
+                        <span className="uart-label">Filter Mask ID High</span>
+                        <div className="uart-control">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={filterField(row, 'maskHigh')}
+                            disabled={!enabled}
+                            onChange={(event) =>
+                              patchFilter(index, { maskHigh: Number(event.target.value) || 0 })
+                            }
+                          />
+                        </div>
                       </div>
-                    </div>
+                      <div className="watchdog-row" title="FilterMaskIdLow：滤波器屏蔽值低 16 位">
+                        <span className="uart-label">Filter Mask ID Low</span>
+                        <div className="uart-control">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={filterField(row, 'maskLow')}
+                            disabled={!enabled}
+                            onChange={(event) =>
+                              patchFilter(index, { maskLow: Number(event.target.value) || 0 })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
                   <div className="watchdog-row">
-                    <span className="uart-label">FIFO Assignment</span>
+                    <span className="uart-label" title="匹配报文进入 FIFO0 或 FIFO1">FIFO Assignment</span>
                     <Dropdown
                       value={row.fifo}
                       options={[
@@ -499,9 +551,13 @@ export default function CanPanel({
             </>
           )}
 
+            </>
+          )}
+          {paramTab === 'advanced' && (
+            <>
           <div className="adc-group-title">Advanced Parameters</div>
           <div className="watchdog-row">
-            <span className="uart-label">Operating Mode</span>
+            <span className="uart-label" title="Normal、Loopback、Silent 或 Silent Loopback">Operating Mode</span>
             <Dropdown
               value={String(params.operatingMode)}
               options={[
@@ -516,7 +572,7 @@ export default function CanPanel({
           </div>
           {peripheral.instance === 'CAN2' && (
             <div className="watchdog-row">
-              <span className="uart-label">CAN2 Filter Start Bank</span>
+              <span className="uart-label" title="CAN2 使用的起始滤波器组，需与 CAN1 共享滤波器资源">CAN2 Filter Start Bank</span>
               <div className="uart-control">
                 <input
                   type="text"
@@ -527,6 +583,8 @@ export default function CanPanel({
                 />
               </div>
             </div>
+          )}
+            </>
           )}
         </>
       )}

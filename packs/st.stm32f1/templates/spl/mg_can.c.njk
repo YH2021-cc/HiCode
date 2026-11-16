@@ -39,9 +39,9 @@ void MG_{{ c.instance }}_Init(void)
     can.CAN_TTCM = {% if c.params.ttcm %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_ABOM = {% if c.params.abom %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_AWUM = {% if c.params.awum %}ENABLE{% else %}DISABLE{% endif %};
-    can.CAN_NART = {% if c.params.nart %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_NART = {% if c.params.nart %}ENABLE{% else %}DISABLE{% endif %}; /* NART=ENABLE 表示关闭自动重传 */
     can.CAN_RFLM = {% if c.params.rflm %}ENABLE{% else %}DISABLE{% endif %};
-    can.CAN_TXFP = {% if c.params.txfrp %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_TXFP = {% if c.params.txfrq %}ENABLE{% else %}DISABLE{% endif %};
     CAN_Init({{ c.instance }}, &can);
 {% if c.instance == 'CAN2' %}
     CAN_SlaveStartBank({{ c.params.can2StartBank or 14 }}U);
@@ -51,17 +51,10 @@ void MG_{{ c.instance }}_Init(void)
     filter.CAN_FilterNumber = {{ f.bank }}U;
     filter.CAN_FilterMode = {% if f.mode == 'list' %}CAN_FilterMode_IdList{% else %}CAN_FilterMode_IdMask{% endif %};
     filter.CAN_FilterScale = {% if f.scale == '16' %}CAN_FilterScale_16bit{% else %}CAN_FilterScale_32bit{% endif %};
-{% if f.scale == '16' %}
-    filter.CAN_FilterIdHigh = (uint16_t)(({{ f.id }}U << 5) & 0xFFFFU);
-    filter.CAN_FilterIdLow = (uint16_t)(({{ f.id2 or 0 }}U << 5) & 0xFFFFU);
-    filter.CAN_FilterMaskIdHigh = (uint16_t)(({{ f.mask }}U << 5) & 0xFFFFU);
-    filter.CAN_FilterMaskIdLow = 0U;
-{% else %}
-    filter.CAN_FilterIdHigh = (uint16_t)(({{ f.id }}U >> 13) & 0xFFFFU);
-    filter.CAN_FilterIdLow = (uint16_t)((({{ f.id }}U << 3) | 0x4U) & 0xFFFFU);
-    filter.CAN_FilterMaskIdHigh = (uint16_t)(({{ f.mask }}U >> 13) & 0xFFFFU);
-    filter.CAN_FilterMaskIdLow = (uint16_t)((({{ f.mask }}U << 3) | 0x4U) & 0xFFFFU);
-{% endif %}
+    filter.CAN_FilterIdHigh = (uint16_t)({{ f.idHigh }}U & 0xFFFFU);
+    filter.CAN_FilterIdLow = (uint16_t)({{ f.idLow }}U & 0xFFFFU);
+    filter.CAN_FilterMaskIdHigh = (uint16_t)({{ f.maskHigh }}U & 0xFFFFU);
+    filter.CAN_FilterMaskIdLow = (uint16_t)({{ f.maskLow }}U & 0xFFFFU);
     filter.CAN_FilterFIFOAssignment = {% if f.fifo == 'fifo1' %}CAN_FIFO1{% else %}CAN_FIFO0{% endif %};
     filter.CAN_FilterActivation = ENABLE;
     CAN_FilterInit(&filter);

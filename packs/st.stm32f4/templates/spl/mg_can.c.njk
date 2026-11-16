@@ -41,7 +41,7 @@ void MG_{{ c.instance }}_Init(void)
     can.CAN_AWUM = {% if c.params.awum %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_NART = {% if c.params.nart == false %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_RFLM = {% if c.params.rflm %}ENABLE{% else %}DISABLE{% endif %};
-    can.CAN_TXFP = {% if c.params.txfrp %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_TXFP = {% if c.params.txfrq %}ENABLE{% else %}DISABLE{% endif %};
     CAN_Init({{ c.instance }}, &can);
 
 {% for f in c.filters %}
