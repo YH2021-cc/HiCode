@@ -72,11 +72,13 @@ const EXPLICIT: Record<string, string> = {
   'Acknowledge Enable': '应答使能：收到数据后是否自动回 ACK',
   'Clock No Stretch Mode': '禁止时钟延展',
   'Dual Address Acknowledged': '双地址应答',
-  'Automatic Retransmission': 'CAN 自动重传',
-  'Automatic Bus-Off Management': 'CAN 自动总线关闭恢复',
-  'Time Triggered Communication Mode': 'CAN 时间触发通信模式',
-  'Receive Fifo Locked Mode': 'CAN 接收 FIFO 锁定模式',
-  'Transmit Fifo Priority': 'CAN 发送 FIFO 优先级',
+  'Automatic Retransmission': 'Disable：发送失败不自动重传（CAN_NART=ENABLE）；Enable：自动重传',
+  'Automatic Retransmission (NART)': 'Disable：发送失败不自动重传（CAN_NART=ENABLE）；Enable：自动重传',
+  'Automatic Bus-Off Management': 'Enable：进入 Bus-Off 后自动恢复；Disable：需要软件重新初始化',
+  'Automatic Wake-Up Mode': 'Enable：检测到总线活动时自动唤醒；Disable：必须由软件退出睡眠',
+  'Time Triggered Communication Mode': 'Enable：时间触发通信，报文带时间戳；Disable：普通 CAN 通信',
+  'Receive Fifo Locked Mode': 'Enable：FIFO 满后锁定并丢弃新报文；Disable：新报文覆盖旧报文',
+  'Transmit Fifo Priority': 'Enable：按请求顺序发送；Disable：按标识符优先级发送',
   'Time Quanta in Bit Segment 1': 'CAN BS1 时间段长度（TQ）',
   'Time Quanta in Bit Segment 2': 'CAN BS2 时间段长度（TQ）',
   'ReSynchronization Jump Width': 'CAN 重同步跳转宽度 SJW',
@@ -87,6 +89,10 @@ const EXPLICIT: Record<string, string> = {
   'Filter Scale': 'CAN 过滤器位宽：16/32 位',
   'Filter ID': 'CAN 过滤器 ID',
   'Filter Mask': 'CAN 过滤器掩码',
+  'Filter ID High': 'FilterIdHigh：滤波器 ID 的高 16 位',
+  'Filter ID Low': 'FilterIdLow：滤波器 ID 的低 16 位',
+  'Filter Mask ID High': 'FilterMaskIdHigh：滤波屏蔽值的高 16 位',
+  'Filter Mask ID Low': 'FilterMaskIdLow：滤波屏蔽值的低 16 位',
   'Wake Up Counter': 'RTC 唤醒计数器',
   'Wake Up Clock': 'RTC 唤醒时钟源',
   'Hour Format': 'RTC 小时格式：12/24 小时',
@@ -377,6 +383,34 @@ const OPTION_EXPLICIT: Record<string, string> = {
 export function optionTip(label: string, context = ''): string {
   if (/priority/i.test(context)) {
     return ({ Low: '低优先级：多个 DMA 请求竞争时最后仲裁', Medium: '中优先级：低于高优先级请求', High: '高优先级：优先于低/中优先级', 'Very High': '最高优先级：最先获得总线' } as Record<string, string>)[label] ?? '';
+  }
+  if (/Automatic Wake-Up Mode/i.test(context)) {
+    return label === 'Enable'
+      ? '检测到总线活动时自动唤醒，不需要软件干预'
+      : '禁止自动唤醒，必须由软件退出睡眠模式';
+  }
+  if (/Automatic Retransmission|NART/i.test(context)) {
+    return label === 'Disable'
+      ? '发送失败不自动重传，生成 CAN_NART=ENABLE'
+      : '发送失败自动重传，生成 CAN_NART=DISABLE';
+  }
+  if (/Automatic Bus-Off Management/i.test(context)) {
+    return label === 'Enable' ? 'Bus-Off 后自动恢复到正常模式' : 'Bus-Off 后保持关闭，需要软件恢复';
+  }
+  if (/Time Triggered Communication Mode/i.test(context)) {
+    return label === 'Enable' ? '启用时间触发通信，报文携带时间戳' : '普通 CAN 通信，不使用时间触发';
+  }
+  if (/Receive Fifo Locked Mode/i.test(context)) {
+    return label === 'Enable' ? 'FIFO 满后锁定，新报文被丢弃' : 'FIFO 满后新报文覆盖旧报文';
+  }
+  if (/Transmit Fifo Priority/i.test(context)) {
+    return label === 'Enable' ? '按发送请求顺序发送' : '按标识符优先级发送';
+  }
+  if (/Filter Mode/i.test(context)) {
+    return label === 'Mask Mode' ? '掩码模式：ID 与 Mask 按位匹配' : '列表模式：精确匹配一个或多个 ID';
+  }
+  if (/Filter Scale/i.test(context)) {
+    return label === '32-bit' ? '32 位滤波器：一个 FilterBank 使用一组 ID/Mask' : '16 位滤波器：一个 FilterBank 可容纳两组 ID/Mask';
   }
   if (/WWDG Prescaler/i.test(context)) return `WWDG 预分频 /${label}：计数时钟 = PCLK1 / 4096 / ${label}`;
   if (/IWDG Prescaler/i.test(context)) return `IWDG 预分频 /${label}：计数时钟 = LSI / ${label}`;

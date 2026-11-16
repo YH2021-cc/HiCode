@@ -267,18 +267,24 @@ export default function CanPanel({
           GPIO Settings
         </button>
       </div>
-      <label className="generic-enable">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) =>
-            onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, {
-              ...params,
-            })
-          }
-        />
-        <span>Enable {peripheral.instance}</span>
-      </label>
+      <div className="can-enable-card">
+        <div className="can-enable-copy">
+          <strong>Enable {peripheral.instance}</strong>
+          <span>启用该 CAN 外设并生成初始化代码</span>
+        </div>
+        <label className="can-switch">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event) =>
+              onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, {
+                ...params,
+              })
+            }
+          />
+          <span className="can-switch-track" />
+        </label>
+      </div>
 
       {tab === 'params' && (
         <>
