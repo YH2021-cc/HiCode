@@ -312,7 +312,9 @@ export default function TimerPanel({
 
       {tab === 'params' && (
         <>
-          <div className="adc-group-title">Time Base</div>
+          <details className="timer-section" open>
+            <summary className="timer-section-head"><span>Time Base</span><span className="timer-section-summary">计数单元与时基</span></summary>
+            <div className="timer-section-body">
           <div className="watchdog-row">
             <span className="uart-label">Clock Source</span>
             <Dropdown
@@ -450,6 +452,13 @@ export default function TimerPanel({
               </div>
             </div>
           )}
+            </div>
+          </details>
+
+          {(kind as string) !== 'basic' && (
+          <details className="timer-section">
+            <summary className="timer-section-head"><span>Trigger &amp; Sync</span><span className="timer-section-summary">触发、主从与外部时钟</span></summary>
+            <div className="timer-section-body">
           {kind !== 'basic' && (
             <div className="watchdog-row">
               <span className="uart-label">Trigger Output (TRGO)</span>
@@ -568,6 +577,14 @@ export default function TimerPanel({
             </>
           )}
 
+            </div>
+          </details>
+          )}
+
+          {(kind as string) === 'advanced' && (
+          <details className="timer-section">
+            <summary className="timer-section-head"><span>Advanced</span><span className="timer-section-summary">Break / Dead Time / OSSR / OSSI</span></summary>
+            <div className="timer-section-body">
           {kind === 'advanced' && (
             <>
               <div className="adc-group-title">Advanced Control</div>
@@ -677,6 +694,14 @@ export default function TimerPanel({
             </>
           )}
 
+            </div>
+          </details>
+          )}
+
+          <details className="timer-section" open>
+            <summary className="timer-section-head"><span>Channels</span><span className="timer-section-summary">通道独立配置</span></summary>
+            <div className="timer-section-body">
+            <div className="timer-channel-grid">
           {Array.from({ length: channels }, (_, index) => index + 1).map((channel) => {
             const sibling = channel % 2 === 1 ? channel + 1 : channel - 1;
             const siblingDirect =
@@ -685,7 +710,7 @@ export default function TimerPanel({
               params[`ch${sibling}Mode`] === 'input' &&
               params[`ch${sibling}InputSelection`] === 'direct';
             return (
-            <div key={channel}>
+            <div className="timer-channel-card" key={channel}>
               <div className="adc-group-title">Channel {channel}</div>
               <div className="watchdog-row">
                 <span className="uart-label">Mode</span>
@@ -934,6 +959,9 @@ export default function TimerPanel({
             </div>
             );
           })}
+            </div>
+            </div>
+          </details>
         </>
       )}
 
