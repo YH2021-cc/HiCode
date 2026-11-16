@@ -6,17 +6,13 @@
 void MG_{{ s.instance }}_Init(void)
 {
     SPI_InitTypeDef spi;
+{% if s.dma.length %}
+    DMA_InitTypeDef dma;
+{% endif %}
 {% if family == 'STM32F1' %}
     GPIO_InitTypeDef gpio;
-{% for p in s.pins %}
-{% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
-{% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
-{% endif %}
-{% endfor %}
-{% for g in s.pins|groupby('port') %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.grouper }}, ENABLE);
+{% for port in s.ports %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
 {% endfor %}
 {% for p in s.pins %}
     gpio.GPIO_Pin = {{ p.pinMacro }};
@@ -26,8 +22,8 @@ void MG_{{ s.instance }}_Init(void)
 {% endfor %}
 {% else %}
     GPIO_InitTypeDef gpio;
-{% for g in s.pins|groupby('port') %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.grouper }}, ENABLE);
+{% for port in s.ports %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
 {% endfor %}
 {% for p in s.pins %}
     GPIO_StructInit(&gpio);
@@ -69,40 +65,34 @@ void MG_{{ s.instance }}_Init(void)
 {% endif %}
     SPI_Cmd({{ s.instance }}, ENABLE);
 {% if s.dma.length %}
-    DMA_InitTypeDef dma;
 {% for row in s.dma %}
+    DMA_DeInit({{ row.stream|replace(' ', '_') }});
+    DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    dma.DMA_MemoryBaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
+    dma.DMA_Channel = {% if s.instance == 'SPI1' %}DMA_Channel_3{% else %}DMA_Channel_0{% endif %};
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    dma.DMA_Memory0BaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
-{% endfor %}
-{% for row in s.dma %}
-        DMA_DeInit({{ row.stream|replace(' ', '_') }});
-        DMA_StructInit(&dma);
+    dma.DMA_BufferSize = 16U;
+    dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
+    dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'word' %}Word{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'word' %}Word{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+    dma.DMA_Mode = {% if row.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
+    dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
 {% if family == 'STM32F1' %}
-        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
-        dma.DMA_MemoryBaseAddr = (uint32_t)spi_dma_buffer;
-        dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+    dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-        dma.DMA_Channel = {% if s.instance == 'SPI1' %}DMA_Channel_3{% else %}DMA_Channel_0{% endif %};
-        dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
-        dma.DMA_Memory0BaseAddr = (uint32_t)spi_dma_buffer;
-        dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
+    dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
 {% endif %}
-        dma.DMA_BufferSize = 16U;
-        dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
-        dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
-        dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'word' %}Word{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
-        dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'word' %}Word{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
-        dma.DMA_Mode = {% if row.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
-        dma.DMA_Priority = DMA_Priority_{{ row.priority|capitalize }};
-{% if family == 'STM32F1' %}
-        dma.DMA_M2M = DMA_M2M_Disable;
-{% else %}
-        dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
-{% endif %}
-        DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
-        DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
-        SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
+    DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
+    SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
 {% endfor %}
 {% endif %}
 }

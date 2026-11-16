@@ -635,7 +635,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           index: pin.index,
           pinMacro: `GPIO_Pin_${pin.index}`,
           sourceMacro: `GPIO_PinSource${pin.index}`,
-          afMacro: /^AF\d+$/.test(pin.af ?? '') ? `GPIO_AF_${instance}` : (pin.af ?? `GPIO_AF_${instance}`),
+          afMacro: `GPIO_AF_${instance}`,
           af: pin.af,
           signal: pin.signal,
           otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
