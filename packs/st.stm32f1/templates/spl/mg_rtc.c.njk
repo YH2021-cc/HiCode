@@ -14,14 +14,22 @@ void MG_RTC_Init(void)
     if (BKP_ReadBackupRegister(BKP_DR1) != MG_RTC_INIT_MAGIC) {
 {% if rtc.params.clockSource == 'lsi' %}
         RCC_LSICmd(ENABLE);
+        uint32_t timeout = 0xFFFFFU;
         while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
+            if (--timeout == 0U) {
+                return;
+            }
         }
         RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);
 {% elif rtc.params.clockSource == 'hse' %}
         RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE_Div128);
 {% else %}
         RCC_LSEConfig(RCC_LSE_ON);
+        uint32_t timeout = 0xFFFFFU;
         while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
+            if (--timeout == 0U) {
+                return;
+            }
         }
         RCC_RTCCLKConfig(RCC_RTCCLKSource_LSE);
 {% endif %}
@@ -51,8 +59,12 @@ void MG_RTC_Init(void)
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
     RCC_LSEConfig(RCC_LSE_ON);
-    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
-    }
+    uint32_t timeout = 0xFFFFFU;
+        while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
+            if (--timeout == 0U) {
+                return;
+            }
+        }
     RCC_RTCCLKConfig(RCC_RTCCLKSource_LSE);
     RCC_RTCCLKCmd(ENABLE);
     RTC_StructInit(&init);
