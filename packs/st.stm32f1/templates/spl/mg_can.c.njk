@@ -9,14 +9,19 @@ void MG_{{ c.instance }}_Init(void)
     CAN_FilterInitTypeDef filter;
 {% if c.pins.length %}
     GPIO_InitTypeDef gpio;
+{% for port in c.ports %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
+{% endif %}
+{% endfor %}
 {% for p in c.pins %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = {% if p.input %}GPIO_Mode_IN_FLOATING{% else %}GPIO_Mode_AF_PP{% endif %};
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AF;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;

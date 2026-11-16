@@ -9,14 +9,19 @@ void MG_{{ c.instance }}_Init(void)
     CAN_FilterInitTypeDef filter;
 {% if c.pins.length %}
     GPIO_InitTypeDef gpio;
+{% for port in c.ports %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
+{% endif %}
+{% endfor %}
 {% for p in c.pins %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = {% if p.input %}GPIO_Mode_IN_FLOATING{% else %}GPIO_Mode_AF_PP{% endif %};
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AF;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;
@@ -39,19 +44,22 @@ void MG_{{ c.instance }}_Init(void)
     can.CAN_TTCM = {% if c.params.ttcm %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_ABOM = {% if c.params.abom %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_AWUM = {% if c.params.awum %}ENABLE{% else %}DISABLE{% endif %};
-    can.CAN_NART = {% if c.params.nart == false %}ENABLE{% else %}DISABLE{% endif %};
+    can.CAN_NART = {% if c.params.nart %}ENABLE{% else %}DISABLE{% endif %}; /* NART=ENABLE 表示关闭自动重传 */
     can.CAN_RFLM = {% if c.params.rflm %}ENABLE{% else %}DISABLE{% endif %};
     can.CAN_TXFP = {% if c.params.txfrq %}ENABLE{% else %}DISABLE{% endif %};
     CAN_Init({{ c.instance }}, &can);
+{% if c.instance == 'CAN2' %}
+    CAN_SlaveStartBank({{ c.params.can2StartBank or 14 }}U);
+{% endif %}
 
 {% for f in c.filters %}
     filter.CAN_FilterNumber = {{ f.bank }}U;
     filter.CAN_FilterMode = {% if f.mode == 'list' %}CAN_FilterMode_IdList{% else %}CAN_FilterMode_IdMask{% endif %};
     filter.CAN_FilterScale = {% if f.scale == '16' %}CAN_FilterScale_16bit{% else %}CAN_FilterScale_32bit{% endif %};
-    filter.CAN_FilterIdHigh = (uint16_t)(({{ f.id }}U >> 13) & 0xFFFFU);
-    filter.CAN_FilterIdLow = (uint16_t)((({{ f.id }}U << 3) | 0x4U) & 0xFFFFU);
-    filter.CAN_FilterMaskIdHigh = (uint16_t)(({{ f.mask }}U >> 13) & 0xFFFFU);
-    filter.CAN_FilterMaskIdLow = (uint16_t)((({{ f.mask }}U << 3) | 0x4U) & 0xFFFFU);
+    filter.CAN_FilterIdHigh = (uint16_t)({{ f.idHigh }}U & 0xFFFFU);
+    filter.CAN_FilterIdLow = (uint16_t)({{ f.idLow }}U & 0xFFFFU);
+    filter.CAN_FilterMaskIdHigh = (uint16_t)({{ f.maskHigh }}U & 0xFFFFU);
+    filter.CAN_FilterMaskIdLow = (uint16_t)({{ f.maskLow }}U & 0xFFFFU);
     filter.CAN_FilterFIFOAssignment = {% if f.fifo == 'fifo1' %}CAN_FIFO1{% else %}CAN_FIFO0{% endif %};
     filter.CAN_FilterActivation = ENABLE;
     CAN_FilterInit(&filter);

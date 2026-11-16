@@ -119,6 +119,7 @@ interface I2cModel {
 interface CanModel {
   instance: string;
   params: Record<string, unknown>;
+  ports: string[];
   irqSources?: { source: string; name: string }[];
   irqGroups?: { handler: string; sources: string[] }[];
   filters: {
@@ -745,11 +746,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       return {
         instance: instance === 'CAN' ? 'CAN1' : instance,
         params,
+        ports: [...new Set(r.pins.filter((pin) => /^CAN\d*_/.test(pin.signal)).map((pin) => pin.port))],
         irqSources: canSourceRows,
         irqGroups: canGroups,
         filters,
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-        pins: r.pins.filter((pin) => pin.signal.startsWith('CAN_')).map(toGpioPin),
+        pins: r.pins.filter((pin) => /^CAN\d*_/.test(pin.signal)).map(toGpioPin),
       };
     });
 
