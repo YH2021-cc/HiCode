@@ -38,7 +38,6 @@ void MG_RTC_Init(void)
 {% if rtc.params.alarmAEnable %}
     RTC_SetAlarm({{ rtc.params.alarmValue or 0 }}U);
     RTC_WaitForLastTask();
-    RTC_ITConfig(RTC_IT_ALR, ENABLE);
     {
         NVIC_InitTypeDef nvic;
         nvic.NVIC_IRQChannel = RTCAlarm_IRQn;
@@ -75,7 +74,6 @@ void MG_RTC_Init(void)
     alarm.RTC_AlarmTime.RTC_Seconds = {{ rtc.params.alarmASecond or 0 }};
     alarm.RTC_AlarmMask = RTC_AlarmMask_None;
     RTC_SetAlarm(RTC_Format_BIN, RTC_Alarm_A, &alarm);
-    RTC_ITConfig(RTC_IT_ALRA, ENABLE);
 {% endif %}
 {% endif %}
 }

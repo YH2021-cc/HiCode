@@ -267,8 +267,50 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
       ? spec.source === 'RTC_IT_ALR' ? 'RTCAlarm_IRQn' : 'RTC_IRQn'
       : spec.source === 'RTC_IT_WUT' ? 'RTC_WKUP_IRQn' : spec.source === 'RTC_IT_TS' || spec.source === 'RTC_IT_TAMP' ? 'TAMP_STAMP_IRQn' : 'RTC_Alarm_IRQn';
     const saved = irqs.find((entry) => entry.source === spec.source);
-    return { name: spec.label, irq, source: spec.source, enabled: Boolean(saved?.enabled), preempt: saved?.preempt ?? 0, sub: saved?.sub ?? 0 };
+    const paramEnabled =
+      spec.source === 'RTC_IT_ALR' || spec.source === 'RTC_IT_ALRA'
+        ? Boolean(params.alarmAInterrupt)
+        : spec.source === 'RTC_IT_ALRB'
+          ? Boolean(params.alarmBInterrupt)
+          : false;
+    return {
+      name: spec.label,
+      irq,
+      source: spec.source,
+      enabled: Boolean(saved?.enabled) || paramEnabled,
+      preempt: saved?.preempt ?? (Number(params.alarmPreempt) || 0),
+      sub: saved?.sub ?? (Number(params.alarmSub) || 0),
+    };
   });
+
+  const setRtcIrq = (source: string, patch: Partial<NvicEntry>) => {
+    void onConfig?.('RTC', {
+      irqs: rtcIrqs.map((row) => (row.source === source ? { ...row, ...patch } : row)),
+    });
+  };
+
+  const setAlarmInterrupt = (source: string, param: string, enabled: boolean) => {
+    setValue(param, enabled);
+    setRtcIrq(source, { enabled });
+  };
+
+  const setAlarmPriority = (source: string, param: 'alarmPreempt' | 'alarmSub', value: number) => {
+    setValue(param, value);
+    setRtcIrq(source, param === 'alarmPreempt' ? { preempt: value } : { sub: value });
+  };
+  const updateRtcRow = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
+    void onConfig?.('RTC', {
+      irqs: rtcIrqs.map((row) => (row.source === irq.source ? { ...row, ...patch } : row)),
+    });
+    if (irq.source === 'RTC_IT_ALR' || irq.source === 'RTC_IT_ALRA') {
+      if (patch.enabled !== undefined) setValue('alarmAInterrupt', patch.enabled);
+      if (patch.preempt !== undefined) setValue('alarmPreempt', patch.preempt);
+      if (patch.sub !== undefined) setValue('alarmSub', patch.sub);
+    } else if (irq.source === 'RTC_IT_ALRB') {
+      if (patch.enabled !== undefined) setValue('alarmBInterrupt', patch.enabled);
+    }
+  };
+
 
   return (
     <div className="adc-config">
@@ -487,7 +529,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
                 type="checkbox"
                 checked={Boolean(params.alarmAInterrupt)}
                 disabled={!enabled}
-                onChange={(event) => setValue('alarmAInterrupt', event.target.checked)}
+                onChange={(event) => setAlarmInterrupt(isF1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', 'alarmAInterrupt', event.target.checked)}
               />
             </div>
           </div>
@@ -522,7 +564,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
                 type="checkbox"
                 checked={Boolean(params.alarmBInterrupt)}
                 disabled={!enabled}
-                onChange={(event) => setValue('alarmBInterrupt', event.target.checked)}
+                onChange={(event) => setAlarmInterrupt('RTC_IT_ALRB', 'alarmBInterrupt', event.target.checked)}
               />
             </div>
           </div>
@@ -565,7 +607,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
                 type="checkbox"
                 checked={Boolean(params.alarmAInterrupt)}
                 disabled={!enabled || !params.alarmAEnable}
-                onChange={(event) => setValue('alarmAInterrupt', event.target.checked)}
+                onChange={(event) => setAlarmInterrupt(isF1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', 'alarmAInterrupt', event.target.checked)}
               />
             </div>
           </div>
@@ -579,7 +621,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
                     inputMode="numeric"
                     value={Number(params.alarmPreempt)}
                     disabled={!enabled}
-                    onChange={(event) => setNumber('alarmPreempt', event.target.value, 0, 15)}
+                    onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmPreempt', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
                   />
                 </div>
               </div>
@@ -591,7 +633,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
                     inputMode="numeric"
                     value={Number(params.alarmSub)}
                     disabled={!enabled}
-                    onChange={(event) => setNumber('alarmSub', event.target.value, 0, 15)}
+                    onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmSub', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
                   />
                 </div>
               </div>
@@ -761,9 +803,9 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
         {rtcIrqs.map((irq) => (
           <div className="nvic-row" key={irq.source ?? irq.irq}>
             <span>{irq.name}</span>
-            <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, enabled: event.target.checked } : row) })} />
-            <input type="text" value={irq.preempt} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, preempt: Number(event.target.value) } : row) })} />
-            <input type="text" value={irq.sub} disabled={!enabled} onChange={(event) => void onConfig?.('RTC', { irqs: rtcIrqs.map((row) => row.source === irq.source ? { ...row, sub: Number(event.target.value) } : row) })} />
+            <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { enabled: event.target.checked })} />
+            <input type="text" value={irq.preempt} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { preempt: Number(event.target.value) })} />
+            <input type="text" value={irq.sub} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { sub: Number(event.target.value) })} />
           </div>
         ))}
       </div>

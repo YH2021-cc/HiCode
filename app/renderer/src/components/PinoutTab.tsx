@@ -837,6 +837,8 @@ export default function PinoutTab({
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     family={family}
                     onPeripheral={onPeripheral}
+                    onConfig={onConfig}
+                    irqs={selectedPeripheral.irqs}
                   />
                 ) : selectedPeripheral.kind === 'fsmc' ? (
                   <FsmcPanel

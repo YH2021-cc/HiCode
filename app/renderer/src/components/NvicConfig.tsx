@@ -93,9 +93,9 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     const rtc = state.objectConfigs.RTC;
     if (rtc?.mode === 'Enabled' && (rtc.params?.alarmAEnable || rtc.params?.alarmBEnable)) {
       result.push({
-        key: 'irq:RTC_Alarm_IRQn',
+        key: `irq:${state.project.family.startsWith('STM32F1') ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn'}`,
         name: 'RTC alarm interrupt',
-        irq: 'RTC_Alarm_IRQn',
+        irq: state.project.family.startsWith('STM32F1') ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn',
         enabled: Boolean(rtc.params.alarmAInterrupt || rtc.params.alarmBInterrupt),
         preempt: Number(rtc.params.alarmPreempt) || 0,
         sub: Number(rtc.params.alarmSub) || 0,

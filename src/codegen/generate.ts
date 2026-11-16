@@ -787,11 +787,24 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   const rtcConfig = r.file.peripherals?.RTC;
   const rtc =
     rtcConfig?.mode === 'Enabled'
-      ? {
-          params: rtcConfig.params ?? {},
-          irqEnabled: Boolean(rtcConfig.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-          irqSources: (rtcConfig.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, irq: irq.irq, preempt: irq.preempt, sub: irq.sub })),
-        }
+      ? (() => {
+          const params = rtcConfig.params ?? {};
+          const family = r.device.family;
+          const f1 = family.startsWith('STM32F1');
+          const sources = (rtcConfig.irqs ?? [])
+            .filter((irq) => irq.enabled && irq.source)
+            .map((irq) => ({ source: irq.source!, irq: irq.irq, preempt: irq.preempt, sub: irq.sub }));
+          const add = (source: string, irq: string, preempt: unknown, sub: unknown) => {
+            if (sources.some((entry) => entry.source === source)) return;
+            sources.push({ source, irq, preempt: Number(preempt) || 0, sub: Number(sub) || 0 });
+          };
+          if (params.alarmAInterrupt || params.alarmBInterrupt) {
+            add(f1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', f1 ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn', params.alarmPreempt, params.alarmSub);
+          }
+          if (params.wakeupInterrupt) add('RTC_IT_WUT', 'RTC_WKUP_IRQn', params.wakeupPreempt, params.wakeupSub);
+          if (params.timestampInterrupt) add('RTC_IT_TS', 'TAMP_STAMP_IRQn', params.timestampPreempt, params.timestampSub);
+          return { params, irqEnabled: sources.length > 0, irqSources: sources };
+        })()
       : undefined;
 
   const fsmcPins = r.pins.filter((pin) => pin.signal.startsWith('FSMC_')).map(toGpioPin);
