@@ -44,7 +44,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
 
   const iwdgPrescaler = Number(params.prescaler) || 4;
   const iwdgReload = Number(params.reload) || 4095;
-  const iwdgTimeout = (iwdgPrescaler * iwdgReload * 1000) / lsi;
+  const iwdgTimeout = (iwdgPrescaler * (iwdgReload + 1) * 1000) / lsi;
 
   const wwdgPrescaler = Number(params.prescaler) || 1;
   const wwdgWindow = Number(params.window) || 80;
@@ -112,7 +112,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
             </div>
           </div>
           <div className="kv">
-            <span>Timeout (prescaler × reload / LSI)</span>
+            <span>Timeout ((reload + 1) × prescaler / LSI)</span>
             <span>{iwdgTimeout.toFixed(2)} ms</span>
           </div>
           {iwdgWarning && <p className="note">{iwdgWarning}</p>}
