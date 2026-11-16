@@ -323,7 +323,7 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
     name: short.toLowerCase(),
     device: { id: device.id, package: pkg.name, pack: `${packId}@${pack.manifest.version}` },
     sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family, device.sdk?.adapter), mode: 'copy' },
-    toolchain: { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },
+    toolchain: { id: 'mdk', compiler: 'armcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },
     clocks: {
       sources: { HSE: { enabled: true, freq: 8_000_000 } },
       targets: { SYSCLK: device.core.maxClockHz },

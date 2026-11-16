@@ -326,7 +326,7 @@ program
       name: opts.name,
       device: { id: opts.device, package: opts.package, pack: `${opts.pack}@0.1.0` },
       sdk: { adapter: 'st-spl-f4', path: opts.sdk ?? '${MGCODE_SDK_F4}' },
-      toolchain: { id: 'cmake-gcc' },
+      toolchain: { id: 'mdk' },
       clocks: { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 168_000_000 } },
       pins: {},
       peripherals: {},

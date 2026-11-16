@@ -310,7 +310,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             </div>
             <div className="field-row">
               <label className="field grow"><span>Toolchain / IDE</span>
-                <Dropdown value={state.project.toolchain} options={[{ value: 'cmake-gcc', label: 'CMake' }, { value: 'mdk', label: 'ARM-MDK' }]} onChange={(value) => onUpdate({ toolchain: value as 'cmake-gcc' | 'mdk' })} />
+                <Dropdown value={state.project.toolchain} options={[{ value: 'cmake-gcc', label: 'CMake + GCC' }, { value: 'mdk', label: 'MDK-ARM' }]} onChange={(value) => onUpdate({ toolchain: value as 'cmake-gcc' | 'mdk' })} />
               </label>
               <label className="check-inline"><input type="checkbox" checked={state.project.generateUnderRoot} onChange={(e) => onUpdate({ generateUnderRoot: e.target.checked })} /><span>Generate Under Root</span></label>
             </div>
@@ -374,7 +374,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
         {section === 'structure' && (
           <section className="panel-card">
             <div className="pm-structure-head">
-              <span className="pm-toolchain-label">{toolchainView === 'cmake' ? 'CMake + GCC' : 'Keil MDK · ARMCC'}</span>
+              <span className="pm-toolchain-label">{toolchainView === 'cmake' ? 'CMake + GCC' : 'MDK-ARM · ARMCC'}</span>
               <div className="pm-structure-tools">
                 <button className="btn" onClick={expandAll}>全部展开</button>
                 <button className="btn" onClick={collapseAll}>全部折叠</button>
