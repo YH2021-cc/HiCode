@@ -189,6 +189,12 @@ export default function FsmcSection({
     }
     const entries: { pin: string; signal: string | null }[] = [];
     const ne = NOR_NE[String(params.bank)] ?? NOR_NE['1']!;
+    const selectedNe = ne ? native(ne.signal) : '';
+    for (const pin of pins) {
+      if (pin.signal && pin.signal !== selectedNe && new RegExp('^' + prefix + 'NE\\d$').test(pin.signal)) {
+        entries.push({ pin: pin.name, signal: null });
+      }
+    }
     for (const [pinName, signal] of Object.entries(NOR_PINS)) {
       const signalName = native(signal);
       if (pins.some((pin) => pin.signal === signalName)) continue;

@@ -227,7 +227,14 @@ export default function TimerPanel({
   }, [enabled, JSON.stringify(params), dmaRows.length]);
 
   useEffect(() => {
-    if (!enabled || !onAssignMany) return;
+    if (!onAssignMany) return;
+    if (!enabled) {
+      const stale = pins
+        .filter((pin) => pin.signal?.startsWith(`${id}_`))
+        .map((pin) => ({ pin: pin.name, signal: null }));
+      if (stale.length > 0) void onAssignMany(stale);
+      return;
+    }
     const entries: { pin: string; signal: string | null }[] = [];
     for (let channel = 1; channel <= channels; channel += 1) {
       const signal = `${id}_CH${channel}`;
