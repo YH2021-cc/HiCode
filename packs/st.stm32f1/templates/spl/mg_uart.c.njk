@@ -66,6 +66,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         DMA_DeInit({{ d.stream|replace(' ', '_') }});
         DMA_StructInit(&dma);
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
+        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_MemoryBaseAddr = (uint32_t)uart_dma_buffer;
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
         dma.DMA_BufferSize = 64U;

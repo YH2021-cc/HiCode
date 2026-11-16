@@ -70,11 +70,13 @@ void MG_{{ s.instance }}_Init(void)
     DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_MemoryBaseAddr = (uint32_t)spi_dma_buffer;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     dma.DMA_Channel = {% if s.instance == 'SPI1' %}DMA_Channel_3{% else %}DMA_Channel_0{% endif %};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_Memory0BaseAddr = (uint32_t)spi_dma_buffer;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}

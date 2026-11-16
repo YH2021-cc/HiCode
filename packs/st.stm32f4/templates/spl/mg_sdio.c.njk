@@ -55,9 +55,11 @@ void MG_SDIO_Init(void)
     DMA_StructInit(&dma);
     dma.DMA_PeripheralBaseAddr = (uint32_t)&SDIO->FIFO;
 {% if family == 'STM32F1' %}
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_MemoryBaseAddr = (uint32_t)sdio_dma_buffer;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_Memory0BaseAddr = (uint32_t)sdio_dma_buffer;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}

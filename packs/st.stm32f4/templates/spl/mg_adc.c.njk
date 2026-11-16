@@ -108,11 +108,13 @@ void MG_{{ a.instance }}_Init(void)
     DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_MemoryBaseAddr = (uint32_t)adc_dma_buffer;
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_0;
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_Memory0BaseAddr = (uint32_t)adc_dma_buffer;
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}

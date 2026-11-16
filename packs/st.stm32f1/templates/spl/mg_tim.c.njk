@@ -169,6 +169,7 @@ void MG_{{ t.instance }}_Init(void)
         DMA_DeInit({{ d.stream|replace(' ', '_') }});
         DMA_StructInit(&dma);
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if d.channel == 'UP' %}ARR{% elif d.channel == 'CH1' %}CCR1{% elif d.channel == 'CH2' %}CCR2{% elif d.channel == 'CH3' %}CCR3{% elif d.channel == 'CH4' %}CCR4{% else %}CCR1{% endif %};
+        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_MemoryBaseAddr = (uint32_t)&tim_dma_buffer;
         dma.DMA_DIR = {% if d.direction == 'p2m' %}DMA_DIR_PeripheralSRC{% else %}DMA_DIR_PeripheralDST{% endif %};
         dma.DMA_BufferSize = 1U;

@@ -96,11 +96,13 @@ void MG_DAC_Init(void)
         DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
+        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_MemoryBaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
         dma.DMA_DIR = DMA_DIR_PeripheralDST;
 {% else %}
         dma.DMA_Channel = DMA_Channel_7;
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
+        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_Memory0BaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
         dma.DMA_DIR = DMA_DIR_MemoryToPeripheral;
 {% endif %}
