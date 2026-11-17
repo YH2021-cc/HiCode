@@ -5,27 +5,28 @@
 static void MG_FSMC_GPIO_Init(void)
 {
     GPIO_InitTypeDef gpio;
-{% for p in fsmcs[0].pins %}
+{% for g in fsmcs[0].gpioGroups %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF_PP;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;
     gpio.GPIO_Speed = GPIO_Speed_100MHz;
 {% endif %}
-    GPIO_Init({{ p.portName }}, &gpio);
-{% if family != 'STM32F1' %}    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, GPIO_AF_FSMC);
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
+{% if family != 'STM32F1' %}
+{% for p in g.pins %}
+    GPIO_PinAFConfig(GPIO{{ p.port }}, {{ p.sourceMacro }}, GPIO_AF_FSMC);
+{% endfor %}
 {% endif %}
 {% endfor %}
 }
 {% endif %}
-
-
 
 {% for f in fsmcs %}
 {% if f.kind == 'nor' %}
@@ -34,9 +35,24 @@ void MG_{{ f.id }}_Init(void)
     MG_FSMC_GPIO_Init();
     FSMC_NORSRAMInitTypeDef init;
     FSMC_NORSRAMTimingInitTypeDef timing;
-    FSMC_NORSRAMTimingInitTypeDef writeTiming;
-    init.FSMC_ReadWriteTimingStruct = &timing;
-    init.FSMC_WriteTimingStruct = &writeTiming;
+{% set rAddr = f.params.addressSetup or 15 %}
+{% set rHold = f.params.addressHold or 0 %}
+{% set rData = f.params.dataSetup or 255 %}
+{% set rTurn = f.params.busTurnAround or 15 %}
+{% set rClk = f.params.clkDivision or 2 %}
+{% set rLat = f.params.dataLatency or 2 %}
+{% set rMode = f.params.readAccessMode or 'A' %}
+{% set wAddr = f.params.writeAddressSetup or rAddr %}
+{% set wHold = f.params.writeAddressHold or rHold %}
+{% set wData = f.params.writeDataSetup or rData %}
+{% set wTurn = f.params.writeBusTurnAround or rTurn %}
+{% set wClk = f.params.writeClkDivision or rClk %}
+{% set wLat = f.params.writeDataLatency or rLat %}
+{% set wMode = f.params.writeAccessMode or rMode %}
+{% set sameTiming = rAddr == wAddr and rHold == wHold and rData == wData and rTurn == wTurn and rClk == wClk and rLat == wLat and rMode == wMode %}
+{% if not sameTiming %}    FSMC_NORSRAMTimingInitTypeDef writeTiming;
+{% endif %}    init.FSMC_ReadWriteTimingStruct = &timing;
+    init.FSMC_WriteTimingStruct = {% if sameTiming %}&timing{% else %}&writeTiming{% endif %};
 
 {% if family == 'STM32F1' %}
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_FSMC, ENABLE);
@@ -53,13 +69,15 @@ void MG_{{ f.id }}_Init(void)
     timing.FSMC_DataLatency = {{ f.params.dataLatency or 2 }}U;
     timing.FSMC_AccessMode = FSMC_AccessMode_A;
 
-    writeTiming.FSMC_AddressSetupTime = {{ f.params.writeAddressSetup or f.params.addressSetup or 15 }}U;
-    writeTiming.FSMC_AddressHoldTime = {{ f.params.writeAddressHold or f.params.addressHold or 0 }}U;
-    writeTiming.FSMC_DataSetupTime = {{ f.params.writeDataSetup or f.params.dataSetup or 255 }}U;
-    writeTiming.FSMC_BusTurnAroundDuration = {{ f.params.busTurnAround or 15 }}U;
-    writeTiming.FSMC_CLKDivision = {{ f.params.clkDivision or 2 }}U;
-    writeTiming.FSMC_DataLatency = {{ f.params.dataLatency or 2 }}U;
-    writeTiming.FSMC_AccessMode = FSMC_AccessMode_A;
+{% if not sameTiming %}
+    writeTiming.FSMC_AddressSetupTime = {{ wAddr }}U;
+    writeTiming.FSMC_AddressHoldTime = {{ wHold }}U;
+    writeTiming.FSMC_DataSetupTime = {{ wData }}U;
+    writeTiming.FSMC_BusTurnAroundDuration = {{ wTurn }}U;
+    writeTiming.FSMC_CLKDivision = {{ wClk }}U;
+    writeTiming.FSMC_DataLatency = {{ wLat }}U;
+    writeTiming.FSMC_AccessMode = FSMC_AccessMode_{{ wMode }};
+{% endif %}
 
     init.FSMC_Bank = {{ f.bankMacro }};
     init.FSMC_DataAddressMux = {% if f.params.dataAddressMux %}FSMC_DataAddressMux_Enable{% else %}FSMC_DataAddressMux_Disable{% endif %};
@@ -77,7 +95,7 @@ void MG_{{ f.id }}_Init(void)
     init.FSMC_AsynchronousWait = {% if f.params.asyncWait %}FSMC_AsynchronousWait_Enable{% else %}FSMC_AsynchronousWait_Disable{% endif %};
 {% endif %}
     init.FSMC_ReadWriteTimingStruct = &timing;
-    init.FSMC_WriteTimingStruct = &writeTiming;
+    init.FSMC_WriteTimingStruct = {% if sameTiming %}&timing{% else %}&writeTiming{% endif %};
     FSMC_NORSRAMInit(&init);
     FSMC_NORSRAMCmd({{ f.bankMacro }}, ENABLE);
 }

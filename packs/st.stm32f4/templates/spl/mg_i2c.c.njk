@@ -7,40 +7,28 @@
 void MG_{{ i.instance }}_Init(void)
 {
     I2C_InitTypeDef i2c;
-{% if family == 'STM32F1' %}
     GPIO_InitTypeDef gpio;
-{% for p in i.pins %}
+{% for g in i.gpioGroups %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
-{% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
-{% endif %}
-{% endfor %}
-{% for g in i.pins|groupby('port') %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.grouper }}, ENABLE);
-{% endfor %}
-{% for p in i.pins %}
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF_OD;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_Init({{ p.portName }}, &gpio);
-{% endfor %}
 {% else %}
-    GPIO_InitTypeDef gpio;
-{% for g in i.pins|groupby('port') %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.grouper }}, ENABLE);
-{% endfor %}
-{% for p in i.pins %}
-    GPIO_StructInit(&gpio);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF;
     gpio.GPIO_OType = GPIO_OType_OD;
     gpio.GPIO_Speed = GPIO_Speed_100MHz;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;
-    GPIO_Init({{ p.portName }}, &gpio);
-    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, {{ p.afMacro }});
+{% endif %}
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
+{% if family != 'STM32F1' %}
+{% for p in g.pins %}
+    GPIO_PinAFConfig(GPIO{{ g.port }}, {{ p.sourceMacro }}, GPIO_AF_{{ i.instance }});
 {% endfor %}
 {% endif %}
+{% endfor %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ i.instance }}, ENABLE);
     I2C_DeInit({{ i.instance }});
     I2C_StructInit(&i2c);

@@ -140,6 +140,16 @@ export default function FsmcSection({
     chipSelect: `NE${defaultBank}`,
     ...(config?.params ?? {}),
   };
+  const selectNe = (value: string) => {
+    const bank = value.replace('NE', '');
+    const selected = native((NOR_NE[bank] ?? NOR_NE['1']!).signal);
+    const stale = pins
+      .filter((pin) => /^(?:FSMC|FMC)_NE\d$/.test(pin.signal ?? '') && pin.signal !== selected)
+      .map((pin) => ({ pin: pin.name, signal: null }));
+    if (stale.length > 0) void syncPins(stale);
+    onPeripheral(id, 'Enabled', { bank, chipSelect: `NE${bank}` });
+  };
+
   const setValue = (key: string, value: unknown) =>
     onPeripheral(id, 'Enabled', { [key]: value });
   const memoryType = String(params.memoryType ?? 'lcd');
@@ -191,7 +201,7 @@ export default function FsmcSection({
     const ne = NOR_NE[String(params.bank)] ?? NOR_NE['1']!;
     const selectedNe = ne ? native(ne.signal) : '';
     for (const pin of pins) {
-      if (pin.signal && pin.signal !== selectedNe && new RegExp('^' + prefix + 'NE\\d$').test(pin.signal)) {
+      if (pin.signal && pin.signal !== selectedNe && /^(?:FSMC|FMC)_NE\d$/.test(pin.signal)) {
         entries.push({ pin: pin.name, signal: null });
       }
     }
@@ -316,7 +326,7 @@ export default function FsmcSection({
                     { value: '4', label: 'Bank 1 NOR/PSRAM 4' },
                   ]}
                   disabled={!enabled}
-                  onChange={(value) => setValue('bank', value)}
+                  onChange={(value) => selectNe(`NE${value}`)}
                 />
               </div>
               <div className="watchdog-row">

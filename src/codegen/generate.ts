@@ -82,6 +82,7 @@ interface AdcModel {
   irqHandler: string;
   emitHandler: boolean;
   pins: UartPinModel[];
+  gpioGroups: { port: string; pins: UartPinModel[] }[];
 }
 
 interface DacModel {
@@ -92,6 +93,7 @@ interface DacModel {
   irqHandler?: string;
   emitHandler?: boolean;
   pins: UartPinModel[];
+  gpioGroups: { port: string; pins: UartPinModel[] }[];
 }
 
 interface SpiModel {
@@ -111,6 +113,7 @@ interface I2cModel {
   instance: string;
   params: Record<string, unknown>;
   pins: UartPinModel[];
+  gpioGroups: { port: string; pins: UartPinModel[] }[];
   irqSources?: { source: string; name: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
@@ -166,6 +169,8 @@ interface FsmcModel {
   bank: number;
   bankMacro: string;
   params: Record<string, unknown>;
+  pins: UartPinModel[];
+  gpioGroups: { port: string; pins: UartPinModel[] }[];
 }
 
 interface TimerModel {
@@ -564,6 +569,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           instance === 'ADC3' ||
           (instance === 'ADC2' && !adcInstances.includes('ADC1')),
         pins: adcPins.map(toGpioPin),
+        gpioGroups: gpioGroups(adcPins.map(toGpioPin)),
         dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -602,6 +608,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       irqHandler,
       emitHandler: (Boolean(irqHandler) && !(f100 && tim6Enabled)) || (irqSources.length > 0 && !tim6Enabled),
       pins: r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin),
+      gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -688,6 +695,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: 'GPIO_PuPd_UP',
         })),
+      gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -808,6 +816,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       : undefined;
 
   const fsmcPins = r.pins.filter((pin) => pin.signal.startsWith('FSMC_')).map(toGpioPin);
+  const fsmcGpioGroups = [...new Set(fsmcPins.map((pin) => pin.port))].map((port) => ({ port, pins: fsmcPins.filter((pin) => pin.port === port) }));
   const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')
     .map(([id, cfg]) => {
@@ -820,6 +829,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           bankMacro: 'FSMC_Bank4',
           params: cfg.params ?? {},
           pins: fsmcPins,
+          gpioGroups: fsmcGpioGroups,
         };
       }
       if (/^FSMC_NAND/.test(id)) {
@@ -835,6 +845,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               : 'FSMC_Bank3_NAND',
           params: cfg.params ?? {},
           pins: fsmcPins,
+          gpioGroups: fsmcGpioGroups,
         };
       }
       const n = Number(id.slice(-1));
@@ -845,6 +856,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         bankMacro: `FSMC_Bank1_NORSRAM${n}`,
         params: cfg.params ?? {},
         pins: fsmcPins,
+        gpioGroups: fsmcGpioGroups,
       };
     });
 
@@ -1448,6 +1460,10 @@ function buildUart(u: ResolvedUart): UartModel {
             ]
           : [],
   };
+}
+
+function gpioGroups(pins: UartPinModel[]) {
+  return [...new Set(pins.map((pin) => pin.port))].map((port) => ({ port, pins: pins.filter((pin) => pin.port === port) }));
 }
 
 function toGpioPin(p: ResolvedPin): UartPinModel {

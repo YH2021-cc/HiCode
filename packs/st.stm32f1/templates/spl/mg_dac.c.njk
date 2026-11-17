@@ -41,19 +41,19 @@ void MG_DAC_Init(void)
     DAC_InitTypeDef dac;
 {% if d.pins.length %}
     GPIO_InitTypeDef gpio;
-{% for p in d.pins %}
+{% for g in d.gpioGroups %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AIN;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AN;
     gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
 {% endif %}
-    GPIO_Init({{ p.portName }}, &gpio);
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
 {% endfor %}
 {% endif %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
@@ -125,7 +125,7 @@ void MG_DAC_Init(void)
 {% endfor %}
 {% endif %}
 }
-{% if d.emitHandler %}
+{% if d.emitHandler and d.irqSources.length %}
 void {{ d.irqHandler }}(void)
 {
     if (DAC_GetITStatus(DAC_Channel_1, DAC_IT_DMAUDR) != RESET) {
