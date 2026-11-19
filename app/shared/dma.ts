@@ -34,6 +34,8 @@ export const DMA_CONTROLLERS = [
 ];
 
 const REQUESTS: DmaRequestSpec[] = [
+  { request: 'TIM6_UP', instance: 'TIM6', direction: 'm2p', channel: 7, streams: ['DMA1 Stream1'] },
+  { request: 'TIM7_UP', instance: 'TIM7', direction: 'm2p', channel: 1, streams: ['DMA1 Stream2', 'DMA1 Stream4'] },
   {
     request: 'USART1_RX',
     instance: 'USART1',

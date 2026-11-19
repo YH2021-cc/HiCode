@@ -211,6 +211,7 @@ export default function TimerPanel({
           direction: spec.direction,
           priority: 'low',
           ...DMA_DEFAULTS,
+          channel: spec.channel,
         },
       ],
     });
@@ -709,6 +710,7 @@ export default function TimerPanel({
           </details>
           )}
 
+          {channels > 0 && (
           <details className="timer-section" open>
             <summary className="timer-section-head"><span>Channels</span><span className="timer-section-summary">通道独立配置</span></summary>
             <div className="timer-section-body">
@@ -973,6 +975,7 @@ export default function TimerPanel({
             </div>
             </div>
           </details>
+          )}
         </>
       )}
 
