@@ -1,6 +1,8 @@
 /* MGCODE generated file: Core/Src/mg_fsmc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_fsmc.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 {% if fsmcs.length %}
 static void MG_FSMC_GPIO_Init(void)
 {
@@ -32,6 +34,8 @@ static void MG_FSMC_GPIO_Init(void)
 {% if f.kind == 'nor' %}
 void MG_{{ f.id }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
     MG_FSMC_GPIO_Init();
     FSMC_NORSRAMInitTypeDef init;
     FSMC_NORSRAMTimingInitTypeDef timing;
@@ -102,6 +106,8 @@ void MG_{{ f.id }}_Init(void)
 {% elif f.kind == 'nand' %}
 void MG_{{ f.id }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
     MG_FSMC_GPIO_Init();
     FSMC_NANDInitTypeDef nand;
     FSMC_NAND_PCCARDTimingInitTypeDef common;
@@ -136,6 +142,8 @@ void MG_{{ f.id }}_Init(void)
 {% else %}
 void MG_{{ f.id }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
     MG_FSMC_GPIO_Init();
     FSMC_PCCARDInitTypeDef card;
     FSMC_NAND_PCCARDTimingInitTypeDef common;

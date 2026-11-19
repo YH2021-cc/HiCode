@@ -8,8 +8,17 @@ void MG_EXTI_Init(void)
 {
     EXTI_InitTypeDef exti;
     NVIC_InitTypeDef nvic;
+    GPIO_InitTypeDef gpio;
 
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+{% for e in exti %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ e.port }}, ENABLE);
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Pin = {{ e.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_IN;
+    gpio.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_Init(GPIO{{ e.port }}, &gpio);
+{% endfor %}
 {% for e in exti %}
     SYSCFG_EXTILineConfig(EXTI_PortSourceGPIO{{ e.port }}, EXTI_PinSource{{ e.pinIndex }});
     exti.EXTI_Line = EXTI_Line{{ e.line }};

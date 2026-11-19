@@ -1,6 +1,8 @@
 /* MGCODE generated file: Core/Src/mg_dac.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_dac.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {% for d in dacs %}
@@ -38,6 +40,8 @@ static uint32_t dac_trigger_2(void)
 
 void MG_DAC_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance['DAC']) }}
+    {{ dma_init.init(dmaClockByInstance['DAC'], family) }}
     DAC_InitTypeDef dac;
 {% if d.pins.length %}
     GPIO_InitTypeDef gpio;

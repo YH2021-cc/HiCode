@@ -6,8 +6,16 @@ void MG_EXTI_Init(void)
 {
     EXTI_InitTypeDef exti;
     NVIC_InitTypeDef nvic;
+    GPIO_InitTypeDef gpio;
 
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+{% for e in exti %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ e.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ e.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIO{{ e.port }}, &gpio);
+{% endfor %}
 {% for e in exti %}
     GPIO_EXTILineConfig(GPIO_PortSource{{ e.portName }}, {{ e.pinSource }});
     exti.EXTI_Line = EXTI_Line{{ e.line }};

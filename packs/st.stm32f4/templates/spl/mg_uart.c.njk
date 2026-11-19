@@ -1,12 +1,16 @@
 /* MGCODE generated file: Core/Src/mg_uart.c */
 #include "stm32f4xx.h"
 #include "mg_uart.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {%- for u in uarts %}
 
 void MG_{{ u.funcPrefix }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[u.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[u.instance], family) }}
     GPIO_InitTypeDef gpio;
     USART_InitTypeDef uart;
 

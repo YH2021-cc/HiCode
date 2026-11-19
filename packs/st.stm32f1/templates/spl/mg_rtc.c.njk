@@ -1,10 +1,14 @@
 /* MGCODE generated file: Core/Src/mg_rtc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_rtc.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 {% if family == 'STM32F1' %}#include "stm32f10x_bkp.h"{% endif %}
 
 void MG_RTC_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance['RTC']) }}
+
 {% if family == 'STM32F1' %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);

@@ -1,11 +1,16 @@
 /* MGCODE generated file: Core/Src/mg_tim.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 {%- for t in timers %}
 
 void MG_{{ t.instance }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[t.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[t.instance], family) }}
+
 {%- if family != 'STM32F1' %}
     GPIO_InitTypeDef gpio;
 {%- endif %}

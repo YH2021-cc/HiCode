@@ -1,11 +1,16 @@
 /* MGCODE generated file: Core/Src/mg_i2c.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_i2c.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {% for i in i2cs %}
 void MG_{{ i.instance }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[i.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[i.instance], family) }}
+
     I2C_InitTypeDef i2c;
     GPIO_InitTypeDef gpio;
 {% for g in i.gpioGroups %}

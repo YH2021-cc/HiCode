@@ -1,11 +1,16 @@
 /* MGCODE generated file: Core/Src/mg_sdio.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_sdio.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {% for s in sdios %}
 void MG_SDIO_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance['SDIO']) }}
+    {{ dma_init.init(dmaClockByInstance['SDIO'], family) }}
+
     SDIO_InitTypeDef sdio;
 {% if s.pins.length %}
     GPIO_InitTypeDef gpio;

@@ -1,0 +1,12 @@
+{% macro init(entries) %}
+{% if entries and entries.length %}
+    NVIC_InitTypeDef nvic;
+{% for e in entries %}
+    nvic.NVIC_IRQChannel = {{ e.irq }};
+    nvic.NVIC_IRQChannelPreemptionPriority = {{ e.preempt }};
+    nvic.NVIC_IRQChannelSubPriority = {{ e.sub }};
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);
+{% endfor %}
+{% endif %}
+{% endmacro %}

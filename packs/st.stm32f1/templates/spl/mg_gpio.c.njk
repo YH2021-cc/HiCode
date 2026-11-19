@@ -4,11 +4,14 @@
 
 void MG_GPIO_Init(void)
 {
+{% if gpio.length %}
     GPIO_InitTypeDef gpio;
-
+{% endif %}
+{% for port in gpioPorts %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
+{% endfor %}
 {%- for p in gpio %}
     /* {{ p.label or p.name }} */
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
     gpio.GPIO_Pin = {{ p.pinMacro }};
 {% if p.analog %}
     gpio.GPIO_Mode = GPIO_Mode_AIN;

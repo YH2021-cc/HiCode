@@ -31,6 +31,7 @@ interface Props {
     patch: { updateInterrupt?: boolean; updatePreempt?: number; updateSub?: number },
   ) => void | Promise<void>;
   onPinConfig: (pin: string, patch: { extiPreempt?: number; extiSub?: number; extiMode?: 'interrupt' | 'event' }) => void | Promise<void>;
+  onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
 }
 
 interface Row extends NvicEntry {
@@ -55,7 +56,7 @@ const SHOW = [
   { value: 'all', label: 'all interrupts' },
 ];
 
-export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig }: Props) {
+export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig, onSys }: Props) {
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('available');
   const [sort, setSort] = useState(false);
@@ -166,6 +167,19 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         fixed: false,
       });
     }
+    if (state.sys.systick?.enabled) {
+      result.push({
+        key: 'irq:SysTick_IRQn',
+        name: 'SysTick interrupt',
+        irq: 'SysTick_IRQn',
+        enabled: true,
+        preempt: Number(state.sys.systick.preempt) || 0,
+        sub: Number(state.sys.systick.sub) || 0,
+        owners: ['__systick'],
+        core: false,
+        fixed: false,
+      });
+    }
     for (const pin of state.pins) {
       if (pin.extiMode !== 'interrupt') continue;
       const line = pin.extiLine ?? pin.index;
@@ -213,7 +227,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     }
     result.push(...map.values());
     return result;
-  }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins]);
+  }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins, state.sys.systick]);
 
   const filtered = rows.filter((row) => {
     if (
@@ -276,6 +290,17 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
           timestampInterrupt: patch.enabled,
           timestampPreempt: patch.preempt,
           timestampSub: patch.sub,
+        });
+        continue;
+      }
+      if (owner === '__systick') {
+        await onSys({
+          systick: {
+            ...state.sys.systick,
+            ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+            ...(patch.preempt !== undefined ? { preempt: patch.preempt } : {}),
+            ...(patch.sub !== undefined ? { sub: patch.sub } : {}),
+          },
         });
         continue;
       }

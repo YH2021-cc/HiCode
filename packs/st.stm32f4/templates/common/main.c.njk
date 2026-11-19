@@ -6,16 +6,14 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "mg_config.h"
-#include "mg_clock.h"
+#include "mg_system_config.h"
 {%- if gpio.length %}
 #include "mg_gpio.h"
 {%- endif %}
 {%- if exti.length %}
 #include "mg_exti.h"
 {%- endif %}
-#include "mg_nvic.h"
 {%- if dmaControllers.length %}
-#include "mg_dma.h"
 {%- endif %}
 {%- if uarts.length %}
 #include "mg_uart.h"
@@ -94,18 +92,12 @@
 /******************************************************************************/
 int main(void)
 {
-{% if clock.initRequired %}
-    MG_Clock_Init();
-{% endif %}
-    MG_NVIC_Init();
+    MG_System_Init();
 {%- if gpio.length %}
     MG_GPIO_Init();
 {%- endif %}
 {%- if exti.length %}
     MG_EXTI_Init();
-{%- endif %}
-{%- if dmaControllers.length %}
-    MG_DMA_Init();
 {%- endif %}
 {%- for u in uarts %}
     MG_{{ u.funcPrefix }}_Init();

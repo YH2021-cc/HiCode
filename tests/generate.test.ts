@@ -26,10 +26,12 @@ describe('工程解析与代码生成', () => {
     expect(byPath.get('Core/Src/main.c')!.ownership).toBe('managed');
     expect(byPath.get('Core/Src/main.c')!.content).toContain('USER CODE BEGIN 3');
 
-    expect(byPath.has('Core/Src/mg_clock.c')).toBe(true);
-    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_Clock_Init();');
-    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_NVIC_Init();');
-    expect(byPath.get('Core/Src/mg_nvic.c')!.content).toContain('NVIC_PriorityGroupConfig');
+    expect(byPath.has('Core/Src/mg_system_config.c')).toBe(true);
+    expect(byPath.has('Core/Src/mg_clock.c')).toBe(false);
+    expect(byPath.has('Core/Src/mg_nvic.c')).toBe(false);
+    expect(byPath.has('Core/Src/mg_dma.c')).toBe(false);
+    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_System_Init();');
+    expect(byPath.get('Core/Src/mg_system_config.c')!.content).toContain('NVIC_PriorityGroupConfig');
     expect(byPath.get('Core/Src/mg_gpio.c')!.content).toContain('GPIO_Pin_10');
     expect(byPath.get('Core/Src/mg_gpio.c')!.content).toContain('GPIOF');
     expect(byPath.get('Core/Src/mg_uart.c')!.content).toContain('GPIO_AF_USART1');

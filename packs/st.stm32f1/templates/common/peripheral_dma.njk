@@ -1,0 +1,9 @@
+{% macro init(controllers, family) %}
+{% for c in controllers %}
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_{{ c }}, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_{{ c }}, ENABLE);
+{% endif %}
+{% endfor %}
+{% endmacro %}

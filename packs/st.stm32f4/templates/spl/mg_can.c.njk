@@ -1,10 +1,15 @@
 /* MGCODE generated file: Core/Src/mg_can.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_can.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
 
 {% for c in cans %}
 void MG_{{ c.instance }}_Init(void)
 {
+    {{ nvic_init.init(nvicByInstance[c.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[c.instance], family) }}
+
     CAN_InitTypeDef can;
     CAN_FilterInitTypeDef filter;
 {% if c.pins.length %}

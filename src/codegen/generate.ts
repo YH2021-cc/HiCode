@@ -296,9 +296,14 @@ export interface CodegenModel {
     mcoMacro?: string;
     mcoDivMacro?: string;
   };
-  sys: { vectorTable: string; vectorOffset: string };
+  sys: {
+    vectorTable: string;
+    vectorOffset: string;
+    systick: { enabled: boolean; freq: number; preempt: number; sub: number };
+  };
   pinLabels: { label: string; macro: string; pinMacro: string; portName: string }[];
   gpio: GpioModel[];
+  gpioPorts: string[];
   exti: ExtiLineModel[];
   extiGroups: ExtiGroupModel[];
   led?: GpioModel;
@@ -313,6 +318,8 @@ export interface CodegenModel {
   cans: CanModel[];
   sdios: SdioModel[];
   dmaControllers: string[];
+  nvicByInstance: Record<string, { irq: string; preempt: number; sub: number }[]>;
+  dmaClockByInstance: Record<string, string[]>;
   rtc?: RtcModel;
   wdg?: WdgModel;
   crc?: CrcModel;
@@ -423,7 +430,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   }
 
   const gpio: GpioModel[] = r.pins
-    .filter((p) => p.signal.startsWith('GPIO_') || Boolean(p.extiMode))
+    .filter((p) => p.signal.startsWith('GPIO_') && !p.extiMode)
     .map((p) => {
       const label = p.label;
       return {
@@ -894,6 +901,18 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     ),
   ];
 
+  const nvicByInstance: Record<string, { irq: string; preempt: number; sub: number }[]> = {};
+  const dmaClockByInstance: Record<string, string[]> = {};
+  for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
+    const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.irq);
+    nvicByInstance[instance] = rows.map((irq) => ({ irq: irq.irq, preempt: Number(irq.preempt) || 0, sub: Number(irq.sub) || 0 }));
+    if (rows.length === 0 && cfg.nvic?.enabled) {
+      const irq = r.device.peripherals.find((p) => p.instance === instance)?.irq?.[0];
+      if (irq) nvicByInstance[instance] = [{ irq, preempt: cfg.nvic.preempt, sub: cfg.nvic.sub }];
+    }
+    dmaClockByInstance[instance] = [...new Set((Array.isArray(cfg.dma) ? cfg.dma : []).map((row) => String((row as unknown as Record<string, unknown>).stream ?? '').split(' ')[0]).filter((name): name is string => typeof name === 'string' && /^DMA\d+$/.test(name)))];
+  }
+
   const dmaOwners = new Map<string, string[]>();
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     for (const row of Array.isArray(cfg.dma) ? cfg.dma : []) {
@@ -1132,13 +1151,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
 
   const coreSources = [
     'Core/Src/main.c',
-    'Core/Src/mg_clock.c',
-    'Core/Src/mg_nvic.c',
+    'Core/Src/mg_system_config.c',
     ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
   ];
   if (exti.length > 0) coreSources.push('Core/Src/mg_exti.c');
   if (uarts.length > 0) coreSources.push('Core/Src/mg_uart.c');
-  if (dmaControllers.length > 0) coreSources.push('Core/Src/mg_dma.c');
   if (timers.length > 0) coreSources.push('Core/Src/mg_tim.c');
   if (adcs.length > 0) coreSources.push('Core/Src/mg_adc.c');
   if (dacs.length > 0) coreSources.push('Core/Src/mg_dac.c');
@@ -1319,6 +1336,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     sys: {
       vectorTable: sys.vectorTable === 'flash' ? 'FLASH' : 'RAM',
       vectorOffset: sys.vectorOffset,
+      systick: {
+        enabled: sys.systick?.enabled ?? false,
+        freq: Math.max(1, Number(sys.systick?.freq) || 1000),
+        preempt: Number(sys.systick?.preempt) || 0,
+        sub: Number(sys.systick?.sub) || 0,
+      },
     },
     clock: {
       source: r.clock.source,
@@ -1350,6 +1373,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       usbDiv: Number(r.file.clocks?.overrides?.usbDiv ?? 1.5),
     },
     gpio,
+    gpioPorts: [...new Set(gpio.map((p) => p.port))],
     exti,
     extiGroups,
     led,
@@ -1361,6 +1385,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     cans,
     sdios,
     dmaControllers,
+    nvicByInstance,
+    dmaClockByInstance,
     rtc,
     wdg,
     crc,
@@ -1866,20 +1892,14 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Inc/mg_config.h', ownership: 'generated', content: render('common/mg_config.h.njk') },
     { path: 'Core/Inc/main.h', ownership: 'managed', content: renderMainHeader(model) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: render('common/main.c.njk') },
-    { path: 'Core/Inc/mg_clock.h', ownership: 'generated', content: render('spl/mg_clock.h.njk') },
-    { path: 'Core/Src/mg_clock.c', ownership: 'generated', content: render('spl/mg_clock.c.njk') },
-    { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: render('spl/mg_nvic.h.njk') },
-    { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: render('spl/mg_nvic.c.njk') },
-    ...(model.gpio.length > 0
-      ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
-      : []),
+    { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: render('spl/mg_system_config.h.njk') },
+    { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: render('spl/mg_system_config.c.njk') },
+    { path: 'Core/Inc/mg_gpio.h', ownership: 'generated', content: render('spl/mg_gpio.h.njk') },
     ...(model.exti.length > 0 ? [
       { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
       { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
     ] : []),
-    ...(model.gpio.length > 0
-      ? [{ path: 'Core/Src/mg_gpio.c', ownership: 'generated' as const, content: render('spl/mg_gpio.c.njk') }]
-      : []),
+    { path: 'Core/Src/mg_gpio.c', ownership: 'generated', content: render('spl/mg_gpio.c.njk') },
     {
       path:
         model.family.startsWith('STM32F1')
@@ -1999,12 +2019,6 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     );
   }
 
-  if (model.dmaControllers.length > 0) {
-    files.push(
-      { path: 'Core/Inc/mg_dma.h', ownership: 'generated', content: render('spl/mg_dma.h.njk') },
-      { path: 'Core/Src/mg_dma.c', ownership: 'generated', content: render('spl/mg_dma.c.njk') },
-    );
-  }
 
     const freertos = r.file.middleware?.freertos;
   if (freertos?.enabled) {

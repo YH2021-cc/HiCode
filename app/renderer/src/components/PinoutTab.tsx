@@ -26,6 +26,7 @@ import FsmcPanel from './FsmcPanel';
 import EthPanel from './EthPanel';
 import ExtiConfig from './ExtiConfig';
 import DebugConfig, { type DebugMode } from './DebugConfig';
+import SysTickConfig from './SysTickConfig';
 import FreeRtosPanel from './FreeRtosPanel';
 import LvglPanel from './LvglPanel';
 import { propertyTip as explainProperty } from '../propertyTips';
@@ -91,7 +92,7 @@ interface TreeGroup {
   items: TreeItem[];
 }
 
-const SYSTEM_ORDER = ['DMA', 'GPIO', 'IWDG', 'NVIC', 'EXTI', 'Debug', 'WWDG'];
+const SYSTEM_ORDER = ['DMA', 'GPIO', 'IWDG', 'NVIC', 'SysTick', 'EXTI', 'Debug', 'WWDG'];
 
 const GROUP_TIPS: Record<string, string> = {
   'System Core': '内核与系统级配置：DMA、GPIO、看门狗、中断控制器等',
@@ -409,6 +410,7 @@ export default function PinoutTab({
       if (name === 'GPIO') active = state.pins.some((pin) => pin.signal);
       else if (name === 'DMA') active = hasDma;
       else if (name === 'NVIC') active = hasIrq;
+      else if (name === 'SysTick') active = state.sys.systick?.enabled === true;
       else if (name === 'EXTI') active = state.pins.some((pin) => pin.extiLine !== undefined && Boolean(pin.extiMode));
       else if (name === 'Debug') active = (state.sys.debug ?? 'swd') !== 'none';
       else if (name === 'IWDG' || name === 'WWDG') active = objectOn(name);
@@ -884,7 +886,7 @@ export default function PinoutTab({
                   onConfig={onConfig}
                   irqs={state.peripherals.find((p) => p.instance === 'RTC')?.irqs ?? []}
                 />
-              ) : ['GPIO', 'DMA', 'NVIC', 'IWDG', 'EXTI', 'Debug', 'WWDG'].includes(selection.id) ||
+              ) : ['GPIO', 'DMA', 'NVIC', 'IWDG', 'SysTick', 'EXTI', 'Debug', 'WWDG'].includes(selection.id) ||
                 selection.id.startsWith('ADC') ||
                 selection.id === 'DAC' ||
                 selection.kind === 'middleware' ? (
@@ -1020,6 +1022,10 @@ function SystemPanel({
     );
   }
 
+  if (id === 'SysTick') {
+    return <SysTickConfig state={state} busy={busy} onSys={onSys} />;
+  }
+
   if (id === 'EXTI') {
     return <ExtiConfig state={state} busy={busy} onAssign={onAssign} onPinConfig={onPinConfig} />;
   }
@@ -1052,6 +1058,7 @@ function SystemPanel({
           onRtc={(patch) => onPeripheral('RTC', 'Enabled', patch)}
           onTimer={(instance, patch) => onPeripheral(instance, 'Enabled', patch)}
           onPinConfig={onPinConfig}
+          onSys={onSys}
         />
       </div>
     );
