@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { GuiState, NvicEntry } from '../../../shared/types';
+import type { GuiPin, GuiState, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
 
 interface Props {
@@ -30,6 +30,7 @@ interface Props {
     instance: string,
     patch: { updateInterrupt?: boolean; updatePreempt?: number; updateSub?: number },
   ) => void | Promise<void>;
+  onPinConfig: (pin: string, patch: { extiPreempt?: number; extiSub?: number; extiMode?: 'interrupt' | 'event' }) => void | Promise<void>;
 }
 
 interface Row extends NvicEntry {
@@ -54,7 +55,7 @@ const SHOW = [
   { value: 'all', label: 'all interrupts' },
 ];
 
-export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer }: Props) {
+export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig }: Props) {
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('available');
   const [sort, setSort] = useState(false);
@@ -165,6 +166,33 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         fixed: false,
       });
     }
+    for (const pin of state.pins) {
+      if (pin.extiMode !== 'interrupt') continue;
+      const line = pin.extiLine ?? pin.index;
+      const group = line <= 4 ? `EXTI${line}` : line <= 9 ? 'EXTI9_5' : 'EXTI15_10';
+      const irq = `${group}_IRQn`;
+      const key = `irq:${irq}`;
+      const existing = map.get(key);
+      const owner = `__exti:${pin.name}`;
+      if (existing) {
+        existing.owners.push(owner);
+        existing.enabled = true;
+        existing.preempt = Math.min(existing.preempt, Number(pin.extiPreempt) || 0);
+        existing.sub = Math.min(existing.sub, Number(pin.extiSub) || 0);
+        continue;
+      }
+      map.set(key, {
+        key,
+        name: `${group} interrupt`,
+        irq,
+        enabled: true,
+        preempt: Number(pin.extiPreempt) || 0,
+        sub: Number(pin.extiSub) || 0,
+        owners: [owner],
+        core: false,
+        fixed: false,
+      });
+    }
     for (const peripheral of state.peripherals) {
       for (const entry of peripheral.irqs ?? []) {
         const key = `irq:${entry.irq}`;
@@ -185,7 +213,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     }
     result.push(...map.values());
     return result;
-  }, [state.nvic.core, state.peripherals, state.objectConfigs]);
+  }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins]);
 
   const filtered = rows.filter((row) => {
     if (
@@ -248,6 +276,15 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
           timestampInterrupt: patch.enabled,
           timestampPreempt: patch.preempt,
           timestampSub: patch.sub,
+        });
+        continue;
+      }
+      if (owner.startsWith('__exti:')) {
+        const pinName = owner.slice('__exti:'.length);
+        await onPinConfig(pinName, {
+          ...(patch.preempt !== undefined ? { extiPreempt: patch.preempt } : {}),
+          ...(patch.sub !== undefined ? { extiSub: patch.sub } : {}),
+          ...(patch.enabled !== undefined ? { extiMode: patch.enabled ? 'interrupt' : 'event' } : {}),
         });
         continue;
       }

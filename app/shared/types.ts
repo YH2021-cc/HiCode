@@ -16,6 +16,8 @@ export interface GuiPin {
   extiLine?: number;
   extiMode?: 'interrupt' | 'event';
   extiEdge?: 'rising' | 'falling' | 'both';
+  extiPreempt?: number;
+  extiSub?: number;
 }
 
 export interface GuiClock {

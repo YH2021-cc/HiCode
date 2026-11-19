@@ -49,6 +49,8 @@ interface Props {
       extiMode?: 'interrupt' | 'event';
 
       extiEdge?: 'rising' | 'falling' | 'both';
+      extiPreempt?: number;
+      extiSub?: number;
     },
   ) => void;
   onPeripheral: (
@@ -959,6 +961,8 @@ function SystemPanel({
       extiMode?: 'interrupt' | 'event';
 
       extiEdge?: 'rising' | 'falling' | 'both';
+      extiPreempt?: number;
+      extiSub?: number;
     },
   ) => void;
   onLabel: (pin: string, label: string) => void;
@@ -1047,6 +1051,7 @@ function SystemPanel({
           onWwdg={(patch) => onPeripheral('WWDG', 'Enabled', patch)}
           onRtc={(patch) => onPeripheral('RTC', 'Enabled', patch)}
           onTimer={(instance, patch) => onPeripheral(instance, 'Enabled', patch)}
+          onPinConfig={onPinConfig}
         />
       </div>
     );

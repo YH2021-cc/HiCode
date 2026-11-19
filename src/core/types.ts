@@ -169,6 +169,8 @@ export interface PinConfig {
   extiLine?: number;
   extiMode?: 'interrupt' | 'event';
   extiEdge?: 'rising' | 'falling' | 'both';
+  extiPreempt?: number;
+  extiSub?: number;
 }
 
 export interface DmaConfig {
@@ -318,6 +320,8 @@ export interface ResolvedPin {
   extiLine?: number;
   extiMode?: 'interrupt' | 'event';
   extiEdge?: 'rising' | 'falling' | 'both';
+  extiPreempt?: number;
+  extiSub?: number;
 }
 
 export interface ResolvedUart {

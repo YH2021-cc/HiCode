@@ -185,6 +185,8 @@ export async function resolveProject(
         extiLine: cfg.extiLine,
         extiMode: cfg.extiMode,
         extiEdge: cfg.extiEdge,
+        extiPreempt: cfg.extiPreempt,
+        extiSub: cfg.extiSub,
       });
       usedPins.add(pinName);
       continue;
@@ -228,6 +230,8 @@ export async function resolveProject(
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,
+      extiPreempt: cfg.extiPreempt,
+      extiSub: cfg.extiSub,
     });
     usedPins.add(pinName);
   }

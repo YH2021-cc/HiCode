@@ -456,6 +456,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       extiLine: current?.extiLine,
       extiMode: current?.extiMode,
       extiEdge: current?.extiEdge,
+      extiPreempt: current?.extiPreempt,
+      extiSub: current?.extiSub,
       init: current?.initHigh === undefined ? undefined : current.initHigh ? 'high' : 'low',
     };
   });

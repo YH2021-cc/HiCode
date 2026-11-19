@@ -38,6 +38,9 @@ export interface ExtiLineModel {
   portName: string;
   pinMacro: string;
   pinSource: string;
+  pinIndex: number;
+  preempt: number;
+  sub: number;
   mode: string;
   edge: string;
   group: string;
@@ -453,7 +456,10 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         port: p.port,
         portName: `GPIO${p.port}`,
         pinMacro: `GPIO_Pin_${p.index}`,
-        pinSource: `GPIO_PinSource${line}`,
+        pinSource: `GPIO_PinSource${p.index}`,
+        pinIndex: p.index,
+        preempt: Number(p.extiPreempt) || 0,
+        sub: Number(p.extiSub) || 0,
         mode: p.extiMode === 'event' ? 'EXTI_Mode_Event' : 'EXTI_Mode_Interrupt',
         edge: p.extiEdge === 'falling' ? 'EXTI_Trigger_Falling' : p.extiEdge === 'both' ? 'EXTI_Trigger_Rising_Falling' : 'EXTI_Trigger_Rising',
         group,
@@ -1130,7 +1136,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     'Core/Src/mg_nvic.c',
     ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
   ];
-  if (exti.length > 0 && isF1Device) coreSources.push('Core/Src/mg_exti.c');
+  if (exti.length > 0) coreSources.push('Core/Src/mg_exti.c');
   if (uarts.length > 0) coreSources.push('Core/Src/mg_uart.c');
   if (dmaControllers.length > 0) coreSources.push('Core/Src/mg_dma.c');
   if (timers.length > 0) coreSources.push('Core/Src/mg_tim.c');
@@ -1169,7 +1175,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
   }
 
-  if (exti.length > 0) splSources.push('stm32f10x_exti.c');
+  if (exti.length > 0) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
@@ -1867,7 +1873,7 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     ...(model.gpio.length > 0
       ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
       : []),
-    ...(model.exti.length > 0 && model.family.startsWith('STM32F1') ? [
+    ...(model.exti.length > 0 ? [
       { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
       { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
     ] : []),
