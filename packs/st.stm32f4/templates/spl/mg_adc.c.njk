@@ -130,7 +130,7 @@ void MG_{{ a.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-    {{ dma_f4.fifo(d) }}
+    {{ dma_f4.fifo(d, '    ') }}
 {% endif %}
     DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);

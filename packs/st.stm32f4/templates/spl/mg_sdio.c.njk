@@ -81,7 +81,7 @@ void MG_SDIO_Init(void)
     dma.DMA_M2M = DMA_M2M_Disable;
 {% endif %}
 {% if family != 'STM32F1' %}
-    {{ dma_f4.fifo(row) }}
+    {{ dma_f4.fifo(row, '        ') }}
     dma.DMA_Channel = DMA_Channel_{{ row.channel or 4 }};
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);

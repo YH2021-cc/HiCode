@@ -20,12 +20,21 @@ interface Props {
   onLabel: (pin: string, label: string) => void;
 }
 
-const SPEEDS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'veryhigh', label: 'Very High' },
+const SPEEDS_F4 = [
+  { value: 'low', label: 'Low (2 MHz)' },
+  { value: 'medium', label: 'Medium (25 MHz)' },
+  { value: 'high', label: 'High (50 MHz)' },
+  { value: 'veryhigh', label: 'Very High (100 MHz)' },
 ];
+
+const SPEEDS_F1 = [
+  { value: 'low', label: 'Low (2 MHz)' },
+  { value: 'medium', label: 'Medium (10 MHz)' },
+  { value: 'high', label: 'High (50 MHz)' },
+];
+
+const speedOptions = (family: string) =>
+  family.startsWith('STM32F1') ? SPEEDS_F1 : SPEEDS_F4;
 
 const PULLS = [
   { value: 'none', label: 'No pull-up and no pull-down' },
@@ -39,8 +48,9 @@ const GROUPS = [
   { value: 'all', label: 'Show All' },
 ];
 
-const speedLabel = (value?: string) =>
-  SPEEDS.find((speed) => speed.value === (value ?? 'veryhigh'))?.label ?? 'Very High';
+const speedLabel = (value: string | undefined, family: string) =>
+  speedOptions(family).find((speed) => speed.value === (value ?? 'veryhigh'))?.label ??
+  speedOptions(family)[speedOptions(family).length - 1]!.label;
 
 const pullLabel = (value?: string) =>
   PULLS.find((pull) => pull.value === (value ?? 'none'))?.label ??
@@ -104,7 +114,7 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
       <span>{levelLabel(pin)}</span>
       <span>{modeLabel(pin)}</span>
       <span>{pullLabel(pin.pull)}</span>
-      <span>{speedLabel(pin.speed)}</span>
+      <span>{speedLabel(pin.speed, family)}</span>
       <span>{pin.label ?? ''}</span>
       <span className="gpio-modified">{pin.signal ? '☑' : ''}</span>
     </div>
@@ -260,7 +270,7 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
                 <div className="uart-control">
                   <Dropdown
                     value={selected.speed ?? 'veryhigh'}
-                    options={family.startsWith('STM32F4') ? SPEEDS : SPEEDS.slice(0, 3)}
+                    options={speedOptions(family)}
                     context="gpio-speed"
                     onChange={(value) =>
                       onPinConfig(selected.name, {

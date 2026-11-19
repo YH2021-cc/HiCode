@@ -122,7 +122,7 @@ void MG_DAC_Init(void)
 {% if family == 'STM32F1' %}
         dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-        {{ dma_f4.fifo(row) }}
+        {{ dma_f4.fifo(row, '        ') }}
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);

@@ -93,7 +93,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'word' %}Word{% elif d.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
         dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
         dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
-        {{ dma_f4.fifo(d) }}
+        {{ dma_f4.fifo(d, '        ') }}
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
         USART_DMACmd({{ u.instance }}, {% if d.direction == 'm2p' %}USART_DMAReq_Tx{% else %}USART_DMAReq_Rx{% endif %}, ENABLE);

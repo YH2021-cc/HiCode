@@ -620,6 +620,9 @@ export default function UartConfig({
                       updateDma(index, { stream: value, direction: directionFor(row.request) })
                     }
                   />
+                  {!family.startsWith('STM32F1') && (
+                    <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
+                  )}
                   <span className="dma-cell">
                     {directionFor(row.request) === 'p2m'
                       ? 'Peripheral → Memory'
