@@ -5014,3 +5014,8 @@ button.clock-node2 { cursor: pointer; }
 @media (max-width: 1000px) {
   .timer-channel-grid { grid-template-columns: 1fr; }
 }
+
+.dma-f4 .dma-head-row,
+.dma-f4 .dma-row {
+  grid-template-columns: minmax(100px, 1fr) minmax(130px, 1.1fr) 64px minmax(110px, .9fr) minmax(100px, .8fr) 28px;
+}

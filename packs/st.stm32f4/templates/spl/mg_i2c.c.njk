@@ -1,6 +1,7 @@
 /* MGCODE generated file: Core/Src/mg_i2c.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_i2c.h"
+{% import "common/dma_f4.njk" as dma_f4 %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
@@ -76,13 +77,13 @@ void MG_{{ i.instance }}_Init(void)
         dma.DMA_MemoryBaseAddr = (uint32_t)i2c_dma_buffer;
         dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
-        dma.DMA_Channel = DMA_Channel_1;
+        dma.DMA_Channel = DMA_Channel_{{ row.channel or (7 if i.instance == 'I2C2' else 3 if i.instance == 'I2C3' else 1) }};
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ i.instance }}->DR;
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_Memory0BaseAddr = (uint32_t)i2c_dma_buffer;
         dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
-        dma.DMA_BufferSize = 16U;
+        dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
         dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
         dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
         dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'word' %}Word{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
@@ -92,7 +93,7 @@ void MG_{{ i.instance }}_Init(void)
 {% if family == 'STM32F1' %}
         dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-        dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
+        {{ dma_f4.fifo(row) }}
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);

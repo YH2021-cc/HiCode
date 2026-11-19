@@ -144,6 +144,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
       direction: spec.direction,
       priority: 'low',
       ...DMA_DEFAULTS,
+      channel: spec.channel,
     };
     await onConfig(spec.instance, { dma: [...(owner.dma ?? []), row] });
     setAdding(false);
@@ -222,10 +223,11 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
         </div>
       )}
 
-      <div className="dma-table">
+      <div className={`dma-table ${isF1 ? 'dma-f1' : 'dma-f4'}`}>
         <div className="dma-head dma-head-row">
           <span>DMA Request</span>
           <span>{isF1 ? 'Channel' : 'Stream'}</span>
+          {!isF1 && <span>Channel</span>}
           <span>Direction</span>
           <span>Priority</span>
           <span />
@@ -250,6 +252,9 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
                 void onConfig(item.owner, { dma });
               }}
             />
+            {!isF1 && (
+              <span className="dma-cell">CH{requestSpec(item.row.request, family)?.channel ?? item.row.channel ?? 0}</span>
+            )}
             <span className="dma-cell">{directionLabel(item.row.direction)}</span>
             <Dropdown
               value={item.row.priority}
@@ -299,6 +304,23 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
       {selected && (
         <div className="dma-settings">
           <div className="dma-settings-title">DMA Request Settings</div>
+
+          {!isF1 && (
+            <div className="dma-settings-row">
+              <span>Buffer Size</span>
+              <div className="dma-span2">
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={selected.row.bufferSize ?? 0}
+                  placeholder="用户缓冲区大小"
+                  disabled={busy}
+                  onChange={(e) => update({ bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)) })}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="dma-settings-row">
             <span>Mode</span>

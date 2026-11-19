@@ -525,6 +525,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -536,6 +537,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -588,6 +595,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -599,8 +607,13 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
               buffer: String(item.buffer ?? 'adc_dma_buffer'),
               bufferSize: Number(item.bufferSize ?? 16) || 16,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -627,6 +640,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -638,6 +652,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -670,6 +690,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -681,6 +702,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -714,6 +741,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -725,6 +753,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -789,6 +823,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
+              channel: Number(item.channel) || 0,
               stream: String(item.stream ?? 'DMA2 Stream3'),
               direction: String(item.direction ?? 'p2m'),
               priority: String(item.priority ?? 'low'),
@@ -800,6 +835,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],
@@ -1060,6 +1101,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               irqTc: item.irqTc !== false,
               irqHt: Boolean(item.irqHt),
               irqTe: Boolean(item.irqTe),
+              useFifo: Boolean(item.useFifo),
+              fifoThreshold: String(item.fifoThreshold ?? 'full'),
+              periphBurst: String(item.periphBurst ?? 'single'),
+              memBurst: String(item.memBurst ?? 'single'),
+              bufferSize: Number(item.bufferSize) || undefined,
+              doubleBuffer: Boolean(item.doubleBuffer),
               };
             })
           : [],

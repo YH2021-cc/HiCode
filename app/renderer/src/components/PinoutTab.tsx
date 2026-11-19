@@ -392,9 +392,10 @@ export default function PinoutTab({
         .map((item) => makeItem(item, category));
 
     const hasDma = state.peripherals.some((p) => (p.dma?.length ?? 0) > 0);
-    const hasIrq = state.peripherals.some(
-      (p) => p.nvic?.enabled || p.irqs?.some((irq) => irq.enabled),
-    );
+    const hasIrq =
+      state.peripherals.some((p) => p.nvic?.enabled || p.irqs?.some((irq) => irq.enabled)) ||
+      state.pins.some((pin) => pin.extiMode === 'interrupt') ||
+      state.sys.systick?.enabled === true;
     const instanceHas = (pattern: RegExp) =>
       state.peripherals.some((peripheral) => pattern.test(peripheral.instance));
     const systemNames = explicitPeripherals

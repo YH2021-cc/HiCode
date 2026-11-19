@@ -74,6 +74,7 @@ export interface ClockOverrides {
 export interface DmaRow {
   request: string;
   stream: string;
+  channel?: number;
   direction: string;
   priority: string;
   mode?: string;
@@ -85,6 +86,7 @@ export interface DmaRow {
   memDataWidth?: string;
   periphBurst?: string;
   memBurst?: string;
+  doubleBuffer?: boolean;
   buffer?: string;
   bufferSize?: number;
   irqTc?: boolean;

@@ -18,6 +18,7 @@ export const DMA_DEFAULTS = {
   memDataWidth: 'byte',
   periphBurst: 'single',
   memBurst: 'single',
+  channel: 0,
 };
 
 export const DMA_PRIORITIES = [

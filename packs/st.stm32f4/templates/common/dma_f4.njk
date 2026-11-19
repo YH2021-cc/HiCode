@@ -1,0 +1,11 @@
+{% macro fifo(row) %}
+    dma.DMA_FIFOMode = {% if row.useFifo %}DMA_FIFOMode_Enable{% else %}DMA_FIFOMode_Disable{% endif %};
+{% if row.useFifo %}
+    dma.DMA_FIFOThreshold = DMA_FIFOThreshold_{% if row.fifoThreshold == 'quarter' %}1QuarterFull{% elif row.fifoThreshold == 'half' %}HalfFull{% elif row.fifoThreshold == 'threeQuarter' %}3QuartersFull{% else %}Full{% endif %};
+    dma.DMA_PeripheralBurst = DMA_PeripheralBurst_{% if row.periphBurst == 'inc4' %}INC4{% elif row.periphBurst == 'inc8' %}INC8{% elif row.periphBurst == 'inc16' %}INC16{% else %}Single{% endif %};
+    dma.DMA_MemoryBurst = DMA_MemoryBurst_{% if row.memBurst == 'inc4' %}INC4{% elif row.memBurst == 'inc8' %}INC8{% elif row.memBurst == 'inc16' %}INC16{% else %}Single{% endif %};
+{% else %}
+    dma.DMA_PeripheralBurst = DMA_PeripheralBurst_Single;
+    dma.DMA_MemoryBurst = DMA_MemoryBurst_Single;
+{% endif %}
+{% endmacro %}

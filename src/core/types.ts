@@ -176,6 +176,7 @@ export interface PinConfig {
 export interface DmaConfig {
   request: string;
   stream: string;
+  channel?: number;
   direction: string;
   priority: string;
   mode?: string;
@@ -190,6 +191,7 @@ export interface DmaConfig {
   irqTe?: boolean;
   periphBurst?: string;
   memBurst?: string;
+  doubleBuffer?: boolean;
 }
 
 export interface PeripheralConfig {
