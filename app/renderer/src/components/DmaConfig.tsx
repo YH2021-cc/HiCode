@@ -313,8 +313,8 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
                   type="number"
                   min={1}
                   max={65535}
-                  value={selected.row.bufferSize ?? 0}
-                  placeholder="用户缓冲区大小"
+                  value={selected.row.bufferSize ?? ''}
+                  placeholder="默认" 
                   disabled={busy}
                   onChange={(e) => update({ bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)) })}
                 />

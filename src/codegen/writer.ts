@@ -224,6 +224,13 @@ export async function writeFiles(
     }
   }
 
+  if (!opts.check && !files.some((file) => file.path === 'Core/Src/mg_gpio.c')) {
+    for (const rel of ['Core/Src/mg_gpio.c', 'Core/Inc/mg_gpio.h']) {
+      await rm(join(root, rel), { force: true }).catch(() => undefined);
+      delete manifest.files[rel];
+    }
+  }
+
   manifest.generator = opts.generatorVersion ?? manifest.generator;
   manifest.device = opts.deviceId ?? manifest.device;
 

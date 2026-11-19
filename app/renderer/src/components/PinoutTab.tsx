@@ -393,9 +393,17 @@ export default function PinoutTab({
 
     const hasDma = state.peripherals.some((p) => (p.dma?.length ?? 0) > 0);
     const hasIrq =
-      state.peripherals.some((p) => p.nvic?.enabled || p.irqs?.some((irq) => irq.enabled)) ||
+      state.peripherals.some(
+        (p) =>
+          p.nvic?.enabled ||
+          p.irqs?.some((irq) => irq.enabled) ||
+          p.dma?.some((row) => row.irqTc || row.irqHt || row.irqTe),
+      ) ||
       state.pins.some((pin) => pin.extiMode === 'interrupt') ||
-      state.sys.systick?.enabled === true;
+      state.sys.systick?.enabled === true ||
+      Object.entries(state.objectConfigs).some(
+        ([name, config]) => /^TIM\d+$/.test(name) && config.mode === 'Enabled' && Boolean(config.params?.updateInterrupt),
+      );
     const instanceHas = (pattern: RegExp) =>
       state.peripherals.some((peripheral) => pattern.test(peripheral.instance));
     const systemNames = explicitPeripherals

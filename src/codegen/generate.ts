@@ -1941,12 +1941,16 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/main.c', ownership: 'managed', content: render('common/main.c.njk') },
     { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: render('spl/mg_system_config.h.njk') },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: render('spl/mg_system_config.c.njk') },
-    { path: 'Core/Inc/mg_gpio.h', ownership: 'generated', content: render('spl/mg_gpio.h.njk') },
+    ...(model.gpio.length > 0
+      ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
+      : []),
     ...(model.exti.length > 0 ? [
       { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
       { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
     ] : []),
-    { path: 'Core/Src/mg_gpio.c', ownership: 'generated', content: render('spl/mg_gpio.c.njk') },
+    ...(model.gpio.length > 0
+      ? [{ path: 'Core/Src/mg_gpio.c', ownership: 'generated' as const, content: render('spl/mg_gpio.c.njk') }]
+      : []),
     {
       path:
         model.family.startsWith('STM32F1')
