@@ -80,7 +80,7 @@ export default function DmaSettings({ row, family, busy, onChange }: Props) {
           <Dropdown value={row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy} onChange={(memDataWidth) => onChange({ memDataWidth })} />
         </div>
       </div>
-      <div className="dma-settings-row">
+      <div className="dma-settings-row dma-interrupts">
         <span>Interrupts</span>
         <label className="dma-check"><span>TC</span><input type="checkbox" checked={row.irqTc ?? true} disabled={busy} onChange={(e) => onChange({ irqTc: e.target.checked })} /></label>
         <label className="dma-check"><span>HT</span><input type="checkbox" checked={row.irqHt ?? false} disabled={busy} onChange={(e) => onChange({ irqHt: e.target.checked })} /></label>

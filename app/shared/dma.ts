@@ -34,6 +34,12 @@ export const DMA_CONTROLLERS = [
 ];
 
 const REQUESTS: DmaRequestSpec[] = [
+  { request: 'TIM1_UP', instance: 'TIM1', direction: 'm2p', channel: 6, streams: ['DMA2 Stream5'] },
+  { request: 'TIM2_UP', instance: 'TIM2', direction: 'm2p', channel: 3, streams: ['DMA1 Stream1'] },
+  { request: 'TIM3_UP', instance: 'TIM3', direction: 'm2p', channel: 5, streams: ['DMA1 Stream2'] },
+  { request: 'TIM4_UP', instance: 'TIM4', direction: 'm2p', channel: 2, streams: ['DMA1 Stream5'] },
+  { request: 'TIM5_UP', instance: 'TIM5', direction: 'm2p', channel: 6, streams: ['DMA1 Stream6'] },
+  { request: 'TIM8_UP', instance: 'TIM8', direction: 'm2p', channel: 7, streams: ['DMA2 Stream1'] },
   { request: 'TIM6_UP', instance: 'TIM6', direction: 'm2p', channel: 7, streams: ['DMA1 Stream1'] },
   { request: 'TIM7_UP', instance: 'TIM7', direction: 'm2p', channel: 1, streams: ['DMA1 Stream2', 'DMA1 Stream4'] },
   {

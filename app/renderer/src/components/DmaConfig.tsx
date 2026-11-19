@@ -381,7 +381,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
             </div>
           </div>
 
-          <div className="dma-settings-row">
+          <div className="dma-settings-row dma-interrupts">
             <span>Interrupts</span>
             <label className="dma-check">
               <span>TC</span>

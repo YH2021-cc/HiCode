@@ -5030,3 +5030,18 @@ button.clock-node2 { cursor: pointer; }
   grid-template-columns: minmax(120px, 1.1fr) minmax(180px, 1.4fr) 80px minmax(150px, 1fr) minmax(110px, .8fr) 32px;
 }
 .dma-settings-row > span:first-child { text-align: left; }
+
+.dma-settings-row.dma-interrupts {
+  grid-template-columns: 150px repeat(3, minmax(0, 1fr));
+}
+.dma-settings-row.dma-interrupts .dma-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.dma-settings-row > input[type='number'] {
+  width: 160px;
+  height: 30px;
+  justify-self: start;
+}
