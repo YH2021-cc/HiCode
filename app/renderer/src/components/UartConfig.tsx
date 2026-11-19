@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../..
 import Dropdown from './Dropdown';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
+import { requestSpec } from '../../../shared/dma';
 
 interface Props {
   peripheral: GuiPeripheral;
@@ -589,10 +590,11 @@ export default function UartConfig({
 
       {tab === 'dma' && (
         <div className="uart-pane">
-          <div className="dma-table">
+          <div className={`dma-table ${family.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
               <span>{family.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
+              {!family.startsWith('STM32F1') && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -663,6 +665,7 @@ export default function UartConfig({
                     stream,
                     direction: directionFor(nextDma),
                     priority: 'low',
+                    channel: requestSpec(nextDma, family)?.channel ?? 0,
                     ...DMA_DEFAULTS,
                   },
                 ],
@@ -675,6 +678,21 @@ export default function UartConfig({
           {selectedRow && (
             <div className="dma-settings" ref={settingsRef}>
               <div className="dma-settings-title">DMA Request Settings</div>
+              {!family.startsWith('STM32F1') && (
+                <div className="dma-settings-row">
+                  <span>Buffer Size</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={selectedRow.bufferSize ?? ''}
+                    placeholder="默认"
+                    onChange={(e) => updateDma(selectedDma, { bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)) })}
+                  />
+                  <span />
+                </div>
+              )}
+
               <div className="dma-settings-row">
                 <span>Mode</span>
                 <div className="dma-span2">
@@ -771,6 +789,27 @@ export default function UartConfig({
                       onChange={(value) => updateDma(selectedDma, { fifoThreshold: value })}
                     />
                     <span />
+                  </div>
+                  <div className="dma-settings-row">
+                    <span>Burst Size</span>
+                    <div className="dma-field">
+                      <span className="dma-field-label">Peripheral</span>
+                      <Dropdown
+                        value={selectedRow.periphBurst ?? DMA_DEFAULTS.periphBurst}
+                        disabled={!selectedRow.useFifo}
+                        options={[{ value: 'single', label: 'Single' }, { value: 'inc4', label: '4 Beats' }, { value: 'inc8', label: '8 Beats' }, { value: 'inc16', label: '16 Beats' }]}
+                        onChange={(value) => updateDma(selectedDma, { periphBurst: value })}
+                      />
+                    </div>
+                    <div className="dma-field">
+                      <span className="dma-field-label">Memory</span>
+                      <Dropdown
+                        value={selectedRow.memBurst ?? DMA_DEFAULTS.memBurst}
+                        disabled={!selectedRow.useFifo}
+                        options={[{ value: 'single', label: 'Single' }, { value: 'inc4', label: '4 Beats' }, { value: 'inc8', label: '8 Beats' }, { value: 'inc16', label: '16 Beats' }]}
+                        onChange={(value) => updateDma(selectedDma, { memBurst: value })}
+                      />
+                    </div>
                   </div>
                 </>
               )}

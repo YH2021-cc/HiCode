@@ -57,9 +57,10 @@ const modeLabel = (pin: GuiPin) => {
     return `${pin.extiMode === 'event' ? 'External Event' : 'External Interrupt'} Mode with ${edge} edge trigger detection`;
   }
   if (pin.mode === 'af') {
+    const af = pin.af ? ` · ${pin.af}` : '';
     return pin.otype === 'opendrain'
-      ? 'Alternate Function Open Drain'
-      : 'Alternate Function Push Pull';
+      ? `Alternate Function Open Drain${af}`
+      : `Alternate Function Push Pull${af}`;
   }
   if (pin.mode === 'gpio-out') {
     return pin.otype === 'opendrain' ? 'Output Open Drain' : 'Output Push Pull';
