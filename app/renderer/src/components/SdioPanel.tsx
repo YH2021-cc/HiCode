@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+import { DMA_DEFAULTS, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
+import DmaSettings from './DmaSettings';
 import Dropdown from './Dropdown';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
@@ -49,6 +50,7 @@ export default function SdioPanel({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
+  const [selectedDma, setSelectedDma] = useState(0);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const setValue = (key: string, value: unknown) =>
@@ -60,6 +62,7 @@ export default function SdioPanel({
   };
   const sdioPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
   const dmaRows = peripheral.dma ?? [];
+  const selectedRow = dmaRows[selectedDma];
   const addDma = () => {
     const spec = requestsForInstance(peripheral.instance, family).find(
       (item) => !dmaRows.some((row) => row.request === item.request),
@@ -255,18 +258,20 @@ export default function SdioPanel({
 
       {tab === 'dma' && (
         <div className="uart-pane">
-          <div className="dma-table">
+          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>Channel</span>
+              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
+              {!family?.startsWith('STM32F1') && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
             </div>
-            {dmaRows.map((row) => (
-              <div className="dma-row" key={row.request}>
+            {dmaRows.map((row, index) => (
+              <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
                 <span className="dma-cell">{row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
+                {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
                 <span className="dma-cell">{row.priority}</span>
                 <button
@@ -280,6 +285,7 @@ export default function SdioPanel({
               </div>
             ))}
           </div>
+          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
           <div className="form-actions">
             <button className="btn" disabled={busy || !enabled} onClick={addDma}>
               Add

@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { ADC_CHANNEL_PINS } from '../../../shared/adc';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
+import { requestSpec } from '../../../shared/dma';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
@@ -869,10 +870,11 @@ export default function AdcPanel({
 
       {tab === 'dma' && (
         <>
-          <div className="dma-table">
+          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
               <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
+              {!family?.startsWith('STM32F1') && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -893,6 +895,9 @@ export default function AdcPanel({
                   disabled={busy || !enabled}
                   onChange={(stream) => updateDma(row.request, { stream })}
                 />
+                {!family?.startsWith('STM32F1') && (
+                  <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
+                )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
                 <Dropdown
                   value={row.priority}
@@ -943,6 +948,21 @@ export default function AdcPanel({
           {selectedDmaRow && (
             <div className="dma-settings">
               <div className="dma-settings-title">DMA Request Settings</div>
+              {!family?.startsWith('STM32F1') && (
+                <div className="dma-settings-row">
+                  <span>Buffer Size</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={selectedDmaRow.bufferSize ?? ''}
+                    placeholder="默认"
+                    disabled={busy || !enabled}
+                    onChange={(event) => updateDma(selectedDmaRow.request, { bufferSize: Math.max(1, Math.min(65535, Number(event.target.value) || 1)) })}
+                  />
+                  <span />
+                </div>
+              )}
 
               <div className="dma-settings-row">
                 <span>Mode</span>

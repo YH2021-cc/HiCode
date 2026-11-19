@@ -4,10 +4,12 @@ import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import {
   DMA_DEFAULTS,
   directionLabel,
+  requestSpec,
   requestsForInstance,
 } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
+import DmaSettings from './DmaSettings';
 
 interface Props {
   id: string;
@@ -148,10 +150,12 @@ export default function TimerPanel({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
+  const [selectedDma, setSelectedDma] = useState(0);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const { kind, channels } = timerInfo(id);
   const dmaRows = peripheral?.dma ?? [];
+  const selectedDmaRow = dmaRows[selectedDma];
   const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id + '_IRQn';
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
@@ -1017,18 +1021,20 @@ export default function TimerPanel({
       )}
       {tab === 'dma' && (
         <div className="uart-pane">
-          <div className="dma-table">
+          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>Channel</span>
+              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
+              {!family?.startsWith('STM32F1') && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
             </div>
-            {dmaRows.map((row) => (
-              <div className="dma-row" key={row.request}>
+            {dmaRows.map((row, index) => (
+              <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
                 <span className="dma-cell">{row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
+                {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
                 <Dropdown
                   size="sm"
@@ -1049,6 +1055,7 @@ export default function TimerPanel({
               </div>
             ))}
           </div>
+          {selectedDmaRow && (<DmaSettings row={selectedDmaRow} family={family} busy={!enabled || !onConfig} onChange={(patch) => { const next = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig?.(id, { dma: next }); }} />)}
           <div className="form-actions">
             <button
               className="btn"
