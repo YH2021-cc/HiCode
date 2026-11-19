@@ -154,6 +154,7 @@ export default function TimerPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const { kind, channels } = timerInfo(id);
+  const dmaCapable = /^TIM[1-8]$/.test(id);
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
   const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id + '_IRQn';
@@ -300,9 +301,11 @@ export default function TimerPanel({
         <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
           NVIC Settings
         </button>
-        <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
-          DMA Settings
-        </button>
+        {dmaCapable && (
+          <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
+            DMA Settings
+          </button>
+        )}
         <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
           GPIO Settings
         </button>
@@ -1022,7 +1025,11 @@ export default function TimerPanel({
           ))}
         </div>
       )}
-      {tab === 'dma' && (
+      {!dmaCapable && (
+        <p className="hint">STM32F4 的 TIM9–TIM14 没有 DMA 请求通道，因此不提供 DMA 配置。</p>
+      )}
+
+      {tab === 'dma' && dmaCapable && (
         <div className="uart-pane">
           <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
