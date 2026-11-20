@@ -198,7 +198,7 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
 async function installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult> {
   try {
     const target = new URL(assetUrl);
-    if (target.protocol !== 'https:' || !target.hostname.endsWith('github.com') && !target.hostname.endsWith('githubusercontent.com')) {
+    if (target.protocol !== 'https:' || !['github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com'].includes(target.hostname)) {
       return { ok: false, message: '更新包地址不合法' };
     }
     const response = await net.fetch(assetUrl, { headers: { 'User-Agent': 'MGCode' } });
