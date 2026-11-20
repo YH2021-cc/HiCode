@@ -101,6 +101,79 @@ function stripGeneratedInterrupts(text: string): string {
   return result;
 }
 
+function categoryOf(line: string): string {
+  const t = line.trim();
+  if (!t || t.startsWith('/*') || t.startsWith('//') || t.startsWith('#')) return 'neutral';
+  if (/^(?:if|else|while|for|switch|case|default|return|break|continue)\b/.test(t)) return 'neutral';
+  if (/^[0-9,.)]/.test(t)) return 'neutral';
+  if (/^(?:[A-Za-z_][\w ]*\s+)?(?:GPIO|DMA|USART|TIM|ADC|DAC|SPI|I2C|CAN|SDIO|RTC|FSMC|WDG|CRC|NVIC)_[A-Za-z0-9_]*InitTypeDef\b/.test(t)) return 'decl';
+  if (/^(?:DMA_|dma\.)/.test(t) || /^(?:USART|SPI|I2C|TIM|ADC|DAC|SDIO|CAN)_DMACmd\b/.test(t)) return 'dma';
+  if (/^(?:NVIC_|nvic\.|SCB->)/.test(t)) return 'nvic';
+  if (/^(?:RCC_|FLASH_|SystemCoreClock)/.test(t)) return 'clock';
+  if (/^(?:GPIO_|gpio\.)/.test(t)) return 'gpio';
+  return 'peripheral';
+}
+
+// Normalize generated C to 4-space block indentation and add one blank line
+// between clock / GPIO / peripheral / NVIC / DMA groups in init functions.
+export function formatGeneratedC(input: string): string {
+  const raw = input.replace(/\r\n/g, '\n');
+  const lines = raw.split('\n');
+  const normalized: string[] = [];
+  let depth = 0;
+  for (const original of lines) {
+    const trimmed = original.trim();
+    if (!trimmed) { normalized.push(''); continue; }
+    if (trimmed.startsWith('#')) { normalized.push(trimmed); continue; }
+    const close = trimmed.startsWith('}');
+    if (close) depth = Math.max(0, depth - 1);
+    normalized.push('    '.repeat(depth) + trimmed);
+    const withoutStrings = trimmed.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\*.*?\*\//g, '');
+    const opens = (withoutStrings.match(/\{/g) ?? []).length;
+    const closes = (withoutStrings.match(/\}/g) ?? []).length;
+    depth = Math.max(0, depth + opens - closes + (close ? 1 : 0));
+  }
+
+  const output: string[] = [];
+  let target = false;
+  let braceDepth = 0;
+  let lastCategory = '';
+  let pendingBlank = false;
+  for (const line of normalized) {
+    const trimmed = line.trim();
+    if (!target && /^void\s+MG_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(trimmed)) {
+      target = true;
+      output.push(line);
+      continue;
+    }
+    if (!target) { output.push(line); continue; }
+    if (trimmed === '{') {
+      braceDepth = 1;
+      output.push(line);
+      lastCategory = '';
+      continue;
+    }
+    if (!trimmed) continue;
+    if (trimmed.startsWith('}')) {
+      output.push(line);
+      braceDepth = Math.max(0, braceDepth - 1);
+      if (braceDepth === 0) { target = false; lastCategory = ''; }
+      continue;
+    }
+    const category = categoryOf(trimmed);
+    if (category !== 'neutral' && category !== 'decl' && lastCategory && category !== lastCategory) {
+      if (output.length > 0 && output[output.length - 1] !== '') output.push('');
+    }
+    output.push(line);
+    if (category !== 'neutral' && category !== 'decl') lastCategory = category;
+    const opens = (trimmed.match(/\{/g) ?? []).length;
+    const closes = (trimmed.match(/\}/g) ?? []).length;
+    braceDepth = Math.max(0, braceDepth + opens - closes);
+    if (braceDepth === 0) { target = false; lastCategory = ''; }
+  }
+  return output.join('\n');
+}
+
 function stripBlankLines(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -139,7 +212,7 @@ export async function writeFiles(
       continue;
     }
 
-    let content = file.content;
+    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(file.content) : file.content;
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
     if (previous !== null && opts.keepUser !== false && (file.ownership === 'managed' || (/^Core\//.test(rel) && /\.(c|h)$/.test(rel)))) {
