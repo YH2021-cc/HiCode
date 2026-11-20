@@ -159,19 +159,38 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
     const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
     });
-    if (response.status === 404) {
-      return { ok: false, online: true, currentVersion, message: '尚未发布可用版本' };
-    }
-    if (!response.ok) {
-      return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${response.status}` };
-    }
-    const data = (await response.json()) as {
+    let data: {
       tag_name?: string;
       name?: string;
       body?: string;
       published_at?: string;
       assets?: Array<{ name?: string; browser_download_url?: string }>;
     };
+    if (response.status === 404) {
+      const listResponse = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+      });
+      if (!listResponse.ok) {
+        return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${listResponse.status}` };
+      }
+      const releases = (await listResponse.json()) as Array<{
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        published_at?: string;
+        draft?: boolean;
+        prerelease?: boolean;
+        assets?: Array<{ name?: string; browser_download_url?: string }>;
+      }>;
+      const published = releases.find((item) => !item.draft && !item.prerelease) ?? releases[0];
+      if (!published) return { ok: false, online: true, currentVersion, message: '尚未发布可用版本' };
+      data = published;
+    } else {
+      if (!response.ok) {
+        return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${response.status}` };
+      }
+      data = await response.json();
+    }
     const latestVersion = String(data.tag_name ?? '').replace(/^v/i, '');
     const assets = data.assets ?? [];
     const asset =
