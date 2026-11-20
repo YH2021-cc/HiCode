@@ -348,15 +348,22 @@ export default function FsmcSection({
               </div>
               <div className="watchdog-row">
                 <span className="uart-label">Address</span>
-                <span className="uart-value">
-                  {String(params.bank) === '4'
-                    ? '0x6C000000'
-                    : String(params.bank) === '3'
-                      ? '0x68000000'
-                      : String(params.bank) === '2'
-                        ? '0x64000000'
-                        : '0x60000000'}
-                </span>
+                <div className="uart-control fsmc-address">
+                  <input
+                    type="text"
+                    readOnly
+                    aria-label="FSMC memory address"
+                    value={
+                      String(params.bank) === '4'
+                        ? '0x6C000000'
+                        : String(params.bank) === '3'
+                          ? '0x68000000'
+                          : String(params.bank) === '2'
+                            ? '0x64000000'
+                            : '0x60000000'
+                    }
+                  />
+                </div>
               </div>
               {isLcd && (
                 <div className="watchdog-row">
