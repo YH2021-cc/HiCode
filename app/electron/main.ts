@@ -209,8 +209,9 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
       assetName: asset?.name,
       publishedAt: data.published_at,
     };
-  } catch {
-    return { ok: false, online: false, currentVersion, message: '无法连接更新服务器' };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ok: false, online: false, currentVersion, message: `网络错误：${reason}` };
   }
 }
 

@@ -27,7 +27,7 @@ export default function App() {
   const [pmOpen, setPmOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; bad?: boolean } | null>(null);
   const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
-  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<{ level: 'info' | 'error'; title: string; message: string } | null>(null);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -94,12 +94,35 @@ export default function App() {
       if (result.ok && result.available) {
         setUpdatePrompt(result);
       } else if (result.ok) {
-        setUpdateNotice(`当前已是最新版本（v${result.currentVersion}）`);
+        setUpdateNotice({ level: 'info', title: '软件更新', message: `当前已是最新版本（v${result.currentVersion}）` });
       } else {
-        setUpdateNotice(result.message ?? '检查更新失败');
+        setUpdateNotice({ level: 'error', title: '网络错误', message: result.message ?? '无法连接更新服务器' });
       }
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
+    }
+  };
+
+  const copyUpdateError = async () => {
+    const text = updateNotice?.message ?? '';
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast({ message: '错误信息已复制' });
+    } catch {
+      const area = document.querySelector<HTMLTextAreaElement>('.update-error-box textarea');
+      if (area) {
+        area.focus();
+        area.select();
+        try {
+          document.execCommand('copy');
+          setToast({ message: '错误信息已复制' });
+          return;
+        } catch {
+          // fall through to the manual-copy hint
+        }
+      }
+      setToast({ message: '复制失败，请手动选择文本复制', bad: true });
     }
   };
 
@@ -192,12 +215,18 @@ export default function App() {
       )}
 
       {updateNotice && !updatePrompt && (
-        <div className="update-dialog update-notice" role="dialog" aria-modal="true">
+        <div className={`update-dialog update-notice ${updateNotice.level === 'error' ? 'update-notice-error' : ''}`} role="dialog" aria-modal="true">
           <div className="update-dialog-head">
-            <span className="update-dialog-icon update-notice-icon">✓</span>
-            <div><b>软件更新</b><small>{updateNotice}</small></div>
+            <span className={`update-dialog-icon ${updateNotice.level === 'error' ? 'update-error-icon' : 'update-notice-icon'}`}>{updateNotice.level === 'error' ? '!' : '✓'}</span>
+            <div><b>{updateNotice.title}</b><small>{updateNotice.level === 'error' ? '检查更新失败' : updateNotice.message}</small></div>
             <button className="update-dialog-close" title="关闭" onClick={() => setUpdateNotice(null)}>×</button>
           </div>
+          {updateNotice.level === 'error' && (
+            <div className="update-error-box">
+              <textarea readOnly value={updateNotice.message} onFocus={(event) => event.currentTarget.select()} />
+              <button className="btn" type="button" onClick={() => void copyUpdateError()}>复制错误信息</button>
+            </div>
+          )}
           <div className="update-dialog-actions">
             <button className="btn primary" onClick={() => setUpdateNotice(null)}>确定</button>
           </div>

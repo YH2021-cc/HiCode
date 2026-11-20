@@ -5103,8 +5103,12 @@ button.clock-node2 { cursor: pointer; }
 .update-check-btn:hover { border-color: var(--accent); background: var(--panel); }
 .update-check-btn span { font-size: 11px; font-weight: 650; }
 .update-check-btn small { color: var(--muted); font-size: 9px; }
-.update-auto-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 2px 2px; cursor: pointer; }
-.update-auto-row span { display: flex; flex-direction: column; gap: 2px; }
+.update-auto-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel-2); cursor: pointer;
+}
+.update-auto-row span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left; }
 .update-auto-row b { font-size: 10px; font-weight: 650; }
 .update-auto-row small { color: var(--muted); font-size: 8.5px; }
 .update-switch {
@@ -5133,3 +5137,13 @@ button.clock-node2 { cursor: pointer; }
 .update-dialog-close { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .update-dialog-notes { margin: 0 15px 12px; padding: 8px 9px; background: var(--panel-2); border-radius: 7px; color: var(--muted); font-size: 9.5px; line-height: 1.55; max-height: 76px; overflow: auto; white-space: pre-wrap; }
 .update-dialog-actions { display: flex; justify-content: flex-end; gap: 7px; padding: 10px 15px 14px; border-top: 1px solid var(--line); }
+
+.update-error-icon { background: rgba(220,38,38,.1); color: var(--red); }
+.update-error-box { margin: 0 15px 12px; display: flex; flex-direction: column; gap: 7px; }
+.update-error-box textarea {
+  width: 100%; min-height: 68px; max-height: 150px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2);
+  color: var(--text); font: 10px/1.55 Consolas, "Cascadia Mono", monospace;
+  padding: 7px 8px; box-sizing: border-box;
+}
+.update-error-box .btn { align-self: flex-end; font-size: 9px; padding: 5px 9px; }
