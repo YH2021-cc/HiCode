@@ -21,7 +21,7 @@ void MG_System_Init(void)
 {% else %}
     RCC_HSEConfig({{ rcc.hseMacro }});
     if (RCC_WaitForHSEStartUp() != SUCCESS) {
-        for (;;) {
+        while (1) {
         }
     }
 {% if deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}

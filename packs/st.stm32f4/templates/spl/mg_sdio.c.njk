@@ -15,21 +15,24 @@ void MG_SDIO_Init(void)
     SDIO_InitTypeDef sdio;
 {% if s.pins.length %}
     GPIO_InitTypeDef gpio;
-{% for p in s.pins %}
+{% for g in s.gpioGroups %}
 {% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF_PP;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% else %}
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ p.port }}, ENABLE);
-    gpio.GPIO_Pin = {{ p.pinMacro }};
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
     gpio.GPIO_Mode = GPIO_Mode_AF;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% endif %}
-    GPIO_Init({{ p.portName }}, &gpio);
-{% if family != 'STM32F1' %}    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, GPIO_AF_SDIO);
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
+{% if family != 'STM32F1' %}
+{% for p in g.pins %}
+    GPIO_PinAFConfig(GPIO{{ g.port }}, {{ p.sourceMacro }}, GPIO_AF_SDIO);
+{% endfor %}
 {% endif %}
 {% endfor %}
 {% endif %}
@@ -130,8 +133,10 @@ void MG_SDIO_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words)
     MG_SDIO_SendCommand(17U, address, SDIO_Response_Short, SDIO_Wait_No);
     while (SDIO_GetFlagStatus(SDIO_FLAG_DBCKEND) == RESET) {
     }
-    for (uint32_t i = 0; i < words; ++i) {
+    uint32_t i = 0;
+    while (i < words) {
         buffer[i] = SDIO_ReadData();
+        ++i;
     }
     SDIO_ClearFlag(SDIO_FLAG_DBCKEND);
 }
@@ -148,8 +153,10 @@ void MG_SDIO_WriteBlock(uint32_t address, const uint32_t *buffer, uint32_t words
     data.SDIO_DPSM = SDIO_DPSM_Enable;
     SDIO_DataConfig(&data);
     MG_SDIO_SendCommand(24U, address, SDIO_Response_Short, SDIO_Wait_No);
-    for (uint32_t i = 0; i < words; ++i) {
+    uint32_t i = 0;
+    while (i < words) {
         SDIO_WriteData(buffer[i]);
+        ++i;
     }
     while (SDIO_GetFlagStatus(SDIO_FLAG_DBCKEND) == RESET) {
     }

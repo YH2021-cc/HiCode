@@ -149,6 +149,7 @@ interface SdioModel {
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
   pins: UartPinModel[];
+  gpioGroups: { port: string; pins: UartPinModel[] }[];
 }
 
 interface RtcModel {
@@ -189,7 +190,7 @@ interface TimerModel {
   ports: string[];
   params: Record<string, unknown>;
   irqSources?: { source: string; name: string }[];
-  dma: { request: string; channel: string; stream: string; direction: string; priority: string }[];
+  dma: { request: string; channel: string; channelNumber: number; stream: string; direction: string; priority: string }[];
   irq: string;
   dmaIrq?: string;
   dmaIrqEnabled?: boolean;
@@ -818,6 +819,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
       pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
+      gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -946,12 +948,24 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   const dmaClockByInstance: Record<string, string[]> = {};
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.irq);
-    nvicByInstance[instance] = rows.map((irq) => ({ irq: irq.irq, preempt: Number(irq.preempt) || 0, sub: Number(irq.sub) || 0 }));
+    const chip = r.device.id.split('/')[1] ?? '';
+    nvicByInstance[instance] = rows.map((irq) => ({
+      irq: chip.startsWith('STM32F100') && instance.startsWith('ADC') && irq.irq === 'ADC1_2_IRQn' ? 'ADC1_IRQn' : irq.irq,
+      preempt: Number(irq.preempt) || 0,
+      sub: Number(irq.sub) || 0,
+    }));
     if (rows.length === 0 && cfg.nvic?.enabled) {
       const irq = r.device.peripherals.find((p) => p.instance === instance)?.irq?.[0];
       if (irq) nvicByInstance[instance] = [{ irq, preempt: cfg.nvic.preempt, sub: cfg.nvic.sub }];
     }
     dmaClockByInstance[instance] = [...new Set((Array.isArray(cfg.dma) ? cfg.dma : []).map((row) => String((row as unknown as Record<string, unknown>).stream ?? '').split(' ')[0]).filter((name): name is string => typeof name === 'string' && /^DMA\d+$/.test(name)))];
+  }
+
+  if ((r.device.id.split('/')[1] ?? '').startsWith('STM32F100')) {
+    for (const [instance, entries] of Object.entries(nvicByInstance)) {
+      if (!instance.startsWith('ADC')) continue;
+      for (const entry of entries) if (entry.irq === 'ADC1_2_IRQn') entry.irq = 'ADC1_IRQn';
+    }
   }
 
   const dmaOwners = new Map<string, string[]>();
@@ -1090,6 +1104,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               return {
                 request,
                 channel: request.replace(new RegExp(`^${instance}_`), ''),
+                channelNumber: Number(item.channel) || 0,
                 stream: String(item.stream ?? ''),
                 direction: String(item.direction ?? 'm2p'),
                 priority: String(item.priority ?? 'low'),

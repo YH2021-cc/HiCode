@@ -1,6 +1,7 @@
 /* MGCODE generated file: Core/Src/mg_tim.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
+{% import "common/dma_f4.njk" as dma_f4 %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
@@ -15,6 +16,9 @@ void MG_{{ t.instance }}_Init(void)
     GPIO_InitTypeDef gpio;
 {%- endif %}
     TIM_TimeBaseInitTypeDef timeBase;
+{%- if t.dma.length %}
+    DMA_InitTypeDef dma;
+{%- endif %}
 {%- if t.needsOc %}
     TIM_OCInitTypeDef oc;
 {%- endif %}
@@ -142,7 +146,40 @@ void MG_{{ t.instance }}_Init(void)
     TIM_ARRPreloadConfig({{ t.instance }}, ENABLE);
 {% endif %}
 {%- for d in t.dma %}
-    TIM_DMACmd({{ t.instance }}, {% if d.channel == 'UP' %}TIM_DMA_Update{% elif d.channel == 'CH1' %}TIM_DMA_CC1{% elif d.channel == 'CH2' %}TIM_DMA_CC2{% elif d.channel == 'CH3' %}TIM_DMA_CC3{% elif d.channel == 'CH4' %}TIM_DMA_CC4{% elif d.channel == 'TRIG' %}TIM_DMA_Trigger{% else %}TIM_DMA_COM{% endif %}, ENABLE);
+{%- set ev = d.request|replace(t.instance ~ '_','') %}
+    DMA_DeInit({{ d.stream|replace(' ', '_') }});
+    DMA_StructInit(&dma);
+{% if family == 'STM32F1' %}
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_MemoryBaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+    dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
+    dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+    dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+    dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
+    dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+    dma.DMA_M2M = DMA_M2M_Disable;
+{% else %}
+    dma.DMA_Channel = DMA_Channel_{{ d.channelNumber or 5 }};
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_Memory0BaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
+    dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
+    dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+    dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+    dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
+    dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+    {{ dma_f4.fifo(d, '    ') }}
+{% endif %}
+    DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+    DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
+    TIM_DMACmd({{ t.instance }}, {% if ev == 'CH1' %}TIM_DMA_CC1{% elif ev == 'CH2' %}TIM_DMA_CC2{% elif ev == 'CH3' %}TIM_DMA_CC3{% elif ev == 'CH4' %}TIM_DMA_CC4{% elif ev == 'TRIG' %}TIM_DMA_Trigger{% elif ev == 'COM' %}TIM_DMA_COM{% else %}TIM_DMA_Update{% endif %}, ENABLE);
 {%- endfor %}
 {%- if t.advanced %}
     TIM_CtrlPWMOutputs({{ t.instance }}, ENABLE);

@@ -102,7 +102,7 @@ function stripGeneratedInterrupts(text: string): string {
 }
 
 function stripBlankLines(text: string): string {
-  return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n');
+  return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
 
 export function sha256(text: string): string {

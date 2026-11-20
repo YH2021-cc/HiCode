@@ -43,6 +43,7 @@ interface Props {
   ) => void;
   onLabel: (pin: string, label: string) => void;
   family?: string;
+  deviceName?: string;
 }
 
 const CLOCK_PRESCALERS = [
@@ -199,6 +200,7 @@ export default function AdcPanel({
   onPinConfig,
   onLabel,
   family,
+  deviceName,
 }: Props) {
   const [tab, setTab] = useState('params');
   const [selectedDma, setSelectedDma] = useState<string | null>(
@@ -349,7 +351,11 @@ export default function AdcPanel({
   }, [peripheral.dma.length, selectedDmaRow]);
 
   const adcIrq = family?.startsWith('STM32F1')
-    ? peripheral.instance === 'ADC3' ? 'ADC3_IRQn' : 'ADC1_2_IRQn'
+    ? peripheral.instance === 'ADC3'
+      ? 'ADC3_IRQn'
+      : deviceName?.startsWith('STM32F100')
+        ? 'ADC1_IRQn'
+        : 'ADC1_2_IRQn'
     : 'ADC_IRQn';
   const legacyAdc = peripheral.irqs.find((entry) => entry.irq === adcIrq && !entry.source);
   const adcSourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES.ADC ?? []).map((spec) => {

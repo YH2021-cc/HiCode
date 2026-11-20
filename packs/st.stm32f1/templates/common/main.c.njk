@@ -13,8 +13,6 @@
 {%- if exti.length %}
 #include "mg_exti.h"
 {%- endif %}
-{%- if dmaControllers.length %}
-{%- endif %}
 {%- if uarts.length %}
 #include "mg_uart.h"
 {%- endif %}
@@ -92,7 +90,13 @@
 /******************************************************************************/
 int main(void)
 {
+    /* USER CODE BEGIN 1 */
+    /* USER CODE END 1 */
+
+    /* Configure the system clock and NVIC priority grouping */
     MG_System_Init();
+
+    /* Initialize all configured peripherals */
 {%- if gpio.length %}
     MG_GPIO_Init();
 {%- endif %}
@@ -144,17 +148,25 @@ int main(void)
     MG_FreeRTOS_Start();
 {% endif %}
 
-    for (;;) {
+    /* Infinite loop */
+    /* USER CODE BEGIN WHILE */
+    while (1)
+    {
+        /* USER CODE END WHILE */
+
 {% if led %}
         GPIO_WriteBit({{ led.portName }}, {{ led.pinMacro }},
             GPIO_ReadOutputDataBit({{ led.portName }}, {{ led.pinMacro }}) ? Bit_RESET : Bit_SET);
-        for (volatile uint32_t i = 0; i < 2000000U; ++i) {
+        volatile uint32_t i = 0;
+        while (i < 2000000U) {
+            ++i;
             __NOP();
         }
 {% endif %}
         /* USER CODE BEGIN 3 */
         /* USER CODE END 3 */
     }
+    /* USER CODE END 3 */
 
     /* USER CODE BEGIN 4 */
     /* USER CODE END 4 */
