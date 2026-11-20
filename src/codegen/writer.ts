@@ -171,7 +171,94 @@ export function formatGeneratedC(input: string): string {
     braceDepth = Math.max(0, braceDepth + opens - closes);
     if (braceDepth === 0) { target = false; lastCategory = ''; }
   }
-  return output.join('\n');
+  return reorderInitBodies(output.join('\n'));
+}
+
+function reorderInitBodies(text: string): string {
+  const lines = text.split('\n');
+  const result: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const header = lines[i]!.trim();
+    if (!/^void\s+MG_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(header)) {
+      result.push(lines[i]!);
+      continue;
+    }
+    result.push(lines[i]!);
+    if (i + 1 >= lines.length || lines[i + 1]!.trim() !== '{') continue;
+    result.push(lines[i + 1]!);
+    i += 1;
+    const body: string[] = [];
+    let depth = 1;
+    let j = i + 1;
+    for (; j < lines.length; j += 1) {
+      const line = lines[j]!;
+      const trimmed = line.trim();
+      const opens = (trimmed.match(/\{/g) ?? []).length;
+      const closes = (trimmed.match(/\}/g) ?? []).length;
+      if (depth + opens - closes === 0 && trimmed.startsWith('}')) break;
+      body.push(line);
+      depth += opens - closes;
+    }
+    result.push(...reorderBody(body));
+    if (j < lines.length) result.push(lines[j]!);
+    i = j;
+  }
+  return result.join('\n');
+}
+
+function reorderBody(body: string[]): string[] {
+  const chunks: { lines: string[]; category: string }[] = [];
+  let pending: string[] = [];
+  let current: string[] = [];
+  let depth = 0;
+  let control = false;
+  const flush = () => {
+    if (current.length === 0) return;
+    const code = current.find((line) => line.trim() && !line.trim().startsWith('/*') && !line.trim().startsWith('//')) ?? '';
+    let category = categoryOf(code);
+    if (category === 'neutral' && control) category = 'control';
+    if (category === 'neutral' && !control) category = 'peripheral';
+    chunks.push({ lines: [...pending, ...current], category });
+    pending = [];
+    current = [];
+    depth = 0;
+    control = false;
+  };
+  for (const line of body) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!control && current.length === 0 && (trimmed.startsWith('/*') || trimmed.startsWith('//'))) {
+      pending.push(line);
+      continue;
+    }
+    if (!control && current.length === 0 && /^(?:if|for|while|switch|else|do)\b/.test(trimmed)) control = true;
+    current.push(line);
+    depth += (trimmed.match(/\{/g) ?? []).length;
+    depth -= (trimmed.match(/\}/g) ?? []).length;
+    const complete = control ? depth === 0 : (depth === 0 && /;\s*(?:(?:\/\/|\/\*).*)?$/.test(trimmed));
+    if (complete) flush();
+  }
+  flush();
+
+  // Control statements inherit the previous category so blocks stay with their clock/peripheral group.
+  let last = 'peripheral';
+  const groups: Record<string, string[]> = { decl: [], clock: [], gpio: [], peripheral: [], nvic: [], dma: [] };
+  for (const chunk of chunks) {
+    const category = chunk.category === 'control' || chunk.category === 'neutral' ? last : chunk.category;
+    if (category === 'decl') groups.decl!.push(...chunk.lines);
+    else groups[category]!.push(...chunk.lines);
+    last = category;
+  }
+  if (pending.length) groups[last]!.push(...pending);
+  const order = ['decl', 'clock', 'gpio', 'peripheral', 'nvic', 'dma'];
+  const output: string[] = [];
+  for (const key of order) {
+    const group = groups[key]!;
+    if (!group.length) continue;
+    if (output.length) output.push('');
+    output.push(...group);
+  }
+  return output;
 }
 
 function stripBlankLines(text: string): string {
