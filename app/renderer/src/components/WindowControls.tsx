@@ -60,10 +60,19 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
             <button className="update-check-btn" onClick={() => { setUpdateOpen(false); onCheckUpdate(); }}>
               <span>检查更新</span><small>连接 GitHub 检查新版本</small>
             </button>
-            <label className="update-auto-row">
+            <div className="update-auto-row">
               <span><b>自动检查更新</b><small>每次启动且未打开旧工程时检查</small></span>
-              <input type="checkbox" checked={autoCheck} onChange={(event) => toggleAutoCheck(event.target.checked)} />
-            </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoCheck}
+                aria-label="自动检查更新"
+                className={`update-switch ${autoCheck ? 'on' : ''}`}
+                onClick={() => toggleAutoCheck(!autoCheck)}
+              >
+                <i />
+              </button>
+            </div>
           </div>
         )}
       </div>

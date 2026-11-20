@@ -27,6 +27,7 @@ export default function App() {
   const [pmOpen, setPmOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; bad?: boolean } | null>(null);
   const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -89,10 +90,13 @@ export default function App() {
   const checkUpdates = async () => {
     try {
       const result = await window.mgcode.checkForUpdates();
+      setUpdateNotice(null);
       if (result.ok && result.available) {
         setUpdatePrompt(result);
-      } else if (!result.ok) {
-        setToast({ message: result.message ?? '检查更新失败', bad: true });
+      } else if (result.ok) {
+        setUpdateNotice(`当前已是最新版本（v${result.currentVersion}）`);
+      } else {
+        setUpdateNotice(result.message ?? '检查更新失败');
       }
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
@@ -101,6 +105,7 @@ export default function App() {
 
   const applyUpdate = async () => {
     if (!updatePrompt?.assetUrl || updating) return;
+    setUpdateNotice(null);
     setUpdating(true);
     try {
       const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '');
@@ -186,6 +191,18 @@ export default function App() {
         />
       )}
 
+      {updateNotice && !updatePrompt && (
+        <div className="update-dialog update-notice" role="dialog" aria-modal="true">
+          <div className="update-dialog-head">
+            <span className="update-dialog-icon update-notice-icon">✓</span>
+            <div><b>软件更新</b><small>{updateNotice}</small></div>
+            <button className="update-dialog-close" title="关闭" onClick={() => setUpdateNotice(null)}>×</button>
+          </div>
+          <div className="update-dialog-actions">
+            <button className="btn primary" onClick={() => setUpdateNotice(null)}>确定</button>
+          </div>
+        </div>
+      )}
       {updatePrompt && (
         <div className="update-dialog" role="dialog" aria-modal="true">
           <div className="update-dialog-head">

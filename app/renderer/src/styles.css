@@ -5107,7 +5107,20 @@ button.clock-node2 { cursor: pointer; }
 .update-auto-row span { display: flex; flex-direction: column; gap: 2px; }
 .update-auto-row b { font-size: 10px; font-weight: 650; }
 .update-auto-row small { color: var(--muted); font-size: 8.5px; }
-.update-auto-row input { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
+.update-switch {
+  width: 36px; height: 20px; padding: 2px; border: 0; border-radius: 999px;
+  background: var(--line-strong); cursor: pointer; display: flex; align-items: center; flex: none;
+  transition: background .18s ease;
+}
+.update-switch i {
+  display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(15,23,42,.22); transform: translateX(0); transition: transform .18s ease;
+}
+.update-switch.on { background: var(--accent); }
+.update-switch.on i { transform: translateX(16px); }
+.update-notice-icon { background: var(--green-soft); color: var(--green); }
+.update-notice .update-dialog-head { padding-bottom: 14px; }
+.update-notice .update-dialog-actions { padding-top: 0; border-top: 0; }
 .update-dialog {
   position: fixed; right: 24px; bottom: 26px; z-index: 210; width: 372px; max-width: calc(100vw - 32px);
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
