@@ -218,7 +218,9 @@ async function installUpdate(assetUrl: string, version: string): Promise<UpdateI
       'Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
       "$exe = Get-ChildItem -LiteralPath $dest -Filter 'MGCode.exe' -Recurse | Select-Object -First 1",
       "if (-not $exe) { throw '更新包中没有 MGCode.exe' }",
-      'Start-Process -FilePath $exe.FullName',
+      "$launcher = Join-Path $dest 'launch-update.cmd'",
+      "@('@echo off', 'timeout /t 2 /nobreak >nul', ('start \"\" \"' + $exe.FullName + '\"')) | Set-Content -LiteralPath $launcher -Encoding ASCII",
+      "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $launcher -WindowStyle Hidden",
     ].join('; ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
     setTimeout(() => app.quit(), 600);
