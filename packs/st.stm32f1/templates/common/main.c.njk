@@ -157,9 +157,7 @@ int main(void)
 {% if led %}
         GPIO_WriteBit({{ led.portName }}, {{ led.pinMacro }},
             GPIO_ReadOutputDataBit({{ led.portName }}, {{ led.pinMacro }}) ? Bit_RESET : Bit_SET);
-        volatile uint32_t i = 0;
-        while (i < 2000000U) {
-            ++i;
+        for (volatile uint32_t i = 0; i < 2000000U; ++i) {
             __NOP();
         }
 {% endif %}

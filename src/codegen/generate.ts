@@ -333,6 +333,7 @@ export interface CodegenModel {
   middleware: { freertos: boolean; cmsisV2: boolean; lvgl: boolean };
   freertosHeap: string;
   freertosUsePackHeap: boolean;
+  freertosPort: string;
   linkerFile: string;
   linker: {
     stackTop: string;
@@ -1231,6 +1232,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   if (fsmcs.length > 0) coreSources.push('Core/Src/mg_fsmc.c');
   coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c');
   if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/mg_freertos.c');
+  if (r.file.middleware?.freertos?.enabled && r.file.middleware.freertos.cmsisV2) coreSources.push('Core/Src/mg_os_tick.c');
 
   const splSources = isF1Device
     ? [
@@ -1468,6 +1470,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     },
     freertosHeap: String(r.file.middleware?.freertos?.options?.heapScheme ?? 'heap_4'),
     freertosUsePackHeap: r.file.middleware?.freertos?.options?.useFwPackHeap !== 'Disabled',
+    freertosPort: isF1Device ? 'ARM_CM3' : 'ARM_CM4F',
     linkerFile: `${chip}_FLASH.ld`,
     linker: {
       stackTop: `0x${(0x20000000 + r.device.memory.ram).toString(16).toUpperCase()}`,
@@ -1727,10 +1730,10 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       `        osThreadAttr_t attr = { .name = ${JSON.stringify(String(row['Task Name'] ?? id))}, .priority = ${String(row.Priority ?? 'osPriorityNormal')}, .stack_size = ${stackWords * 4}U };
 `,
       allocationOf(row) === 'Static' ? `        attr.stack_mem = ${id}_stack; attr.stack_size = sizeof(${id}_stack); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osThreadNew(${entry}, NULL, &attr);\n    }`, `    `,
+      `        ${handle} = osThreadNew(${entry}, NULL, &attr);\n    }`, `\n`,
     ].join(''));
     if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
-      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  for (;;) { osDelay(1000U); }\n}`);
+      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  while (1) { osDelay(1000U); }\n}`);
     }
   });
 
@@ -1746,7 +1749,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       `    {\n`, ...staticLines.map((line) => `${line}\n`),
       `        osMessageQueueAttr_t attr = { .name = ${JSON.stringify(String(row['Queue Name'] ?? id))} };\n`,
       allocationOf(row) === 'Static' ? `        attr.mq_mem = ${id}_buffer; attr.mq_size = sizeof(${id}_buffer); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osMessageQueueNew(${size}U, ${bytes}U, &attr);\n    }\n`, `    `,
+      `        ${handle} = osMessageQueueNew(${size}U, ${bytes}U, &attr);\n    }\n`, `\n`,
     ].join(''));
   });
 
@@ -1762,7 +1765,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       `    {\n`, ...staticLines.map((line) => `${line}\n`),
       `        osTimerAttr_t attr = { .name = ${JSON.stringify(String(row['Timer Name'] ?? id))} };\n`,
       allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &attr);\n    }\n`, `    `,
+      `        ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &attr);\n    }\n`, `\n`,
     ].join(''));
     if (String(row['Code Generation Option'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${callback}(`))) {
       weak.push(`void ${callback}(void *argument)\n{\n  (void)argument;\n}`);
@@ -1776,7 +1779,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osSemaphoreId_t ${handle};`);
     defines.push(`osSemaphoreId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(1U, ${initial}U, &attr);\n    }\n`, `    `].join(''));
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(1U, ${initial}U, &attr);\n    }\n`].join(''));
   });
 
   countings.forEach((row, index) => {
@@ -1787,7 +1790,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osSemaphoreId_t ${handle};`);
     defines.push(`osSemaphoreId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(${max}U, ${initial}U, &attr);\n    }\n`, `    `].join(''));
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(${max}U, ${initial}U, &attr);\n    }\n`].join(''));
   });
 
   const mutexList = [...mutexes.map((row, i) => ({ row, id: nameOf(row, `mutex${i + 1}`), recursive: false })), ...recursive.map((row, i) => ({ row, id: nameOf(row, `recursiveMutex${i + 1}`), recursive: true }))];
@@ -1796,7 +1799,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osMutexId_t ${handle};`);
     defines.push(`osMutexId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osMutexAttr_t attr = { .name = ${JSON.stringify(String(row['Mutex Name'] ?? id))}, .attr_bits = ${isRecursive ? 'osMutexRecursive' : '0'} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osMutexNew(&attr);\n    }\n`, `    `].join(''));
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osMutexAttr_t attr = { .name = ${JSON.stringify(String(row['Mutex Name'] ?? id))}, .attr_bits = ${isRecursive ? 'osMutexRecursive' : '0'} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osMutexNew(&attr);\n    }\n`].join(''));
   });
 
   events.forEach((row, index) => {
@@ -1805,7 +1808,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osEventFlagsId_t ${handle};`);
     defines.push(`osEventFlagsId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osEventFlagsAttr_t attr = { .name = ${JSON.stringify(String(row['Event flags Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osEventFlagsNew(&attr);\n    }\n`, `    `].join(''));
+    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osEventFlagsAttr_t attr = { .name = ${JSON.stringify(String(row['Event flags Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osEventFlagsNew(&attr);\n    }\n`].join(''));
   });
 
   const header = `/* MGCODE generated file: Core/Inc/mg_freertos.h */
@@ -1849,7 +1852,7 @@ void MG_FreeRTOS_Start(void)
 }
 ${weakSection}
 `;
-  return { header, source: source.replace(/}\s{4,}\{/g, '}\n\n    {') };
+  return { header, source };
 }
 
 function renderMainHeader(model: CodegenModel): string {
@@ -2086,12 +2089,38 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
   }
 
 
-    const freertos = r.file.middleware?.freertos;
+    const freertos = {
+      enabled: false,
+      cmsisV2: true,
+      heapSize: 15360,
+      tickRate: 1000,
+      maxPriorities: 7,
+      minimalStackSize: 128,
+      maxTaskNameLen: 16,
+      queueRegistrySize: 8,
+      useTimers: true,
+      useMutexes: true,
+      useRecursiveMutexes: true,
+      useCountingSemaphores: true,
+      useTraceFacility: true,
+      useIdleHook: false,
+      useTickHook: false,
+      useMallocFailedHook: false,
+      options: {},
+      includeParams: {},
+      ...(r.file.middleware?.freertos ?? {}),
+    };
   if (freertos?.enabled) {
     const generated = renderFreeRtos(r);
     files.push(
       { path: 'Core/Inc/mg_freertos.h', ownership: 'managed', content: generated.header },
       { path: 'Core/Src/mg_freertos.c', ownership: 'managed', content: generated.source },
+      {
+        path: 'Core/Src/mg_os_tick.c',
+        ownership: 'generated',
+        content: `/* MGCODE generated file: Core/Src/mg_os_tick.c */\n#include \"${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}\"\n#include \"os_tick.h\"\n\nuint32_t OS_Tick_GetInterval(void)\n{\n    return SysTick->LOAD + 1U;\n}\n\nuint32_t OS_Tick_GetCount(void)\n{\n    return SysTick->VAL;\n}\n\nuint32_t OS_Tick_GetOverflow(void)\n{\n    return (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U;\n}\n`,
+      },
+
     );
   }
   if (freertos?.enabled) {
@@ -2102,7 +2131,7 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
       content: `/* MGCODE generated file: Core/Inc/FreeRTOSConfig.h */
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
-#define CMSIS_device_header "stm32f10x.h"
+#define CMSIS_device_header "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
 #define xPortPendSVHandler PendSV_Handler
 #define vPortSVCHandler SVC_Handler
 
