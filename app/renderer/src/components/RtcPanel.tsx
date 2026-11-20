@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Dropdown from './Dropdown';
 import type { NvicEntry } from '../../../shared/types';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
@@ -79,6 +80,37 @@ const MINUTES = Array.from({ length: 60 }, (_, index) => ({
   label: String(index).padStart(2, '0'),
 }));
 
+const WEEKDAYS = [
+  { value: '1', label: 'Monday' },
+  { value: '2', label: 'Tuesday' },
+  { value: '3', label: 'Wednesday' },
+  { value: '4', label: 'Thursday' },
+  { value: '5', label: 'Friday' },
+  { value: '6', label: 'Saturday' },
+  { value: '7', label: 'Sunday' },
+];
+
+const SUBSECOND_MASKS = [
+  { value: 'all', label: 'All Alarm SS fields are masked' },
+  { value: 'ss14_1', label: 'SS[14:1] masked' },
+  { value: 'ss14_2', label: 'SS[14:2] masked' },
+  { value: 'ss14_3', label: 'SS[14:3] masked' },
+  { value: 'ss14_4', label: 'SS[14:4] masked' },
+  { value: 'ss14_5', label: 'SS[14:5] masked' },
+  { value: 'ss14_6', label: 'SS[14:6] masked' },
+  { value: 'ss14_7', label: 'SS[14:7] masked' },
+  { value: 'ss14_8', label: 'SS[14:8] masked' },
+  { value: 'ss14_9', label: 'SS[14:9] masked' },
+  { value: 'ss14_10', label: 'SS[14:10] masked' },
+  { value: 'ss14_11', label: 'SS[14:11] masked' },
+  { value: 'ss14_12', label: 'SS[14:12] masked' },
+  { value: 'ss14_13', label: 'SS[14:13] masked' },
+  { value: 'ss14', label: 'SS[14] masked' },
+  { value: 'none', label: 'SS[14:0] compared' },
+];
+
+const SUBSECOND_MASK_OPTIONS = SUBSECOND_MASKS;
+
 function AlarmFields({
   prefix,
   params,
@@ -96,36 +128,36 @@ function AlarmFields({
   const value = (name: string) => params[key(name)];
   return (
     <>
-      <div className="watchdog-row">
-        <span className="uart-label">Hours</span>
-        <Dropdown
-          value={String(value('Hour'))}
-          options={HOURS}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('Hour'), Number(next))}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Minutes</span>
-        <Dropdown
-          value={String(value('Minute'))}
-          options={MINUTES}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('Minute'), Number(next))}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Seconds</span>
-        <Dropdown
-          value={String(value('Second'))}
-          options={MINUTES}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('Second'), Number(next))}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Sub Seconds</span>
-        <div className="uart-control">
+      <div className="rtc-form-grid">
+        <label className="rtc-field">
+          <span>Hours</span>
+          <Dropdown
+            value={String(value('Hour'))}
+            options={HOURS}
+            disabled={!enabled}
+            onChange={(next) => setValue(key('Hour'), Number(next))}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Minutes</span>
+          <Dropdown
+            value={String(value('Minute'))}
+            options={MINUTES}
+            disabled={!enabled}
+            onChange={(next) => setValue(key('Minute'), Number(next))}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Seconds</span>
+          <Dropdown
+            value={String(value('Second'))}
+            options={MINUTES}
+            disabled={!enabled}
+            onChange={(next) => setValue(key('Second'), Number(next))}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Sub Seconds</span>
           <input
             type="text"
             inputMode="numeric"
@@ -133,102 +165,76 @@ function AlarmFields({
             disabled={!enabled}
             onChange={(event) => setNumber(key('SubSeconds'), event.target.value, 0, 0x7fff)}
           />
-        </div>
+        </label>
       </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Mask Date Week day</span>
-        <Dropdown
-          value={value('MaskDateWeekDay') ? 'enable' : 'disable'}
-          options={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'enable', label: 'Enable' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('MaskDateWeekDay'), next === 'enable')}
-        />
+
+      <div className="rtc-card-title">Masks</div>
+      <div className="rtc-inline-checks">
+        <label className="dma-check">
+          <span>Date / Weekday</span>
+          <input
+            type="checkbox"
+            checked={Boolean(value('MaskDateWeekDay'))}
+            disabled={!enabled}
+            onChange={(e) => setValue(key('MaskDateWeekDay'), e.target.checked)}
+          />
+        </label>
+        <label className="dma-check">
+          <span>Hours</span>
+          <input
+            type="checkbox"
+            checked={Boolean(value('MaskHours'))}
+            disabled={!enabled}
+            onChange={(e) => setValue(key('MaskHours'), e.target.checked)}
+          />
+        </label>
+        <label className="dma-check">
+          <span>Minutes</span>
+          <input
+            type="checkbox"
+            checked={Boolean(value('MaskMinutes'))}
+            disabled={!enabled}
+            onChange={(e) => setValue(key('MaskMinutes'), e.target.checked)}
+          />
+        </label>
+        <label className="dma-check">
+          <span>Seconds</span>
+          <input
+            type="checkbox"
+            checked={Boolean(value('MaskSeconds'))}
+            disabled={!enabled}
+            onChange={(e) => setValue(key('MaskSeconds'), e.target.checked)}
+          />
+        </label>
       </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Mask Hours</span>
-        <Dropdown
-          value={value('MaskHours') ? 'enable' : 'disable'}
-          options={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'enable', label: 'Enable' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('MaskHours'), next === 'enable')}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Mask Minutes</span>
-        <Dropdown
-          value={value('MaskMinutes') ? 'enable' : 'disable'}
-          options={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'enable', label: 'Enable' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('MaskMinutes'), next === 'enable')}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Mask Seconds</span>
-        <Dropdown
-          value={value('MaskSeconds') ? 'enable' : 'disable'}
-          options={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'enable', label: 'Enable' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('MaskSeconds'), next === 'enable')}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Sub Second Mask</span>
-        <Dropdown
-          value={String(value('SubSecondMask'))}
-          options={[
-            { value: 'all', label: 'All Alarm SS fields are masked' },
-            { value: 'ss14_1', label: 'SS[14:1] masked' },
-            { value: 'ss14_2', label: 'SS[14:2] masked' },
-            { value: 'ss14_3', label: 'SS[14:3] masked' },
-            { value: 'ss14_4', label: 'SS[14:4] masked' },
-            { value: 'ss14_5', label: 'SS[14:5] masked' },
-            { value: 'ss14_6', label: 'SS[14:6] masked' },
-            { value: 'ss14_7', label: 'SS[14:7] masked' },
-            { value: 'ss14_8', label: 'SS[14:8] masked' },
-            { value: 'ss14_9', label: 'SS[14:9] masked' },
-            { value: 'ss14_10', label: 'SS[14:10] masked' },
-            { value: 'ss14_11', label: 'SS[14:11] masked' },
-            { value: 'ss14_12', label: 'SS[14:12] masked' },
-            { value: 'ss14_13', label: 'SS[14:13] masked' },
-            { value: 'ss14', label: 'SS[14] masked' },
-            { value: 'none', label: 'SS[14:0] compared' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => setValue(key('SubSecondMask'), next)}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Alarm Date Week Day Sel</span>
-        <Dropdown
-          value={String(value('DateWeekDaySel'))}
-          options={[
-            { value: 'date', label: 'Date' },
-            { value: 'weekday', label: 'Week Day' },
-          ]}
-          disabled={!enabled}
-          onChange={(next) => {
-            setValue(key('DateWeekDaySel'), next);
-            setValue(key('Date'), 1);
-          }}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">
-          {value('DateWeekDaySel') === 'weekday' ? 'Alarm Week Day' : 'Alarm Date'}
-        </span>
-        <div className="uart-control">
+
+      <div className="rtc-form-grid">
+        <label className="rtc-field">
+          <span>Alarm Sub Second Mask</span>
+          <Dropdown
+            value={String(value('SubSecondMask'))}
+            options={SUBSECOND_MASK_OPTIONS}
+            disabled={!enabled}
+            onChange={(next) => setValue(key('SubSecondMask'), next)}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Alarm Date / Week Day Sel</span>
+          <Dropdown
+            value={String(value('DateWeekDaySel'))}
+            options={[
+              { value: 'date', label: 'Date' },
+              { value: 'weekday', label: 'Week Day' },
+            ]}
+            disabled={!enabled}
+            onChange={(next) => {
+              setValue(key('DateWeekDaySel'), next);
+              setValue(key('Date'), 1);
+            }}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>{value('DateWeekDaySel') === 'weekday' ? 'Alarm Week Day' : 'Alarm Date'}</span>
           <input
             type="text"
             inputMode="numeric"
@@ -243,19 +249,21 @@ function AlarmFields({
               )
             }
           />
-        </div>
+        </label>
       </div>
     </>
   );
 }
 
+type Section = 'clock' | 'datetime' | 'alarmA' | 'alarmB' | 'wakeup' | 'output' | 'nvic';
+
 export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs = [] }: Props) {
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const [section, setSection] = useState<Section>('clock');
   const setValue = (key: string, value: unknown) =>
     onPeripheral('RTC', 'Enabled', { [key]: value });
-
   const setNumber = (key: string, value: string, min: number, max: number) => {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
@@ -265,7 +273,11 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
   const rtcIrqs: NvicEntry[] = (INTERRUPT_SOURCES[isF1 ? 'RTC' : 'RTC_F4'] ?? []).map((spec) => {
     const irq = isF1
       ? spec.source === 'RTC_IT_ALR' ? 'RTCAlarm_IRQn' : 'RTC_IRQn'
-      : spec.source === 'RTC_IT_WUT' ? 'RTC_WKUP_IRQn' : spec.source === 'RTC_IT_TS' || spec.source === 'RTC_IT_TAMP' ? 'TAMP_STAMP_IRQn' : 'RTC_Alarm_IRQn';
+      : spec.source === 'RTC_IT_WUT'
+        ? 'RTC_WKUP_IRQn'
+        : spec.source === 'RTC_IT_TS' || spec.source === 'RTC_IT_TAMP'
+          ? 'TAMP_STAMP_IRQn'
+          : 'RTC_Alarm_IRQn';
     const saved = irqs.find((entry) => entry.source === spec.source);
     const paramEnabled =
       spec.source === 'RTC_IT_ALR' || spec.source === 'RTC_IT_ALRA'
@@ -289,15 +301,16 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
     });
   };
 
-  const setAlarmInterrupt = (source: string, param: string, enabled: boolean) => {
-    setValue(param, enabled);
-    setRtcIrq(source, { enabled });
+  const setAlarmInterrupt = (source: string, param: string, next: boolean) => {
+    setValue(param, next);
+    setRtcIrq(source, { enabled: next });
   };
 
   const setAlarmPriority = (source: string, param: 'alarmPreempt' | 'alarmSub', value: number) => {
     setValue(param, value);
     setRtcIrq(source, param === 'alarmPreempt' ? { preempt: value } : { sub: value });
   };
+
   const updateRtcRow = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
     void onConfig?.('RTC', {
       irqs: rtcIrqs.map((row) => (row.source === irq.source ? { ...row, ...patch } : row)),
@@ -306,57 +319,63 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
       if (patch.enabled !== undefined) setValue('alarmAInterrupt', patch.enabled);
       if (patch.preempt !== undefined) setValue('alarmPreempt', patch.preempt);
       if (patch.sub !== undefined) setValue('alarmSub', patch.sub);
-    } else if (irq.source === 'RTC_IT_ALRB') {
-      if (patch.enabled !== undefined) setValue('alarmBInterrupt', patch.enabled);
+    } else if (irq.source === 'RTC_IT_ALRB' && patch.enabled !== undefined) {
+      setValue('alarmBInterrupt', patch.enabled);
     }
   };
 
+  const sections: { id: Section; label: string; meta?: string }[] = isF1
+    ? [
+        { id: 'clock', label: '时钟与时基', meta: 'LSE / LSI' },
+        { id: 'alarmA', label: '闹钟', meta: params.alarmAEnable ? 'ON' : 'OFF' },
+        { id: 'output', label: '输出与校准' },
+        { id: 'nvic', label: '中断 / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
+      ]
+    : [
+        { id: 'clock', label: '时钟与时基', meta: String(params.clockSource).toUpperCase() },
+        { id: 'datetime', label: '时间与日期', meta: `${String(params.timeHour).padStart(2, '0')}:${String(params.timeMinute).padStart(2, '0')}` },
+        { id: 'alarmA', label: 'Alarm A', meta: params.alarmAEnable ? 'ON' : 'OFF' },
+        { id: 'alarmB', label: 'Alarm B', meta: params.alarmBEnable ? 'ON' : 'OFF' },
+        { id: 'wakeup', label: '唤醒与时间戳', meta: params.wakeupEnable ? 'ON' : 'OFF' },
+        { id: 'output', label: '输出与校准' },
+        { id: 'nvic', label: '中断 / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
+      ];
 
-  return (
-    <div className="adc-config">
-      <label className="generic-enable">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) =>
-            onPeripheral('RTC', event.target.checked ? 'Enabled' : null, { ...params })
-          }
-        />
-        <span>Enable RTC</span>
-      </label>
-
-      <div className="adc-group-title">Clock Configuration</div>
-      <div className="watchdog-row">
-        <span className="uart-label">Clock Source</span>
-        <Dropdown
-          value={String(params.clockSource)}
-          options={[
-            { value: 'lse', label: 'LSE' },
-            { value: 'lsi', label: 'LSI' },
-            { value: 'hse', label: 'HSE' },
-          ]}
-          disabled={!enabled}
-          onChange={(value) => setValue('clockSource', value)}
-        />
-      </div>
-      {!isF1 && (
-        <div className="watchdog-row">
-          <span className="uart-label">Hour Format</span>
+  const renderClock = () => (
+    <>
+      <div className="rtc-form-grid">
+        <label className="rtc-field">
+          <span>Clock Source</span>
           <Dropdown
-            value={String(params.hourFormat)}
+            value={String(params.clockSource)}
             options={[
-              { value: '24', label: '24 Hour' },
-              { value: '12', label: '12 Hour' },
+              { value: 'lse', label: 'LSE · 32.768 kHz' },
+              { value: 'lsi', label: 'LSI · 32 kHz' },
+              { value: 'hse', label: 'HSE' },
             ]}
             disabled={!enabled}
-            onChange={(value) => setValue('hourFormat', value)}
+            onChange={(value) => setValue('clockSource', value)}
           />
-        </div>
-      )}
+        </label>
+        {!isF1 && (
+          <label className="rtc-field">
+            <span>Hour Format</span>
+            <Dropdown
+              value={String(params.hourFormat)}
+              options={[
+                { value: '24', label: '24 Hour' },
+                { value: '12', label: '12 Hour' },
+              ]}
+              disabled={!enabled}
+              onChange={(value) => setValue('hourFormat', value)}
+            />
+          </label>
+        )}
+      </div>
       {isF1 ? (
-        <div className="watchdog-row">
-          <span className="uart-label">Prescaler (20-bit PRL)</span>
-          <div className="uart-control">
+        <div className="rtc-form-grid">
+          <label className="rtc-field">
+            <span>Prescaler (20-bit PRL)</span>
             <input
               type="text"
               inputMode="numeric"
@@ -364,75 +383,59 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
               disabled={!enabled}
               onChange={(event) => setNumber('prescaler', event.target.value, 0, 0xfffff)}
             />
-          </div>
+          </label>
         </div>
       ) : (
-        <>
-          <div className="watchdog-row">
-            <span className="uart-label">Asynchronous Prescaler</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.asyncPrescaler)}
-                disabled={!enabled}
-                onChange={(event) => setNumber('asyncPrescaler', event.target.value, 0, 0x7f)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Synchronous Prescaler</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.syncPrescaler)}
-                disabled={!enabled}
-                onChange={(event) => setNumber('syncPrescaler', event.target.value, 0, 0x7fff)}
-              />
-            </div>
-          </div>
-        </>
+        <div className="rtc-form-grid">
+          <label className="rtc-field">
+            <span>Asynchronous Prescaler</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={Number(params.asyncPrescaler)}
+              disabled={!enabled}
+              onChange={(event) => setNumber('asyncPrescaler', event.target.value, 0, 0x7f)}
+            />
+          </label>
+          <label className="rtc-field">
+            <span>Synchronous Prescaler</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={Number(params.syncPrescaler)}
+              disabled={!enabled}
+              onChange={(event) => setNumber('syncPrescaler', event.target.value, 0, 0x7fff)}
+            />
+          </label>
+        </div>
       )}
+    </>
+  );
 
-      {!isF1 && (
-        <>
-          <div className="adc-group-title">Time and Date</div>
-      <div className="watchdog-row">
-        <span className="uart-label">Data Format</span>
-        <Dropdown
-          value={String(params.dataFormat)}
-          options={[
-            { value: 'bcd', label: 'BCD data format' },
-            { value: 'bin', label: 'Binary data format' },
-          ]}
-          disabled={!enabled}
-          onChange={(value) => setValue('dataFormat', value)}
-        />
+  const renderDateTime = () => (
+    <>
+      <div className="rtc-form-grid">
+        <label className="rtc-field">
+          <span>Data Format</span>
+          <Dropdown
+            value={String(params.dataFormat)}
+            options={[
+              { value: 'bcd', label: 'BCD data format' },
+              { value: 'bin', label: 'Binary data format' },
+            ]}
+            disabled={!enabled}
+            onChange={(value) => setValue('dataFormat', value)}
+          />
+        </label>
       </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Time</span>
-        <div className="uart-control rtc-inline">
-          <Dropdown
-            value={String(params.timeHour)}
-            options={HOURS}
-            disabled={!enabled}
-            onChange={(value) => setValue('timeHour', Number(value))}
-          />
-          <span>:</span>
-          <Dropdown
-            value={String(params.timeMinute)}
-            options={MINUTES}
-            disabled={!enabled}
-            onChange={(value) => setValue('timeMinute', Number(value))}
-          />
-          <span>:</span>
-          <Dropdown
-            value={String(params.timeSecond)}
-            options={MINUTES}
-            disabled={!enabled}
-            onChange={(value) => setValue('timeSecond', Number(value))}
-          />
+      <div className="rtc-field">
+        <span>Time</span>
+        <div className="rtc-time-row">
+          <Dropdown value={String(params.timeHour)} options={HOURS} disabled={!enabled} onChange={(value) => setValue('timeHour', Number(value))} />
+          <b>:</b>
+          <Dropdown value={String(params.timeMinute)} options={MINUTES} disabled={!enabled} onChange={(value) => setValue('timeMinute', Number(value))} />
+          <b>:</b>
+          <Dropdown value={String(params.timeSecond)} options={MINUTES} disabled={!enabled} onChange={(value) => setValue('timeSecond', Number(value))} />
           {params.hourFormat === '12' && (
             <Dropdown
               value={String(params.timeAmPm)}
@@ -446,368 +449,284 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
           )}
         </div>
       </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Date (YY-MM-DD)</span>
-        <div className="uart-control rtc-inline">
-          <span className="rtc-field-tag">YY</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="YY"
-            value={Number(params.dateYear)}
-            disabled={!enabled}
-            onChange={(event) => setNumber('dateYear', event.target.value, 0, 99)}
-          />
-          <span>-</span>
-          <span className="rtc-field-tag">MM</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="MM"
-            value={Number(params.dateMonth)}
-            disabled={!enabled}
-            onChange={(event) => setNumber('dateMonth', event.target.value, 1, 12)}
-          />
-          <span>-</span>
-          <span className="rtc-field-tag">DD</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="DD"
-            value={Number(params.dateDay)}
-            disabled={!enabled}
-            onChange={(event) => setNumber('dateDay', event.target.value, 1, 31)}
-          />
-          <span className="rtc-field-tag">Weekday</span>
-          <Dropdown
-            value={String(params.dateWeekDay)}
-            options={[
-              { value: '1', label: 'Monday' },
-              { value: '2', label: 'Tuesday' },
-              { value: '3', label: 'Wednesday' },
-              { value: '4', label: 'Thursday' },
-              { value: '5', label: 'Friday' },
-              { value: '6', label: 'Saturday' },
-              { value: '7', label: 'Sunday' },
-            ]}
-            disabled={!enabled}
-            onChange={(value) => setValue('dateWeekDay', Number(value))}
-          />
-        </div>
+      <div className="rtc-form-grid rtc-date-grid">
+        <label className="rtc-field">
+          <span>Year (00–99)</span>
+          <input type="text" inputMode="numeric" value={Number(params.dateYear)} disabled={!enabled} onChange={(event) => setNumber('dateYear', event.target.value, 0, 99)} />
+        </label>
+        <label className="rtc-field">
+          <span>Month</span>
+          <input type="text" inputMode="numeric" value={Number(params.dateMonth)} disabled={!enabled} onChange={(event) => setNumber('dateMonth', event.target.value, 1, 12)} />
+        </label>
+        <label className="rtc-field">
+          <span>Day</span>
+          <input type="text" inputMode="numeric" value={Number(params.dateDay)} disabled={!enabled} onChange={(event) => setNumber('dateDay', event.target.value, 1, 31)} />
+        </label>
+        <label className="rtc-field">
+          <span>Weekday</span>
+          <Dropdown value={String(params.dateWeekDay)} options={WEEKDAYS} disabled={!enabled} onChange={(value) => setValue('dateWeekDay', Number(value))} />
+        </label>
       </div>
+    </>
+  );
 
-        </>
-      )}
-
-      {!isF1 && (
-        <>
-          <div className="adc-group-title">Alarm A</div>
-      <div className="watchdog-row">
-        <span className="uart-label">Enable Alarm A</span>
-        <div className="uart-control">
+  const renderAlarm = (prefix: 'A' | 'B') => {
+    const isA = prefix === 'A';
+    const enableKey = isA ? 'alarmAEnable' : 'alarmBEnable';
+    const interruptKey = isA ? 'alarmAInterrupt' : 'alarmBInterrupt';
+    const source = isA ? 'RTC_IT_ALRA' : 'RTC_IT_ALRB';
+    const isEnabled = Boolean(params[enableKey]);
+    return (
+      <>
+        <label className="rtc-alarm-toggle">
+          <span>Enable Alarm {prefix}</span>
           <input
             type="checkbox"
-            checked={Boolean(params.alarmAEnable)}
+            checked={isEnabled}
             disabled={!enabled}
-            onChange={(event) => setValue('alarmAEnable', event.target.checked)}
+            onChange={(event) => setValue(enableKey, event.target.checked)}
           />
-        </div>
-      </div>
-      {Boolean(params.alarmAEnable) && (
-        <>
-          <AlarmFields
-            prefix="alarmA"
-            params={params}
-            enabled={enabled}
-            setValue={setValue}
-            setNumber={setNumber}
-          />
-          <div className="watchdog-row">
-            <span className="uart-label">Alarm A Interrupt</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.alarmAInterrupt)}
-                disabled={!enabled}
-                onChange={(event) => setAlarmInterrupt(isF1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', 'alarmAInterrupt', event.target.checked)}
-              />
+        </label>
+        {isEnabled && (
+          <>
+            <div className="rtc-card-title">Alarm {prefix} time</div>
+            <AlarmFields
+              prefix={isA ? 'alarmA' : 'alarmB'}
+              params={params}
+              enabled={enabled}
+              setValue={setValue}
+              setNumber={setNumber}
+            />
+            <div className="rtc-inline-checks" style={{ marginTop: 12 }}>
+              <label className="dma-check">
+                <span>Alarm {prefix} Interrupt</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(params[interruptKey])}
+                  disabled={!enabled}
+                  onChange={(event) => setAlarmInterrupt(source, interruptKey, event.target.checked)}
+                />
+              </label>
+              {isA && (
+                <>
+                  <label className="rtc-field rtc-small-field">
+                    <span>Preemption</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={Number(params.alarmPreempt)}
+                      disabled={!enabled}
+                      onChange={(event) => setAlarmPriority('RTC_IT_ALRA', 'alarmPreempt', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
+                    />
+                  </label>
+                  <label className="rtc-field rtc-small-field">
+                    <span>Sub Priority</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={Number(params.alarmSub)}
+                      disabled={!enabled}
+                      onChange={(event) => setAlarmPriority('RTC_IT_ALRA', 'alarmSub', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
+                    />
+                  </label>
+                </>
+              )}
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </>
+    );
+  };
 
-      <div className="adc-group-title">Alarm B</div>
-      <div className="watchdog-row">
-        <span className="uart-label">Enable Alarm B</span>
-        <div className="uart-control">
-          <input
-            type="checkbox"
-            checked={Boolean(params.alarmBEnable)}
-            disabled={!enabled}
-            onChange={(event) => setValue('alarmBEnable', event.target.checked)}
-          />
-        </div>
-      </div>
-      {Boolean(params.alarmBEnable) && (
-        <>
-          <AlarmFields
-            prefix="alarmB"
-            params={params}
-            enabled={enabled}
-            setValue={setValue}
-            setNumber={setNumber}
-          />
-          <div className="watchdog-row">
-            <span className="uart-label">Alarm B Interrupt</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.alarmBInterrupt)}
-                disabled={!enabled}
-                onChange={(event) => setAlarmInterrupt('RTC_IT_ALRB', 'alarmBInterrupt', event.target.checked)}
-              />
-            </div>
-          </div>
-        </>
-      )}
-
-        </>
-      )}
-
-      {isF1 && (
-        <>
-          <div className="adc-group-title">Alarm</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Enable Alarm</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.alarmAEnable)}
-                disabled={!enabled}
-                onChange={(event) => setValue('alarmAEnable', event.target.checked)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Alarm Counter Value</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.alarmValue ?? 0)}
-                disabled={!enabled || !params.alarmAEnable}
-                onChange={(event) => setNumber('alarmValue', event.target.value, 0, 0xffffffff)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Alarm Interrupt</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.alarmAInterrupt)}
-                disabled={!enabled || !params.alarmAEnable}
-                onChange={(event) => setAlarmInterrupt(isF1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', 'alarmAInterrupt', event.target.checked)}
-              />
-            </div>
-          </div>
-          {isF1 && Boolean(params.alarmAInterrupt) && (
-            <>
-              <div className="watchdog-row">
-                <span className="uart-label">Alarm Preemption Priority</span>
-                <div className="uart-control">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={Number(params.alarmPreempt)}
-                    disabled={!enabled}
-                    onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmPreempt', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
-                  />
-                </div>
-              </div>
-              <div className="watchdog-row">
-                <span className="uart-label">Alarm Sub Priority</span>
-                <div className="uart-control">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={Number(params.alarmSub)}
-                    disabled={!enabled}
-                    onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmSub', Math.min(15, Math.max(0, Number(event.target.value) || 0)))}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-        </>
-      )}
-
-      {!isF1 && (
-        <>
-      <div className="adc-group-title">Wake Up Timer</div>
-      <div className="watchdog-row">
-        <span className="uart-label">Enable Wake Up</span>
-        <div className="uart-control">
-          <input
-            type="checkbox"
-            checked={Boolean(params.wakeupEnable)}
-            disabled={!enabled}
-            onChange={(event) => setValue('wakeupEnable', event.target.checked)}
-          />
-        </div>
-      </div>
+  const renderWakeup = () => (
+    <>
+      <label className="rtc-alarm-toggle">
+        <span>Enable Wake Up Timer</span>
+        <input type="checkbox" checked={Boolean(params.wakeupEnable)} disabled={!enabled} onChange={(event) => setValue('wakeupEnable', event.target.checked)} />
+      </label>
       {Boolean(params.wakeupEnable) && (
         <>
-          <div className="watchdog-row">
-            <span className="uart-label">Wake Up Clock</span>
-            <Dropdown
-              value={String(params.wakeupClock)}
-              options={[
-                { value: 'ck_rtc_div2', label: 'RTC Clock / 2' },
-                { value: 'ck_rtc_div4', label: 'RTC Clock / 4' },
-                { value: 'ck_rtc_div8', label: 'RTC Clock / 8' },
-                { value: 'ck_rtc_div16', label: 'RTC Clock / 16' },
-                { value: 'ck_spre_16bits', label: 'CK_SPRE (16-bit)' },
-                { value: 'ck_spre_17bits', label: 'CK_SPRE (17-bit)' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('wakeupClock', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Wake Up Counter</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.wakeupCounter)}
+          <div className="rtc-form-grid">
+            <label className="rtc-field">
+              <span>Wake Up Clock</span>
+              <Dropdown
+                value={String(params.wakeupClock)}
+                options={[
+                  { value: 'ck_rtc_div2', label: 'RTC Clock / 2' },
+                  { value: 'ck_rtc_div4', label: 'RTC Clock / 4' },
+                  { value: 'ck_rtc_div8', label: 'RTC Clock / 8' },
+                  { value: 'ck_rtc_div16', label: 'RTC Clock / 16' },
+                  { value: 'ck_spre_16bits', label: 'CK_SPRE (16-bit)' },
+                  { value: 'ck_spre_17bits', label: 'CK_SPRE (17-bit)' },
+                ]}
                 disabled={!enabled}
-                onChange={(event) => setNumber('wakeupCounter', event.target.value, 0, 0xffff)}
+                onChange={(value) => setValue('wakeupClock', value)}
               />
-            </div>
+            </label>
+            <label className="rtc-field">
+              <span>Wake Up Counter</span>
+              <input type="text" inputMode="numeric" value={Number(params.wakeupCounter)} disabled={!enabled} onChange={(event) => setNumber('wakeupCounter', event.target.value, 0, 0xffff)} />
+            </label>
           </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Wake Up Interrupt</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.wakeupInterrupt)}
-                disabled={!enabled}
-                onChange={(event) => setValue('wakeupInterrupt', event.target.checked)}
-              />
-            </div>
+          <div className="rtc-inline-checks">
+            <label className="dma-check">
+              <span>Wake Up Interrupt</span>
+              <input type="checkbox" checked={Boolean(params.wakeupInterrupt)} disabled={!enabled} onChange={(event) => setValue('wakeupInterrupt', event.target.checked)} />
+            </label>
           </div>
         </>
       )}
+      <div className="rtc-card-title" style={{ marginTop: 18 }}>Timestamp</div>
+      <div className="rtc-inline-checks">
+        <label className="dma-check">
+          <span>Timestamp Enable</span>
+          <input type="checkbox" checked={Boolean(params.timestampEnable)} disabled={!enabled} onChange={(event) => setValue('timestampEnable', event.target.checked)} />
+        </label>
+        <label className="dma-check">
+          <span>Timestamp Interrupt</span>
+          <input type="checkbox" checked={Boolean(params.timestampInterrupt)} disabled={!enabled || !params.timestampEnable} onChange={(event) => setValue('timestampInterrupt', event.target.checked)} />
+        </label>
+      </div>
+    </>
+  );
+
+  const renderOutput = () => (
+    <>
+      <div className="rtc-form-grid">
+        <label className="rtc-field">
+          <span>RTC Output</span>
+          <Dropdown
+            value={String(params.output)}
+            options={[
+              { value: 'disable', label: 'Disable' },
+              { value: 'alarmA', label: 'Alarm A' },
+              { value: 'alarmB', label: 'Alarm B' },
+              { value: 'wakeup', label: 'Wake Up' },
+            ]}
+            disabled={!enabled}
+            onChange={(value) => setValue('output', value)}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Output Polarity</span>
+          <Dropdown
+            value={String(params.outputPolarity)}
+            options={[
+              { value: 'high', label: 'High' },
+              { value: 'low', label: 'Low' },
+            ]}
+            disabled={!enabled || params.output === 'disable'}
+            onChange={(value) => setValue('outputPolarity', value)}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Calibration Sign</span>
+          <Dropdown
+            value={String(params.calibrationSign)}
+            options={[
+              { value: 'positive', label: 'Positive' },
+              { value: 'negative', label: 'Negative' },
+            ]}
+            disabled={!enabled}
+            onChange={(value) => setValue('calibrationSign', value)}
+          />
+        </label>
+        <label className="rtc-field">
+          <span>Calibration Value</span>
+          <input type="text" inputMode="numeric" value={Number(params.calibrationValue)} disabled={!enabled} onChange={(event) => setNumber('calibrationValue', event.target.value, 0, 127)} />
+        </label>
+      </div>
+      <div className="rtc-inline-checks">
+        <label className="dma-check">
+          <span>Calibration Output</span>
+          <input type="checkbox" checked={Boolean(params.calibrationOutput)} disabled={!enabled} onChange={(event) => setValue('calibrationOutput', event.target.checked)} />
+        </label>
+      </div>
+    </>
+  );
+
+  const renderNvic = () => (
+    <div className="nvic-table">
+      <div className="nvic-head">
+        <span>Interrupt</span>
+        <span>Enable</span>
+        <span>Preemption</span>
+        <span>Sub</span>
+      </div>
+      {rtcIrqs.map((irq) => (
+        <div className="nvic-row" key={irq.source ?? irq.irq}>
+          <span>{irq.name}</span>
+          <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { enabled: event.target.checked })} />
+          <input type="text" value={irq.preempt} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { preempt: Number(event.target.value) })} />
+          <input type="text" value={irq.sub} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { sub: Number(event.target.value) })} />
+        </div>
+      ))}
+    </div>
+  );
+
+  const active = sections.find((item) => item.id === section) ?? sections[0]!;
+
+  return (
+    <div className="rtc-shell">
+      <label className="generic-enable">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) => onPeripheral('RTC', event.target.checked ? 'Enabled' : null, { ...params })}
+        />
+        <span>Enable RTC</span>
+        <span className={`rtc-state ${enabled ? 'on' : ''}`}>{enabled ? 'RUNNING' : 'DISABLED'}</span>
+      </label>
 
       {!isF1 && (
-        <>
-          <div className="adc-group-title">Timestamp</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Timestamp Enable</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.timestampEnable)}
-                disabled={!enabled}
-                onChange={(event) => setValue('timestampEnable', event.target.checked)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Timestamp Interrupt</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.timestampInterrupt)}
-                disabled={!enabled || !params.timestampEnable}
-                onChange={(event) => setValue('timestampInterrupt', event.target.checked)}
-              />
-            </div>
-          </div>
-        </>
+        <div className="rtc-summary">
+          <div><small>CLOCK</small><b>{String(params.clockSource).toUpperCase()}</b><span>{params.clockSource === 'lse' ? '32.768 kHz' : params.clockSource === 'lsi' ? '32 kHz' : 'HSE'}</span></div>
+          <div><small>TIME</small><b>{String(params.timeHour).padStart(2, '0')}:{String(params.timeMinute).padStart(2, '0')}:{String(params.timeSecond).padStart(2, '0')}</b><span>{params.hourFormat === '12' ? '12-hour' : '24-hour'}</span></div>
+          <div><small>DATE</small><b>20{String(params.dateYear).padStart(2, '0')}-{String(params.dateMonth).padStart(2, '0')}-{String(params.dateDay).padStart(2, '0')}</b><span>weekday {String(params.dateWeekDay)}</span></div>
+          <div><small>ALARMS</small><b>{[params.alarmAEnable, params.alarmBEnable].filter(Boolean).length} active</b><span>Wakeup {params.wakeupEnable ? 'ON' : 'OFF'}</span></div>
+        </div>
       )}
 
-      <div className="adc-group-title">Output and Calibration</div>
-      <div className="watchdog-row">
-        <span className="uart-label">RTC Output</span>
-        <Dropdown
-          value={String(params.output)}
-          options={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'alarmA', label: 'Alarm A' },
-            { value: 'alarmB', label: 'Alarm B' },
-            { value: 'wakeup', label: 'Wake Up' },
-          ]}
-          disabled={!enabled}
-          onChange={(value) => setValue('output', value)}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Output Polarity</span>
-        <Dropdown
-          value={String(params.outputPolarity)}
-          options={[
-            { value: 'high', label: 'High' },
-            { value: 'low', label: 'Low' },
-          ]}
-          disabled={!enabled || params.output === 'disable'}
-          onChange={(value) => setValue('outputPolarity', value)}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Calibration Sign</span>
-        <Dropdown
-          value={String(params.calibrationSign)}
-          options={[
-            { value: 'positive', label: 'Positive' },
-            { value: 'negative', label: 'Negative' },
-          ]}
-          disabled={!enabled}
-          onChange={(value) => setValue('calibrationSign', value)}
-        />
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Calibration Value</span>
-        <div className="uart-control">
-          <input
-            type="text"
-            inputMode="numeric"
-            value={Number(params.calibrationValue)}
-            disabled={!enabled}
-            onChange={(event) => setNumber('calibrationValue', event.target.value, 0, 127)}
-          />
-        </div>
-      </div>
-      <div className="watchdog-row">
-        <span className="uart-label">Calibration Output</span>
-        <div className="uart-control">
-          <input
-            type="checkbox"
-            checked={Boolean(params.calibrationOutput)}
-            disabled={!enabled}
-            onChange={(event) => setValue('calibrationOutput', event.target.checked)}
-          />
-        </div>
-      </div>
-        </>
-      )}
-      <div className="adc-group-title">NVIC Settings</div>
-      <div className="nvic-table">
-        <div className="nvic-head">
-          <span>NVIC Interrupt Table</span>
-          <span>Enable</span>
-          <span>Preemption Priority</span>
-          <span>Sub Priority</span>
-        </div>
-        {rtcIrqs.map((irq) => (
-          <div className="nvic-row" key={irq.source ?? irq.irq}>
-            <span>{irq.name}</span>
-            <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { enabled: event.target.checked })} />
-            <input type="text" value={irq.preempt} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { preempt: Number(event.target.value) })} />
-            <input type="text" value={irq.sub} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { sub: Number(event.target.value) })} />
+      <div className="rtc-layout">
+        <nav className="rtc-nav">
+          {sections.map((item) => (
+            <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => setSection(item.id)}>
+              <span>{item.label}</span>
+              {item.meta && <em>{item.meta}</em>}
+            </button>
+          ))}
+        </nav>
+        <section className="rtc-panel">
+          <header className="rtc-panel-head">
+            <div><strong>{active.label}</strong><span>{enabled ? 'RTC enabled' : 'RTC disabled'}</span></div>
+            <span className="rtc-panel-badge">{active.meta ?? '—'}</span>
+          </header>
+          <div className="rtc-panel-body">
+            {section === 'clock' && renderClock()}
+            {section === 'datetime' && !isF1 && renderDateTime()}
+            {section === 'alarmA' && (isF1 ? (
+              <>
+                <label className="rtc-alarm-toggle"><span>Enable Alarm</span><input type="checkbox" checked={Boolean(params.alarmAEnable)} disabled={!enabled} onChange={(event) => setValue('alarmAEnable', event.target.checked)} /></label>
+                <div className="rtc-form-grid">
+                  <label className="rtc-field"><span>Alarm Counter Value</span><input type="text" inputMode="numeric" value={Number(params.alarmValue ?? 0)} disabled={!enabled || !params.alarmAEnable} onChange={(event) => setNumber('alarmValue', event.target.value, 0, 0xffffffff)} /></label>
+                </div>
+                <div className="rtc-inline-checks">
+                  <label className="dma-check"><span>Alarm Interrupt</span><input type="checkbox" checked={Boolean(params.alarmAInterrupt)} disabled={!enabled || !params.alarmAEnable} onChange={(event) => setAlarmInterrupt('RTC_IT_ALR', 'alarmAInterrupt', event.target.checked)} /></label>
+                  {Boolean(params.alarmAInterrupt) && (
+                    <>
+                      <label className="rtc-field rtc-small-field"><span>Preemption</span><input type="text" value={Number(params.alarmPreempt)} disabled={!enabled} onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmPreempt', Math.min(15, Math.max(0, Number(event.target.value) || 0)))} /></label>
+                      <label className="rtc-field rtc-small-field"><span>Sub Priority</span><input type="text" value={Number(params.alarmSub)} disabled={!enabled} onChange={(event) => setAlarmPriority('RTC_IT_ALR', 'alarmSub', Math.min(15, Math.max(0, Number(event.target.value) || 0)))} /></label>
+                    </>
+                  )}
+                </div>
+              </>
+            ) : renderAlarm('A'))}
+            {section === 'alarmB' && !isF1 && renderAlarm('B')}
+            {section === 'wakeup' && !isF1 && renderWakeup()}
+            {section === 'output' && renderOutput()}
+            {section === 'nvic' && renderNvic()}
           </div>
-        ))}
+        </section>
       </div>
     </div>
   );
