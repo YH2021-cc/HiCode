@@ -392,6 +392,25 @@ export interface ProjectPatch {
   };
 }
 
+export interface UpdateCheckResult {
+  ok: boolean;
+  online: boolean;
+  available?: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  name?: string;
+  notes?: string;
+  assetUrl?: string;
+  assetName?: string;
+  publishedAt?: string;
+  message?: string;
+}
+
+export interface UpdateInstallResult {
+  ok: boolean;
+  message?: string;
+}
+
 export interface MgApi {
   info(): Promise<AppInfo>;
   openDevice(packId: string, deviceId: string): Promise<GuiState>;
@@ -459,5 +478,7 @@ export interface MgApi {
   openPath(target: string): Promise<{ ok: boolean; message?: string }>;
   chooseDirectory(): Promise<string | null>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
+  installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult>;
   ready(): void;
 }

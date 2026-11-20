@@ -5,6 +5,7 @@ interface Props {
   theme: 'a' | 'b' | 'c';
   onTheme: (theme: 'a' | 'b' | 'c') => void;
   onPackages: () => void;
+  onCheckUpdate: () => void;
   showPackages?: boolean;
 }
 
@@ -14,9 +15,12 @@ const THEMES = [
   { id: 'c', name: '石墨', sub: 'Graphite', className: 'theme-c' },
 ] as const;
 
-export default function WindowControls({ theme, onTheme, onPackages, showPackages = true }: Props) {
+export default function WindowControls({ version, theme, onTheme, onPackages, onCheckUpdate, showPackages = true }: Props) {
   const [open, setOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [autoCheck, setAutoCheck] = useState(() => window.localStorage.getItem('mgcode.autoUpdate') === '1');
   const menuRef = useRef<HTMLDivElement>(null);
+  const updateRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -27,8 +31,42 @@ export default function WindowControls({ theme, onTheme, onPackages, showPackage
     return () => window.removeEventListener('mousedown', close);
   }, [open]);
 
+  useEffect(() => {
+    if (!updateOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!updateRef.current?.contains(event.target as Node)) setUpdateOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [updateOpen]);
+
+  const toggleAutoCheck = (next: boolean) => {
+    setAutoCheck(next);
+    window.localStorage.setItem('mgcode.autoUpdate', next ? '1' : '0');
+  };
+
   return (
     <div className="window-controls">
+      <div className="update-control" ref={updateRef}>
+        <button className="wc" title="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M16 10a6 6 0 1 1-1.8-4.3" />
+            <path d="M16 3.8v4.4h-4.4" />
+          </svg>
+        </button>
+        {updateOpen && (
+          <div className="update-popover">
+            <div className="update-popover-head"><b>软件更新</b><span>当前版本 {version}</span></div>
+            <button className="update-check-btn" onClick={() => { setUpdateOpen(false); onCheckUpdate(); }}>
+              <span>检查更新</span><small>连接 GitHub 检查新版本</small>
+            </button>
+            <label className="update-auto-row">
+              <span><b>自动检查更新</b><small>每次启动且未打开旧工程时检查</small></span>
+              <input type="checkbox" checked={autoCheck} onChange={(event) => toggleAutoCheck(event.target.checked)} />
+            </label>
+          </div>
+        )}
+      </div>
       {showPackages && <button className="wc" title="包管理器" onClick={onPackages}>
         <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M3 6.2 10 2l7 4.2v7.6L10 18l-7-4.2z" />

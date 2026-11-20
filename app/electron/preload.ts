@@ -55,6 +55,8 @@ const api: MgApi = {
   openPath: (target) => ipcRenderer.invoke('mg:open-path', target),
   chooseDirectory: () => ipcRenderer.invoke('mg:choose-directory'),
   windowControl: (action) => ipcRenderer.invoke('win:control', action),
+  checkForUpdates: () => ipcRenderer.invoke('mg:check-updates'),
+  installUpdate: (assetUrl, version) => ipcRenderer.invoke('mg:install-update', { assetUrl, version }),
   ready: () => ipcRenderer.send('mg:ready'),
 };
 

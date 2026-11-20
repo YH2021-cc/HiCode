@@ -29,6 +29,8 @@ import type {
   SysConfig,
   ProjectPatch,
   RecentProject,
+  UpdateCheckResult,
+  UpdateInstallResult,
 } from '../shared/types.js';
 
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
@@ -128,6 +130,102 @@ async function scanProjects(dir: string): Promise<RecentProject[]> {
     // 目录不存在时忽略
   }
   return out;
+}
+
+const UPDATE_REPO = 'YH2021-cc/MGCode';
+
+function versionParts(value: string): number[] {
+  return String(value)
+    .replace(/^v/i, '')
+    .split(/[.+-]/)
+    .slice(0, 3)
+    .map((part) => Number.parseInt(part, 10) || 0);
+}
+
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = versionParts(latest);
+  const b = versionParts(current);
+  for (let i = 0; i < 3; i += 1) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av !== bv) return av > bv;
+  }
+  return false;
+}
+
+async function checkForUpdates(): Promise<UpdateCheckResult> {
+  const currentVersion = app.getVersion();
+  try {
+    const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+    });
+    if (response.status === 404) {
+      return { ok: false, online: true, currentVersion, message: '尚未发布可用版本' };
+    }
+    if (!response.ok) {
+      return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${response.status}` };
+    }
+    const data = (await response.json()) as {
+      tag_name?: string;
+      name?: string;
+      body?: string;
+      published_at?: string;
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+    const latestVersion = String(data.tag_name ?? '').replace(/^v/i, '');
+    const assets = data.assets ?? [];
+    const asset =
+      assets.find((item) => /\.zip$/i.test(item.name ?? '')) ??
+      assets.find((item) => /\.7z$/i.test(item.name ?? ''));
+    const available = Boolean(latestVersion) && isNewerVersion(latestVersion, currentVersion);
+    return {
+      ok: true,
+      online: true,
+      available,
+      currentVersion,
+      latestVersion,
+      name: data.name,
+      notes: data.body,
+      assetUrl: asset?.browser_download_url,
+      assetName: asset?.name,
+      publishedAt: data.published_at,
+    };
+  } catch {
+    return { ok: false, online: false, currentVersion, message: '无法连接更新服务器' };
+  }
+}
+
+async function installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult> {
+  try {
+    const target = new URL(assetUrl);
+    if (target.protocol !== 'https:' || !target.hostname.endsWith('github.com') && !target.hostname.endsWith('githubusercontent.com')) {
+      return { ok: false, message: '更新包地址不合法' };
+    }
+    const response = await net.fetch(assetUrl, { headers: { 'User-Agent': 'MGCode' } });
+    if (!response.ok) return { ok: false, message: `下载更新失败: HTTP ${response.status}` };
+    const data = Buffer.from(await response.arrayBuffer());
+    const safeVersion = version.replace(/[^0-9A-Za-z._-]/g, '_');
+    const updateRoot = path.join(app.getPath('userData'), 'updates', safeVersion);
+    const zipPath = path.join(app.getPath('temp'), `mgcode-update-${safeVersion}.zip`);
+    await mkdir(path.dirname(zipPath), { recursive: true });
+    await writeFile(zipPath, data);
+    const psQuote = (value: string) => value.replace(/'/g, "''");
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      `$zip = '${psQuote(zipPath)}'`,
+      `$dest = '${psQuote(updateRoot)}'`,
+      'if (Test-Path $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }',
+      'Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
+      "$exe = Get-ChildItem -LiteralPath $dest -Filter 'MGCode.exe' -Recurse | Select-Object -First 1",
+      "if (-not $exe) { throw '更新包中没有 MGCode.exe' }",
+      'Start-Process -FilePath $exe.FullName',
+    ].join('; ');
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+    setTimeout(() => app.quit(), 600);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 async function appInfo(): Promise<AppInfo> {
@@ -2048,6 +2146,8 @@ async function createWindow(): Promise<void> {
 
 app.whenReady().then(async () => {
   ipcMain.handle('mg:info', () => appInfo());
+  ipcMain.handle('mg:check-updates', () => checkForUpdates());
+  ipcMain.handle('mg:install-update', (_event, payload: { assetUrl: string; version: string }) => installUpdate(payload.assetUrl, payload.version));
 
   ipcMain.handle('mg:take-startup-project', () => {
     const project = startupProjectPath;

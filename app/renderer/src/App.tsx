@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppInfo, DeviceSummary, GuiState } from '../../shared/types';
+import type { AppInfo, DeviceSummary, GuiState, UpdateCheckResult } from '../../shared/types';
 import Splash from './screens/Splash';
 import StartScreen from './screens/StartScreen';
 import SelectScreen from './screens/SelectScreen';
@@ -26,6 +26,8 @@ export default function App() {
   const [state, setState] = useState<GuiState | null>(null);
   const [pmOpen, setPmOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; bad?: boolean } | null>(null);
+  const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -50,6 +52,11 @@ export default function App() {
           } catch (error) {
             setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
           }
+        }
+        if (window.localStorage.getItem('mgcode.autoUpdate') === '1') {
+          void window.mgcode.checkForUpdates().then((result) => {
+            if (result.ok && result.available) setUpdatePrompt(result);
+          }).catch(() => undefined);
         }
         timer = window.setTimeout(() => {
           setScreen('select');
@@ -78,6 +85,34 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(null), 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  const checkUpdates = async () => {
+    try {
+      const result = await window.mgcode.checkForUpdates();
+      if (result.ok && result.available) {
+        setUpdatePrompt(result);
+      } else if (!result.ok) {
+        setToast({ message: result.message ?? '检查更新失败', bad: true });
+      }
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
+    }
+  };
+
+  const applyUpdate = async () => {
+    if (!updatePrompt?.assetUrl || updating) return;
+    setUpdating(true);
+    try {
+      const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '');
+      if (!result.ok) {
+        setUpdating(false);
+        setToast({ message: result.message ?? '更新失败', bad: true });
+      }
+    } catch (error) {
+      setUpdating(false);
+      setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
+    }
+  };
 
   const openBrand = (id: string | null) => {
     setBrand(id);
@@ -151,7 +186,21 @@ export default function App() {
         />
       )}
 
-      <WindowControls version={info.version} theme={theme} onTheme={setTheme} onPackages={() => setPmOpen(true)} showPackages={screen !== 'config'} />
+      {updatePrompt && (
+        <div className="update-dialog" role="dialog" aria-modal="true">
+          <div className="update-dialog-head">
+            <span className="update-dialog-icon">↑</span>
+            <div><b>发现新版本 v{updatePrompt.latestVersion}</b><small>当前版本 v{updatePrompt.currentVersion}</small></div>
+            <button className="update-dialog-close" title="关闭" onClick={() => setUpdatePrompt(null)} disabled={updating}>×</button>
+          </div>
+          {updatePrompt.notes && <p className="update-dialog-notes">{updatePrompt.notes.slice(0, 360)}</p>}
+          <div className="update-dialog-actions">
+            <button className="btn" onClick={() => setUpdatePrompt(null)} disabled={updating}>取消</button>
+            <button className="btn primary" onClick={() => void applyUpdate()} disabled={updating}>{updating ? '正在更新…' : '确定更新'}</button>
+          </div>
+        </div>
+      )}
+      <WindowControls version={info.version} theme={theme} onTheme={setTheme} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} showPackages={screen !== 'config'} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>}
     </div>
   );
