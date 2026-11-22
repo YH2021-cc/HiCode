@@ -2192,7 +2192,7 @@ app.whenReady().then(async () => {
       for (const entry of payload.entries) {
         if (entry.signal) {
           for (const [name, cfg] of Object.entries(candidate.pins)) {
-            if (name !== entry.pin && cfg.signal === entry.signal) delete candidate.pins[name];
+            if (name !== entry.pin && cfg.signal === entry.signal && !entry.signal.startsWith('GPIO_')) delete candidate.pins[name];
           }
           candidate.pins[entry.pin] = { ...candidate.pins[entry.pin], signal: entry.signal };
         } else {
@@ -2216,7 +2216,7 @@ app.whenReady().then(async () => {
     if (!candidate.pins) candidate.pins = {};
     if (payload.signal) {
       for (const [name, cfg] of Object.entries(candidate.pins)) {
-        if (name !== payload.pin && cfg.signal === payload.signal) delete candidate.pins[name];
+        if (name !== payload.pin && cfg.signal === payload.signal && !payload.signal.startsWith('GPIO_')) delete candidate.pins[name];
       }
       candidate.pins[payload.pin] = { ...candidate.pins[payload.pin], signal: payload.signal };
     } else {
