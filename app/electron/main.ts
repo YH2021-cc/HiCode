@@ -2168,6 +2168,17 @@ async function createWindow(): Promise<void> {
 
 app.whenReady().then(async () => {
   ipcMain.handle('mg:info', () => appInfo());
+  ipcMain.handle('mg:preview-files', async () => {
+    try {
+      const { project } = requireContext();
+      const resolved = await resolveProject(project, { packsRoot });
+      const errors = resolved.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
+      if (errors.length > 0) return { ok: false, files: [], error: errors.map((item) => item.message).join('; ') };
+      return { ok: true, files: renderProject(resolved).map((file) => file.path) };
+    } catch (error) {
+      return { ok: false, files: [], error: error instanceof Error ? error.message : String(error) };
+    }
+  });
   ipcMain.handle('mg:check-updates', () => checkForUpdates());
   ipcMain.handle('mg:install-update', (_event, payload: { assetUrl: string; version: string }) => installUpdate(payload.assetUrl, payload.version));
 

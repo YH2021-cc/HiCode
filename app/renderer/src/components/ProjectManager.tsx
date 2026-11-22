@@ -149,12 +149,42 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [heapSize, setHeapSize] = useState(state.project.heapSize);
   const [stackSize, setStackSize] = useState(state.project.stackSize);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [previewFiles, setPreviewFiles] = useState<string[] | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [previewNonce, setPreviewNonce] = useState(0);
 
   useEffect(() => {
     setName(state.project.name);
     setHeapSize(state.project.heapSize);
     setStackSize(state.project.stackSize);
   }, [state.project.name, state.project.heapSize, state.project.stackSize]);
+
+  useEffect(() => {
+    if (section !== 'structure') return;
+    let cancelled = false;
+    setPreviewBusy(true);
+    setPreviewError('');
+    window.mgcode.previewProjectFiles()
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok) {
+          setPreviewFiles(result.files);
+        } else {
+          setPreviewFiles([]);
+          setPreviewError(result.error ?? '无法读取当前配置');
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setPreviewFiles([]);
+        setPreviewError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewBusy(false);
+      });
+    return () => { cancelled = true; };
+  }, [section, state, previewNonce]);
 
   const toolchainView: ToolchainView = state.project.toolchain === 'mdk' ? 'mdk' : 'cmake';
   const family = state.project.family.startsWith('STM32F1') ? 'F1' : 'F4';
@@ -169,8 +199,9 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const previewPaths = useMemo(() => {
     const familyName = family === 'F1' ? 'STM32F10x' : 'STM32F4xx';
     const driverName = family === 'F1' ? 'STM32F10x_StdPeriph_Driver' : 'STM32F4xx_StdPeriph_Driver';
-    const rawFiles = state.files
-      .map((file) => file.path.replaceAll('\\', '/'))
+    const sourcePaths = previewFiles !== null ? previewFiles : state.files.map((file) => file.path);
+    const rawFiles = sourcePaths
+      .map((file) => file.replaceAll('\\', '/'))
       .filter((path) => toolchainView === 'mdk'
         ? !/^(cmake\/|CMakeLists\.txt$|.+\.ld$|build\/.+\.(elf|bin|map)$)/.test(path)
         : !/^(Project\.uv(projx|optx)$|build\/.+\.(axf|hex)$)/.test(path));
@@ -182,8 +213,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
       'Core/Inc/main.h',
       'Core/Src/main.c',
       'Core/Inc/mg_config.h',
-      'Core/Inc/mg_clock.h',
-      'Core/Src/mg_clock.c',
+      'Core/Inc/mg_system_config.h',
+      'Core/Src/mg_system_config.c',
       `Drivers/CMSIS/Device/ST/${familyName}/Include/`,
       'Drivers/CMSIS/Include/',
       `Drivers/${driverName}/inc/`,
@@ -211,7 +242,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
       canonical.push('Middlewares/LVGL/', 'Middlewares/LVGL/lvgl.h');
     }
     return [...files, ...canonical.filter((path) => !has(path.replace(/\/$/, '')))];
-  }, [state.files, state.project.deviceName, toolchainView, family, state.project.middlewareConfig]);
+  }, [previewFiles, state.files, state.project.deviceName, toolchainView, family, state.project.middlewareConfig]);
 
   const tree = useMemo(() => buildTree(previewPaths), [previewPaths]);
 
@@ -378,13 +409,14 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
               <div className="pm-structure-tools">
                 <button className="btn" onClick={expandAll}>全部展开</button>
                 <button className="btn" onClick={collapseAll}>全部折叠</button>
-                <button className="btn" onClick={() => void onUpdate({})}>刷新</button>
+                <button className="btn" onClick={() => setPreviewNonce((value) => value + 1)} disabled={previewBusy}>{previewBusy ? '分析中…' : '刷新'}</button>
               </div>
             </div>
             <div className="pm-tree-meta">
-              <span>{toolchainView === 'cmake' ? 'CMake + GCC' : 'Keil MDK'} · 生成后的项目结构</span>
+              <span>{toolchainView === 'cmake' ? 'CMake + GCC' : 'Keil MDK'} · 当前配置预览{previewBusy ? ' · 正在分析' : ''}</span>
               <code>{state.project.path ? dirOf(state.project.path) : 'workspace'}</code>
             </div>
+            {previewError && <p className="hint">预览失败：{previewError}</p>}
             <div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} /></div>
             <div className="pm-legend">
               <span><i className="g" />生成文件</span>

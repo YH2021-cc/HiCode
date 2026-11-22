@@ -478,6 +478,7 @@ export interface MgApi {
   openPath(target: string): Promise<{ ok: boolean; message?: string }>;
   chooseDirectory(): Promise<string | null>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
+  previewProjectFiles(): Promise<{ ok: boolean; files: string[]; error?: string }>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult>;
   ready(): void;
