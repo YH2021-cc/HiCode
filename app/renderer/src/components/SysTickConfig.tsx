@@ -29,7 +29,7 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
         />
         <span>Enable SysTick</span>
       </label>
-      <div className="watchdog-row" title="开启后生成 Core/Inc/mg_delay.h 与 Core/Src/mg_delay.c，提供轮询式 MG_DelayUs / MG_DelayMs。">
+      <div className="watchdog-row" data-tip="生成 mg_delay.h / mg_delay.c，提供 MG_DelayUs / MG_DelayMs" aria-label="生成 mg_delay.h / mg_delay.c，提供 MG_DelayUs / MG_DelayMs">
         <span className="uart-label">Generate Delay Files</span>
         <button
           type="button"

@@ -680,7 +680,7 @@ export default function PinoutTab({
             } ${selection.kind === 'middleware' ? 'mw-wide' : ''
             } ${selection.id === 'IWDG' || selection.id === 'WWDG' ? 'medium' : ''} ${
               selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI|CAN)\d+$/.test(selection.id) || selection.id === 'ETH' ? 'wide' : ''
-            }`}
+            } ${/^CAN\d+$/.test(selection.id) ? 'can-modal' : ''}`}
             onMouseDown={(event) => event.stopPropagation()}
             onMouseOver={(event) => {
               const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
