@@ -254,7 +254,17 @@ function reorderBody(body: string[]): string[] {
   const order = ['decl', 'clock', 'gpio', 'peripheral', 'nvic', 'dma', 'enable'];
   const output: string[] = [];
   for (const key of order) {
-    const group = groups[key]!;
+    let group = groups[key]!;
+    if (key === 'clock') {
+      const seen = new Set<string>();
+      group = group.filter((line) => {
+        const normalized = line.trim().replace(/\s+/g, ' ');
+        if (!/^RCC_.*ClockCmd\(/.test(normalized)) return true;
+        if (seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+      });
+    }
     if (!group.length) continue;
     if (output.length) output.push('');
     output.push(...group);
