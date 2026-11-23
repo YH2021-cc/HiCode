@@ -184,7 +184,7 @@ void MG_{{ t.instance }}_Init(void)
     dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
     dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
     dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
-    dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+    dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
     dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
     dma.DMA_Channel = DMA_Channel_{{ d.channelNumber or 5 }};
@@ -198,7 +198,7 @@ void MG_{{ t.instance }}_Init(void)
     dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
     dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
     dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
-    dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+    dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
 {% if family != 'STM32F1' %}
     {{ dma_f4.fifo(d, '    ') }}
 {% endif %}

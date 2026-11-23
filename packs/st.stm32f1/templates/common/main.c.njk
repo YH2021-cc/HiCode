@@ -5,7 +5,6 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "mg_config.h"
 #include "mg_system_config.h"
 {%- if gpio.length %}
 #include "mg_gpio.h"

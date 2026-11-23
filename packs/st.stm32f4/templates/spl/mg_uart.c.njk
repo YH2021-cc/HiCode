@@ -73,7 +73,6 @@ void MG_{{ u.funcPrefix }}_Init(void)
     USART_ITConfig({{ u.instance }}, {{ s.source }}, ENABLE);
 {%- endfor %}
 {%- endif %}
-    USART_Cmd({{ u.instance }}, ENABLE);
 {%- if u.dma.length %}
     DMA_InitTypeDef dma;
 {%- for d in u.dma %}
@@ -92,7 +91,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'word' %}Word{% elif d.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
         dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'word' %}Word{% elif d.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
         dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
-        dma.DMA_Priority = DMA_Priority_{{ d.priority|capitalize }};
+        dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
         {{ dma_f4.fifo(d, '        ') }}
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
@@ -110,13 +109,34 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {% endif %}
 {%- endfor %}
 {%- endif %}
+    USART_Cmd({{ u.instance }}, ENABLE);
 }
 {% if u.irqEnabled %}
 void {{ u.instance }}_IRQHandler(void)
 {
 {%- for s in u.irqSources %}
     if (USART_GetITStatus({{ u.instance }}, {{ s.source }}) != RESET) {
-        {% if s.source == 'USART_IT_RXNE' %}(void)USART_ReceiveData({{ u.instance }});{% else %}USART_ClearITPendingBit({{ u.instance }}, {{ s.source }});{% endif %}
+{% if s.source == 'USART_IT_RXNE' %}
+        (void)USART_ReceiveData({{ u.instance }});
+{% elif s.source == 'USART_IT_IDLE' %}
+        volatile uint32_t temp;
+        temp = {{ u.instance }}->SR;
+        temp = {{ u.instance }}->DR;
+        (void)temp;
+{% elif s.source == 'USART_IT_TXE' %}
+        /* TXE 由写入 DR 自动清除，不能使用 ClearITPendingBit */
+        (void){{ u.instance }}->SR;
+{% elif s.source == 'USART_IT_TC' %}
+        volatile uint32_t temp;
+        temp = {{ u.instance }}->SR;
+        temp = {{ u.instance }}->DR;
+        (void)temp;
+{% else %}
+        volatile uint32_t temp;
+        temp = {{ u.instance }}->SR;
+        temp = {{ u.instance }}->DR;
+        (void)temp;
+{% endif %}
     }
 {%- endfor %}
 }

@@ -950,11 +950,18 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.irq);
     const chip = r.device.id.split('/')[1] ?? '';
-    nvicByInstance[instance] = rows.map((irq) => ({
-      irq: chip.startsWith('STM32F100') && instance.startsWith('ADC') && irq.irq === 'ADC1_2_IRQn' ? 'ADC1_IRQn' : irq.irq,
-      preempt: Number(irq.preempt) || 0,
-      sub: Number(irq.sub) || 0,
-    }));
+    const seenIrq = new Set<string>();
+    nvicByInstance[instance] = rows
+      .map((irq) => ({
+        irq: chip.startsWith('STM32F100') && instance.startsWith('ADC') && irq.irq === 'ADC1_2_IRQn' ? 'ADC1_IRQn' : irq.irq,
+        preempt: Number(irq.preempt) || 0,
+        sub: Number(irq.sub) || 0,
+      }))
+      .filter((irq) => {
+        if (seenIrq.has(irq.irq)) return false;
+        seenIrq.add(irq.irq);
+        return true;
+      });
     if (rows.length === 0 && cfg.nvic?.enabled) {
       const irq = r.device.peripherals.find((p) => p.instance === instance)?.irq?.[0];
       if (irq) nvicByInstance[instance] = [{ irq, preempt: cfg.nvic.preempt, sub: cfg.nvic.sub }];
@@ -1923,15 +1930,24 @@ function addCubeUserSections(file: GeneratedFile): GeneratedFile {
   if (file.content.includes('USER CODE BEGIN Includes')) return file;
   const isHeader = file.path.endsWith('.h');
   const lines = file.content.split('\n');
+  if (isHeader) {
+    const guard = lines.findIndex((line) => /^#define\s+\w+\s*$/.test(line));
+    const insertAt = guard >= 0 ? guard + 1 : Math.min(1, lines.length);
+    const blocks = ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', ''];
+    lines.splice(insertAt, 0, ...blocks);
+    const prototype = lines.findIndex((line) => /^void\s+MG_[A-Za-z0-9_]+_Init\s*\(/.test(line));
+    if (prototype >= 0) {
+      lines.splice(prototype, 0, '/* USER CODE BEGIN Prototypes */', '/* USER CODE END Prototypes */', '');
+    }
+    return { ...file, content: lines.join('\n') };
+  }
   let lastInclude = -1;
   for (let i = 0; i < lines.length; i += 1) if (/^#include\s/.test(lines[i]!)) lastInclude = i;
   const insertAt = lastInclude >= 0 ? lastInclude + 1 : Math.min(1, lines.length);
-  const header = isHeader
-    ? ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', '', '/* USER CODE BEGIN Private defines */', '/* USER CODE END Private defines */', '', '/* USER CODE BEGIN PV */', '/* USER CODE END PV */', '', '/* USER CODE BEGIN PFP */', '/* USER CODE END PFP */']
-    : ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', '', '/* USER CODE BEGIN PV */', '/* USER CODE END PV */', '', '/* USER CODE BEGIN PFP */', '/* USER CODE END PFP */', '', '/* USER CODE BEGIN 0 */', '/* USER CODE END 0 */'];
+  const header = ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', '', '/* USER CODE BEGIN PV */', '/* USER CODE END PV */', '', '/* USER CODE BEGIN PFP */', '/* USER CODE END PFP */', '', '/* USER CODE BEGIN 0 */', '/* USER CODE END 0 */'];
   lines.splice(insertAt, 0, ...header);
-  const tail = isHeader ? ['', '/* USER CODE BEGIN Extra */', '/* USER CODE END Extra */'] : ['', '/* USER CODE BEGIN 1 */', '/* USER CODE END 1 */'];
-  if (!lines.some((line) => line.includes('USER CODE BEGIN Extra') || line.includes('USER CODE BEGIN 1'))) lines.push(...tail);
+  const tail = ['', '/* USER CODE BEGIN 1 */', '/* USER CODE END 1 */'];
+  if (!lines.some((line) => line.includes('USER CODE BEGIN 1'))) lines.push(...tail);
   return { ...file, content: lines.join('\n') };
 }
 
@@ -2230,6 +2246,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
 
   for (const file of files) {
     if (!/^Core\/(Inc|Src)\//.test(file.path) || !/\.(c|h)$/.test(file.path)) continue;
+    if (file.path.endsWith('.h')) continue;
     if (file.content.includes('USER CODE BEGIN Extra')) continue;
     const block = '\n/* USER CODE BEGIN Extra */\n/* USER CODE END Extra */\n';
     if (file.path.endsWith('.h')) {

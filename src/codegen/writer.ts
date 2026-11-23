@@ -111,6 +111,7 @@ function categoryOf(line: string): string {
   if (/^(?:NVIC_|nvic\.|SCB->)/.test(t)) return 'nvic';
   if (/^(?:RCC_|FLASH_|SystemCoreClock)/.test(t)) return 'clock';
   if (/^(?:GPIO_|gpio\.)/.test(t)) return 'gpio';
+  if (/^(?:USART|UART|ADC|TIM|SPI|I2C|DAC|CAN|SDIO)_Cmd\(/.test(t) || /^FSMC_[A-Za-z0-9_]*Cmd\(/.test(t)) return 'enable';
   return 'peripheral';
 }
 
@@ -242,7 +243,7 @@ function reorderBody(body: string[]): string[] {
 
   // Control statements inherit the previous category so blocks stay with their clock/peripheral group.
   let last = 'peripheral';
-  const groups: Record<string, string[]> = { decl: [], clock: [], gpio: [], peripheral: [], nvic: [], dma: [] };
+  const groups: Record<string, string[]> = { decl: [], clock: [], gpio: [], peripheral: [], nvic: [], dma: [], enable: [] };
   for (const chunk of chunks) {
     const category = chunk.category === 'control' || chunk.category === 'neutral' ? last : chunk.category;
     if (category === 'decl') groups.decl!.push(...chunk.lines);
@@ -250,7 +251,7 @@ function reorderBody(body: string[]): string[] {
     last = category;
   }
   if (pending.length) groups[last]!.push(...pending);
-  const order = ['decl', 'clock', 'gpio', 'peripheral', 'nvic', 'dma'];
+  const order = ['decl', 'clock', 'gpio', 'peripheral', 'nvic', 'dma', 'enable'];
   const output: string[] = [];
   for (const key of order) {
     const group = groups[key]!;
