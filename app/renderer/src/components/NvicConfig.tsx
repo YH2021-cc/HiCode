@@ -214,7 +214,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         if (existing) {
           existing.owners.push(peripheral.instance);
           if (entry.enabled) {
-            existing.name = entry.name;
+            existing.name = `${peripheral.instance} global interrupt`;
             existing.enabled = true;
             existing.preempt = entry.preempt;
             existing.sub = entry.sub;
@@ -223,6 +223,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         }
         map.set(key, {
           ...entry,
+          name: `${peripheral.instance} global interrupt`,
           key,
           owners: [peripheral.instance],
           core: false,
