@@ -850,7 +850,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     objectConfigs: (project.peripherals ?? {}) as Record<string, { mode?: string; params?: Record<string, unknown> }>,
     nvic: {
       priorityGroup: project.nvic?.priorityGroup ?? 4,
-      forceDma: project.nvic?.forceDma ?? true,
+      forceDma: project.nvic?.forceDma ?? false,
       core: DEFAULT_NVIC_CORE.map((entry) => {
         const saved = project.nvic?.core?.find((item) => item.irq === entry.irq);
         return saved ? { ...entry, ...saved, enabled: true } : entry;

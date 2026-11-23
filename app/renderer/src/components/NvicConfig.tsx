@@ -213,7 +213,12 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         const existing = map.get(key);
         if (existing) {
           existing.owners.push(peripheral.instance);
-          existing.enabled = existing.enabled || entry.enabled;
+          if (entry.enabled) {
+            existing.name = entry.name;
+            existing.enabled = true;
+            existing.preempt = entry.preempt;
+            existing.sub = entry.sub;
+          }
           continue;
         }
         map.set(key, {

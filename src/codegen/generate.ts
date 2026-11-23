@@ -1141,7 +1141,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     });
 
   const peripheralIrqs = new Map<string, { irq: string; preempt: number; sub: number }>();
-  const forceDma = r.file.nvic?.forceDma ?? true;
+  const forceDma = r.file.nvic?.forceDma ?? false;
   const wwdg = r.file.peripherals?.WWDG;
   if (wwdg?.mode === 'Enabled' && wwdg.params?.ewi) {
     peripheralIrqs.set('WWDG_IRQn', {
@@ -1892,10 +1892,6 @@ function renderMainHeader(model: CodegenModel): string {
     '/* USER CODE END EC */',
     '',
     '/* Private defines -----------------------------------------------------------*/',
-    ...model.gpio.flatMap((pin) => [
-      `#define ${pin.macro}_PORT ${pin.portName}`,
-      `#define ${pin.macro}_PIN ${pin.pinMacro}`,
-    ]),
     ...model.pinLabels.flatMap((pin) => [
       `#define ${pin.macro}_Pin ${pin.pinMacro}`,
       `#define ${pin.macro}_GPIO_Port ${pin.portName}`,
