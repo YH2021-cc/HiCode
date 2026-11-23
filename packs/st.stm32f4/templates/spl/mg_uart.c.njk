@@ -1,6 +1,9 @@
 /* MGCODE generated file: Core/Src/mg_uart.c */
 #include "stm32f4xx.h"
 #include "mg_uart.h"
+{% if uarts.length %}
+#include <stdio.h>
+{% endif %}
 {% import "common/dma_f4.njk" as dma_f4 %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
@@ -117,8 +120,10 @@ void {{ u.instance }}_IRQHandler(void)
 {%- for s in u.irqSources %}
     if (USART_GetITStatus({{ u.instance }}, {{ s.source }}) != RESET) {
 {% if s.source == 'USART_IT_RXNE' %}
+        /* RXNE：读取数据寄存器清除 */
         (void)USART_ReceiveData({{ u.instance }});
 {% elif s.source == 'USART_IT_IDLE' %}
+        /* IDLE：先读 SR，再读 DR 清除 */
         volatile uint32_t temp;
         temp = {{ u.instance }}->SR;
         temp = {{ u.instance }}->DR;
@@ -127,6 +132,7 @@ void {{ u.instance }}_IRQHandler(void)
         /* TXE 由写入 DR 自动清除；此处写入占位字节，用户可替换为下一字节 */
         USART_SendData({{ u.instance }}, 0x00U);
 {% elif s.source == 'USART_IT_TC' %}
+        /* TC：先读 SR，再写 DR 清除 */
         volatile uint32_t temp;
         temp = {{ u.instance }}->SR;
         temp = {{ u.instance }}->DR;
@@ -134,6 +140,7 @@ void {{ u.instance }}_IRQHandler(void)
 {% elif s.source == 'USART_IT_CTS' or s.source == 'USART_IT_LBD' %}
         USART_ClearITPendingBit({{ u.instance }}, {{ s.source }});
 {% else %}
+        /* ORE/NE/FE/PE：先读 SR，再读 DR 清除 */
         volatile uint32_t temp;
         temp = {{ u.instance }}->SR;
         temp = {{ u.instance }}->DR;
@@ -158,3 +165,19 @@ void {{ u.dmaIrqHandler }}(void)
 }
 {% endif %}
 {%- endfor %}
+{% if uarts.length %}
+
+/* 默认 printf 重定向；用户可手动修改 MG_PRINTF_UART */
+#ifndef MG_PRINTF_UART
+#define MG_PRINTF_UART {{ uarts[0].instance }}
+#endif
+
+int fputc(int ch, FILE *file)
+{
+    (void)file;
+    while (USART_GetFlagStatus(MG_PRINTF_UART, USART_FLAG_TXE) == RESET) {
+    }
+    USART_SendData(MG_PRINTF_UART, (uint16_t)ch);
+    return ch;
+}
+{% endif %}

@@ -132,7 +132,7 @@ export interface SysConfig {
   vectorTable: 'flash' | 'sram';
   vectorOffset: string;
   debug?: 'none' | 'swd' | 'jtag4' | 'jtag5' | 'trace';
-  systick?: { enabled?: boolean; freq?: number; preempt?: number; sub?: number };
+  systick?: { enabled?: boolean; freq?: number; preempt?: number; sub?: number; delay?: boolean };
 }
 
 export interface NvicEntry {

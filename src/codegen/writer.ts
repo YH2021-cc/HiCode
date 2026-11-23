@@ -272,6 +272,17 @@ function reorderBody(body: string[]): string[] {
   return output;
 }
 
+export function annotateInterruptClears(text: string): string {
+  return text.replace(
+    /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)_(ClearITPendingBit|ClearFlag)\(([^\n]*)\);[ \t]*$/gm,
+    (line, indent: string, peripheral: string, kind: string, args: string) => {
+      const flag = args.split(',').slice(1).join(',').trim();
+      const detail = flag ? `，标志：${flag}` : '';
+      return `${indent}/* 清除 ${peripheral} ${kind === 'ClearFlag' ? '标志' : '中断标志'}${detail} */\n${line}`;
+    },
+  );
+}
+
 function pruneDisabledDmaClears(text: string): string {
   const enabled = {
     TC: /DMA_ITConfig\([^;]*DMA_IT_TC,\s*ENABLE\)/.test(text),
@@ -328,7 +339,7 @@ export async function writeFiles(
       continue;
     }
 
-    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(pruneDisabledDmaClears(file.content)) : file.content;
+    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(annotateInterruptClears(pruneDisabledDmaClears(file.content))) : file.content;
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
     if (previous !== null && opts.keepUser !== false && (file.ownership === 'managed' || (/^Core\//.test(rel) && /\.(c|h)$/.test(rel)))) {

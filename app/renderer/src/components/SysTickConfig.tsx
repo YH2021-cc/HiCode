@@ -29,6 +29,23 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
         />
         <span>Enable SysTick</span>
       </label>
+      <div className="watchdog-row">
+        <span className="uart-label">Generate Delay Files</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={tick.delay === true}
+          aria-label="生成 mg_delay 文件"
+          className={`update-switch ${tick.delay ? 'on' : ''}`}
+          disabled={busy || !enabled}
+          onClick={() => void setTick({ delay: !tick.delay })}
+        >
+          <i />
+        </button>
+      </div>
+      <p className="hint">
+        开启后生成 Core/Inc/mg_delay.h 与 Core/Src/mg_delay.c，提供轮询式 MG_DelayUs / MG_DelayMs。
+      </p>
       <p className="hint">
         SysTick 在 MG_System_Init 中初始化，中断服务函数位于 mg_system_config.c。
       </p>

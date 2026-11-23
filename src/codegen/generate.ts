@@ -300,7 +300,7 @@ export interface CodegenModel {
   sys: {
     vectorTable: string;
     vectorOffset: string;
-    systick: { enabled: boolean; freq: number; preempt: number; sub: number };
+    systick: { enabled: boolean; freq: number; preempt: number; sub: number; delay: boolean };
   };
   pinLabels: { label: string; macro: string; pinMacro: string; portName: string }[];
   gpio: GpioModel[];
@@ -1222,6 +1222,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   const coreSources = [
     'Core/Src/main.c',
     'Core/Src/mg_system_config.c',
+    ...(r.file.sys?.systick?.delay ? ['Core/Src/mg_delay.c'] : []),
     ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
   ];
   if (exti.length > 0) coreSources.push('Core/Src/mg_exti.c');
@@ -1412,6 +1413,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         freq: Math.max(1, Number(sys.systick?.freq) || 1000),
         preempt: Number(sys.systick?.preempt) || 0,
         sub: Number(sys.systick?.sub) || 0,
+        delay: Boolean(sys.systick?.delay),
       },
     },
     clock: {
@@ -1975,6 +1977,52 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/main.c', ownership: 'managed', content: render('common/main.c.njk') },
     { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: render('spl/mg_system_config.h.njk') },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: render('spl/mg_system_config.c.njk') },
+    ...(model.sys.systick.delay
+      ? [
+          {
+            path: 'Core/Inc/mg_delay.h',
+            ownership: 'generated' as const,
+            content: '/* MGCODE generated file: Core/Inc/mg_delay.h */\n#ifndef MG_DELAY_H\n#define MG_DELAY_H\n\n#include <stdint.h>\n\nvoid MG_DelayUs(uint32_t us);\nvoid MG_DelayMs(uint32_t ms);\n\n#endif\n',
+          },
+          {
+            path: 'Core/Src/mg_delay.c',
+            ownership: 'generated' as const,
+            content: `/* MGCODE generated file: Core/Src/mg_delay.c */
+#include "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
+#include "mg_delay.h"
+
+static uint32_t mg_delay_ticks_per_us(void)
+{
+    return SystemCoreClock / 1000000U;
+}
+
+void MG_DelayUs(uint32_t us)
+{
+    uint32_t ticks = us * mg_delay_ticks_per_us();
+    uint32_t last;
+    uint32_t elapsed = 0U;
+
+    if (ticks == 0U) return;
+    last = SysTick->VAL;
+    while (elapsed < ticks) {
+        uint32_t now = SysTick->VAL;
+        if (now <= last) {
+            elapsed += last - now;
+        } else {
+            elapsed += last + (SysTick->LOAD - now) + 1U;
+        }
+        last = now;
+    }
+}
+
+void MG_DelayMs(uint32_t ms)
+{
+    while (ms-- > 0U) MG_DelayUs(1000U);
+}
+`,
+          },
+        ]
+      : []),
     ...(model.gpio.length > 0
       ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
       : []),
