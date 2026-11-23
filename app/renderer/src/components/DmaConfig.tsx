@@ -385,7 +385,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
             <span>Interrupts</span>
             <label className="dma-check">
               <span>TC</span>
-              <input type="checkbox" checked={selected.row.irqTc ?? true} disabled={busy} onChange={(e) => update({ irqTc: e.target.checked })} />
+              <input type="checkbox" checked={selected.row.irqTc ?? false} disabled={busy} onChange={(e) => update({ irqTc: e.target.checked })} />
             </label>
             <label className="dma-check">
               <span>HT</span>

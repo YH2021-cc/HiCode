@@ -139,6 +139,9 @@ const DMA_DEFAULTS = {
   memDataWidth: 'byte',
   periphBurst: 'single',
   memBurst: 'single',
+  irqTc: false,
+  irqHt: false,
+  irqTe: false,
 };
 
 const GPIO_MODE: Record<string, string> = {
@@ -274,7 +277,7 @@ export default function UartConfig({
         existing ?? {
           name: `${streamLabel(stream)} global interrupt`,
           irq,
-          enabled: true,
+          enabled: false,
           preempt: 0,
           sub: 0,
         },
@@ -308,7 +311,7 @@ export default function UartConfig({
   }, [peripheral.dma]);
 
   useEffect(() => {
-    const missing = irqRows.some((row) => !peripheral.irqs.some((entry) => entry.irq === row.irq));
+    const missing = irqRows.some((row) => !peripheral.irqs.some((entry) => (row.source ? entry.source === row.source : entry.irq === row.irq)));
     if (missing) onConfig(peripheral.instance, { irqs: irqRows });
   }, [peripheral.irqs, peripheral.dma]);
 

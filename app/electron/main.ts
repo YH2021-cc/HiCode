@@ -2432,7 +2432,7 @@ app.whenReady().then(async () => {
             : payload.instance === 'DAC'
               ? ''
               : `${payload.instance}_IRQn`;
-        const map = new Map((cfg.irqs ?? []).map((entry) => [entry.irq, entry]));
+        const map = new Map((cfg.irqs ?? []).map((entry) => [entry.source ?? entry.irq, entry]));
         if (usartIrq && !map.has(usartIrq)) {
           map.set(usartIrq, {
             name: `${payload.instance} global interrupt`,
@@ -2451,7 +2451,7 @@ app.whenReady().then(async () => {
             map.set(irq, {
               name: `${row.stream.replace(/Stream(\d+)/, 'stream$1')} global interrupt`,
               irq,
-              enabled: true,
+              enabled: false,
               preempt: 0,
               sub: 0,
             });

@@ -82,7 +82,7 @@ export default function DmaSettings({ row, family, busy, onChange }: Props) {
       </div>
       <div className="dma-settings-row dma-interrupts">
         <span>Interrupts</span>
-        <label className="dma-check"><span>TC</span><input type="checkbox" checked={row.irqTc ?? true} disabled={busy} onChange={(e) => onChange({ irqTc: e.target.checked })} /></label>
+        <label className="dma-check"><span>TC</span><input type="checkbox" checked={row.irqTc ?? false} disabled={busy} onChange={(e) => onChange({ irqTc: e.target.checked })} /></label>
         <label className="dma-check"><span>HT</span><input type="checkbox" checked={row.irqHt ?? false} disabled={busy} onChange={(e) => onChange({ irqHt: e.target.checked })} /></label>
         <label className="dma-check"><span>TE</span><input type="checkbox" checked={row.irqTe ?? false} disabled={busy} onChange={(e) => onChange({ irqTe: e.target.checked })} /></label>
       </div>
