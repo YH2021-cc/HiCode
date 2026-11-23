@@ -5007,6 +5007,56 @@ button.clock-node2 { cursor: pointer; }
 .can-param-detail > .form-actions { margin-top: 8px; }
 @media (max-width: 900px) { .can-param-layout { grid-template-columns: 1fr; } .can-timing-grid { grid-template-columns: 1fr; } .can-timing-summary { grid-template-columns: 1fr 1fr; } }
 
+
+/* CAN timing refinements + unified property info icons */
+.can-timing-grid { grid-template-columns: .72fr 1.28fr; }
+.can-timing-fill { height: 100%; display: flex; flex-direction: column; }
+.can-field { font-size: 10px; }
+.can-label-row { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); font-size: 10px; }
+.can-label-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.can-info { width: 12px; height: 12px; border: 1px solid var(--line-strong); border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 7px; color: var(--muted-2); flex: none; cursor: help; }
+.can-info:hover { color: var(--accent); border-color: var(--accent); }
+.can-timing-card-head b { font-size: 10.5px; }
+.can-timing-card-head span { font-size: 8px; }
+.can-timing-summary b { font-size: 13px; }
+.can-timing-summary span { font-size: 8px; }
+.can-filter-enable { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border: 1px solid #d7e3fb; background: #f8fbff; border-radius: 8px; margin-bottom: 10px; }
+.can-filter-enable b { display: block; font-size: 10.5px; }
+.can-filter-enable small { display: block; color: var(--muted); font-size: 8.5px; margin-top: 2px; }
+.can-filter-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px; align-items: start; }
+.can-filter-list { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 7px; display: flex; flex-direction: column; gap: 4px; }
+.can-filter-list-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 5px 7px; font-size: 8px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-2); }
+.can-filter-list-head b { color: var(--text); font-size: 9px; letter-spacing: 0; text-transform: none; }
+.can-filter-item { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 7px; font-size: 9px; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.can-filter-item.active { background: #fff; border-color: #cfe0ff; box-shadow: 0 1px 4px rgba(15,23,42,.07); }
+.can-filter-mark { width: 20px; height: 20px; border-radius: 5px; background: var(--line); color: var(--muted); display: grid; place-items: center; font-size: 8px; font-weight: 700; flex: none; }
+.can-filter-item.active .can-filter-mark { background: var(--accent); color: #fff; }
+.can-filter-item b { display: block; font-size: 9.5px; }
+.can-filter-item small { display: block; color: var(--muted-2); font-size: 7.5px; margin-top: 2px; }
+.can-filter-item em { margin-left: auto; font-style: normal; font-size: 7px; color: var(--green); }
+.can-filter-add { border: 1px dashed var(--line-strong); border-radius: 7px; padding: 7px; text-align: center; font-size: 8.5px; color: var(--muted); background: transparent; cursor: pointer; margin-top: 3px; }
+.can-filter-add:hover { color: var(--accent); border-color: var(--accent); }
+.can-filter-detail { border: 1px solid var(--line); border-radius: 8px; padding: 11px; min-width: 0; }
+.can-filter-detail-head { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 9px; gap: 10px; }
+.can-filter-detail-head b { display: block; font-size: 11px; }
+.can-filter-detail-head small { display: block; font-size: 8px; color: var(--muted); margin-top: 2px; }
+.can-filter-delete { border: 1px solid #f1caca; background: #fff7f7; color: #b42318; border-radius: 5px; padding: 4px 7px; font-size: 8px; cursor: pointer; flex: none; }
+.can-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; }
+.can-filter-grid .can-field { margin: 0; }
+.can-filter-section { font-size: 8px; color: var(--muted-2); letter-spacing: .06em; text-transform: uppercase; margin: 9px 0 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.can-filter-detail .uart-control { width: 100%; }
+.can-filter-detail .uart-control input { width: 100%; }
+/* Unified info icon for every property label with a tooltip */
+.config-modal .uart-label[data-tip] { display: inline-flex; align-items: center; gap: 4px; }
+.config-modal .uart-label[data-tip]::after { content: "i"; width: 12px; height: 12px; border: 1px solid var(--line-strong); border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 7px; color: var(--muted-2); flex: none; }
+.config-modal .uart-label[data-tip]:hover { color: inherit; border-bottom-color: transparent; }
+.config-modal .uart-label[data-tip]:hover::after { color: var(--accent); border-color: var(--accent); }
+@media (max-width: 900px) {
+  .can-timing-grid { grid-template-columns: 1fr; }
+  .can-filter-layout { grid-template-columns: 1fr; }
+  .can-filter-grid { grid-template-columns: 1fr; }
+}
+
 /* Timer property sections */
 .timer-section {
   margin: 0 0 12px;
