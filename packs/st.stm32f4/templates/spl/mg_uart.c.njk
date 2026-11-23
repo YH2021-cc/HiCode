@@ -124,8 +124,8 @@ void {{ u.instance }}_IRQHandler(void)
         temp = {{ u.instance }}->DR;
         (void)temp;
 {% elif s.source == 'USART_IT_TXE' %}
-        /* TXE 由写入 DR 自动清除，不能使用 ClearITPendingBit */
-        (void){{ u.instance }}->SR;
+        /* TXE 由写入 DR 自动清除；此处写入占位字节，用户可替换为下一字节 */
+        USART_SendData({{ u.instance }}, 0x00U);
 {% elif s.source == 'USART_IT_TC' %}
         volatile uint32_t temp;
         temp = {{ u.instance }}->SR;
