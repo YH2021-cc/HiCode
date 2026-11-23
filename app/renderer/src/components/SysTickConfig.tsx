@@ -29,7 +29,7 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
         />
         <span>Enable SysTick</span>
       </label>
-      <div className="watchdog-row">
+      <div className="watchdog-row" title="开启后生成 Core/Inc/mg_delay.h 与 Core/Src/mg_delay.c，提供轮询式 MG_DelayUs / MG_DelayMs。">
         <span className="uart-label">Generate Delay Files</span>
         <button
           type="button"
@@ -43,12 +43,6 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
           <i />
         </button>
       </div>
-      <p className="hint">
-        开启后生成 Core/Inc/mg_delay.h 与 Core/Src/mg_delay.c，提供轮询式 MG_DelayUs / MG_DelayMs。
-      </p>
-      <p className="hint">
-        SysTick 在 MG_System_Init 中初始化，中断服务函数位于 mg_system_config.c。
-      </p>
       <div className="watchdog-row">
         <span className="uart-label">Tick frequency</span>
         <Dropdown

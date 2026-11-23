@@ -244,6 +244,7 @@ export default function CanPanel({
   const tqSeconds = prescaler / apb1Hz;
   const bitSeconds = tqSeconds * (1 + bs1 + bs2);
   const baudRate = 1 / bitSeconds;
+  const samplePoint = ((1 + bs1) / (1 + bs1 + bs2)) * 100;
 
   const toggle = (key: string) => (
     <Dropdown
@@ -255,18 +256,7 @@ export default function CanPanel({
   );
 
   return (
-    <div className="adc-config">
-      <div className="uart-tabs">
-        <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
-          Parameter Settings
-        </button>
-        <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
-          NVIC Settings
-        </button>
-        <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
-          GPIO Settings
-        </button>
-      </div>
+    <div className="adc-config can-config">
       <div className="can-enable-card">
         <div className="can-enable-copy">
           <strong>Enable {peripheral.instance}</strong>
@@ -285,71 +275,77 @@ export default function CanPanel({
           <span className="can-switch-track" />
         </label>
       </div>
+      <div className="uart-tabs">
+        <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
+          Parameter Settings
+        </button>
+        <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
+          NVIC Settings
+        </button>
+        <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
+          GPIO Settings
+        </button>
+      </div>
 
       {tab === 'params' && (
         <>
-          <div className="uart-tabs can-subtabs">
-            {([['timing', 'Bit Timings'], ['basic', 'Basic'], ['filter', 'CAN Filter'], ['advanced', 'Advanced']] as const).map(([key, label]) => (
-              <button key={key} className={paramTab === key ? 'active' : ''} onClick={() => setParamTab(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <div className="can-param-layout">
+            <aside className="can-param-nav">
+              <div className="can-param-nav-title">Parameter Groups</div>
+              {([['timing', '01', 'Bit Timings', 'Prescaler · BS1 · BS2 · SJW'], ['basic', '02', 'Basic', 'Mode · ABOM · AWUM · NART'], ['filter', '03', 'CAN Filter', 'Bank · ID · Mask · FIFO'], ['advanced', '04', 'Advanced', 'Operating mode · CAN2 bank']] as const).map(([key, num, label, hint]) => (
+                <button key={key} className={paramTab === key ? 'active' : ''} onClick={() => setParamTab(key)}>
+                  <span className="can-param-num">{num}</span>
+                  <span><b>{label}</b><small>{hint}</small></span>
+                </button>
+              ))}
+              <div className="can-param-foot">APB1 clock<br /><b>{Math.round(apb1Hz / 1e6)} MHz</b></div>
+            </aside>
+            <div className="can-param-detail">
+              <div className="can-detail-head">
+                <div><b>{paramTab === 'timing' ? 'Bit Timings' : paramTab === 'basic' ? 'Basic' : paramTab === 'filter' ? 'CAN Filter' : 'Advanced'}</b>
+                  <small>{paramTab === 'timing' ? '配置 CAN 位时间和波特率' : paramTab === 'basic' ? '基本工作模式与发送/接收行为' : paramTab === 'filter' ? '验收滤波器组与 FIFO 分配' : '高级工作模式和 CAN2 资源'}</small>
+                </div>
+                <span className="can-detail-count">{paramTab === 'timing' ? '1' : paramTab === 'basic' ? '2' : paramTab === 'filter' ? '3' : '4'} / 4</span>
+              </div>
           {paramTab === 'timing' && (
             <>
-          <div className="adc-group-title">Bit Timings Parameters</div>
-          <div className="watchdog-row">
-            <span className="uart-label" title="CAN 位时间预分频，决定一个 Time Quantum 的长度">Prescaler (for Time Quantum)</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.prescaler)}
-                disabled={!enabled}
-                onChange={(event) => setNumber('prescaler', event.target.value, 1, 1024)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Time Quantum</span>
-            <span className="uart-value">{(tqSeconds * 1e9).toFixed(14)} ns</span>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label" title="BS1 段长度，影响采样点位置">Time Quanta in Bit Segment 1</span>
-            <Dropdown
-              value={String(params.bs1)}
-              options={TQ_OPTIONS(16)}
-              disabled={!enabled}
-              onChange={(value) => setValue('bs1', Number(value))}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label" title="BS2 段长度，影响采样点位置">Time Quanta in Bit Segment 2</span>
-            <Dropdown
-              value={String(params.bs2)}
-              options={TQ_OPTIONS(8)}
-              disabled={!enabled}
-              onChange={(value) => setValue('bs2', Number(value))}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Time for one Bit</span>
-            <span className="uart-value">{Math.floor(bitSeconds * 1e9)} ns</span>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Baud Rate</span>
-            <span className="uart-value">{Math.round(baudRate)} bit/s</span>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label" title="SJW 重新同步跳转宽度，用于吸收时钟误差">ReSynchronization Jump Width</span>
-            <Dropdown
-              value={String(params.sjw)}
-              options={TQ_OPTIONS(4)}
-              disabled={!enabled}
-              onChange={(value) => setValue('sjw', Number(value))}
-            />
-          </div>
-
+              <div className="can-timing-summary">
+                <div><span>Baud rate</span><b>{Math.round(baudRate)} bit/s</b></div>
+                <div><span>Time quantum</span><b>{(tqSeconds * 1e9).toFixed(4)} ns</b></div>
+                <div><span>Bit time</span><b>{(bitSeconds * 1e9).toFixed(3)} ns</b></div>
+                <div><span>Sample point</span><b>{samplePoint.toFixed(1)}%</b></div>
+              </div>
+              <div className="can-timing-card">
+                <div className="can-timing-card-head"><b>Bit time composition</b><span>1 + {bs1} + {bs2} Time Quantum</span></div>
+                <div className="can-timing-bar">
+                  <div className="sync" style={{ width: 100 / (1 + bs1 + bs2) + '%' }}>Sync 1T</div>
+                  <div className="bs1" style={{ width: (bs1 * 100) / (1 + bs1 + bs2) + '%' }}>BS1 {bs1}T</div>
+                  <div className="bs2" style={{ width: (bs2 * 100) / (1 + bs1 + bs2) + '%' }}>BS2 {bs2}T</div>
+                </div>
+                <div className="can-timing-legend"><span><i className="sync" />Sync</span><span><i className="bs1" />Bit Segment 1</span><span><i className="bs2" />Bit Segment 2</span></div>
+              </div>
+              <div className="can-timing-grid">
+                <div className="can-timing-card">
+                  <div className="can-timing-card-head"><b>Clock &amp; Prescaler</b><span>APB1</span></div>
+                  <label className="can-field"><span>Prescaler (for Time Quantum)</span>
+                    <input type="text" inputMode="numeric" value={Number(params.prescaler)} disabled={!enabled} onChange={(event) => setNumber('prescaler', event.target.value, 1, 1024)} />
+                  </label>
+                  <div className="can-field"><span>Time Quantum</span><span className="can-readonly">{(tqSeconds * 1e9).toFixed(4)} ns</span></div>
+                </div>
+                <div className="can-timing-card">
+                  <div className="can-timing-card-head"><b>Bit Segments</b><span>Sample point {samplePoint.toFixed(1)}%</span></div>
+                  <label className="can-field"><span>Time Quanta in Bit Segment 1</span>
+                    <Dropdown value={String(params.bs1)} options={TQ_OPTIONS(16)} disabled={!enabled} onChange={(value) => setValue('bs1', Number(value))} />
+                  </label>
+                  <label className="can-field"><span>Time Quanta in Bit Segment 2</span>
+                    <Dropdown value={String(params.bs2)} options={TQ_OPTIONS(8)} disabled={!enabled} onChange={(value) => setValue('bs2', Number(value))} />
+                  </label>
+                  <label className="can-field"><span>ReSynchronization Jump Width</span>
+                    <Dropdown value={String(params.sjw)} options={TQ_OPTIONS(4)} disabled={!enabled} onChange={(value) => setValue('sjw', Number(value))} />
+                  </label>
+                </div>
+              </div>
+              <div className="can-detail-foot"><span>Timing values update live</span><button type="button" onClick={() => setParamTab('basic')}>Next: Basic →</button></div>
             </>
           )}
           {paramTab === 'basic' && (
@@ -592,6 +588,8 @@ export default function CanPanel({
           )}
             </>
           )}
+            </div>
+          </div>
         </>
       )}
 
@@ -634,7 +632,7 @@ export default function CanPanel({
       {tab === 'gpio' && (
         <GpioSettingsTable
           pins={canPins}
-          family="STM32F4"
+          family={family ?? 'STM32F4'}
           onPinConfig={onPinConfig}
           onLabel={onLabel}
         />
