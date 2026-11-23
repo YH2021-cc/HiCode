@@ -1,4 +1,5 @@
 const EXPLICIT: Record<string, string> = {
+  'Generate Delay Files': '生成 mg_delay.h / mg_delay.c，提供 MG_DelayUs / MG_DelayMs',
   Mode: '选择外设工作模式；不同模式会改变可用参数和引脚功能',
   'Clock Prescaler': 'ADC 时钟分频：ADC 时钟 = PCLK2 / 分频值，越低越稳但转换越慢',
   'Data Alignment': '数据对齐：右对齐低位对齐，左对齐高位对齐',
