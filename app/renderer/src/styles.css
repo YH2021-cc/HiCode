@@ -5057,6 +5057,14 @@ button.clock-node2 { cursor: pointer; }
   .can-filter-grid { grid-template-columns: 1fr; }
 }
 
+
+/* FreeRTOS HelpTip uses the same info icon language */
+.help-field .help-label { display: inline-flex; align-items: center; gap: 4px; }
+.help-field .help-label::after { content: "i"; width: 12px; height: 12px; border: 1px solid var(--line-strong); border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 7px; color: var(--muted-2); flex: none; }
+.help-field .help-label:hover::after { color: var(--accent); border-color: var(--accent); }
+.help-field .help-label:focus-visible { outline: none; }
+.help-field .help-label:focus-visible::after { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
 /* Timer property sections */
 .timer-section {
   margin: 0 0 12px;
