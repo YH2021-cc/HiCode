@@ -515,7 +515,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         return [...grouped.entries()].map(([register, masks]) => ({ register, mask: [...new Set(masks)].join(' | ') }));
       })(),
       irqSources: (() => {
-        const rows = (cfg?.irqs ?? []).filter((entry) => entry.enabled && entry.source).map((entry) => ({ source: entry.source!, name: entry.name }));
+        const rows = (cfg?.irqs ?? []).filter((entry) => entry.enabled && entry.source && !String(entry.irq).startsWith('DMA')).map((entry) => ({ source: entry.source!, name: entry.name }));
         if (rows.length === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) rows.push({ source: 'USART_IT_RXNE', name: 'RXNE' });
         return rows;
       })(),
@@ -578,7 +578,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
         irqSources: (() => {
-          const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
+          const rows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
           if (rows.length === 0 && cfg.irqs?.some((irq) => irq.enabled && !irq.source)) rows.push({ source: 'ADC_IT_EOC', name: 'EOC' });
           return rows;
         })(),
@@ -628,7 +628,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       const f100 = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100');
       const tim6Enabled = r.file.peripherals?.TIM6?.mode === 'Enabled';
       const irqHandler = 'TIM6_DAC_IRQHandler';
-      const irqSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
+      const irqSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
       return {
       instance,
       params: cfg.params ?? {},
@@ -714,7 +714,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           })
         : [],
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
     }));
 
   const i2cs: I2cModel[] = Object.entries(r.file.peripherals ?? {})
@@ -765,7 +765,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           })
         : [],
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
       dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
       dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const n = Number(stream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0); return stream.startsWith('DMA1') ? `DMA1_IT_TC${n}` : `DMA_IT_TCIF${n}`; })(),
@@ -792,14 +792,14 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         const maskLow = filter.maskLow === undefined ? (scale === '16' ? 0 : ((mask << 3) | 0x4) & 0xffff) : Number(filter.maskLow) & 0xffff;
         return { bank: Number(filter.bank ?? index), mode, scale, idHigh, idLow, maskHigh, maskLow, fifo: String(filter.fifo ?? 'fifo0') };
       });
-      const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => irq.source!);
+      const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => irq.source!);
       const canGroups = [
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`, sources: canSources.filter((src) => src === 'CAN_IT_TME') },
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX0_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(src)) },
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX1_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_SCE_IRQHandler`, sources: canSources.filter((src) => !src.startsWith('CAN_IT_TME') && !['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0', 'CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
       ].filter((group) => group.sources.length > 0);
-      const canSourceRows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name }));
+      const canSourceRows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
       return {
         instance: instance === 'CAN' ? 'CAN1' : instance,
         params,
@@ -818,7 +818,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       instance,
       params: cfg.params ?? {},
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source).map((irq) => ({ source: irq.source!, name: irq.name })),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
       pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
       gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
@@ -857,7 +857,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           const family = r.device.family;
           const f1 = family.startsWith('STM32F1');
           const sources = (rtcConfig.irqs ?? [])
-            .filter((irq) => irq.enabled && irq.source)
+            .filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA'))
             .map((irq) => ({ source: irq.source!, irq: irq.irq, preempt: irq.preempt, sub: irq.sub }));
           const add = (source: string, irq: string, preempt: unknown, sub: unknown) => {
             if (sources.some((entry) => entry.source === source)) return;
@@ -1037,7 +1037,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
         }));
-      const irqSources = (cfg.irqs ?? []).filter((entry) => entry.enabled && entry.source).map((entry) => ({ source: entry.source!, name: entry.name }));
+      const irqSources = (cfg.irqs ?? []).filter((entry) => entry.enabled && entry.source && !String(entry.irq).startsWith('DMA')).map((entry) => ({ source: entry.source!, name: entry.name }));
       if (irqSources.length === 0 && (params.updateInterrupt || cfg.irqs?.some((entry) => entry.enabled && !entry.source))) irqSources.push({ source: 'TIM_IT_Update', name: 'Update interrupt' });
       const dmaIrq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
       const dmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
@@ -1892,6 +1892,10 @@ function renderMainHeader(model: CodegenModel): string {
     '/* USER CODE END EC */',
     '',
     '/* Private defines -----------------------------------------------------------*/',
+    ...model.gpio.flatMap((pin) => [
+      `#define ${pin.macro}_PORT ${pin.portName}`,
+      `#define ${pin.macro}_PIN ${pin.pinMacro}`,
+    ]),
     ...model.pinLabels.flatMap((pin) => [
       `#define ${pin.macro}_Pin ${pin.pinMacro}`,
       `#define ${pin.macro}_GPIO_Port ${pin.portName}`,

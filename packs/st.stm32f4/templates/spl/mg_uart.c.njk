@@ -131,6 +131,8 @@ void {{ u.instance }}_IRQHandler(void)
         temp = {{ u.instance }}->SR;
         temp = {{ u.instance }}->DR;
         (void)temp;
+{% elif s.source == 'USART_IT_CTS' or s.source == 'USART_IT_LBD' %}
+        USART_ClearITPendingBit({{ u.instance }}, {{ s.source }});
 {% else %}
         volatile uint32_t temp;
         temp = {{ u.instance }}->SR;

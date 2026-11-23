@@ -272,6 +272,24 @@ function reorderBody(body: string[]): string[] {
   return output;
 }
 
+function pruneDisabledDmaClears(text: string): string {
+  const enabled = {
+    TC: /DMA_ITConfig\([^;]*DMA_IT_TC,\s*ENABLE\)/.test(text),
+    HT: /DMA_ITConfig\([^;]*DMA_IT_HT,\s*ENABLE\)/.test(text),
+    TE: /DMA_ITConfig\([^;]*DMA_IT_TE,\s*ENABLE\)/.test(text),
+  };
+  const pruned = text.replace(
+    /[ \t]*if \(DMA_GetITStatus\(([^)]+)\) != RESET\) \{\s*DMA_ClearITPendingBit\(\1\);\s*\}\n?/g,
+    (whole, flag: string) => {
+      if (!enabled.TC && /_TC/.test(flag)) return '';
+      if (!enabled.HT && /_HT/.test(flag)) return '';
+      if (!enabled.TE && /_TE/.test(flag)) return '';
+      return whole;
+    },
+  );
+  return pruned.replace(/void\s+DMA\w+_IRQHandler\(void\)\s*\{\s*\}/g, '');
+}
+
 function stripBlankLines(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -310,7 +328,7 @@ export async function writeFiles(
       continue;
     }
 
-    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(file.content) : file.content;
+    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(pruneDisabledDmaClears(file.content)) : file.content;
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
     if (previous !== null && opts.keepUser !== false && (file.ownership === 'managed' || (/^Core\//.test(rel) && /\.(c|h)$/.test(rel)))) {
