@@ -157,7 +157,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
       }
       result.push({
         key: `irq:${irq}`,
-        name: `${instance} update interrupt`,
+        name: `${instance} global interrupt`,
         irq,
         enabled: true,
         preempt: Number(config.params.updatePreempt) || 0,
@@ -172,7 +172,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         key: 'irq:SysTick_IRQn',
         name: 'SysTick interrupt',
         irq: 'SysTick_IRQn',
-        enabled: true,
+        enabled: Boolean(state.sys.systick.interrupt),
         preempt: Number(state.sys.systick.preempt) || 0,
         sub: Number(state.sys.systick.sub) || 0,
         owners: ['__systick'],
@@ -209,6 +209,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     }
     for (const peripheral of state.peripherals) {
       for (const entry of peripheral.irqs ?? []) {
+        if (result.some((row) => row.irq === entry.irq)) continue;
         const key = `irq:${entry.irq}`;
         const existing = map.get(key);
         if (existing) {
@@ -303,7 +304,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         await onSys({
           systick: {
             ...state.sys.systick,
-            ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+            ...(patch.enabled !== undefined ? { enabled: true, interrupt: patch.enabled } : {}),
             ...(patch.preempt !== undefined ? { preempt: patch.preempt } : {}),
             ...(patch.sub !== undefined ? { sub: patch.sub } : {}),
           },
