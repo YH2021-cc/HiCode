@@ -1414,7 +1414,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         preempt: Number(sys.systick?.preempt) || 0,
         sub: Number(sys.systick?.sub) || 0,
         delay: Boolean(sys.systick?.delay),
-        interrupt: sys.systick?.interrupt ?? true,
+        interrupt: sys.systick?.interrupt ?? false,
       },
     },
     clock: {

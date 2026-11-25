@@ -11,12 +11,12 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
   const tick = state.sys.systick ?? {};
   const enabled = tick.enabled === true;
   const freq = Number(tick.freq) || 1000;
-  const interrupt = tick.interrupt !== false;
+  const interrupt = tick.interrupt === true;
   const setTick = (patch: Partial<NonNullable<GuiState['sys']['systick']>>) =>
     onSys({ systick: { ...tick, ...patch } });
   const setEnabled = (next: boolean) => {
     if (!next) {
-      onSys({ systick: { enabled: false, freq: 1000, preempt: 0, sub: 0, delay: false, interrupt: true } });
+      onSys({ systick: { enabled: false, freq: 1000, preempt: 0, sub: 0, delay: false, interrupt: false } });
       return;
     }
     onSys({ systick: { ...tick, enabled: true } });
