@@ -68,6 +68,20 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
   const maxPreempt = 2 ** group - 1;
   const maxSub = 2 ** (4 - group) - 1;
 
+  const globalNameFor = (instance: string, irq: string): string => {
+    if (/_EV_IRQn$/.test(irq)) return `${instance} event interrupt`;
+    if (/_ER_IRQn$/.test(irq)) return `${instance} error interrupt`;
+    if (/_TX_IRQn$/.test(irq)) return `${instance} TX interrupt`;
+    if (/_RX0_IRQn$/.test(irq)) return `${instance} RX0 interrupt`;
+    if (/_RX1_IRQn$/.test(irq)) return `${instance} RX1 interrupt`;
+    if (/_SCE_IRQn$/.test(irq)) return `${instance} SCE interrupt`;
+    if (/RTCAlarm_IRQn$/.test(irq) || /RTC_Alarm_IRQn$/.test(irq)) return `${instance} alarm interrupt`;
+    if (/RTC_WKUP_IRQn$/.test(irq)) return `${instance} wakeup interrupt`;
+    if (/TAMP_STAMP_IRQn$/.test(irq)) return `${instance} tamper/timestamp interrupt`;
+    if (/^DMA\d+_Channel\d+_IRQn$/.test(irq)) return `${instance} global interrupt`;
+    return `${instance} global interrupt`;
+  };
+
   const rows = useMemo<Row[]>(() => {
     const result: Row[] = state.nvic.core.map((entry) => ({
       ...entry,
@@ -215,7 +229,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         if (existing) {
           existing.owners.push(peripheral.instance);
           if (entry.enabled) {
-            existing.name = `${peripheral.instance} global interrupt`;
+            existing.name = globalNameFor(peripheral.instance, entry.irq);
             existing.enabled = true;
             existing.preempt = entry.preempt;
             existing.sub = entry.sub;
@@ -224,7 +238,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         }
         map.set(key, {
           ...entry,
-          name: `${peripheral.instance} global interrupt`,
+          name: globalNameFor(peripheral.instance, entry.irq),
           key,
           owners: [peripheral.instance],
           core: false,
