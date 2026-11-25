@@ -157,7 +157,7 @@ export default function TimerPanel({
   const dmaCapable = /^TIM[1-8]$/.test(id);
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
-  const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id + '_IRQn';
+  const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id === 'TIM6' ? 'TIM6_DAC_IRQn' : id + '_IRQn';
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;
@@ -165,45 +165,90 @@ export default function TimerPanel({
     if (spec.source === 'TIM_IT_Trigger') return kind !== 'basic';
     return true;
   });
-  const updateSource = timerSources.find((spec) => spec.source === 'TIM_IT_Update');
-  const savedUpdate = peripheral?.irqs.find((entry) => entry.source === 'TIM_IT_Update');
-  const legacyUpdate = peripheral?.irqs.find((entry) => !entry.source && entry.irq === timerIrq);
-  const updateEnabled = savedUpdate?.enabled ?? legacyUpdate?.enabled ?? Boolean(params.updateInterrupt);
-  const timerIrqs: NvicEntry[] = [
-    {
-      name: `${id} global interrupt`,
-      irq: timerIrq,
-      enabled: updateEnabled,
-      preempt: savedUpdate?.preempt ?? legacyUpdate?.preempt ?? (Number(params.updatePreempt) || 0),
-      sub: savedUpdate?.sub ?? legacyUpdate?.sub ?? (Number(params.updateSub) || 0),
-    },
-  ];
-  const updateTimerNvic = (patch: Partial<NvicEntry>) => {
-    if (!updateSource) return;
+  const isF4 = Boolean(family?.startsWith('STM32F4'));
+  const advanced = id === 'TIM1' || id === 'TIM8';
+  const irqGroupDefs = advanced
+    ? [
+        {
+          key: 'brk',
+          name: `${id} break interrupt`,
+          irq: isF4 ? `${id}_BRK_TIM${id === 'TIM1' ? '9' : '12'}_IRQn` : `${id}_BRK_IRQn`,
+          sources: ['TIM_IT_Break'],
+        },
+        {
+          key: 'up',
+          name: `${id} update interrupt`,
+          irq: isF4 ? `${id}_UP_TIM${id === 'TIM1' ? '10' : '13'}_IRQn` : `${id}_UP_IRQn`,
+          sources: ['TIM_IT_Update'],
+        },
+        {
+          key: 'trgcom',
+          name: `${id} trigger and commutation interrupts`,
+          irq: isF4 ? `${id}_TRG_COM_TIM${id === 'TIM1' ? '11' : '14'}_IRQn` : `${id}_TRG_COM_IRQn`,
+          sources: ['TIM_IT_Trigger', 'TIM_IT_COM'],
+        },
+        {
+          key: 'cc',
+          name: `${id} capture compare interrupt`,
+          irq: `${id}_CC_IRQn`,
+          sources: timerSources.filter((spec) => /^TIM_IT_CC\d$/.test(spec.source)).map((spec) => spec.source),
+        },
+      ]
+    : [
+        {
+          key: 'global',
+          name: `${id} global interrupt`,
+          irq: timerIrq,
+          sources: timerSources.map((spec) => spec.source),
+        },
+      ];
+  const timerIrqs: NvicEntry[] = irqGroupDefs.map((group) => {
+    const saved = group.sources
+      .map((source) => peripheral?.irqs.find((entry) => entry.source === source))
+      .filter(Boolean) as NvicEntry[];
+    const legacy = peripheral?.irqs.find((entry) => !entry.source && entry.irq === group.irq);
+    const isUpdate = group.sources.includes('TIM_IT_Update');
+    const enabled = saved.some((entry) => entry.enabled) || (isUpdate && Boolean(params.updateInterrupt));
+    const first = saved.find((entry) => entry.enabled) ?? saved[0] ?? (isUpdate ? legacy : undefined);
+    return {
+      name: group.name,
+      irq: group.irq,
+      enabled,
+      preempt: first?.preempt ?? (isUpdate ? Number(params.updatePreempt) || 0 : 0),
+      sub: first?.sub ?? (isUpdate ? Number(params.updateSub) || 0 : 0),
+    };
+  });
+  const updateTimerNvic = (group: (typeof irqGroupDefs)[number], patch: Partial<NvicEntry>) => {
     const base = peripheral?.irqs ?? [];
+    const groupSources = new Set(group.sources);
     let found = false;
     const next = base.map((entry) => {
-      if (entry.source === 'TIM_IT_Update' || (!entry.source && entry.irq === timerIrq)) {
+      if (entry.source && groupSources.has(entry.source)) {
         found = true;
-        return { ...entry, ...patch, name: `${id} global interrupt`, irq: timerIrq, source: 'TIM_IT_Update' };
+        return { ...entry, ...patch, name: group.name, irq: group.irq };
+      }
+      if (!entry.source && entry.irq === group.irq) {
+        found = true;
+        return { ...entry, ...patch, name: group.name, irq: group.irq, source: group.sources[0] };
       }
       return entry;
     });
     if (!found) {
       next.push({
-        name: `${id} global interrupt`,
-        irq: timerIrq,
-        source: 'TIM_IT_Update',
-        enabled: updateEnabled,
+        name: group.name,
+        irq: group.irq,
+        source: group.sources[0],
+        enabled: false,
         preempt: Number(params.updatePreempt) || 0,
         sub: Number(params.updateSub) || 0,
         ...patch,
       });
     }
     void onConfig?.(id, { irqs: next });
-    if (patch.enabled !== undefined) setValue('updateInterrupt', patch.enabled);
+    if (group.sources.includes('TIM_IT_Update') && patch.enabled !== undefined) {
+      setValue('updateInterrupt', patch.enabled);
+    }
   };
-
   const dmaRequests = requestsForInstance(id, family);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
     const channelMatch = /^TIM\d+_CH(\d)$/.exec(spec.request);
@@ -1016,29 +1061,32 @@ export default function TimerPanel({
             <span>Preemption Priority</span>
             <span>Sub Priority</span>
           </div>
-          {timerIrqs.map((irq) => (
+          {timerIrqs.map((irq) => {
+            const group = irqGroupDefs.find((item) => item.irq === irq.irq)!;
+            return (
             <div className="nvic-row" key={irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={!enabled}
-                onChange={(event) => updateTimerNvic({ enabled: event.target.checked })}
+                onChange={(event) => updateTimerNvic(group, { enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={!enabled}
-                onChange={(event) => updateTimerNvic({ preempt: Number(event.target.value) })}
+                onChange={(event) => updateTimerNvic(group, { preempt: Number(event.target.value) })}
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={!enabled}
-                onChange={(event) => updateTimerNvic({ sub: Number(event.target.value) })}
+                onChange={(event) => updateTimerNvic(group, { sub: Number(event.target.value) })}
               />
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {!dmaCapable && (

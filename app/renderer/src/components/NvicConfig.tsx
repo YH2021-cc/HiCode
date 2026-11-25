@@ -78,6 +78,10 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     if (/RTCAlarm_IRQn$/.test(irq) || /RTC_Alarm_IRQn$/.test(irq)) return `${instance} alarm interrupt`;
     if (/RTC_WKUP_IRQn$/.test(irq)) return `${instance} wakeup interrupt`;
     if (/TAMP_STAMP_IRQn$/.test(irq)) return `${instance} tamper/timestamp interrupt`;
+    if (/^TIM[18]_.*BRK/.test(irq)) return `${instance} break interrupt`;
+    if (/^TIM[18]_.*UP/.test(irq)) return `${instance} update interrupt`;
+    if (/^TIM[18]_.*TRG_COM/.test(irq)) return `${instance} trigger and commutation interrupts`;
+    if (/^TIM[18]_CC_IRQn$/.test(irq)) return `${instance} capture compare interrupt`;
     if (/^DMA\d+_Channel\d+_IRQn$/.test(irq)) return `${instance} global interrupt`;
     return `${instance} global interrupt`;
   };
@@ -146,40 +150,46 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         fixed: false,
       });
     }
+    const isF4 = state.project.family.startsWith('STM32F4');
     for (const [instance, config] of Object.entries(state.objectConfigs)) {
       if (!/^TIM\d+$/.test(instance) || config.mode !== 'Enabled') continue;
-      if (!config.params?.updateInterrupt) continue;
-      const irq =
-        instance === 'TIM1' || instance === 'TIM10'
-          ? 'TIM1_UP_TIM10_IRQn'
-          : instance === 'TIM8' || instance === 'TIM13'
-            ? 'TIM8_UP_TIM13_IRQn'
-            : instance === 'TIM11'
-              ? 'TIM1_TRG_COM_TIM11_IRQn'
-              : instance === 'TIM12'
-                ? 'TIM8_BRK_TIM12_IRQn'
-                : instance === 'TIM14'
-                  ? 'TIM8_TRG_COM_TIM14_IRQn'
-                  : instance === 'TIM6'
-                    ? 'TIM6_DAC_IRQn'
-                    : `${instance}_IRQn`;
-      const existing = result.find((row) => row.irq === irq);
-      if (existing) {
-        existing.owners.push(`__timer_${instance}`);
-        existing.enabled = true;
-        continue;
+      const advanced = instance === 'TIM1' || instance === 'TIM8';
+      const defs = advanced
+        ? [
+            { name: `${instance} break interrupt`, irq: isF4 ? `${instance}_BRK_TIM${instance === 'TIM1' ? '9' : '12'}_IRQn` : `${instance}_BRK_IRQn`, sources: ['TIM_IT_Break'], update: false },
+            { name: `${instance} update interrupt`, irq: isF4 ? `${instance}_UP_TIM${instance === 'TIM1' ? '10' : '13'}_IRQn` : `${instance}_UP_IRQn`, sources: ['TIM_IT_Update'], update: true },
+            { name: `${instance} trigger and commutation interrupts`, irq: isF4 ? `${instance}_TRG_COM_TIM${instance === 'TIM1' ? '11' : '14'}_IRQn` : `${instance}_TRG_COM_IRQn`, sources: ['TIM_IT_Trigger', 'TIM_IT_COM'], update: false },
+            { name: `${instance} capture compare interrupt`, irq: `${instance}_CC_IRQn`, sources: ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'], update: false },
+          ]
+        : [
+            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? 'TIM6_DAC_IRQn' : `${instance}_IRQn`, sources: ['TIM_IT_Update'], update: true },
+          ];
+      const peripheral = state.peripherals.find((item) => item.instance === instance);
+      for (const def of defs) {
+        const saved = (peripheral?.irqs ?? []).filter((entry) => entry.source && def.sources.includes(entry.source));
+        const enabled = def.update
+          ? Boolean(config.params?.updateInterrupt) || saved.some((entry) => entry.enabled)
+          : saved.some((entry) => entry.enabled);
+        const first = saved.find((entry) => entry.enabled) ?? saved[0];
+        const existing = result.find((row) => row.irq === def.irq);
+        if (existing) {
+          existing.owners.push(`__timer_${instance}`);
+          existing.enabled = existing.enabled || enabled;
+          existing.name = def.name;
+          continue;
+        }
+        result.push({
+          key: `irq:${def.irq}`,
+          name: def.name,
+          irq: def.irq,
+          enabled,
+          preempt: first?.preempt ?? (Number(config.params?.updatePreempt) || 0),
+          sub: first?.sub ?? (Number(config.params?.updateSub) || 0),
+          owners: [`__timer_${instance}`],
+          core: false,
+          fixed: false,
+        });
       }
-      result.push({
-        key: `irq:${irq}`,
-        name: `${instance} global interrupt`,
-        irq,
-        enabled: true,
-        preempt: Number(config.params.updatePreempt) || 0,
-        sub: Number(config.params.updateSub) || 0,
-        owners: [`__timer_${instance}`],
-        core: false,
-        fixed: false,
-      });
     }
     if (state.sys.systick?.enabled) {
       result.push({
