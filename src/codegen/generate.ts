@@ -300,7 +300,7 @@ export interface CodegenModel {
   sys: {
     vectorTable: string;
     vectorOffset: string;
-    systick: { enabled: boolean; freq: number; preempt: number; sub: number; delay: boolean };
+    systick: { enabled: boolean; freq: number; preempt: number; sub: number; delay: boolean; interrupt: boolean };
   };
   pinLabels: { label: string; macro: string; pinMacro: string; portName: string }[];
   gpio: GpioModel[];
@@ -1414,6 +1414,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         preempt: Number(sys.systick?.preempt) || 0,
         sub: Number(sys.systick?.sub) || 0,
         delay: Boolean(sys.systick?.delay),
+        interrupt: sys.systick?.interrupt ?? true,
       },
     },
     clock: {

@@ -69,6 +69,9 @@ void MG_System_Init(void)
 {%- endfor %}
 {% if sys.systick.enabled %}
     SysTick_Config(SystemCoreClock / {{ sys.systick.freq }}U);
+{% if not sys.systick.interrupt %}
+    SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
+{% endif %}
     NVIC_SetPriority(SysTick_IRQn, (({{ sys.systick.preempt }}U << (4U - {{ nvic.group }}U)) | {{ sys.systick.sub }}U));
 {% endif %}
 }

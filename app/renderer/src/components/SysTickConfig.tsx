@@ -11,8 +11,16 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
   const tick = state.sys.systick ?? {};
   const enabled = tick.enabled === true;
   const freq = Number(tick.freq) || 1000;
+  const interrupt = tick.interrupt !== false;
   const setTick = (patch: Partial<NonNullable<GuiState['sys']['systick']>>) =>
     onSys({ systick: { ...tick, ...patch } });
+  const setEnabled = (next: boolean) => {
+    if (!next) {
+      onSys({ systick: { enabled: false, freq: 1000, preempt: 0, sub: 0, delay: false, interrupt: true } });
+      return;
+    }
+    onSys({ systick: { ...tick, enabled: true } });
+  };
 
   return (
     <div className="uart-config">
@@ -25,10 +33,24 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
           type="checkbox"
           checked={enabled}
           disabled={busy}
-          onChange={(event) => void setTick({ enabled: event.target.checked })}
+          onChange={(event) => void setEnabled(event.target.checked)}
         />
         <span>Enable SysTick</span>
       </label>
+      <div className="watchdog-row">
+        <span className="uart-label">Interrupt</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={interrupt}
+          aria-label="SysTick 中断"
+          className={`update-switch ${interrupt ? 'on' : ''}`}
+          disabled={busy || !enabled}
+          onClick={() => void setTick({ interrupt: !interrupt })}
+        >
+          <i />
+        </button>
+      </div>
       <div className="watchdog-row">
         <span className="uart-label">Generate Delay Files</span>
         <button
@@ -63,7 +85,7 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
           min={0}
           max={15}
           value={tick.preempt ?? 0}
-          disabled={busy || !enabled}
+          disabled={busy || !enabled || !interrupt}
           onChange={(event) => void setTick({ preempt: Math.max(0, Math.min(15, Number(event.target.value) || 0)) })}
         />
       </div>
@@ -74,7 +96,7 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
           min={0}
           max={15}
           value={tick.sub ?? 0}
-          disabled={busy || !enabled}
+          disabled={busy || !enabled || !interrupt}
           onChange={(event) => void setTick({ sub: Math.max(0, Math.min(15, Number(event.target.value) || 0)) })}
         />
       </div>

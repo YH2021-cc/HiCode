@@ -165,18 +165,44 @@ export default function TimerPanel({
     if (spec.source === 'TIM_IT_Trigger') return kind !== 'basic';
     return true;
   });
-  const timerIrqs: NvicEntry[] = timerSources.map((spec) => {
-    const saved = peripheral?.irqs.find((entry) => entry.source === spec.source);
-    const legacy = spec.source === 'TIM_IT_Update' ? peripheral?.irqs.find((entry) => !entry.source) : undefined;
-    return {
-      name: spec.label,
+  const updateSource = timerSources.find((spec) => spec.source === 'TIM_IT_Update');
+  const savedUpdate = peripheral?.irqs.find((entry) => entry.source === 'TIM_IT_Update');
+  const legacyUpdate = peripheral?.irqs.find((entry) => !entry.source && entry.irq === timerIrq);
+  const updateEnabled = savedUpdate?.enabled ?? legacyUpdate?.enabled ?? Boolean(params.updateInterrupt);
+  const timerIrqs: NvicEntry[] = [
+    {
+      name: `${id} global interrupt`,
       irq: timerIrq,
-      source: spec.source,
-      enabled: saved?.enabled ?? (spec.source === 'TIM_IT_Update' ? Boolean(params.updateInterrupt || legacy?.enabled) : false),
-      preempt: saved?.preempt ?? legacy?.preempt ?? (Number(params.updatePreempt) || 0),
-      sub: saved?.sub ?? legacy?.sub ?? (Number(params.updateSub) || 0),
-    };
-  });
+      enabled: updateEnabled,
+      preempt: savedUpdate?.preempt ?? legacyUpdate?.preempt ?? (Number(params.updatePreempt) || 0),
+      sub: savedUpdate?.sub ?? legacyUpdate?.sub ?? (Number(params.updateSub) || 0),
+    },
+  ];
+  const updateTimerNvic = (patch: Partial<NvicEntry>) => {
+    if (!updateSource) return;
+    const base = peripheral?.irqs ?? [];
+    let found = false;
+    const next = base.map((entry) => {
+      if (entry.source === 'TIM_IT_Update' || (!entry.source && entry.irq === timerIrq)) {
+        found = true;
+        return { ...entry, ...patch, name: `${id} global interrupt`, irq: timerIrq, source: 'TIM_IT_Update' };
+      }
+      return entry;
+    });
+    if (!found) {
+      next.push({
+        name: `${id} global interrupt`,
+        irq: timerIrq,
+        source: 'TIM_IT_Update',
+        enabled: updateEnabled,
+        preempt: Number(params.updatePreempt) || 0,
+        sub: Number(params.updateSub) || 0,
+        ...patch,
+      });
+    }
+    void onConfig?.(id, { irqs: next });
+    if (patch.enabled !== undefined) setValue('updateInterrupt', patch.enabled);
+  };
 
   const dmaRequests = requestsForInstance(id, family);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
@@ -991,35 +1017,25 @@ export default function TimerPanel({
             <span>Sub Priority</span>
           </div>
           {timerIrqs.map((irq) => (
-            <div className="nvic-row" key={irq.source ?? irq.irq}>
+            <div className="nvic-row" key={irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={!enabled}
-                onChange={(event) => {
-                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, enabled: event.target.checked } : row);
-                  void onConfig?.(id, { irqs: next });
-                  if (irq.source === 'TIM_IT_Update') setValue('updateInterrupt', event.target.checked);
-                }}
+                onChange={(event) => updateTimerNvic({ enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={!enabled}
-                onChange={(event) => {
-                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, preempt: Number(event.target.value) } : row);
-                  void onConfig?.(id, { irqs: next });
-                }}
+                onChange={(event) => updateTimerNvic({ preempt: Number(event.target.value) })}
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={!enabled}
-                onChange={(event) => {
-                  const next = timerIrqs.map((row) => row.source === irq.source ? { ...row, sub: Number(event.target.value) } : row);
-                  void onConfig?.(id, { irqs: next });
-                }}
+                onChange={(event) => updateTimerNvic({ sub: Number(event.target.value) })}
               />
             </div>
           ))}
