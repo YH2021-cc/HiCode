@@ -345,7 +345,7 @@ export default function FsmcSection({
                     isLcd
                       ? [{ value: 'disable', label: 'Disable' }]
                       : [
-                          ...Array.from({ length: 17 }, (_, index) => index + 10).map((bits) => ({
+                          ...Array.from({ length: 24 }, (_, index) => index + 3).map((bits) => ({
                             value: String(bits),
                             label: bits + ' bits',
                           })),
@@ -370,11 +370,15 @@ export default function FsmcSection({
                 <span className="uart-label">Data</span>
                 <Dropdown
                   value={String(params.dataWidth ?? (isNor ? 'disable' : '16'))}
-                  options={[
-                    { value: 'disable', label: 'Disable' },
-                    { value: '8', label: '8 bits' },
-                    ...(can16Bit ? [{ value: '16', label: '16 bits' }] : []),
-                  ]}
+                  options={
+                    addressWidth === 'disable'
+                      ? [{ value: 'disable', label: 'Disable' }]
+                      : [
+                          { value: 'disable', label: 'Disable' },
+                          { value: '8', label: '8 bits' },
+                          ...(can16Bit ? [{ value: '16', label: '16 bits' }] : []),
+                        ]
+                  }
                   disabled={!enabled}
                   onChange={(value) => setValue('dataWidth', value)}
                 />
@@ -396,7 +400,7 @@ export default function FsmcSection({
                 <Dropdown
                   value={isLcd || isSram ? 'disable' : clockMode}
                   options={
-                    isLcd || isSram
+                    addressWidth === 'disable' || isLcd || isSram
                       ? [{ value: 'disable', label: 'Disable' }]
                       : [
                           { value: 'disable', label: 'Disable' },
@@ -413,12 +417,16 @@ export default function FsmcSection({
                 <span className="uart-label">Wait</span>
                 <Dropdown
                   value={waitMode}
-                  options={[
-                    { value: 'disable', label: 'Disable' },
-                    { value: 'async', label: 'Asynchronous' },
-                    { value: 'sync', label: 'Synchronous' },
-                    { value: 'asyncSync', label: 'Asynchronous Synchronous' },
-                  ]}
+                  options={
+                    addressWidth === 'disable'
+                      ? [{ value: 'disable', label: 'Disable' }]
+                      : [
+                          { value: 'disable', label: 'Disable' },
+                          { value: 'async', label: 'Asynchronous' },
+                          { value: 'sync', label: 'Synchronous' },
+                          { value: 'asyncSync', label: 'Asynchronous Synchronous' },
+                        ]
+                  }
                   disabled={!enabled}
                   onChange={(value) => setValue('waitMode', value)}
                 />
