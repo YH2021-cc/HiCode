@@ -30,7 +30,7 @@ const DEFAULTS: Record<string, unknown> = {
   dataAddressMux: false,
   addressValid: false,
   byteEnable: false,
-  writeOperation: true,
+  writeOperation: false,
   extendedMode: false,
   dataWidth: 'disable',
   addressSetup: 15,
@@ -163,13 +163,13 @@ export default function FsmcSection({
   const waitMode = String(params.waitMode ?? 'disable');
   const lcdRegisterSelect = String(params.lcdRegisterSelect ?? 'disable');
   const addressBits = addressWidth === 'disable' ? 0 : Number(addressWidth);
-  const dataLocked = addressWidth === 'disable' || (isLcd && lcdRegisterSelect === 'disable');
-  const dataChoices = addressBits === 0
-    ? [{ value: 'disable', label: 'Disable' }]
-    : isLcd
-      ? (lcdRegisterSelect === 'disable'
-          ? [{ value: '16', label: '16 bits' }]
-          : [{ value: '8', label: '8 bits' }, { value: '16', label: '16 bits' }])
+  const dataLocked = isLcd ? lcdRegisterSelect === 'disable' : addressWidth === 'disable';
+  const dataChoices = isLcd
+    ? (lcdRegisterSelect === 'disable'
+        ? [{ value: '16', label: '16 bits' }]
+        : [{ value: '8', label: '8 bits' }, { value: '16', label: '16 bits' }])
+    : addressBits === 0
+      ? [{ value: 'disable', label: 'Disable' }]
       : [
           { value: 'disable', label: 'Disable' },
           { value: '8', label: '8 bits' },
