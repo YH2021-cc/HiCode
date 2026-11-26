@@ -142,7 +142,6 @@ export default function SdioPanel({
           priority: 'low',
           ...DMA_DEFAULTS,
           periphDataWidth: 'word',
-          memDataWidth: 'word',
         },
       ],
     });

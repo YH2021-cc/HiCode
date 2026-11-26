@@ -89,7 +89,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, onChange }: 
         </div>
         <div className="dma-field">
           <span className="dma-field-label">Memory</span>
-          <Dropdown value={fixedWord ? 'word' : row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy || fixedWord} onChange={(memDataWidth) => onChange({ memDataWidth })} />
+          <Dropdown value={row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy} onChange={(memDataWidth) => onChange({ memDataWidth })} />
         </div>
       </div>
       <div className="dma-settings-row dma-interrupts">
