@@ -1,11 +1,12 @@
 import type { DmaRow } from '../../../shared/types';
-import { DMA_DEFAULTS } from '../../../shared/dma';
+import { DMA_DEFAULTS, DMA_PRIORITIES } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 
 interface Props {
   row: DmaRow;
   family?: string;
   busy?: boolean;
+  fixedWord?: boolean;
   onChange: (patch: Partial<DmaRow>) => void;
 }
 
@@ -22,7 +23,7 @@ const BURSTS = [
   { value: 'inc16', label: '16 Beats' },
 ];
 
-export default function DmaSettings({ row, family, busy, onChange }: Props) {
+export default function DmaSettings({ row, family, busy, fixedWord, onChange }: Props) {
   const isF1 = family?.startsWith('STM32F1') === true;
   return (
     <div className="dma-settings">
@@ -44,6 +45,17 @@ export default function DmaSettings({ row, family, busy, onChange }: Props) {
           <span />
         </div>
       )}
+      <div className="dma-settings-row">
+        <span>Priority</span>
+        <div className="dma-span2">
+          <Dropdown
+            value={row.priority ?? 'low'}
+            options={DMA_PRIORITIES}
+            disabled={busy}
+            onChange={(priority) => onChange({ priority })}
+          />
+        </div>
+      </div>
       <div className="dma-settings-row">
         <span>Mode</span>
         <div className="dma-span2">
@@ -73,11 +85,11 @@ export default function DmaSettings({ row, family, busy, onChange }: Props) {
         <span>Data Width</span>
         <div className="dma-field">
           <span className="dma-field-label">Peripheral</span>
-          <Dropdown value={row.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth} options={WIDTHS} disabled={busy} onChange={(periphDataWidth) => onChange({ periphDataWidth })} />
+          <Dropdown value={fixedWord ? 'word' : row.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth} options={WIDTHS} disabled={busy || fixedWord} onChange={(periphDataWidth) => onChange({ periphDataWidth })} />
         </div>
         <div className="dma-field">
           <span className="dma-field-label">Memory</span>
-          <Dropdown value={row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy} onChange={(memDataWidth) => onChange({ memDataWidth })} />
+          <Dropdown value={fixedWord ? 'word' : row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy || fixedWord} onChange={(memDataWidth) => onChange({ memDataWidth })} />
         </div>
       </div>
       <div className="dma-settings-row dma-interrupts">

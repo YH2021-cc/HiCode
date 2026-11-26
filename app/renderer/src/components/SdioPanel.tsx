@@ -36,7 +36,13 @@ const DEFAULTS: Record<string, unknown> = {
   clockDiv: 0,
 };
 
-const IRQS = ['SDIO_IRQn'];
+const SD_MODES = [
+  'SD 1 bit',
+  'SD 4 bits Wide bus',
+  'MMC 1 bit',
+  'MMC 4 bits Wide bus',
+  'MMC 8 bits Wide bus',
+];
 
 export default function SdioPanel({
   peripheral,
@@ -52,9 +58,11 @@ export default function SdioPanel({
 }: Props) {
   const [tab, setTab] = useState('params');
   const [selectedDma, setSelectedDma] = useState(0);
-  const enabled = config?.mode === 'Enabled';
+  const configuredMode = config?.mode ?? 'Disabled';
+  const mode = configuredMode === 'Enabled' ? 'SD 4 bits Wide bus' : configuredMode;
+  const enabled = Boolean(mode && mode !== 'Disabled');
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const busWidth = String(params.busWidth ?? '4');
+  const busWidth = mode.includes('8') ? '8' : mode.includes('4') ? '4' : '1';
   const requiredSignals = ['SDIO_CK', 'SDIO_CMD', 'SDIO_D0'];
   if (busWidth !== '1') requiredSignals.push('SDIO_D1', 'SDIO_D2', 'SDIO_D3');
   if (busWidth === '8') requiredSignals.push('SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7');
@@ -98,7 +106,13 @@ export default function SdioPanel({
   }, [enabled, busWidth, pins]);
 
   const setValue = (key: string, value: unknown) =>
-    onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
+    onPeripheral(peripheral.instance, mode === 'Disabled' ? 'SD 4 bits Wide bus' : mode, { [key]: value });
+  const setMode = (next: string) =>
+    onPeripheral(
+      peripheral.instance,
+      next === 'Disabled' ? null : next,
+      { ...params, busWidth: next.includes('8') ? '8' : next.includes('4') ? '4' : '1' },
+    );
   const setNumber = (key: string, value: string, min: number, max: number) => {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
@@ -127,13 +141,15 @@ export default function SdioPanel({
           direction: spec.direction,
           priority: 'low',
           ...DMA_DEFAULTS,
+          periphDataWidth: 'word',
+          memDataWidth: 'word',
         },
       ],
     });
   };
-  const legacy = peripheral.irqs.find((entry) => !entry.source);
-  const irqs: NvicEntry[] = (INTERRUPT_SOURCES.SDIO ?? []).map((spec) => {
+  const sdioSources: NvicEntry[] = (INTERRUPT_SOURCES.SDIO ?? []).map((spec) => {
     const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
+    const legacy = peripheral.irqs.find((entry) => !entry.source && entry.irq === 'SDIO_IRQn');
     return {
       name: spec.label,
       irq: 'SDIO_IRQn',
@@ -143,6 +159,64 @@ export default function SdioPanel({
       sub: saved?.sub ?? legacy?.sub ?? 0,
     };
   });
+  const dmaIrqDefs = (() => {
+    if (dmaRows.length === 0) return [];
+    if (family?.startsWith('STM32F1')) {
+      return [{ name: 'DMA2 channel4 and channel5 global interrupts', irq: 'DMA2_Channel4_5_IRQn' }];
+    }
+    return [...new Set(dmaRows.map((row) => row.stream))]
+      .filter(Boolean)
+      .map((stream) => ({
+        name: stream.replace(/Stream(\d+)/, 'Stream$1') + ' global interrupt',
+        irq: stream.replace(' ', '_') + '_IRQn',
+      }));
+  })();
+  const nvicRows: NvicEntry[] = [
+    {
+      name: 'SDIO global interrupt',
+      irq: 'SDIO_IRQn',
+      enabled: sdioSources.some((entry) => entry.enabled) || Boolean(peripheral.irqs.find((entry) => !entry.source && entry.irq === 'SDIO_IRQn')?.enabled),
+      preempt: sdioSources.find((entry) => entry.enabled)?.preempt ?? 0,
+      sub: sdioSources.find((entry) => entry.enabled)?.sub ?? 0,
+    },
+    ...dmaIrqDefs.map((def) => {
+      const saved = peripheral.irqs.find((entry) => entry.irq === def.irq);
+      return {
+        name: def.name,
+        irq: def.irq,
+        enabled: saved?.enabled ?? false,
+        preempt: saved?.preempt ?? 0,
+        sub: saved?.sub ?? 0,
+      };
+    }),
+  ];
+  const updateNvic = (row: NvicEntry, patch: Partial<NvicEntry>) => {
+    if (row.irq === 'SDIO_IRQn') {
+      const base = peripheral.irqs ?? [];
+      const next = [...base];
+      for (const source of INTERRUPT_SOURCES.SDIO ?? []) {
+        const index = next.findIndex((entry) => entry.source === source.source);
+        const value = {
+          name: source.label,
+          irq: 'SDIO_IRQn',
+          source: source.source,
+          enabled: Boolean(patch.enabled),
+          preempt: patch.preempt ?? row.preempt,
+          sub: patch.sub ?? row.sub,
+        };
+        if (index >= 0) next[index] = { ...next[index], ...value };
+        else next.push(value);
+      }
+      void onConfig(peripheral.instance, { irqs: next });
+      return;
+    }
+    const base = peripheral.irqs ?? [];
+    const index = base.findIndex((entry) => entry.irq === row.irq);
+    const next = [...base];
+    if (index >= 0) next[index] = { ...next[index], ...patch, name: row.name, irq: row.irq, enabled: patch.enabled ?? next[index]!.enabled, preempt: patch.preempt ?? next[index]!.preempt, sub: patch.sub ?? next[index]!.sub };
+    else next.push({ name: row.name, irq: row.irq, enabled: false, preempt: 0, sub: 0, ...patch });
+    void onConfig(peripheral.instance, { irqs: next });
+  };
 
   return (
     <div className="adc-config">
@@ -161,18 +235,18 @@ export default function SdioPanel({
         </button>
       </div>
 
-      <label className="generic-enable">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) =>
-            onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, {
-              ...params,
-            })
-          }
+      <div className="uart-mode-row">
+        <label className="uart-label">Mode</label>
+        <Dropdown
+          value={mode}
+          disabled={busy}
+          options={[
+            { value: 'Disabled', label: 'Disable' },
+            ...SD_MODES.map((value) => ({ value, label: value })),
+          ]}
+          onChange={setMode}
         />
-        <span>Enable SDIO</span>
-      </label>
+      </div>
 
       {tab === 'params' && (
         <>
@@ -225,19 +299,6 @@ export default function SdioPanel({
           </div>
           <div className="adc-group-title">SDIO Bus</div>
           <div className="watchdog-row">
-            <span className="uart-label">Bus Width</span>
-            <Dropdown
-              value={String(params.busWidth)}
-              options={[
-                { value: '1', label: '1 Bit' },
-                { value: '4', label: '4 Bits' },
-                ...(supports8Bit ? [{ value: '8', label: '8 Bits' }] : []),
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('busWidth', value)}
-            />
-          </div>
-          <div className="watchdog-row">
             <span className="uart-label">Hardware Flow Control</span>
             <Dropdown
               value={params.flowControl ? 'enabled' : 'disabled'}
@@ -260,46 +321,26 @@ export default function SdioPanel({
             <span>Preemption Priority</span>
             <span>Sub Priority</span>
           </div>
-          {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.source ?? irq.irq}>
+          {nvicRows.map((irq) => (
+            <div className="nvic-row" key={irq.irq}>
               <span>{irq.name}</span>
               <input
                 type="checkbox"
                 checked={irq.enabled}
                 disabled={busy || !enabled}
-                onChange={(event) =>
-                  onConfig(peripheral.instance, {
-                    irqs: irqs.map((entry) =>
-                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, enabled: event.target.checked } : entry,
-                    ),
-                  })
-                }
+                onChange={(event) => updateNvic(irq, { enabled: event.target.checked })}
               />
               <input
                 type="text"
                 value={irq.preempt}
                 disabled={busy || !enabled}
-                onChange={(event) =>
-                  onConfig(peripheral.instance, {
-                    irqs: irqs.map((entry) =>
-                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq)
-                        ? { ...entry, preempt: Number(event.target.value) }
-                        : entry,
-                    ),
-                  })
-                }
+                onChange={(event) => updateNvic(irq, { preempt: Number(event.target.value) })}
               />
               <input
                 type="text"
                 value={irq.sub}
                 disabled={busy || !enabled}
-                onChange={(event) =>
-                  onConfig(peripheral.instance, {
-                    irqs: irqs.map((entry) =>
-                      (entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, sub: Number(event.target.value) } : entry,
-                    ),
-                  })
-                }
+                onChange={(event) => updateNvic(irq, { sub: Number(event.target.value) })}
               />
             </div>
           ))}
@@ -335,7 +376,7 @@ export default function SdioPanel({
               </div>
             ))}
           </div>
-          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
+          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} fixedWord onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
           <div className="form-actions">
             <button className="btn" disabled={busy || !enabled} onClick={addDma}>
               Add

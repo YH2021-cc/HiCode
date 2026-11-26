@@ -813,7 +813,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     });
 
   const sdios: SdioModel[] = Object.entries(r.file.peripherals ?? {})
-    .filter(([instance, cfg]) => instance === 'SDIO' && cfg.mode === 'Enabled')
+    .filter(([instance, cfg]) => instance === 'SDIO' && Boolean(cfg.mode) && cfg.mode !== 'Disabled')
     .map(([instance, cfg]) => ({
       instance,
       params: cfg.params ?? {},
