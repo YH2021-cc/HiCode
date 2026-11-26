@@ -361,7 +361,7 @@ export default function SdioPanel({
             </div>
             {dmaRows.map((row, index) => (
               <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
-                <span className="dma-cell">{row.request}</span>
+                <span className="dma-cell">{row.request.startsWith('SDIO') ? 'SDIO' : row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
                 {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
                 <span className="dma-cell">

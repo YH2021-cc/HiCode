@@ -179,6 +179,22 @@ export default function UartConfig({
     setBaud(String(peripheral.params.baudRate ?? 115200));
   }, [mode, peripheral.params.baudRate]);
 
+  const setUartEnabled = async (next: boolean) => {
+    if (!next) {
+      if (onAssignMany) {
+        const stale = pins
+          .filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`))
+          .map((pin) => ({ pin: pin.name, signal: null }));
+        if (stale.length > 0) {
+          try { await onAssignMany(stale); } catch { /* backend still removes the peripheral */ }
+        }
+      }
+      await onPeripheral(peripheral.instance, null);
+      return;
+    }
+    await onPeripheral(peripheral.instance, mode || peripheral.modes[0] || 'Asynchronous', params);
+  };
+
   const setParam = (key: string, value: unknown) => {
     onPeripheral(peripheral.instance, peripheral.mode ?? null, { [key]: value });
   };
@@ -332,26 +348,26 @@ export default function UartConfig({
 
   return (
     <div className="uart-config" key={mode || 'disabled'}>
+      <label className="generic-enable">
+        <input
+          type="checkbox"
+          checked={active}
+          disabled={busy}
+          onChange={(event) => void setUartEnabled(event.target.checked)}
+        />
+        <span>Enable {peripheral.instance}</span>
+      </label>
+
       <div className="uart-mode-row">
         <label className="uart-label">Mode</label>
         <Dropdown
-          value={mode}
-          disabled={busy}
-          options={[
-            { value: '', label: 'Disable' },
-            ...peripheral.modes.map((item) => ({ value: item, label: item })),
-          ]}
-          onChange={async (value) => {
-            if (!value && onAssignMany) {
-              const stale = pins
-                .filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`))
-                .map((pin) => ({ pin: pin.name, signal: null }));
-              if (stale.length > 0) {
-                try { await onAssignMany(stale); } catch { /* ignore pin cleanup failure; backend still removes the peripheral */ }
-              }
-            }
-            await onPeripheral(peripheral.instance, value || null);
-          }}
+          value={mode || (peripheral.modes[0] ?? 'Asynchronous')}
+          disabled={busy || !active}
+          options={(peripheral.modes.length > 0 ? peripheral.modes : ['Asynchronous']).map((item) => ({
+            value: item,
+            label: item,
+          }))}
+          onChange={(value) => void onPeripheral(peripheral.instance, value, params)}
         />
       </div>
 
