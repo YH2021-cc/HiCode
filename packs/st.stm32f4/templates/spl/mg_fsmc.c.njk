@@ -87,16 +87,16 @@ void MG_{{ f.id }}_Init(void)
     init.FSMC_DataAddressMux = {% if f.params.dataAddressMux %}FSMC_DataAddressMux_Enable{% else %}FSMC_DataAddressMux_Disable{% endif %};
     init.FSMC_MemoryType = {% if f.params.memoryType == 'nor' %}FSMC_MemoryType_NOR{% elif f.params.memoryType == 'psram' %}FSMC_MemoryType_PSRAM{% else %}FSMC_MemoryType_SRAM{% endif %};
     init.FSMC_MemoryDataWidth = {% if f.params.dataWidth == '8' %}FSMC_MemoryDataWidth_8b{% else %}FSMC_MemoryDataWidth_16b{% endif %};
-    init.FSMC_BurstAccessMode = {% if f.params.burstAccess %}FSMC_BurstAccessMode_Enable{% else %}FSMC_BurstAccessMode_Disable{% endif %};
-    init.FSMC_WaitSignalPolarity = FSMC_WaitSignalPolarity_Low;
+    init.FSMC_BurstAccessMode = {% if f.params.clockMode == 'burstRead' or f.params.clockMode == 'burstWrite' or f.params.clockMode == 'burstReadWrite' %}FSMC_BurstAccessMode_Enable{% else %}FSMC_BurstAccessMode_Disable{% endif %};
+    init.FSMC_WaitSignalPolarity = {% if f.params.waitPolarity == 'high' %}FSMC_WaitSignalPolarity_High{% else %}FSMC_WaitSignalPolarity_Low{% endif %};
     init.FSMC_WrapMode = {% if f.params.wrapMode %}FSMC_WrapMode_Enable{% else %}FSMC_WrapMode_Disable{% endif %};
-    init.FSMC_WaitSignalActive = FSMC_WaitSignalActive_BeforeWaitState;
+    init.FSMC_WaitSignalActive = {% if f.params.waitActive == 'during' %}FSMC_WaitSignalActive_DuringWaitState{% else %}FSMC_WaitSignalActive_BeforeWaitState{% endif %};
     init.FSMC_WriteOperation = {% if f.params.writeOperation == false %}FSMC_WriteOperation_Disable{% else %}FSMC_WriteOperation_Enable{% endif %};
-    init.FSMC_WaitSignal = {% if f.params.waitSignal %}FSMC_WaitSignal_Enable{% else %}FSMC_WaitSignal_Disable{% endif %};
+    init.FSMC_WaitSignal = {% if f.params.waitMode == 'sync' or f.params.waitMode == 'asyncSync' %}FSMC_WaitSignal_Enable{% else %}FSMC_WaitSignal_Disable{% endif %};
     init.FSMC_ExtendedMode = {% if f.params.extendedMode %}FSMC_ExtendedMode_Enable{% else %}FSMC_ExtendedMode_Disable{% endif %};
-    init.FSMC_WriteBurst = {% if f.params.writeBurst %}FSMC_WriteBurst_Enable{% else %}FSMC_WriteBurst_Disable{% endif %};
+    init.FSMC_WriteBurst = {% if f.params.clockMode == 'burstWrite' or f.params.clockMode == 'burstReadWrite' %}FSMC_WriteBurst_Enable{% else %}FSMC_WriteBurst_Disable{% endif %};
 {% if family != 'STM32F1' %}
-    init.FSMC_AsynchronousWait = {% if f.params.asyncWait %}FSMC_AsynchronousWait_Enable{% else %}FSMC_AsynchronousWait_Disable{% endif %};
+    init.FSMC_AsynchronousWait = {% if f.params.waitMode == 'async' or f.params.waitMode == 'asyncSync' %}FSMC_AsynchronousWait_Enable{% else %}FSMC_AsynchronousWait_Disable{% endif %};
 {% endif %}
     init.FSMC_ReadWriteTimingStruct = &timing;
     init.FSMC_WriteTimingStruct = {% if sameTiming %}&timing{% else %}&writeTiming{% endif %};
