@@ -252,7 +252,7 @@ export default function SdioPanel({
         <>
           <div className="adc-group-title">SDIO Clock</div>
           <div className="watchdog-row">
-            <span className="uart-label">Clock Edge</span>
+            <span className="uart-label">Clock transition on which the bit capture is made</span>
             <Dropdown
               value={String(params.clockEdge)}
               options={[
@@ -264,7 +264,7 @@ export default function SdioPanel({
             />
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Clock Bypass</span>
+            <span className="uart-label">SDIO Clock divider bypass</span>
             <div className="uart-control">
               <input
                 type="checkbox"
@@ -275,7 +275,7 @@ export default function SdioPanel({
             </div>
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Clock Power Save</span>
+            <span className="uart-label">SDIO Clock output enable when the bus is idle</span>
             <div className="uart-control">
               <input
                 type="checkbox"
@@ -286,7 +286,7 @@ export default function SdioPanel({
             </div>
           </div>
           <div className="watchdog-row">
-            <span className="uart-label">Clock Divider</span>
+            <span className="uart-label">SDIOCLK clock divide factor</span>
             <div className="uart-control">
               <input
                 type="text"
@@ -299,7 +299,7 @@ export default function SdioPanel({
           </div>
           <div className="adc-group-title">SDIO Bus</div>
           <div className="watchdog-row">
-            <span className="uart-label">Hardware Flow Control</span>
+            <span className="uart-label">SDIO hardware flow control</span>
             <Dropdown
               value={params.flowControl ? 'enabled' : 'disabled'}
               options={[
