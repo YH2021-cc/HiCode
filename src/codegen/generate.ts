@@ -872,7 +872,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         })()
       : undefined;
 
-  const fsmcPins = r.pins.filter((pin) => pin.signal.startsWith('FSMC_')).map(toGpioPin);
+  const fsmcPins = r.pins.filter((pin) => /^(FSMC|FMC)_/.test(pin.signal)).map(toGpioPin);
   const fsmcGpioGroups = [...new Set(fsmcPins.map((pin) => pin.port))].map((port) => ({ port, pins: fsmcPins.filter((pin) => pin.port === port) }));
   const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')

@@ -26,13 +26,13 @@ const DEFAULTS: Record<string, unknown> = {
   memoryType: 'lcd',
   bank: '1',
   chipSelect: 'NE1',
-  lcdRegisterSelect: 'A6',
+  lcdRegisterSelect: 'disable',
   dataAddressMux: false,
   addressValid: false,
   byteEnable: false,
   writeOperation: true,
   extendedMode: false,
-  dataWidth: '16',
+  dataWidth: 'disable',
   addressSetup: 15,
   addressHold: 0,
   dataSetup: 255,
@@ -158,20 +158,24 @@ export default function FsmcSection({
   const isPsram = memoryType === 'psram';
   const isNor = memoryType === 'nor';
   const isSync = isPsram || isNor;
-  const addressWidth = String(params.addressWidth ?? (isLcd ? 'disable' : isNor ? '26' : '10'));
-  const clockMode = String(params.clockMode ?? (isNor || isPsram ? 'burstRead' : 'disable'));
+  const addressWidth = String(params.addressWidth ?? 'disable');
+  const clockMode = String(params.clockMode ?? 'disable');
   const waitMode = String(params.waitMode ?? 'disable');
   const lcdRegisterSelect = String(params.lcdRegisterSelect ?? 'disable');
   const addressBits = addressWidth === 'disable' ? 0 : Number(addressWidth);
-  const dataLocked = isLcd && lcdRegisterSelect === 'disable';
-  const dataChoices = isLcd
-    ? dataLocked ? [{ value: '16', label: '16 bits' }] : [{ value: '8', label: '8 bits' }, { value: '16', label: '16 bits' }]
-    : [
-        { value: 'disable', label: 'Disable' },
-        { value: '8', label: '8 bits' },
-        ...(addressBits === 26 ? [] : [{ value: '16', label: '16 bits' }]),
-      ];
-  const clockChoices = isLcd || isSram
+  const dataLocked = addressWidth === 'disable' || (isLcd && lcdRegisterSelect === 'disable');
+  const dataChoices = addressBits === 0
+    ? [{ value: 'disable', label: 'Disable' }]
+    : isLcd
+      ? (lcdRegisterSelect === 'disable'
+          ? [{ value: '16', label: '16 bits' }]
+          : [{ value: '8', label: '8 bits' }, { value: '16', label: '16 bits' }])
+      : [
+          { value: 'disable', label: 'Disable' },
+          { value: '8', label: '8 bits' },
+          ...(addressBits === 26 ? [] : [{ value: '16', label: '16 bits' }]),
+        ];
+  const clockChoices = addressBits === 0 || isLcd || isSram
     ? [{ value: 'disable', label: 'Disable' }]
     : isNor
       ? [{ value: 'disable', label: 'Disable' }, { value: 'burstRead', label: 'Burst Read' }]
@@ -181,7 +185,7 @@ export default function FsmcSection({
           { value: 'burstWrite', label: 'Burst Write' },
           { value: 'burstReadWrite', label: 'Burst Read Write' },
         ];
-  const waitChoices = isLcd
+  const waitChoices = addressBits === 0 || isLcd
     ? [{ value: 'disable', label: 'Disable' }]
     : [
         { value: 'disable', label: 'Disable' },
@@ -342,10 +346,10 @@ export default function FsmcSection({
                   ]}
                   disabled={!enabled}
                   onChange={(value) => {
-                    const nextAddress = value === 'lcd' ? 'disable' : value === 'nor' ? '26' : '10';
-                    const nextClock = value === 'nor' || value === 'psram' ? 'burstRead' : 'disable';
-                    const nextDataWidth = value === 'nor' ? 'disable' : '16';
-                    onPeripheral(id, 'Enabled', { ...params, memoryType: value, addressWidth: nextAddress, clockMode: nextClock, waitMode: 'disable', dataWidth: nextDataWidth });
+                    const nextAddress = 'disable';
+                    const nextClock = 'disable';
+                    const nextDataWidth = 'disable';
+                    onPeripheral(id, 'Enabled', { ...params, memoryType: value, addressWidth: nextAddress, clockMode: nextClock, waitMode: 'disable', dataWidth: nextDataWidth, lcdRegisterSelect: 'disable' });
                   }}
                 />
               </div>
@@ -371,6 +375,7 @@ export default function FsmcSection({
                     isLcd
                       ? [{ value: 'disable', label: 'Disable' }]
                       : [
+                          { value: 'disable', label: 'Disable' },
                           ...Array.from({ length: 24 }, (_, index) => index + 3).map((bits) => ({
                             value: String(bits),
                             label: bits + ' bits',
