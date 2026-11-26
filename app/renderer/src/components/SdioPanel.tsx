@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaSettings from './DmaSettings';
@@ -46,6 +46,7 @@ export default function SdioPanel({
   busy,
   onPeripheral,
   onConfig,
+  onAssignMany,
   onPinConfig,
   onLabel,
 }: Props) {
@@ -53,6 +54,49 @@ export default function SdioPanel({
   const [selectedDma, setSelectedDma] = useState(0);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const busWidth = String(params.busWidth ?? '4');
+  const requiredSignals = ['SDIO_CK', 'SDIO_CMD', 'SDIO_D0'];
+  if (busWidth !== '1') requiredSignals.push('SDIO_D1', 'SDIO_D2', 'SDIO_D3');
+  if (busWidth === '8') requiredSignals.push('SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7');
+  const preferredPins: Record<string, string> = {
+    SDIO_CK: 'PC12',
+    SDIO_CMD: 'PD2',
+    SDIO_D0: 'PC8',
+    SDIO_D1: 'PC9',
+    SDIO_D2: 'PC10',
+    SDIO_D3: 'PC11',
+  };
+  useEffect(() => {
+    const current = pins.filter((pin) => pin.signal?.startsWith('SDIO_'));
+    if (!enabled) {
+      if (current.length > 0) void onAssignMany(current.map((pin) => ({ pin: pin.name, signal: null })));
+      return;
+    }
+    const entries: { pin: string; signal: string | null }[] = [];
+    for (const pin of current) {
+      if (!requiredSignals.includes(pin.signal ?? '')) entries.push({ pin: pin.name, signal: null });
+    }
+    for (const signal of requiredSignals) {
+      if (pins.some((pin) => pin.signal === signal)) continue;
+      const preferred = preferredPins[signal];
+      const candidate =
+        pins.find(
+          (pin) =>
+            pin.name === preferred &&
+            (!pin.signal || pin.signal.startsWith('SDIO_')) &&
+            pin.candidates.includes(signal),
+        ) ??
+        pins.find(
+          (pin) =>
+            (!pin.signal || pin.signal.startsWith('SDIO_')) &&
+            pin.candidates.includes(signal),
+        );
+      if (candidate) entries.push({ pin: candidate.name, signal });
+    }
+    if (entries.length > 0) void onAssignMany(entries);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, busWidth, pins]);
+
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
