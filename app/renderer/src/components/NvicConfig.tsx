@@ -153,18 +153,27 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
       });
     }
     const isF4 = state.project.family.startsWith('STM32F4');
+    const isF1 = state.project.family.startsWith('STM32F1');
+    const f100 = isF1 && state.project.deviceName.startsWith('STM32F100');
+    const f1Xl = isF1 && !f100 && state.project.flashKB > 512 && !/^STM32F10[57]/.test(state.project.deviceName);
+    const timerVector = (instance: string, kind: 'BRK' | 'UP' | 'TRG_COM') => {
+      if (isF4) return `${instance}_${kind}_TIM${kind === 'BRK' ? (instance === 'TIM1' ? '9' : '12') : kind === 'UP' ? (instance === 'TIM1' ? '10' : '13') : (instance === 'TIM1' ? '11' : '14')}_IRQn`;
+      if (f100 && instance === 'TIM1') return `${instance}_${kind}_TIM${kind === 'BRK' ? '15' : kind === 'UP' ? '16' : '17'}_IRQn`;
+      if (f1Xl) return `${instance}_${kind}_TIM${kind === 'BRK' ? (instance === 'TIM1' ? '9' : '12') : kind === 'UP' ? (instance === 'TIM1' ? '10' : '13') : (instance === 'TIM1' ? '11' : '14')}_IRQn`;
+      return `${instance}_${kind}_IRQn`;
+    };
     for (const [instance, config] of Object.entries(state.objectConfigs)) {
       if (!/^TIM\d+$/.test(instance) || config.mode !== 'Enabled') continue;
       const advanced = instance === 'TIM1' || instance === 'TIM8';
       const defs = advanced
         ? [
-            { name: `${instance} break interrupt`, irq: isF4 ? `${instance}_BRK_TIM${instance === 'TIM1' ? '9' : '12'}_IRQn` : `${instance}_BRK_IRQn`, sources: ['TIM_IT_Break'], update: false },
-            { name: `${instance} update interrupt`, irq: isF4 ? `${instance}_UP_TIM${instance === 'TIM1' ? '10' : '13'}_IRQn` : `${instance}_UP_IRQn`, sources: ['TIM_IT_Update'], update: true },
-            { name: `${instance} trigger and commutation interrupts`, irq: isF4 ? `${instance}_TRG_COM_TIM${instance === 'TIM1' ? '11' : '14'}_IRQn` : `${instance}_TRG_COM_IRQn`, sources: ['TIM_IT_Trigger', 'TIM_IT_COM'], update: false },
+            { name: `${instance} break interrupt`, irq: timerVector(instance, 'BRK'), sources: ['TIM_IT_Break'], update: false },
+            { name: `${instance} update interrupt`, irq: timerVector(instance, 'UP'), sources: ['TIM_IT_Update'], update: true },
+            { name: `${instance} trigger and commutation interrupts`, irq: timerVector(instance, 'TRG_COM'), sources: ['TIM_IT_Trigger', 'TIM_IT_COM'], update: false },
             { name: `${instance} capture compare interrupt`, irq: `${instance}_CC_IRQn`, sources: ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'], update: false },
           ]
         : [
-            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? 'TIM6_DAC_IRQn' : `${instance}_IRQn`, sources: ['TIM_IT_Update'], update: true },
+            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : `${instance}_IRQn`, sources: ['TIM_IT_Update'], update: true },
           ];
       const peripheral = state.peripherals.find((item) => item.instance === instance);
       for (const def of defs) {

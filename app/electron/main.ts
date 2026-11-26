@@ -730,6 +730,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         resolved.device.id.split('/')[1] ??
         resolved.device.id,
       family: resolved.device.family,
+      flashKB: Math.round(resolved.device.memory.flash / 1024),
       packageName: resolved.pkg.name,
       pack: project.device.pack,
       packCoverage: resolved.device.coverage ?? 'unknown',

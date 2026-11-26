@@ -150,6 +150,7 @@ export interface GuiState {
     path: string;
     deviceId: string;
     deviceName: string;
+    flashKB: number;
     family: string;
     packageName: string;
     pack: string;

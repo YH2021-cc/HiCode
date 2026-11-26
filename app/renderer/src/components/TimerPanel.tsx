@@ -15,6 +15,8 @@ interface Props {
   id: string;
   config?: { mode?: string; params?: Record<string, unknown> };
   family?: string;
+  chip?: string;
+  flashKB?: number;
   peripheral?: GuiPeripheral;
   pins?: GuiPin[];
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
@@ -141,6 +143,8 @@ export default function TimerPanel({
   id,
   config,
   family,
+  chip,
+  flashKB,
   peripheral,
   pins = [],
   onPeripheral,
@@ -157,7 +161,20 @@ export default function TimerPanel({
   const dmaCapable = /^TIM[1-8]$/.test(id);
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
-  const timerIrq = id === 'TIM1' || id === 'TIM8' ? id + '_UP_IRQn' : id === 'TIM6' ? 'TIM6_DAC_IRQn' : id + '_IRQn';
+  const f1Family = Boolean(family?.startsWith('STM32F1'));
+  const f100 = f1Family && Boolean(chip?.startsWith('STM32F100'));
+  const f1Xl = f1Family && !f100 && Number(flashKB) > 512 && !/^STM32F10[57]/.test(chip ?? '');
+  const advanced = id === 'TIM1' || id === 'TIM8';
+  const advancedIrq = (kind: 'BRK' | 'UP' | 'TRG_COM') => {
+    if (!advanced) return '';
+    const n = kind === 'BRK' ? (id === 'TIM1' ? 9 : 12) : kind === 'UP' ? (id === 'TIM1' ? 10 : 13) : (id === 'TIM1' ? 11 : 14);
+    const f100n = kind === 'BRK' ? 15 : kind === 'UP' ? 16 : 17;
+    if (f100 && id === 'TIM1') return `${id}_${kind}_TIM${f100n}_IRQn`;
+    if (f1Xl) return `${id}_${kind}_TIM${n}_IRQn`;
+    if (f1Family) return `${id}_${kind}_IRQn`;
+    return `${id}_${kind}_TIM${n}_IRQn`;
+  };
+  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : id + '_IRQn';
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;
@@ -166,25 +183,24 @@ export default function TimerPanel({
     return true;
   });
   const isF4 = Boolean(family?.startsWith('STM32F4'));
-  const advanced = id === 'TIM1' || id === 'TIM8';
   const irqGroupDefs = advanced
     ? [
         {
           key: 'brk',
           name: `${id} break interrupt`,
-          irq: isF4 ? `${id}_BRK_TIM${id === 'TIM1' ? '9' : '12'}_IRQn` : `${id}_BRK_IRQn`,
+          irq: advancedIrq('BRK'),
           sources: ['TIM_IT_Break'],
         },
         {
           key: 'up',
           name: `${id} update interrupt`,
-          irq: isF4 ? `${id}_UP_TIM${id === 'TIM1' ? '10' : '13'}_IRQn` : `${id}_UP_IRQn`,
+          irq: advancedIrq('UP'),
           sources: ['TIM_IT_Update'],
         },
         {
           key: 'trgcom',
           name: `${id} trigger and commutation interrupts`,
-          irq: isF4 ? `${id}_TRG_COM_TIM${id === 'TIM1' ? '11' : '14'}_IRQn` : `${id}_TRG_COM_IRQn`,
+          irq: advancedIrq('TRG_COM'),
           sources: ['TIM_IT_Trigger', 'TIM_IT_COM'],
         },
         {

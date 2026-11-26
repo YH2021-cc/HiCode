@@ -732,6 +732,7 @@ export default function PinoutTab({
                     onConfig={onConfig}
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}
+                    onAssignMany={onAssignMany}
                   />
                 ) : selectedPeripheral.kind === 'adc' ? (
                   <AdcPanel
@@ -837,6 +838,8 @@ export default function PinoutTab({
                     id={selectedPeripheral.instance}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     family={family}
+                    chip={state.project.deviceName}
+                    flashKB={state.project.flashKB}
                     peripheral={selectedPeripheral}
                     pins={state.pins}
                     onPeripheral={onPeripheral}
@@ -885,6 +888,8 @@ export default function PinoutTab({
                   id={selection.id}
                   config={state.objectConfigs[selection.id]}
                   family={family}
+                  chip={state.project.deviceName}
+                  flashKB={state.project.flashKB}
                   onPeripheral={onPeripheral}
                 />
               ) : selection.id === 'RTC' ? (
