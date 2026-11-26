@@ -161,6 +161,36 @@ export default function FsmcSection({
   const addressWidth = String(params.addressWidth ?? (isLcd ? 'disable' : isNor ? '26' : '10'));
   const clockMode = String(params.clockMode ?? (isNor || isPsram ? 'burstRead' : 'disable'));
   const waitMode = String(params.waitMode ?? 'disable');
+  const lcdRegisterSelect = String(params.lcdRegisterSelect ?? 'disable');
+  const addressBits = addressWidth === 'disable' ? 0 : Number(addressWidth);
+  const dataLocked = isLcd && lcdRegisterSelect === 'disable';
+  const dataChoices = isLcd
+    ? dataLocked ? [{ value: '16', label: '16 bits' }] : [{ value: '8', label: '8 bits' }, { value: '16', label: '16 bits' }]
+    : [
+        { value: 'disable', label: 'Disable' },
+        { value: '8', label: '8 bits' },
+        ...(addressBits === 26 ? [] : [{ value: '16', label: '16 bits' }]),
+      ];
+  const clockChoices = isLcd || isSram
+    ? [{ value: 'disable', label: 'Disable' }]
+    : isNor
+      ? [{ value: 'disable', label: 'Disable' }, { value: 'burstRead', label: 'Burst Read' }]
+      : [
+          { value: 'disable', label: 'Disable' },
+          { value: 'burstRead', label: 'Burst Read' },
+          { value: 'burstWrite', label: 'Burst Write' },
+          { value: 'burstReadWrite', label: 'Burst Read Write' },
+        ];
+  const waitChoices = isLcd
+    ? [{ value: 'disable', label: 'Disable' }]
+    : isPsram || isNor
+      ? [{ value: 'disable', label: 'Disable' }, { value: 'async', label: 'Asynchronous' }]
+      : [
+          { value: 'disable', label: 'Disable' },
+          { value: 'async', label: 'Asynchronous' },
+          { value: 'sync', label: 'Synchronous' },
+          { value: 'asyncSync', label: 'Asynchronous Synchronous' },
+        ];
   const hasPinSignal = (signal: string) =>
     pins.some((pin) => pin.signal === native(signal) || pin.candidates.includes(native(signal)));
   const can16Bit = ['D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'D14', 'D15'].every((data) =>
@@ -267,7 +297,7 @@ export default function FsmcSection({
   }, [enabled, kind, params.dataWidth, id]);
 
   const fsmcPins = pins.filter((pin) => pin.signal?.startsWith(prefix));
-  const enableSelect = (key: string) => (
+  const enableSelect = (key: string, forceDisabled = false) => (
     <Dropdown
       value={params[key] ? 'enabled' : 'disabled'}
       options={ENABLE}
@@ -352,7 +382,7 @@ export default function FsmcSection({
                         ]
                   }
                   disabled={!enabled || isLcd}
-                  onChange={(value) => setValue('addressWidth', value)}
+                  onChange={(value) => onPeripheral(id, 'Enabled', { ...params, addressWidth: value, ...(value === '26' && String(params.dataWidth) === '16' ? { dataWidth: '8' } : {}) })}
                 />
               </div>
               {isLcd && (
@@ -360,7 +390,7 @@ export default function FsmcSection({
                   <span className="uart-label">LCD Register Select</span>
                   <Dropdown
                     value={String(params.lcdRegisterSelect)}
-                    options={addressOptions}
+                    options={[{ value: 'disable', label: 'Disable' }, ...addressOptions]}
                     disabled={!enabled}
                     onChange={(value) => setValue('lcdRegisterSelect', value)}
                   />
@@ -370,16 +400,8 @@ export default function FsmcSection({
                 <span className="uart-label">Data</span>
                 <Dropdown
                   value={String(params.dataWidth ?? (isNor ? 'disable' : '16'))}
-                  options={
-                    addressWidth === 'disable'
-                      ? [{ value: 'disable', label: 'Disable' }]
-                      : [
-                          { value: 'disable', label: 'Disable' },
-                          { value: '8', label: '8 bits' },
-                          ...(can16Bit ? [{ value: '16', label: '16 bits' }] : []),
-                        ]
-                  }
-                  disabled={!enabled}
+                  options={dataChoices}
+                  disabled={!enabled || dataLocked}
                   onChange={(value) => setValue('dataWidth', value)}
                 />
               </div>
@@ -387,29 +409,20 @@ export default function FsmcSection({
                 <>
                   <div className="watchdog-row">
                     <span className="uart-label">Data/Address</span>
-                    {enableSelect('dataAddressMux')}
+                    {enableSelect('dataAddressMux', !isLcd)}
                   </div>
                   <div className="watchdog-row">
                     <span className="uart-label">Address valid</span>
-                    {enableSelect('addressValid')}
+                    {enableSelect('addressValid', isSram)}
                   </div>
                 </>
               )}
               <div className="watchdog-row">
                 <span className="uart-label">Clock</span>
                 <Dropdown
-                  value={isLcd || isSram ? 'disable' : clockMode}
-                  options={
-                    addressWidth === 'disable' || isLcd || isSram
-                      ? [{ value: 'disable', label: 'Disable' }]
-                      : [
-                          { value: 'disable', label: 'Disable' },
-                          { value: 'burstRead', label: 'Burst Read' },
-                          { value: 'burstWrite', label: 'Burst Write' },
-                          { value: 'burstReadWrite', label: 'Burst Read Write' },
-                        ]
-                  }
-                  disabled={!enabled}
+                  value={clockMode}
+                  options={clockChoices}
+                  disabled={!enabled || isLcd || isSram}
                   onChange={(value) => setValue('clockMode', value)}
                 />
               </div>
@@ -417,23 +430,14 @@ export default function FsmcSection({
                 <span className="uart-label">Wait</span>
                 <Dropdown
                   value={waitMode}
-                  options={
-                    addressWidth === 'disable'
-                      ? [{ value: 'disable', label: 'Disable' }]
-                      : [
-                          { value: 'disable', label: 'Disable' },
-                          { value: 'async', label: 'Asynchronous' },
-                          { value: 'sync', label: 'Synchronous' },
-                          { value: 'asyncSync', label: 'Asynchronous Synchronous' },
-                        ]
-                  }
-                  disabled={!enabled}
+                  options={waitChoices}
+                  disabled={!enabled || isLcd}
                   onChange={(value) => setValue('waitMode', value)}
                 />
               </div>
               <div className="watchdog-row">
                 <span className="uart-label">Byte enable</span>
-                {enableSelect('byteEnable')}
+                {enableSelect('byteEnable', true)}
               </div>
             </>
           )}
