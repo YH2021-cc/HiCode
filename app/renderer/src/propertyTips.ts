@@ -1,4 +1,9 @@
 const EXPLICIT: Record<string, string> = {
+  'Clock transition on which the bit capture is made': '选择 SDIO_CK 的采样边沿：上升沿或下降沿',
+  'SDIO Clock divider bypass': '旁路 SDIOCLK 分频器，使 SDIO_CK 直接使用 SDIOCLK',
+  'SDIO Clock output enable when the bus is idle': '总线空闲时是否继续输出 SDIO_CK；关闭可降低功耗',
+  'SDIO hardware flow control': '启用 SDIO 硬件流控，使用方向/中断信号协调数据传输',
+  'SDIOCLK clock divide factor': 'SDIOCLK 分频系数：SDIO_CK = SDIOCLK / (2 + 分频值)',
   'Generate Delay Files': '生成 mg_delay.h / mg_delay.c，提供 MG_DelayUs / MG_DelayMs',
   Mode: '选择外设工作模式；不同模式会改变可用参数和引脚功能',
   'Clock Prescaler': 'ADC 时钟分频：ADC 时钟 = PCLK2 / 分频值，越低越稳但转换越慢',

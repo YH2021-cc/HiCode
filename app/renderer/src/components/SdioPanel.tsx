@@ -242,8 +242,12 @@ export default function SdioPanel({
           value={mode}
           disabled={busy}
           options={[
-            { value: 'Disabled', label: 'Disable' },
-            ...SD_MODES.map((value) => ({ value, label: value })),
+            { value: 'Disabled', label: 'Disable', description: '关闭 SDIO 控制器' },
+            { value: 'SD 1 bit', label: 'SD 1 bit', description: 'SD 卡 1 位总线模式' },
+            { value: 'SD 4 bits Wide bus', label: 'SD 4 bits Wide bus', description: 'SD 卡 4 位宽总线模式' },
+            { value: 'MMC 1 bit', label: 'MMC 1 bit', description: 'MMC 1 位总线模式' },
+            { value: 'MMC 4 bits Wide bus', label: 'MMC 4 bits Wide bus', description: 'MMC 4 位宽总线模式' },
+            { value: 'MMC 8 bits Wide bus', label: 'MMC 8 bits Wide bus', description: 'MMC 8 位宽总线模式' },
           ]}
           onChange={setMode}
         />
