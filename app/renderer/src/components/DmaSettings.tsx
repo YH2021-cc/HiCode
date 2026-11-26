@@ -7,6 +7,8 @@ interface Props {
   family?: string;
   busy?: boolean;
   fixedWord?: boolean;
+  hideInterrupts?: boolean;
+  showPriority?: boolean;
   onChange: (patch: Partial<DmaRow>) => void;
 }
 
@@ -23,7 +25,7 @@ const BURSTS = [
   { value: 'inc16', label: '16 Beats' },
 ];
 
-export default function DmaSettings({ row, family, busy, fixedWord, onChange }: Props) {
+export default function DmaSettings({ row, family, busy, fixedWord, hideInterrupts, showPriority = true, onChange }: Props) {
   const isF1 = family?.startsWith('STM32F1') === true;
   return (
     <div className="dma-settings">
@@ -45,7 +47,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, onChange }: 
           <span />
         </div>
       )}
-      <div className="dma-settings-row">
+      {showPriority && <div className="dma-settings-row">
         <span>Priority</span>
         <div className="dma-span2">
           <Dropdown
@@ -55,7 +57,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, onChange }: 
             onChange={(priority) => onChange({ priority })}
           />
         </div>
-      </div>
+      </div>}
       <div className="dma-settings-row">
         <span>Mode</span>
         <div className="dma-span2">
@@ -92,12 +94,12 @@ export default function DmaSettings({ row, family, busy, fixedWord, onChange }: 
           <Dropdown value={row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy} onChange={(memDataWidth) => onChange({ memDataWidth })} />
         </div>
       </div>
-      <div className="dma-settings-row dma-interrupts">
+      {!hideInterrupts && <div className="dma-settings-row dma-interrupts">
         <span>Interrupts</span>
         <label className="dma-check"><span>TC</span><input type="checkbox" checked={row.irqTc ?? false} disabled={busy} onChange={(e) => onChange({ irqTc: e.target.checked })} /></label>
         <label className="dma-check"><span>HT</span><input type="checkbox" checked={row.irqHt ?? false} disabled={busy} onChange={(e) => onChange({ irqHt: e.target.checked })} /></label>
         <label className="dma-check"><span>TE</span><input type="checkbox" checked={row.irqTe ?? false} disabled={busy} onChange={(e) => onChange({ irqTe: e.target.checked })} /></label>
-      </div>
+      </div>}
       {!isF1 && (
         <>
           <div className="dma-settings-row">

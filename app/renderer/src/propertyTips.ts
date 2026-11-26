@@ -256,7 +256,7 @@ export function propertyTip(text: string, context = ''): string {
   const stripped = clean.replace(/\s+\d+$/, '');
   if (EXPLICIT[stripped]) return EXPLICIT[stripped];
   for (const [pattern, tip] of RULES) if (pattern.test(clean)) return `${clean}：${tip}`;
-  return `${clean}：该属性用于配置当前外设，修改后会影响生成代码`;
+  return '';
 }
 
 const OPTION_EXPLICIT: Record<string, string> = {

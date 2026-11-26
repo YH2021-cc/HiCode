@@ -28,6 +28,7 @@ interface Props {
     },
   ) => void;
   onLabel: (pin: string, label: string) => void;
+  onAssignMany?: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
   onConfig: (
     instance: string,
     patch: {
@@ -163,6 +164,7 @@ export default function UartConfig({
   onConfig,
   onPinConfig,
   onLabel,
+  onAssignMany,
 }: Props) {
   const [tab, setTab] = useState<Tab>('params');
   const [baud, setBaud] = useState(String(peripheral.params.baudRate ?? 115200));
@@ -339,7 +341,17 @@ export default function UartConfig({
             { value: '', label: 'Disable' },
             ...peripheral.modes.map((item) => ({ value: item, label: item })),
           ]}
-          onChange={(value) => onPeripheral(peripheral.instance, value || null)}
+          onChange={async (value) => {
+            if (!value && onAssignMany) {
+              const stale = pins
+                .filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`))
+                .map((pin) => ({ pin: pin.name, signal: null }));
+              if (stale.length > 0) {
+                try { await onAssignMany(stale); } catch { /* ignore pin cleanup failure; backend still removes the peripheral */ }
+              }
+            }
+            await onPeripheral(peripheral.instance, value || null);
+          }}
         />
       </div>
 

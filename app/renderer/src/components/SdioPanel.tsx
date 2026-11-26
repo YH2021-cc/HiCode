@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { DMA_DEFAULTS, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
+import { DMA_DEFAULTS, DMA_PRIORITIES, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaSettings from './DmaSettings';
 import Dropdown from './Dropdown';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
@@ -127,6 +127,7 @@ export default function SdioPanel({
   );
   const dmaRows = peripheral.dma ?? [];
   const selectedRow = dmaRows[selectedDma];
+  const canAddDma = dmaRows.length === 0;
   const addDma = () => {
     const spec = requestsForInstance(peripheral.instance, family).find(
       (item) => !dmaRows.some((row) => row.request === item.request),
@@ -363,7 +364,18 @@ export default function SdioPanel({
                 <span className="dma-cell">{row.stream}</span>
                 {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
-                <span className="dma-cell">{row.priority}</span>
+                <span className="dma-cell">
+                  <Dropdown
+                    size="sm"
+                    value={row.priority}
+                    options={DMA_PRIORITIES}
+                    disabled={busy || !enabled}
+                    onChange={(priority) => {
+                      const dma = dmaRows.map((item, i) => i === index ? { ...item, priority } : item);
+                      void onConfig(peripheral.instance, { dma });
+                    }}
+                  />
+                </span>
                 <button
                   className="icon-btn"
                   onClick={() =>
@@ -375,9 +387,9 @@ export default function SdioPanel({
               </div>
             ))}
           </div>
-          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} fixedWord onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
+          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} fixedWord showPriority={false} hideInterrupts onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
           <div className="form-actions">
-            <button className="btn" disabled={busy || !enabled} onClick={addDma}>
+            <button className="btn" disabled={busy || !enabled || !canAddDma} onClick={addDma}>
               Add
             </button>
           </div>

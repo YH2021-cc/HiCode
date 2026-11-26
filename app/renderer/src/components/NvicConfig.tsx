@@ -82,6 +82,8 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     if (/^TIM[18]_.*UP/.test(irq)) return `${instance} update interrupt`;
     if (/^TIM[18]_.*TRG_COM/.test(irq)) return `${instance} trigger and commutation interrupts`;
     if (/^TIM[18]_CC_IRQn$/.test(irq)) return `${instance} capture compare interrupt`;
+    if (/^DMA2_Channel4_5_IRQn$/.test(irq)) return 'DMA2 channel4 and channel5 global interrupts';
+    if (/^DMA\d+_(Stream|Channel)\d+_IRQn$/.test(irq)) return `${irq.replace('_IRQn', '')} global interrupt`;
     if (/^DMA\d+_Channel\d+_IRQn$/.test(irq)) return `${instance} global interrupt`;
     return `${instance} global interrupt`;
   };
@@ -257,7 +259,18 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
       }
     }
     result.push(...map.values());
-    return result;
+    const unique = new Map<string, Row>();
+    for (const row of result) {
+      const existing = unique.get(row.irq);
+      if (!existing) {
+        unique.set(row.irq, row);
+      } else {
+        existing.enabled = existing.enabled || row.enabled;
+        existing.owners.push(...row.owners);
+        if (row.name.includes('global') && !existing.name.includes('global')) existing.name = row.name;
+      }
+    }
+    return [...unique.values()];
   }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins, state.sys.systick]);
 
   const filtered = rows.filter((row) => {
