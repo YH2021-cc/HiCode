@@ -41,6 +41,7 @@ void MG_SDIO_Init(void)
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SDIO, ENABLE);
 {% endif %}
     SDIO_DeInit();
+    SDIO_SetPowerState(SDIO_PowerState_ON);
     SDIO_StructInit(&sdio);
     sdio.SDIO_ClockEdge = {% if s.params.clockEdge == 'falling' %}SDIO_ClockEdge_Falling{% else %}SDIO_ClockEdge_Rising{% endif %};
     sdio.SDIO_ClockBypass = {% if s.params.clockBypass %}SDIO_ClockBypass_Enable{% else %}SDIO_ClockBypass_Disable{% endif %};

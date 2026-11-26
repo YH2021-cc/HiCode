@@ -61,6 +61,12 @@ export default function SdioPanel({
     setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
   };
   const sdioPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
+  const availableSdioSignals = new Set(
+    pins.flatMap((pin) => [...(pin.signal ? [pin.signal] : []), ...pin.candidates]),
+  );
+  const supports8Bit = ['SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7'].every((signal) =>
+    availableSdioSignals.has(signal),
+  );
   const dmaRows = peripheral.dma ?? [];
   const selectedRow = dmaRows[selectedDma];
   const addDma = () => {
@@ -181,7 +187,7 @@ export default function SdioPanel({
               options={[
                 { value: '1', label: '1 Bit' },
                 { value: '4', label: '4 Bits' },
-                ...(family?.startsWith('STM32F1') ? [] : [{ value: '8', label: '8 Bits' }]),
+                ...(supports8Bit ? [{ value: '8', label: '8 Bits' }] : []),
               ]}
               disabled={!enabled}
               onChange={(value) => setValue('busWidth', value)}

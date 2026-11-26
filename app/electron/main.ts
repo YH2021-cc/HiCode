@@ -2352,6 +2352,9 @@ app.whenReady().then(async () => {
       if (!project.peripherals) project.peripherals = {};
       if (payload.mode === null) {
         delete project.peripherals[payload.instance];
+        for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
+          if (pinCfg.signal?.startsWith(`${payload.instance}_`)) delete project.pins?.[pinName];
+        }
       } else {
         const existing = project.peripherals[payload.instance];
         project.peripherals[payload.instance] = {
