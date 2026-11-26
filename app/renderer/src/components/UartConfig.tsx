@@ -316,6 +316,7 @@ export default function UartConfig({
   }, [selectedDma, tab]);
 
   useEffect(() => {
+    if (!active) return;
     const normalized = peripheral.dma
       .filter((row) => streamOptions(row.request).length > 0)
       .map((row) => {
@@ -329,6 +330,7 @@ export default function UartConfig({
   }, [peripheral.dma]);
 
   useEffect(() => {
+    if (!active) return;
     const missing = irqRows.some((row) => !peripheral.irqs.some((entry) => (row.source ? entry.source === row.source : entry.irq === row.irq)));
     if (missing) onConfig(peripheral.instance, { irqs: irqRows });
   }, [peripheral.irqs, peripheral.dma]);
