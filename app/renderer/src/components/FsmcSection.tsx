@@ -183,14 +183,10 @@ export default function FsmcSection({
         ];
   const waitChoices = isLcd
     ? [{ value: 'disable', label: 'Disable' }]
-    : isPsram || isNor
-      ? [{ value: 'disable', label: 'Disable' }, { value: 'async', label: 'Asynchronous' }]
-      : [
-          { value: 'disable', label: 'Disable' },
-          { value: 'async', label: 'Asynchronous' },
-          { value: 'sync', label: 'Synchronous' },
-          { value: 'asyncSync', label: 'Asynchronous Synchronous' },
-        ];
+    : [
+        { value: 'disable', label: 'Disable' },
+        { value: 'async', label: 'Asynchronous' },
+      ];
   const hasPinSignal = (signal: string) =>
     pins.some((pin) => pin.signal === native(signal) || pin.candidates.includes(native(signal)));
   const can16Bit = ['D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'D14', 'D15'].every((data) =>
