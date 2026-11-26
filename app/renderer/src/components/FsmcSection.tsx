@@ -301,7 +301,7 @@ export default function FsmcSection({
     <Dropdown
       value={params[key] ? 'enabled' : 'disabled'}
       options={ENABLE}
-      disabled={!enabled}
+      disabled={!enabled || forceDisabled}
       onChange={(value) => setValue(key, value === 'enabled')}
     />
   );
@@ -423,7 +423,7 @@ export default function FsmcSection({
                 <Dropdown
                   value={clockMode}
                   options={clockChoices}
-                  disabled={!enabled || isLcd || isSram}
+                  disabled={!enabled || isLcd || isSram || addressBits === 0}
                   onChange={(value) => setValue('clockMode', value)}
                 />
               </div>
@@ -432,7 +432,7 @@ export default function FsmcSection({
                 <Dropdown
                   value={waitMode}
                   options={waitChoices}
-                  disabled={!enabled || isLcd}
+                  disabled={!enabled || isLcd || addressBits === 0}
                   onChange={(value) => setValue('waitMode', value)}
                 />
               </div>
