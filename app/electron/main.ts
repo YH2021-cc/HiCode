@@ -2350,7 +2350,7 @@ app.whenReady().then(async () => {
       const { project } = requireContext();
       const backup = structuredClone(project);
       if (!project.peripherals) project.peripherals = {};
-      if (payload.mode === null) {
+      if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
         delete project.peripherals[payload.instance];
         for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
           if (pinCfg.signal?.startsWith(`${payload.instance}_`)) delete project.pins?.[pinName];

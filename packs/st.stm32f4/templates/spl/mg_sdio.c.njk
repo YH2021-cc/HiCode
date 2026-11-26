@@ -89,6 +89,7 @@ void MG_SDIO_Init(void)
     dma.DMA_Channel = DMA_Channel_{{ row.channel or 4 }};
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    DMA_FlowControllerConfig({{ row.stream|replace(' ', '_') }}, DMA_FlowCtrl_Peripheral);
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
 {% endfor %}
     SDIO_DMACmd(ENABLE);

@@ -127,7 +127,8 @@ export default function SdioPanel({
   );
   const dmaRows = peripheral.dma ?? [];
   const selectedRow = dmaRows[selectedDma];
-  const canAddDma = dmaRows.length === 0;
+  const maxDmaRows = family?.startsWith('STM32F1') ? 1 : 2;
+  const canAddDma = dmaRows.length < maxDmaRows;
   const addDma = () => {
     const spec = requestsForInstance(peripheral.instance, family).find(
       (item) => !dmaRows.some((row) => row.request === item.request),
@@ -363,7 +364,20 @@ export default function SdioPanel({
                 <span className="dma-cell">{row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
                 {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
-                <span className="dma-cell">{directionLabel(row.direction)}</span>
+                <span className="dma-cell">
+                  {family?.startsWith('STM32F1') ? (
+                    <Dropdown
+                      size="sm"
+                      value={row.direction}
+                      options={[{ value: 'p2m', label: 'Peripheral To Memory' }, { value: 'm2p', label: 'Memory To Peripheral' }]}
+                      disabled={busy || !enabled}
+                      onChange={(direction) => {
+                        const dma = dmaRows.map((item, i) => i === index ? { ...item, direction } : item);
+                        void onConfig(peripheral.instance, { dma });
+                      }}
+                    />
+                  ) : directionLabel(row.direction)}
+                </span>
                 <span className="dma-cell">
                   <Dropdown
                     size="sm"
