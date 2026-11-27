@@ -318,8 +318,7 @@ export default function I2cPanel({
               onChange={(value) => setValue('addressingMode', value)}
             />
           </div>
-          {!isF1 && (
-            <div className="watchdog-row">
+          <div className="watchdog-row">
               <span className="uart-label">Dual Address Acknowledged</span>
               <Dropdown
                 value={params.dualAddress ? 'enabled' : 'disabled'}
@@ -331,7 +330,6 @@ export default function I2cPanel({
                 onChange={(value) => setValue('dualAddress', value === 'enabled')}
               />
             </div>
-          )}
           <div className="watchdog-row">
             <span className="uart-label">Primary slave address</span>
             <div className="uart-control">
@@ -351,7 +349,7 @@ export default function I2cPanel({
               />
             </div>
           </div>
-          {!isF1 && params.dualAddress && (
+          {params.dualAddress && (
             <div className="watchdog-row">
               <span className="uart-label">Secondary slave address</span>
               <div className="uart-control">
