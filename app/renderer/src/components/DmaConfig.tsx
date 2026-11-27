@@ -96,7 +96,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
           peripheral.active &&
           ['serial', 'adc', 'dac', 'tim', 'spi', 'i2c', 'sdio'].includes(peripheral.kind),
       )
-      .flatMap((peripheral) => requestsForInstance(peripheral.instance, family))
+      .flatMap((peripheral) => requestsForInstance(peripheral.instance, family, peripheral.dmaControllers))
       .filter(
         (spec) =>
           !used.has(spec.request) &&

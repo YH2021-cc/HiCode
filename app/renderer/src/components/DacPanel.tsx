@@ -250,7 +250,7 @@ export default function DacPanel({
 
   useEffect(() => {
     if (!family?.startsWith('STM32F1')) return;
-    const specs = requestsForInstance('DAC', family);
+    const specs = requestsForInstance('DAC', family, peripheral.dmaControllers);
     const normalized = peripheral.dma.map((row) => {
       const spec = specs.find((item) => item.request === row.request);
       if (!spec || spec.streams.includes(row.stream)) return row;
@@ -269,7 +269,7 @@ export default function DacPanel({
       setSelectedDma(peripheral.dma[0]!.request);
     }
   }, [peripheral.dma.length, selectedDmaRow]);
-  const dmaSpec = requestsForInstance('DAC', family).find(
+  const dmaSpec = requestsForInstance('DAC', family, peripheral.dmaControllers).find(
     (spec) => !peripheral.dma.some((row) => row.request === spec.request),
   );
 

@@ -116,6 +116,7 @@ export interface GuiPeripheral {
   constants: { name: string; value: string }[];
   nvic: { enabled: boolean; preempt: number; sub: number };
   dma: DmaRow[];
+  dmaControllers: string[];
   irqs: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
 }
 

@@ -160,7 +160,7 @@ export default function I2cPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const dmaSpec = requestsForInstance(peripheral.instance, family).find(
+  const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
     (spec) => !peripheral.dma.some((row) => row.request === spec.request),
   );
 
@@ -489,7 +489,7 @@ export default function I2cPanel({
                 <Dropdown
                   value={row.stream}
                   options={
-                    (requestsForInstance(peripheral.instance, family).find(
+                    (requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
                       (spec) => spec.request === row.request,
                     )?.streams ?? [row.stream]).map((stream) => ({
                       value: stream,

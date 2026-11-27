@@ -681,6 +681,13 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         !(isF1 && entry.irq.startsWith('DMA') && !entry.irq.includes('Channel')),
     );
 
+    const flashKB = Math.round(resolved.device.memory.flash / 1024);
+    const dmaControllers = !isF1
+      ? ['DMA1', 'DMA2']
+      : resolved.device.id.includes('F105') || resolved.device.id.includes('F107') || flashKB >= 256
+        ? ['DMA1', 'DMA2']
+        : ['DMA1'];
+
     peripherals.push({
       instance: dev.instance,
       category: CATEGORY[kind] ?? 'System Core',
@@ -702,6 +709,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       constants: cfg?.constants ?? [],
       nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
       dma: dmaRows,
+      dmaControllers,
       irqs: irqRows,
     });
   }

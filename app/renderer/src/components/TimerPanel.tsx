@@ -265,7 +265,7 @@ export default function TimerPanel({
       setValue('updateInterrupt', patch.enabled);
     }
   };
-  const dmaRequests = requestsForInstance(id, family);
+  const dmaRequests = requestsForInstance(id, family, peripheral?.dmaControllers);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
     const channelMatch = /^TIM\d+_CH(\d)$/.exec(spec.request);
     if (channelMatch) {

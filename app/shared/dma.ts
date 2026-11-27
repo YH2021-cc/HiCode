@@ -366,9 +366,15 @@ export const F1_REQUESTS: DmaRequestSpec[] = [
   { request: 'SDIO_TX', instance: 'SDIO', direction: 'm2p', channel: 4, streams: ['DMA2 Channel4'] },
 ];
 
-export const requestsForInstance = (instance: string, family = 'STM32F4') =>
+export const requestsForInstance = (
+  instance: string,
+  family = 'STM32F4',
+  controllers?: string[],
+) =>
   (family.startsWith('STM32F1') ? F1_REQUESTS : REQUESTS).filter(
-    (item) => item.instance === instance,
+    (item) =>
+      item.instance === instance &&
+      (!controllers || controllers.some((controller) => item.streams.some((stream) => stream.startsWith(controller)))),
   );
 
 export const directionLabel = (direction: string) =>

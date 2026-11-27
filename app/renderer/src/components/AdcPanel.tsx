@@ -334,7 +334,7 @@ export default function AdcPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, channels.map((item) => item.channel).join(',')]);
 
-  const dmaSpec = requestsForInstance(peripheral.instance, family)[0];
+  const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers)[0];
   const addDma = () => {
     if (!dmaSpec) return;
     const used = new Set(peripheral.dma.map((row) => row.stream));

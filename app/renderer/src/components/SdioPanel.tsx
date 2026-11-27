@@ -130,7 +130,7 @@ export default function SdioPanel({
   const maxDmaRows = family?.startsWith('STM32F1') ? 1 : 2;
   const canAddDma = dmaRows.length < maxDmaRows;
   const addDma = () => {
-    const spec = requestsForInstance(peripheral.instance, family).find(
+    const spec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
       (item) => !dmaRows.some((row) => row.request === item.request),
     );
     if (!spec) return;
