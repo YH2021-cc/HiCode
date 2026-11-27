@@ -646,6 +646,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       .filter((p) => p.signal.startsWith(`${dev.instance}_`))
       .map((p) => p.name);
     const isF1 = resolved.device.family.startsWith('STM32F1');
+    if (isF1 && /^USB/.test(dev.instance)) continue;
     const dmaRows = (cfg?.dma ?? []).map((row) => {
       if (!isF1) return row;
       const spec = requestsForInstance(dev.instance, 'STM32F1').find(
@@ -655,27 +656,32 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         ? { ...row, stream: spec.streams[0]! }
         : row;
     });
+    const modelName = resolved.device.id.split('/')[1] ?? '';
+    let deviceIrqs = dev.irq && dev.irq.length > 0 ? [...dev.irq] : [`${dev.instance}_IRQn`];
+    if (isF1 && (dev.instance === 'CAN1' || dev.instance === 'CAN2')) {
+      const n = dev.instance.slice(-1);
+      deviceIrqs = [`CAN${n}_TX_IRQn`, `CAN${n}_RX0_IRQn`, `CAN${n}_RX1_IRQn`, `CAN${n}_SCE_IRQn`];
+    }
+    if (isF1 && dev.instance === 'ADC1' && modelName.startsWith('STM32F100')) {
+      deviceIrqs = ['ADC1_IRQn'];
+    }
     const irqRows = (
       cfg?.irqs ??
       (cfg?.nvic
-        ? [
-            {
-              name: `${dev.instance} global interrupt`,
-              irq: dev.irq?.[0] ?? `${dev.instance}_IRQn`,
-              enabled: cfg.nvic.enabled,
-              preempt: cfg.nvic.preempt,
-              sub: cfg.nvic.sub,
-            },
-          ]
-        : [
-            {
-              name: `${dev.instance} global interrupt`,
-              irq: dev.irq?.[0] ?? `${dev.instance}_IRQn`,
-              enabled: false,
-              preempt: 0,
-              sub: 0,
-            },
-          ])
+        ? deviceIrqs.map((irq, index) => ({
+            name: index === 0 ? `${dev.instance} global interrupt` : `${dev.instance} ${irq}`,
+            irq,
+            enabled: cfg.nvic?.enabled ?? false,
+            preempt: cfg.nvic?.preempt ?? 0,
+            sub: cfg.nvic?.sub ?? 0,
+          }))
+        : deviceIrqs.map((irq, index) => ({
+            name: index === 0 ? `${dev.instance} global interrupt` : `${dev.instance} ${irq}`,
+            irq,
+            enabled: false,
+            preempt: 0,
+            sub: 0,
+          })))
     ).filter(
       (entry) =>
         !(isF1 && entry.irq.startsWith('DMA') && !entry.irq.includes('Channel')),
