@@ -521,7 +521,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       })(),
       dmaIrqEnabled: Boolean(dmaIrq),
       dmaIrqHandler: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQHandler') : '',
-      dmaIrqFlag: dmaStream.startsWith('DMA1') ? `DMA1_IT_TC${dmaChannel}` : `DMA_IT_TCIF${dmaChannel}`,
+      dmaIrqFlag: (() => { const m = dmaStream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
       dma: Array.isArray(cfg?.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -770,7 +770,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
       dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
-      dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const n = Number(stream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0); return stream.startsWith('DMA1') ? `DMA1_IT_TC${n}` : `DMA_IT_TCIF${n}`; })(),
+      dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const m = stream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
     }));
 
   const cans: CanModel[] = Object.entries(r.file.peripherals ?? {})
