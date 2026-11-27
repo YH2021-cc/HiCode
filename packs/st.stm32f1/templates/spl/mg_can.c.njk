@@ -21,6 +21,10 @@ void MG_{{ c.instance }}_Init(void)
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
 {% endif %}
 {% endfor %}
+{% if c.remap %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+    GPIO_PinRemapConfig({{ c.remap }}, ENABLE);
+{% endif %}
 {% for p in c.pins %}
 {% if family == 'STM32F1' %}
     gpio.GPIO_Pin = {{ p.pinMacro }};

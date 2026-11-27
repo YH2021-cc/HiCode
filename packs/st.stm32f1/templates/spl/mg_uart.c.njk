@@ -21,6 +21,10 @@ void MG_{{ u.funcPrefix }}_Init(void)
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
 {%- endfor %}
     {{ u.rccFunction }}({{ u.rccMacro }}, ENABLE);
+{%- if u.remap %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+    GPIO_PinRemapConfig({{ u.remap }}, ENABLE);
+{%- endif %}
 
 {%- for p in u.pins %}
     gpio.GPIO_Pin   = {{ p.pinMacro }};

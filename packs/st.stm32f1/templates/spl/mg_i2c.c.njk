@@ -34,6 +34,10 @@ void MG_{{ i.instance }}_Init(void)
 {% endfor %}
 {% endif %}
 {% endfor %}
+{% if i.remap %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+    GPIO_PinRemapConfig({{ i.remap }}, ENABLE);
+{% endif %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ i.instance }}, ENABLE);
     I2C_DeInit({{ i.instance }});
     I2C_StructInit(&i2c);

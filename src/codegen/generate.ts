@@ -485,6 +485,24 @@ export function buildModel(r: ResolvedProject): CodegenModel {
   const led =
     gpio.find((g) => !g.input && g.label?.toLowerCase().includes('led')) ?? gpio.find((g) => !g.input);
 
+const f1RemapFor = (instance: string, pinNames: string[]): string => {
+  const has = (name: string) => pinNames.includes(name);
+  if (instance === 'USART1' && has('PB6') && has('PB7')) return 'GPIO_Remap_USART1';
+  if (instance === 'USART2' && has('PD5') && has('PD6')) return 'GPIO_Remap_USART2';
+  if (instance === 'USART3') {
+    if (has('PD8') && has('PD9')) return 'GPIO_FullRemap_USART3';
+    if (has('PC10') && has('PC11')) return 'GPIO_PartialRemap_USART3';
+  }
+  if (instance === 'SPI1' && has('PB3') && has('PB4') && has('PB5')) return 'GPIO_Remap_SPI1';
+  if (instance === 'SPI3' && has('PC10') && has('PC11') && has('PC12')) return 'GPIO_Remap_SPI3';
+  if (instance === 'I2C1' && has('PB8') && has('PB9')) return 'GPIO_Remap_I2C1';
+  if (instance === 'CAN' || instance === 'CAN1') {
+    if (has('PB8') && has('PB9')) return instance === 'CAN' ? 'GPIO_Remap1_CAN1' : 'GPIO_Remap1_CAN1';
+    if (has('PD0') && has('PD1')) return instance === 'CAN' ? 'GPIO_Remap2_CAN1' : 'GPIO_Remap2_CAN1';
+  }
+  return '';
+};
+
   const uarts = r.uarts.map((u) => {
     const cfg = r.file.peripherals?.[u.instance];
     const dmaIrq = cfg?.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
@@ -492,6 +510,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     const dmaChannel = Number(dmaStream.split(' ')[1]?.replace(/Channel|Stream/, '') ?? 0);
     return {
       ...buildUart(u),
+      remap: f1RemapFor(u.instance, r.pins.filter((pin) => pin.signal.startsWith(`${u.instance}_`)).map((pin) => pin.name)),
       irqGroups: (() => {
         const map: Record<string, { register: string; mask: string }> = {
           USART_IT_RXNE: { register: 'CR1', mask: 'USART_CR1_RXNEIE' },
@@ -677,6 +696,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => ({
       instance,
       params: cfg.params ?? {},
+      remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name)),
       ports: [...new Set(r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.port))],
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
@@ -728,6 +748,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => ({
       instance,
       params: cfg.params ?? {},
+      remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name)),
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
         .map((pin) => ({
@@ -811,6 +832,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       const canSourceRows = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
       return {
         instance: instance === 'CAN' ? 'CAN1' : instance,
+        remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name)),
         params,
         ports: [...new Set(r.pins.filter((pin) => /^CAN\d*_/.test(pin.signal)).map((pin) => pin.port))],
         irqSources: canSourceRows,
