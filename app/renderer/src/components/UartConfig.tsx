@@ -173,6 +173,10 @@ export default function UartConfig({
   const mode = peripheral.mode ?? '';
   const modeParamKeys = MODE_PARAM_KEYS[mode] ?? [];
   const active = Boolean(mode);
+  const uart45 = /^UART[45]$/.test(peripheral.instance);
+  const modeChoices = (peripheral.modes.length > 0 ? peripheral.modes : ['Asynchronous']).filter(
+    (item) => !uart45 || !['SmartCard', 'Single Wire (Half-Duplex)', 'Multiplexed'].includes(item),
+  );
   const params = peripheral.params;
 
   useEffect(() => {
@@ -365,7 +369,7 @@ export default function UartConfig({
         <Dropdown
           value={mode || (peripheral.modes[0] ?? 'Asynchronous')}
           disabled={busy || !active}
-          options={(peripheral.modes.length > 0 ? peripheral.modes : ['Asynchronous']).map((item) => ({
+          options={modeChoices.map((item) => ({
             value: item,
             label: item,
           }))}
@@ -373,7 +377,7 @@ export default function UartConfig({
         />
       </div>
 
-      <div className="uart-mode-row">
+      {!uart45 && <div className="uart-mode-row">
         <label className="uart-label">Hardware Flow Control (RS232)</label>
         <Dropdown
           value={String(params.flowControl ?? 'none')}
@@ -384,7 +388,7 @@ export default function UartConfig({
           ]}
           onChange={(value) => setParam('flowControl', value)}
         />
-      </div>
+      </div>}
 
       <div className="uart-section-bar">Configuration</div>
 
