@@ -174,7 +174,23 @@ export default function TimerPanel({
     if (f1Family) return `${id}_${kind}_IRQn`;
     return `${id}_${kind}_TIM${n}_IRQn`;
   };
-  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : id + '_IRQn';
+  const sharedTimerIrq = (instance: string) => {
+    if (f100) {
+      if (instance === 'TIM15') return 'TIM1_BRK_TIM15_IRQn';
+      if (instance === 'TIM16') return 'TIM1_UP_TIM16_IRQn';
+      if (instance === 'TIM17') return 'TIM1_TRG_COM_TIM17_IRQn';
+    }
+    if (f1Xl) {
+      if (instance === 'TIM9') return 'TIM1_BRK_TIM9_IRQn';
+      if (instance === 'TIM10') return 'TIM1_UP_TIM10_IRQn';
+      if (instance === 'TIM11') return 'TIM1_TRG_COM_TIM11_IRQn';
+      if (instance === 'TIM12') return 'TIM8_BRK_TIM12_IRQn';
+      if (instance === 'TIM13') return 'TIM8_UP_TIM13_IRQn';
+      if (instance === 'TIM14') return 'TIM8_TRG_COM_TIM14_IRQn';
+    }
+    return `${instance}_IRQn`;
+  };
+  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerIrq(id);
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;

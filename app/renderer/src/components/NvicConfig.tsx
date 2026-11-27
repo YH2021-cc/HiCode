@@ -156,6 +156,22 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     const isF1 = state.project.family.startsWith('STM32F1');
     const f100 = isF1 && state.project.deviceName.startsWith('STM32F100');
     const f1Xl = isF1 && !f100 && state.project.flashKB > 512 && !/^STM32F10[57]/.test(state.project.deviceName);
+    const sharedTimerVector = (instance: string) => {
+      if (f100) {
+        if (instance === 'TIM15') return 'TIM1_BRK_TIM15_IRQn';
+        if (instance === 'TIM16') return 'TIM1_UP_TIM16_IRQn';
+        if (instance === 'TIM17') return 'TIM1_TRG_COM_TIM17_IRQn';
+      }
+      if (f1Xl) {
+        if (instance === 'TIM9') return 'TIM1_BRK_TIM9_IRQn';
+        if (instance === 'TIM10') return 'TIM1_UP_TIM10_IRQn';
+        if (instance === 'TIM11') return 'TIM1_TRG_COM_TIM11_IRQn';
+        if (instance === 'TIM12') return 'TIM8_BRK_TIM12_IRQn';
+        if (instance === 'TIM13') return 'TIM8_UP_TIM13_IRQn';
+        if (instance === 'TIM14') return 'TIM8_TRG_COM_TIM14_IRQn';
+      }
+      return `${instance}_IRQn`;
+    };
     const timerVector = (instance: string, kind: 'BRK' | 'UP' | 'TRG_COM') => {
       if (isF4) return `${instance}_${kind}_TIM${kind === 'BRK' ? (instance === 'TIM1' ? '9' : '12') : kind === 'UP' ? (instance === 'TIM1' ? '10' : '13') : (instance === 'TIM1' ? '11' : '14')}_IRQn`;
       if (f100 && instance === 'TIM1') return `${instance}_${kind}_TIM${kind === 'BRK' ? '15' : kind === 'UP' ? '16' : '17'}_IRQn`;
@@ -173,7 +189,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
             { name: `${instance} capture compare interrupt`, irq: `${instance}_CC_IRQn`, sources: ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'], update: false },
           ]
         : [
-            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : `${instance}_IRQn`, sources: ['TIM_IT_Update'], update: true },
+            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerVector(instance), sources: ['TIM_IT_Update'], update: true },
           ];
       const peripheral = state.peripherals.find((item) => item.instance === instance);
       for (const def of defs) {
