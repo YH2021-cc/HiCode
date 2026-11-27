@@ -1828,7 +1828,9 @@
       "bus": "APB2",
       "clockGate": "RCC_APB2Periph_TIM1",
       "irq": [
+        "TIM1_BRK_IRQn",
         "TIM1_UP_IRQn",
+        "TIM1_TRG_COM_IRQn",
         "TIM1_CC_IRQn"
       ]
     },

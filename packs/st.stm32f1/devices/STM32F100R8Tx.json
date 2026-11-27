@@ -1252,7 +1252,7 @@
       "bus": "APB2",
       "clockGate": "RCC_APB2Periph_ADC1",
       "irq": [
-        "ADC1_2_IRQn"
+        "ADC1_IRQn"
       ]
     },
     {
@@ -1339,7 +1339,9 @@
       "bus": "APB2",
       "clockGate": "RCC_APB2Periph_TIM1",
       "irq": [
-        "TIM1_UP_IRQn",
+        "TIM1_BRK_TIM15_IRQn",
+        "TIM1_UP_TIM16_IRQn",
+        "TIM1_TRG_COM_TIM17_IRQn",
         "TIM1_CC_IRQn"
       ]
     },
@@ -1380,7 +1382,7 @@
       "bus": "APB1",
       "clockGate": "RCC_APB1Periph_TIM6",
       "irq": [
-        "TIM6_IRQn"
+        "TIM6_DAC_IRQn"
       ]
     },
     {
@@ -1397,19 +1399,28 @@
       "instance": "TIM15",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_BRK_TIM15_IRQn"
+      ]
     },
     {
       "instance": "TIM16",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_UP_TIM16_IRQn"
+      ]
     },
     {
       "instance": "TIM17",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_TRG_COM_TIM17_IRQn"
+      ]
     },
     {
       "instance": "USART1",

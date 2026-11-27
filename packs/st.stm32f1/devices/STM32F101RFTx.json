@@ -1370,37 +1370,55 @@
       "instance": "TIM9",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_BRK_TIM9_IRQn"
+      ]
     },
     {
       "instance": "TIM10",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_UP_TIM10_IRQn"
+      ]
     },
     {
       "instance": "TIM11",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_TRG_COM_TIM11_IRQn"
+      ]
     },
     {
       "instance": "TIM12",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "TIM8_BRK_TIM12_IRQn"
+      ]
     },
     {
       "instance": "TIM13",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "TIM8_UP_TIM13_IRQn"
+      ]
     },
     {
       "instance": "TIM14",
       "ip": "spl-f1",
       "base": "0x40000000",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "TIM8_TRG_COM_TIM14_IRQn"
+      ]
     },
     {
       "instance": "UART4",
