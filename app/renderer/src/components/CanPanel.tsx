@@ -86,6 +86,9 @@ export default function CanPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const legacyCan = Boolean(family?.startsWith('STM32F1')) && peripheral.instance === 'CAN';
+  const can2 = peripheral.instance === 'CAN2';
+  const filterBankMin = can2 ? 14 : 0;
+  const filterBankMax = can2 ? 27 : 13;
   const canBase = peripheral.instance === 'CAN' ? 'CAN1' : peripheral.instance;
   const canIrqName = (kind: 'TX' | 'RX0' | 'RX1' | 'SCE') => {
     if (!legacyCan) return `${canBase}_${kind}_IRQn`;
@@ -118,7 +121,7 @@ export default function CanPanel({
       ? (params.filters as CanFilterRow[])
       : [
           {
-            bank: Number(params.filterBank ?? 0),
+            bank: can2 ? 14 : Number(params.filterBank ?? 0),
             mode: String(params.filterMode ?? 'mask'),
             scale: String(params.filterScale ?? '32'),
             id: Number(params.filterId ?? 0),
@@ -481,8 +484,8 @@ export default function CanPanel({
                                 onChange={(event) =>
                                   patchFilter(selectedFilter, {
                                     bank: Math.min(
-                                      family?.startsWith('STM32F1') ? 13 : 27,
-                                      Math.max(0, Number(event.target.value) || 0),
+                                      filterBankMax,
+                                      Math.max(filterBankMin, Number(event.target.value) || filterBankMin),
                                     ),
                                   })
                                 }
@@ -595,7 +598,7 @@ export default function CanPanel({
                   inputMode="numeric"
                   value={Number(params.can2StartBank)}
                   disabled={!enabled}
-                  onChange={(event) => setNumber('can2StartBank', event.target.value, 0, 27)}
+                  onChange={(event) => setNumber('can2StartBank', event.target.value, family?.startsWith('STM32F1') ? 14 : 0, 27)}
                 />
               </div>
             </div>
