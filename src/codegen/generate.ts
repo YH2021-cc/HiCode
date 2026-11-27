@@ -1031,11 +1031,27 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     throw new GenerateError('当前 F1 型号没有 DMA2，请把 DMA2 请求改为 DMA1 通道');
   }
 
+const f1TimerRemap = (instance: string, pinNames: string[]): string => {
+  const has = (name: string) => pinNames.includes(name);
+  if (instance === 'TIM2') {
+    if (has('PA15') && has('PB3') && has('PB10') && has('PB11')) return 'GPIO_FullRemap_TIM2';
+    if (has('PA15') && has('PB3')) return 'GPIO_PartialRemap1_TIM2';
+    if (has('PB10') && has('PB11')) return 'GPIO_PartialRemap2_TIM2';
+  }
+  if (instance === 'TIM3') {
+    if (has('PC6') && has('PC7') && has('PC8') && has('PC9')) return 'GPIO_FullRemap_TIM3';
+    if (has('PB4') && has('PB5')) return 'GPIO_PartialRemap_TIM3';
+  }
+  if (instance === 'TIM4' && has('PD12') && has('PD13') && has('PD14') && has('PD15')) return 'GPIO_Remap_TIM4';
+  return '';
+};
+
   const timers: TimerModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => /^TIM\d+$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => {
       const dev = r.device.peripherals.find((p) => p.instance === instance);
       const number = Number(instance.replace('TIM', ''));
+      const remap = f1TimerRemap(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name));
       const dacRemap = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
         r.device.memory.flash / 1024 >= 256 &&
         Boolean(r.file.peripherals?.DAC?.params?.tim67DacDmaRemap);
@@ -1086,6 +1102,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       const dmaIrqFlag = dmaMatch?.[2] === 'Stream' ? `DMA_IT_TCIF${dmaNumber}` : dmaMatch ? `${dmaMatch[1]}_IT_TC${dmaNumber}` : '';
       return {
         instance,
+        remap,
         ports: [...new Set(pins.map((pin) => pin.port))],
         bus: (dev?.bus === 'APB2' ? 'APB2' : 'APB1') as 'APB1' | 'APB2',
         afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
