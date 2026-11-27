@@ -82,7 +82,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     if (/^TIM[18]_.*UP/.test(irq)) return `${instance} update interrupt`;
     if (/^TIM[18]_.*TRG_COM/.test(irq)) return `${instance} trigger and commutation interrupts`;
     if (/^TIM[18]_CC_IRQn$/.test(irq)) return `${instance} capture compare interrupt`;
-    if (/^DMA2_Channel4_5_IRQn$/.test(irq)) return 'DMA2 channel4 and channel5 global interrupts';
+    if (/^DMA2_Channel[45](_5)?_IRQn$/.test(irq)) return 'DMA2 channel4 and channel5 global interrupts';
     if (/^DMA\d+_(Stream|Channel)\d+_IRQn$/.test(irq)) return `${irq.replace('_IRQn', '')} global interrupt`;
     if (/^DMA\d+_Channel\d+_IRQn$/.test(irq)) return `${instance} global interrupt`;
     return `${instance} global interrupt`;

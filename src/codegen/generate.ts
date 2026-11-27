@@ -520,7 +520,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         return rows;
       })(),
       dmaIrqEnabled: Boolean(dmaIrq),
-      dmaIrqHandler: dmaIrq ? String(dmaIrq.irq).replace('_IRQn', '_IRQHandler') : '',
+      dmaIrqHandler: dmaIrq
+        ? (String(dmaIrq.irq) === 'DMA2_Channel4_IRQn' || String(dmaIrq.irq) === 'DMA2_Channel5_IRQn'
+            ? 'DMA2_Channel4_5_IRQHandler'
+            : String(dmaIrq.irq).replace('_IRQn', '_IRQHandler'))
+        : '',
       dmaIrqFlag: (() => { const m = dmaStream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
       dma: Array.isArray(cfg?.dma)
         ? (cfg.dma as unknown[]).map((row) => {
@@ -769,7 +773,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
-      dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? String(irq.irq).replace('_IRQn', '_IRQHandler') : ''; })(),
+      dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? (String(irq.irq) === 'DMA2_Channel4_IRQn' || String(irq.irq) === 'DMA2_Channel5_IRQn' ? 'DMA2_Channel4_5_IRQHandler' : String(irq.irq).replace('_IRQn', '_IRQHandler')) : ''; })(),
       dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const m = stream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
     }));
 
