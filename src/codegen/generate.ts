@@ -305,6 +305,7 @@ export interface CodegenModel {
   pinLabels: { label: string; macro: string; pinMacro: string; portName: string }[];
   gpio: GpioModel[];
   gpioPorts: string[];
+  debugRemap?: string;
   exti: ExtiLineModel[];
   extiGroups: ExtiGroupModel[];
   led?: GpioModel;
@@ -430,6 +431,19 @@ export function buildModel(r: ResolvedProject): CodegenModel {
       '未配置标准库路径：请在工程文件 sdk.path 中填写，或设置环境变量 MGCODE_SDK_F4',
     );
   }
+
+  const debugPins = new Set(
+    r.pins
+      .filter((pin) => ['PA13', 'PA14', 'PA15', 'PB3', 'PB4'].includes(pin.name) && !pin.signal.startsWith('SYS_'))
+      .map((pin) => pin.name),
+  );
+  const debugRemap = r.device.family.startsWith('STM32F1')
+    ? debugPins.has('PA13') || debugPins.has('PA14')
+      ? 'GPIO_Remap_SWJ_Disable'
+      : debugPins.has('PA15') || debugPins.has('PB3') || debugPins.has('PB4')
+        ? 'GPIO_Remap_SWJ_JTAGDisable'
+        : ''
+    : '';
 
   const gpio: GpioModel[] = r.pins
     .filter((p) => p.signal.startsWith('GPIO_') && !p.extiMode)
@@ -1500,6 +1514,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     },
     gpio,
     gpioPorts: [...new Set(gpio.map((p) => p.port))],
+    debugRemap,
     exti,
     extiGroups,
     led,
