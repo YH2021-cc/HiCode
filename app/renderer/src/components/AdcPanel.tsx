@@ -218,6 +218,31 @@ export default function AdcPanel({
     { length: conversionCount },
     (_, index) => rawChannels[index] ?? { channel: String(index), samplingTime: '3' },
   );
+  const availableExternalChannels = Array.from(
+    new Set(
+      pins.flatMap((pin) =>
+        pin.candidates
+          .filter((signal) => signal.startsWith(`${peripheral.instance}_IN`))
+          .map((signal) => signal.slice(`${peripheral.instance}_IN`.length))
+          .filter((channel) => /^\d+$/.test(channel)),
+      ),
+    ),
+  ).sort((a, b) => Number(a) - Number(b));
+  const channelOptions = [
+    ...availableExternalChannels.map((channel) => ({
+      value: channel,
+      label: `Channel ${channel}`,
+    })),
+    ...(peripheral.instance === 'ADC1'
+      ? [
+          { value: 'temp', label: 'Temperature Sensor Channel' },
+          { value: 'vrefint', label: 'Vrefint Channel' },
+          ...(family?.startsWith('STM32F1') ? [] : [{ value: 'vbat', label: 'Vbat Channel' }]),
+        ]
+      : []),
+  ];
+  const channelPin = (channel: string) =>
+    pins.find((pin) => pin.candidates.includes(`${peripheral.instance}_IN${channel}`))?.name;
   const [draftConstant, setDraftConstant] = useState({ name: '', value: '' });
 
   const setValue = (key: string, value: unknown) =>
@@ -276,7 +301,7 @@ export default function AdcPanel({
     try {
       const desired = new Map<string, string>();
       for (const item of list) {
-        const pinName = ADC_CHANNEL_PINS[item.channel];
+        const pinName = channelPin(item.channel);
         if (pinName) desired.set(pinName, `${peripheral.instance}_IN${item.channel}`);
       }
 
@@ -580,7 +605,7 @@ export default function AdcPanel({
                 <span className="uart-label">Channel</span>
                 <Dropdown
                   value={channel.channel}
-                  options={CHANNELS}
+                  options={channelOptions}
                   disabled={!enabled}
                   onChange={(value) => {
                     const next = channels.map((item, i) =>
@@ -661,7 +686,7 @@ export default function AdcPanel({
               <span className="uart-label">Injected Channel 1</span>
               <Dropdown
                 value={String(params.injectedChannel1)}
-                options={CHANNELS}
+                options={channelOptions}
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedChannel1', value)}
               />
@@ -685,7 +710,7 @@ export default function AdcPanel({
               <span className="uart-label">Injected Channel 2</span>
               <Dropdown
                 value={String(params.injectedChannel2)}
-                options={CHANNELS}
+                options={channelOptions}
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedChannel2', value)}
               />
@@ -740,7 +765,7 @@ export default function AdcPanel({
                 <span className="uart-label">Watchdog Channel</span>
                 <Dropdown
                   value={String(params.watchdogChannel)}
-                  options={CHANNELS}
+                  options={channelOptions}
                   disabled={!enabled}
                   onChange={(value) => setValue('watchdogChannel', value)}
                 />
