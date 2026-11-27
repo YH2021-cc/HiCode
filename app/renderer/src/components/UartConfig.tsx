@@ -175,7 +175,7 @@ export default function UartConfig({
   const active = Boolean(mode);
   const uart45 = /^UART[45]$/.test(peripheral.instance);
   const modeChoices = (peripheral.modes.length > 0 ? peripheral.modes : ['Asynchronous']).filter(
-    (item) => !uart45 || !['SmartCard', 'Single Wire (Half-Duplex)', 'Multiplexed'].includes(item),
+    (item) => !uart45 || !['SmartCard', 'Synchronous'].includes(item),
   );
   const params = peripheral.params;
 
