@@ -210,14 +210,6 @@ export default function AdcPanel({
   const pinSyncQueued = useRef<AdcChannel[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const conversionCount = Math.max(1, Math.min(16, Number(params.nbrOfConversion) || 1));
-  const rawChannels = Array.isArray(params.channels)
-    ? (params.channels as AdcChannel[])
-    : [];
-  const channels = Array.from(
-    { length: conversionCount },
-    (_, index) => rawChannels[index] ?? { channel: String(index), samplingTime: '3' },
-  );
   const availableExternalChannels = Array.from(
     new Set(
       pins.flatMap((pin) =>
@@ -243,6 +235,15 @@ export default function AdcPanel({
   ];
   const channelPin = (channel: string) =>
     pins.find((pin) => pin.candidates.includes(`${peripheral.instance}_IN${channel}`))?.name;
+  const maxConversions = Math.max(1, availableExternalChannels.length || 16);
+  const conversionCount = Math.max(1, Math.min(maxConversions, Number(params.nbrOfConversion) || 1));
+  const rawChannels = Array.isArray(params.channels)
+    ? (params.channels as AdcChannel[])
+    : [];
+  const channels = Array.from(
+    { length: conversionCount },
+    (_, index) => rawChannels[index] ?? { channel: String(index), samplingTime: '3' },
+  );
   const [draftConstant, setDraftConstant] = useState({ name: '', value: '' });
 
   const setValue = (key: string, value: unknown) =>
@@ -569,7 +570,7 @@ export default function AdcPanel({
                 value={Number(params.nbrOfConversion) || 1}
                 disabled={!enabled}
                 onChange={(event) => {
-                  const count = Math.max(1, Math.min(16, Number(event.target.value) || 1));
+                  const count = Math.max(1, Math.min(maxConversions, Number(event.target.value) || 1));
                   const next = Array.from({ length: count }, (_, index) =>
                     channels[index] ?? { channel: String(index), samplingTime: '3' },
                   );
