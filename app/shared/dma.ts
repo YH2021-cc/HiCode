@@ -366,6 +366,16 @@ export const F1_REQUESTS: DmaRequestSpec[] = [
   { request: 'SDIO_TX', instance: 'SDIO', direction: 'm2p', channel: 4, streams: ['DMA2 Channel4'] },
 ];
 
+export const F1_DAC_REMAP_REQUESTS: DmaRequestSpec[] = [
+  { request: 'DAC1', instance: 'DAC', direction: 'm2p', channel: 3, streams: ['DMA1 Channel3'] },
+  { request: 'DAC2', instance: 'DAC', direction: 'm2p', channel: 4, streams: ['DMA1 Channel4'] },
+];
+
+export const F1_TIM67_REMAP_REQUESTS: DmaRequestSpec[] = [
+  { request: 'TIM6_UP', instance: 'TIM6', direction: 'p2m', channel: 3, streams: ['DMA1 Channel3'] },
+  { request: 'TIM7_UP', instance: 'TIM7', direction: 'p2m', channel: 4, streams: ['DMA1 Channel4'] },
+];
+
 export const requestsForInstance = (
   instance: string,
   family = 'STM32F4',

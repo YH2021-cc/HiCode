@@ -754,12 +754,14 @@ export default function PinoutTab({
                     peripheral={selectedPeripheral}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     pins={state.pins}
+                    family={family}
+                    chip={state.project.deviceName}
+                    flashKB={state.project.flashKB}
                     availablePeripherals={state.peripherals.map((item) => item.instance)}
                     hasIrq={
                       !family.startsWith('STM32F1') ||
                       state.project.deviceName.startsWith('STM32F100')
                     }
-                    family={family}
                     busy={busy}
                     onPeripheral={onPeripheral}
                     onConfig={onConfig}
@@ -840,6 +842,7 @@ export default function PinoutTab({
                     family={family}
                     chip={state.project.deviceName}
                     flashKB={state.project.flashKB}
+                    dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                     peripheral={selectedPeripheral}
                     pins={state.pins}
                     onPeripheral={onPeripheral}
@@ -890,6 +893,7 @@ export default function PinoutTab({
                   family={family}
                   chip={state.project.deviceName}
                   flashKB={state.project.flashKB}
+                  dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                   onPeripheral={onPeripheral}
                 />
               ) : selection.id === 'RTC' ? (

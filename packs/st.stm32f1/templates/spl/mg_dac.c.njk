@@ -60,6 +60,10 @@ void MG_DAC_Init(void)
     GPIO_Init(GPIO{{ g.port }}, &gpio);
 {% endfor %}
 {% endif %}
+{% if d.params.tim67DacDmaRemap %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+    AFIO->MAPR2 |= AFIO_MAPR2_TIM67_DAC_DMA_REMAP;
+{% endif %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
 {% if d.params.out1 %}
     DAC_StructInit(&dac);

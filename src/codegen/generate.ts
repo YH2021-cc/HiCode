@@ -626,6 +626,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .filter(([instance, cfg]) => instance === 'DAC' && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => {
       const f100 = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100');
+      const f100High = f100 && Number(r.device.memory.flash) / 1024 >= 256;
+      const dacRemap = f100High && Boolean(cfg.params?.tim67DacDmaRemap);
       const tim6Enabled = r.file.peripherals?.TIM6?.mode === 'Enabled';
       const irqHandler = 'TIM6_DAC_IRQHandler';
       const irqSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
@@ -1008,6 +1010,10 @@ export function buildModel(r: ResolvedProject): CodegenModel {
     .map(([instance, cfg]) => {
       const dev = r.device.peripherals.find((p) => p.instance === instance);
       const number = Number(instance.replace('TIM', ''));
+      const dacRemap = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
+        r.device.memory.flash / 1024 >= 256 &&
+        Boolean(r.file.peripherals?.DAC?.params?.tim67DacDmaRemap);
+      const timerRemap = dacRemap && (instance === 'TIM6' || instance === 'TIM7');
       const channels =
         number === 6 || number === 7
           ? 0
@@ -1115,8 +1121,8 @@ export function buildModel(r: ResolvedProject): CodegenModel {
               return {
                 request,
                 channel: request.replace(new RegExp(`^${instance}_`), ''),
-                channelNumber: Number(item.channel) || 0,
-                stream: String(item.stream ?? ''),
+                channelNumber: timerRemap ? (instance === 'TIM6' ? 3 : 4) : Number(item.channel) || 0,
+                stream: timerRemap ? (instance === 'TIM6' ? 'DMA1 Channel3' : 'DMA1 Channel4') : String(item.stream ?? ''),
                 direction: String(item.direction ?? 'm2p'),
                 priority: String(item.priority ?? 'low'),
                 mode: String(item.mode ?? 'normal'),

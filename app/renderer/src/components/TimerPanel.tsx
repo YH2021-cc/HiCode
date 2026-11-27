@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 import {
   DMA_DEFAULTS,
+  F1_TIM67_REMAP_REQUESTS,
   directionLabel,
   requestSpec,
   requestsForInstance,
@@ -16,6 +17,7 @@ interface Props {
   config?: { mode?: string; params?: Record<string, unknown> };
   family?: string;
   chip?: string;
+  dacRemap?: boolean;
   flashKB?: number;
   peripheral?: GuiPeripheral;
   pins?: GuiPin[];
@@ -144,6 +146,7 @@ export default function TimerPanel({
   config,
   family,
   chip,
+  dacRemap,
   flashKB,
   peripheral,
   pins = [],
@@ -281,7 +284,9 @@ export default function TimerPanel({
       setValue('updateInterrupt', patch.enabled);
     }
   };
-  const dmaRequests = requestsForInstance(id, family, peripheral?.dmaControllers);
+  const dmaRequests = (dacRemap && (id === 'TIM6' || id === 'TIM7'))
+    ? F1_TIM67_REMAP_REQUESTS.filter((item) => item.instance === id)
+    : requestsForInstance(id, family, peripheral?.dmaControllers);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
     const channelMatch = /^TIM\d+_CH(\d)$/.exec(spec.request);
     if (channelMatch) {

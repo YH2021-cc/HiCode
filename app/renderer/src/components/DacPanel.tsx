@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin } from '../../../shared/types';
-import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+import { DMA_DEFAULTS, F1_DAC_REMAP_REQUESTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import { requestSpec } from '../../../shared/dma';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
@@ -37,6 +37,8 @@ interface Props {
   ) => void;
   onLabel: (pin: string, label: string) => void;
   family?: string;
+  chip?: string;
+  flashKB?: number;
 }
 
 const TRIGGERS = [
@@ -78,6 +80,7 @@ const DEFAULTS: Record<string, unknown> = {
   out2: false,
   out2Buffer: true,
   out2Underrun: false,
+  tim67DacDmaRemap: false,
   out2Trigger: 'none',
   out2Wave: 'none',
   out2Amplitude: '4095',
@@ -120,6 +123,8 @@ export default function DacPanel({
   availablePeripherals,
   hasIrq = true,
   family,
+  chip,
+  flashKB,
   busy,
   onPeripheral,
   onConfig,
@@ -149,6 +154,10 @@ export default function DacPanel({
 
   const out1 = Boolean(params.out1);
   const out2 = Boolean(params.out2);
+  const f100High = Boolean(family?.startsWith('STM32F1') && chip?.startsWith('STM32F100') && Number(flashKB) >= 256);
+  const dacSpecs = f100High && Boolean(params.tim67DacDmaRemap)
+    ? F1_DAC_REMAP_REQUESTS
+    : requestsForInstance('DAC', family, peripheral.dmaControllers);
 
   const syncPins = async (entries: { pin: string; signal: string | null }[]) => {
     if (syncRunning.current) {
@@ -250,7 +259,20 @@ export default function DacPanel({
 
   useEffect(() => {
     if (!family?.startsWith('STM32F1')) return;
-    const specs = requestsForInstance('DAC', family, peripheral.dmaControllers);
+    if (f100High) {
+      const remap = Boolean(params.tim67DacDmaRemap);
+      const normalizedDac = peripheral.dma.map((row) => {
+        if (row.request !== 'DAC1' && row.request !== 'DAC2') return row;
+        const stream = remap
+          ? row.request === 'DAC1' ? 'DMA1 Channel3' : 'DMA1 Channel4'
+          : row.request === 'DAC1' ? 'DMA2 Channel3' : 'DMA2 Channel4';
+        return { ...row, stream };
+      });
+      if (JSON.stringify(normalizedDac) !== JSON.stringify(peripheral.dma)) {
+        onConfig(peripheral.instance, { dma: normalizedDac });
+      }
+    }
+    const specs = dacSpecs;
     const normalized = peripheral.dma.map((row) => {
       const spec = specs.find((item) => item.request === row.request);
       if (!spec || spec.streams.includes(row.stream)) return row;
@@ -269,7 +291,7 @@ export default function DacPanel({
       setSelectedDma(peripheral.dma[0]!.request);
     }
   }, [peripheral.dma.length, selectedDmaRow]);
-  const dmaSpec = requestsForInstance('DAC', family, peripheral.dmaControllers).find(
+  const dmaSpec = dacSpecs.find(
     (spec) => !peripheral.dma.some((row) => row.request === spec.request),
   );
 
@@ -424,6 +446,20 @@ export default function DacPanel({
               />
             </div>
           </div>
+          {f100High && (
+            <div className="watchdog-row">
+              <span className="uart-label">TIM6/TIM7/DAC DMA Remap</span>
+              <Dropdown
+                value={params.tim67DacDmaRemap ? 'enabled' : 'disabled'}
+                options={[
+                  { value: 'disabled', label: 'DMA2 Channel3/4 (default)' },
+                  { value: 'enabled', label: 'DMA1 Channel3/4 (remapped)' },
+                ]}
+                disabled={!enabled}
+                onChange={(value) => setValue('tim67DacDmaRemap', value === 'enabled')}
+              />
+            </div>
+          )}
           <div className="watchdog-row">
             <span className="uart-label">External Trigger</span>
             <div className="uart-control">
