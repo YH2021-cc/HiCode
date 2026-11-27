@@ -793,9 +793,12 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         return { bank: Number(filter.bank ?? index), mode, scale, idHigh, idLow, maskHigh, maskLow, fifo: String(filter.fifo ?? 'fifo0') };
       });
       const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => irq.source!);
+      const legacyCan = r.device.family.startsWith('STM32F1') && instance === 'CAN';
+      const canTxHandler = legacyCan ? 'USB_HP_CAN1_TX_IRQHandler' : `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`;
+      const canRx0Handler = legacyCan ? 'USB_LP_CAN1_RX0_IRQHandler' : `${instance === 'CAN' ? 'CAN1' : instance}_RX0_IRQHandler`;
       const canGroups = [
-        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`, sources: canSources.filter((src) => src === 'CAN_IT_TME') },
-        { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX0_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(src)) },
+        { handler: canTxHandler, sources: canSources.filter((src) => src === 'CAN_IT_TME') },
+        { handler: canRx0Handler, sources: canSources.filter((src) => ['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(src)) },
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_RX1_IRQHandler`, sources: canSources.filter((src) => ['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
         { handler: `${instance === 'CAN' ? 'CAN1' : instance}_SCE_IRQHandler`, sources: canSources.filter((src) => !src.startsWith('CAN_IT_TME') && !['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0', 'CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(src)) },
       ].filter((group) => group.sources.length > 0);

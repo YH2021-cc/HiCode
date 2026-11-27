@@ -85,6 +85,14 @@ export default function CanPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const legacyCan = Boolean(family?.startsWith('STM32F1')) && peripheral.instance === 'CAN';
+  const canBase = peripheral.instance === 'CAN' ? 'CAN1' : peripheral.instance;
+  const canIrqName = (kind: 'TX' | 'RX0' | 'RX1' | 'SCE') => {
+    if (!legacyCan) return `${canBase}_${kind}_IRQn`;
+    if (kind === 'TX') return 'USB_HP_CAN1_TX_IRQn';
+    if (kind === 'RX0') return 'USB_LP_CAN1_RX0_IRQn';
+    return `CAN1_${kind}_IRQn`;
+  };
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
@@ -193,38 +201,38 @@ export default function CanPanel({
   const defaultIrqs: NvicEntry[] = [
     {
       name: `${peripheral.instance} TX interrupts`,
-      irq: `${peripheral.instance}_TX_IRQn`,
+      irq: canIrqName('TX'),
       enabled: false,
       preempt: 0,
       sub: 0,
     },
     {
       name: `${peripheral.instance} RX0 interrupts`,
-      irq: `${peripheral.instance}_RX0_IRQn`,
+      irq: canIrqName('RX0'),
       enabled: false,
       preempt: 0,
       sub: 0,
     },
     {
       name: `${peripheral.instance} RX1 interrupt`,
-      irq: `${peripheral.instance}_RX1_IRQn`,
+      irq: canIrqName('RX1'),
       enabled: false,
       preempt: 0,
       sub: 0,
     },
     {
       name: `${peripheral.instance} SCE interrupt`,
-      irq: `${peripheral.instance}_SCE_IRQn`,
+      irq: canIrqName('SCE'),
       enabled: false,
       preempt: 0,
       sub: 0,
     },
   ];
   const canIrqFor = (source: string) => {
-    if (source === 'CAN_IT_TME') return `${peripheral.instance}_TX_IRQn`;
-    if (['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(source)) return `${peripheral.instance}_RX0_IRQn`;
-    if (['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(source)) return `${peripheral.instance}_RX1_IRQn`;
-    return `${peripheral.instance}_SCE_IRQn`;
+    if (source === 'CAN_IT_TME') return canIrqName('TX');
+    if (['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(source)) return canIrqName('RX0');
+    if (['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(source)) return canIrqName('RX1');
+    return canIrqName('SCE');
   };
   const irqs: NvicEntry[] = (INTERRUPT_SOURCES.CAN ?? []).map((spec) => {
     const saved = peripheral.irqs.find((entry) => entry.source === spec.source);

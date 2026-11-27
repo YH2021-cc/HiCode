@@ -751,8 +751,8 @@
       "bus": "APB1",
       "clockGate": "RCC_APB1Periph_CAN1",
       "irq": [
+        "USB_HP_CAN1_TX_IRQn",
         "USB_LP_CAN1_RX0_IRQn",
-        "CAN1_TX_IRQn",
         "CAN1_RX1_IRQn",
         "CAN1_SCE_IRQn"
       ]
