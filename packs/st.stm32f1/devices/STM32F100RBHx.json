@@ -216,7 +216,8 @@
         },
         {
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB8",
@@ -247,7 +248,8 @@
         },
         {
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "name": "PD2",
@@ -335,7 +337,8 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB7",
@@ -497,7 +500,8 @@
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB6",
@@ -528,15 +532,18 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA8",
@@ -582,7 +589,8 @@
         },
         {
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "name": "PC1",
@@ -616,15 +624,18 @@
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC7",
@@ -658,7 +669,8 @@
         },
         {
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC2",
@@ -823,7 +835,8 @@
         },
         {
           "name": "VREF+",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA0",
@@ -945,7 +958,8 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "name": "PB10",
@@ -999,7 +1013,8 @@
         },
         {
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA1",
@@ -1401,5 +1416,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": null,
+  "eth": false
 }

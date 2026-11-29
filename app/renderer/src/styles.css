@@ -5047,6 +5047,26 @@ button.clock-node2 { cursor: pointer; }
 .can-filter-detail .uart-control { width: 100%; }
 .can-filter-detail .uart-control input { width: 100%; }
 /* Unified info icon for every property label with a tooltip */
+.config-modal [data-tip] { position: relative; }
+.config-modal [data-tip]:hover::before {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 80;
+  width: max-content;
+  max-width: 340px;
+  padding: 7px 9px;
+  border: 1px solid #26374d;
+  border-radius: 7px;
+  background: #1c2b42;
+  color: #f7fbff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.55;
+  white-space: normal;
+  pointer-events: none;
+}
 .config-modal .uart-label[data-tip] { display: inline-flex; align-items: center; gap: 4px; }
 .config-modal .uart-label[data-tip]::after { content: "i"; width: 12px; height: 12px; border: 1px solid var(--line-strong); border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 7px; color: var(--muted-2); flex: none; }
 .config-modal .uart-label[data-tip]:hover { color: inherit; border-bottom-color: transparent; }
@@ -5286,3 +5306,17 @@ button.clock-node2 { cursor: pointer; }
   font-variant-numeric: tabular-nums; cursor: default;
 }
 .fsmc-address input:focus { outline: none; border-color: var(--accent); }
+
+.eth-warning {
+  margin: 10px 0 14px;
+  padding: 11px 13px;
+  border: 1px solid #f0c36b;
+  border-radius: 9px;
+  background: #fff8e8;
+  color: #6b4b12;
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+.eth-warning strong { display: block; margin-bottom: 4px; color: #8a5a0a; }
+.eth-warning ul { margin: 0; padding-left: 18px; }
+.eth-warning li + li { margin-top: 2px; }

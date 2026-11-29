@@ -28,7 +28,8 @@
         {
           "number": 1,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 2,
@@ -45,7 +46,8 @@
               "signal": "RCC_OSC_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 3,
@@ -62,22 +64,26 @@
               "signal": "RCC_OSC_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 4,
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "number": 5,
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 6,
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 7,
@@ -114,7 +120,8 @@
               "signal": "USART2_CTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 8,
@@ -142,7 +149,8 @@
               "signal": "USART2_RTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 9,
@@ -170,7 +178,8 @@
               "signal": "USART2_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 10,
@@ -198,7 +207,8 @@
               "signal": "USART2_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 11,
@@ -226,7 +236,8 @@
               "signal": "USART2_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 12,
@@ -250,7 +261,8 @@
               "signal": "SPI1_SCK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 13,
@@ -282,7 +294,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 14,
@@ -314,7 +327,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 15,
@@ -342,7 +356,8 @@
               "signal": "TIM3_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 16,
@@ -370,7 +385,8 @@
               "signal": "TIM3_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 17,
@@ -380,17 +396,21 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "ft": true,
+          "mux": []
         },
         {
           "number": 18,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 19,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 20,
@@ -414,7 +434,8 @@
               "signal": "USART1_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 21,
@@ -434,7 +455,8 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 22,
@@ -454,7 +476,8 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 23,
@@ -490,7 +513,8 @@
               "signal": "USB_DM",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 24,
@@ -518,7 +542,8 @@
               "signal": "USB_DP",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 25,
@@ -534,17 +559,20 @@
               "signal": "SYS_JTMS-SWDIO",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 26,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 27,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 28,
@@ -560,7 +588,8 @@
               "signal": "SYS_JTCK-SWCLK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 29,
@@ -596,7 +625,8 @@
               "signal": "TIM2_ETR",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 30,
@@ -620,7 +650,8 @@
               "signal": "TIM2_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 31,
@@ -644,7 +675,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 32,
@@ -668,7 +700,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 33,
@@ -692,7 +725,8 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 34,
@@ -716,17 +750,20 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 35,
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "number": 36,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         }
       ]
     }
@@ -901,5 +938,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": "fs",
+  "eth": false
 }

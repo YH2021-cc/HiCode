@@ -1,4 +1,4 @@
-import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
+﻿import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
 
 export interface ClockSolveOptions {
   hseHz?: number;
@@ -257,16 +257,26 @@ function solveF1Clock(
   const maxApb2 = Number(spec.nodes.find((node) => node.id === 'APB2')?.max ?? 72_000_000);
   const hsi = Number(spec.sources.find((source) => source.id === 'HSI')?.freq ?? 8_000_000);
   const source = overrides?.source ?? 'HSE';
-  const xtpre = overrides?.xtpre ?? 1;
-  const input = source === 'HSI' ? hsi : hse / xtpre;
   const desired = Math.min(target, maxSysclk);
-  const requested = overrides?.n;
-  const multiplier =
-    requested === 6.5
-      ? 6.5
-      : requested !== undefined
-        ? Math.max(2, Math.min(16, Math.round(requested)))
-        : Math.max(2, Math.min(16, Math.floor(desired / input)));
+  let xtpre = overrides?.xtpre ?? 1;
+  let multiplier = 2;
+  if (overrides?.n !== undefined) {
+    multiplier = overrides.n === 6.5 ? 6.5 : Math.max(2, Math.min(16, Math.round(overrides.n)));
+  } else if (source === 'HSE') {
+    let best: { xtpre: 1 | 2; multiplier: number; sysclk: number } = { xtpre: 1, multiplier: 2, sysclk: -1 };
+    for (const pre of [1, 2]) {
+      const input = hse / pre;
+      for (const mul of [2, 3, 4, 5, 6, 6.5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
+        const value = input * mul;
+        if (value <= desired + 0.5 && value <= maxSysclk + 0.5 && value > best.sysclk) {
+          best = { xtpre: pre as 1 | 2, multiplier: mul, sysclk: value };
+        }
+      }
+    }
+    xtpre = best.xtpre;
+    multiplier = best.multiplier;
+  }
+  const input = source === 'HSI' ? hsi : hse / xtpre;
   const sysclk = input * multiplier;
   const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
   const hclk = sysclk / ahbDiv;
@@ -277,8 +287,41 @@ function solveF1Clock(
   const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? 1));
   const pclk1 = hclk / apb1Div;
   const pclk2 = hclk / apb2Div;
-  const usbDiv = overrides?.usbDiv ?? 1.5;
+  const adcDiv = overrides?.adcDiv ?? 6;
+  const usbDiv = overrides?.usbDiv ?? (Math.abs(sysclk - 48_000_000) < 1 ? 1 : 1.5);
   const usbHz = Math.abs(sysclk / usbDiv - 48_000_000) < 1 ? 48_000_000 : null;
+  const pll3Prediv2 = Math.max(1, Math.min(16, Math.trunc(overrides?.pll3Prediv2 ?? 1)));
+  const allowedPll3Mul = [8, 9, 10, 11, 12, 13, 14, 16, 20];
+  const pll3Mul = allowedPll3Mul.includes(Number(overrides?.pll3Mul))
+    ? Number(overrides?.pll3Mul)
+    : 16;
+  const pll3VcoHz = (hse / pll3Prediv2) * pll3Mul;
+  const pll3I2sHz = pll3VcoHz * 2;
+  const i2s2Source = overrides?.i2s2Source ?? 'sysclk';
+  const i2s3Source = overrides?.i2s3Source ?? 'sysclk';
+  const i2s2Hz = i2s2Source === 'pll3' ? pll3I2sHz : sysclk;
+  const i2s3Hz = i2s3Source === 'pll3' ? pll3I2sHz : sysclk;
+  if ((i2s2Source === 'pll3' || i2s3Source === 'pll3') && (pll3VcoHz < 100_000_000 || pll3VcoHz > 432_000_000)) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_PLL3_VCO',
+      message: `PLL3 VCO ${formatHz(pll3VcoHz)} 超出 100–432 MHz 范围`,
+    });
+  }
+  if (source !== 'HSE' && (i2s2Source === 'pll3' || i2s3Source === 'pll3')) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_PLL3_HSI',
+      message: 'PLL3 只能由 HSE 作为输入，I2S 时钟源不能选择 PLL3',
+    });
+  }
+  if (overrides?.pll3Mul !== undefined && !allowedPll3Mul.includes(Number(overrides.pll3Mul))) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_PLL3_MUL',
+      message: 'PLL3 倍频只能是 8、9、10、11、12、13、14、16 或 20',
+    });
+  }
   const flashLatency = hclk <= 24_000_000 ? 0 : hclk <= 48_000_000 ? 1 : 2;
   if (sysclk > maxSysclk) {
     diagnostics.push({
@@ -331,6 +374,11 @@ function solveF1Clock(
       apb1Div,
       apb2Div,
       flashLatency,
+      pll3: { prediv2: pll3Prediv2, mul: pll3Mul, vcoHz: pll3VcoHz, i2sHz: pll3I2sHz },
+      i2s2Source,
+      i2s3Source,
+      i2s2Hz,
+      i2s3Hz,
     },
     diagnostics,
   };

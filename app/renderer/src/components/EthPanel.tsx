@@ -25,6 +25,10 @@ interface Props {
 
 const DEFAULTS: Record<string, unknown> = {
   interface: 'rmii',
+  phyType: 'dp83848',
+  phyAddress: 1,
+  phyReset: false,
+  phyResetPin: 'none',
   autoNegotiation: true,
   speed: '100',
   duplex: 'full',
@@ -56,12 +60,12 @@ const DEFAULTS: Record<string, unknown> = {
 };
 
 const RMII_PINS: Record<string, string> = {
-  'ETH_RMII_REF_CLK': 'PA1',
+  'ETH_REF_CLK': 'PA1',
   'ETH_MDIO': 'PA2',
-  'ETH_RMII_CRS_DV': 'PA7',
+  'ETH_CRS_DV': 'PA7',
   'ETH_MDC': 'PC1',
-  'ETH_RMII_RXD0': 'PC4',
-  'ETH_RMII_RXD1': 'PC5',
+  'ETH_RXD0': 'PC4',
+  'ETH_RXD1': 'PC5',
   'ETH_TX_EN': 'PB11',
   'ETH_TXD0': 'PB12',
   'ETH_TXD1': 'PB13',
@@ -184,6 +188,21 @@ export default function EthPanel({
         <span>Enable ETH</span>
       </label>
 
+      {enabled && (
+        <div className="eth-warning" role="status">
+          <strong>ETH 当前为实验性功能，存在以下缺陷：</strong>
+          <ul>
+            <li>尚未生成 LwIP netif，不能直接使用 TCP/UDP、DHCP 或静态 IP 网络通信。</li>
+            <li>尚未生成 ethernetif.c，LwIP 与 ETH DMA 之间没有收发适配层。</li>
+            <li>PHY Link 状态、Auto Negotiation 结果没有周期轮询；PHY Type 仅作为配置记录，未加载厂商专用 PHY 驱动。</li>
+            <li>代码生成目前固定为 RMII 引脚；选择 MII 不会生成对应 MII 引脚和时序。</li>
+            <li>Receive All、Promiscuous、VLAN、Pause、Multicast/Unicast Filter 等高级 MAC 参数尚未全部写入初始化代码。</li>
+            <li>ETH 中断只清除 DMA 挂起位，没有接入接收/错误回调。</li>
+            <li>仅 STM32F107 的 5 个型号支持；F105 不生成 ETH。</li>
+          </ul>
+        </div>
+      )}
+
       {tab === 'params' && (
         <>
           <div className="adc-group-title">PHY Interface</div>
@@ -230,6 +249,48 @@ export default function EthPanel({
                 />
               </div>
             </>
+          )}
+          <div className="watchdog-row">
+            <span className="uart-label" data-tip="外部 PHY 型号；STM32F107 只有 MAC，必须外接 PHY">PHY Type</span>
+            <Dropdown
+              value={String(params.phyType)}
+              options={[
+                { value: 'dp83848', label: 'DP83848' },
+                { value: 'lan8720', label: 'LAN8720' },
+                { value: 'generic', label: 'Generic PHY' },
+              ]}
+              disabled={!enabled}
+              onChange={(value) => setValue('phyType', value)}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label" data-tip="PHY 的 MDIO 地址，ST 评估板 DP83848 默认为 0x01">PHY Address</span>
+            <div className="uart-control">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={Number(params.phyAddress)}
+                disabled={!enabled}
+                onChange={(event) => setNumber('phyAddress', event.target.value, 0, 31)}
+              />
+            </div>
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label" data-tip="PHY 硬件复位引脚；未连接时由外部复位电路处理">PHY Reset</span>
+            {toggle('phyReset')}
+          </div>
+          {Boolean(params.phyReset) && (
+            <div className="watchdog-row">
+              <span className="uart-label" data-tip="例如 PA0；必须与原理图一致">PHY Reset Pin</span>
+              <div className="uart-control">
+                <input
+                  type="text"
+                  value={String(params.phyResetPin)}
+                  disabled={!enabled}
+                  onChange={(event) => setValue('phyResetPin', event.target.value.toUpperCase())}
+                />
+              </div>
+            </div>
           )}
           <div className="watchdog-row">
             <span className="uart-label">MAC Address</span>

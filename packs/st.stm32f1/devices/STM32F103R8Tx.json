@@ -28,7 +28,8 @@
         {
           "number": 1,
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 2,
@@ -48,7 +49,8 @@
               "signal": "RTC_TAMPER",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 3,
@@ -65,7 +67,8 @@
               "signal": "RCC_OSC32_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 4,
@@ -90,7 +93,8 @@
               "signal": "RCC_OSC32_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 5,
@@ -107,7 +111,8 @@
               "signal": "RCC_OSC_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 6,
@@ -124,12 +129,14 @@
               "signal": "RCC_OSC_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 7,
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "number": 8,
@@ -149,7 +156,8 @@
               "signal": "ADC2_IN10",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 9,
@@ -169,7 +177,8 @@
               "signal": "ADC2_IN11",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 10,
@@ -189,7 +198,8 @@
               "signal": "ADC2_IN12",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 11,
@@ -209,17 +219,20 @@
               "signal": "ADC2_IN13",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 12,
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 13,
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 14,
@@ -256,7 +269,8 @@
               "signal": "USART2_CTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 15,
@@ -284,7 +298,8 @@
               "signal": "USART2_RTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 16,
@@ -312,7 +327,8 @@
               "signal": "USART2_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 17,
@@ -340,17 +356,20 @@
               "signal": "USART2_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 18,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 19,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 20,
@@ -378,7 +397,8 @@
               "signal": "USART2_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 21,
@@ -402,7 +422,8 @@
               "signal": "SPI1_SCK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 22,
@@ -434,7 +455,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 23,
@@ -466,7 +488,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 24,
@@ -486,7 +509,8 @@
               "signal": "ADC2_IN14",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 25,
@@ -506,7 +530,8 @@
               "signal": "ADC2_IN15",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 26,
@@ -534,7 +559,8 @@
               "signal": "TIM3_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 27,
@@ -562,7 +588,8 @@
               "signal": "TIM3_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 28,
@@ -572,7 +599,9 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": [],
+          "ft": true
         },
         {
           "number": 29,
@@ -596,7 +625,8 @@
               "signal": "USART3_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 30,
@@ -628,17 +658,20 @@
               "signal": "USART3_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 31,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 32,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 33,
@@ -666,7 +699,8 @@
               "signal": "USART3_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 34,
@@ -690,7 +724,8 @@
               "signal": "USART3_CTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 35,
@@ -714,7 +749,8 @@
               "signal": "USART3_RTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 36,
@@ -742,7 +778,8 @@
               "signal": "TIM1_CH3N",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 37,
@@ -758,7 +795,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 38,
@@ -774,7 +812,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 39,
@@ -790,7 +829,8 @@
               "signal": "TIM3_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 40,
@@ -806,7 +846,8 @@
               "signal": "TIM3_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 41,
@@ -830,7 +871,8 @@
               "signal": "USART1_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 42,
@@ -850,7 +892,8 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 43,
@@ -870,7 +913,8 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 44,
@@ -906,7 +950,8 @@
               "signal": "USB_DM",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 45,
@@ -934,7 +979,8 @@
               "signal": "USB_DP",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 46,
@@ -950,17 +996,20 @@
               "signal": "SYS_JTMS-SWDIO",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 47,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 48,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 49,
@@ -976,7 +1025,8 @@
               "signal": "SYS_JTCK-SWCLK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 50,
@@ -1012,7 +1062,8 @@
               "signal": "TIM2_ETR",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 51,
@@ -1028,7 +1079,8 @@
               "signal": "USART3_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 52,
@@ -1052,7 +1104,8 @@
               "signal": "USART3_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 53,
@@ -1068,7 +1121,8 @@
               "signal": "USART3_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 54,
@@ -1084,7 +1138,8 @@
               "signal": "TIM3_ETR",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 55,
@@ -1108,7 +1163,8 @@
               "signal": "TIM2_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 56,
@@ -1132,7 +1188,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 57,
@@ -1156,7 +1213,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "number": 58,
@@ -1180,7 +1238,8 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 59,
@@ -1204,12 +1263,14 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 60,
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "number": 61,
@@ -1233,7 +1294,8 @@
               "signal": "TIM4_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 62,
@@ -1257,17 +1319,20 @@
               "signal": "TIM4_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "number": 63,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 64,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         }
       ]
     }
@@ -1473,5 +1538,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": "fs",
+  "eth": false
 }

@@ -9,7 +9,10 @@ extern "C" {
 #endif
 
 {%- for s in spis %}
-void MG_{{ s.instance }}_Init(void);
+{%- for c in s.constants %}
+#define {{ c.name }} {{ c.value }}
+{%- endfor %}
+void MG_{{ s.name or s.instance }}_Init(void);
 {%- endfor %}
 
 #ifdef __cplusplus

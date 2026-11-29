@@ -44,6 +44,10 @@ const DEFAULTS: Record<string, unknown> = {
   noStretch: false,
   analogFilter: true,
   digitalFilter: 0,
+  smbusAlert: false,
+  smbusDeviceAddress: 0x61,
+  smbusAlertAddress: 0x0c,
+  packetErrorCheck: false,
 };
 
 const PREFERRED_PINS: Record<string, Record<string, string>> = {
@@ -93,6 +97,12 @@ export default function I2cPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isF1 = Boolean(family?.startsWith('STM32F1'));
+  const modeValue = String(params.mode ?? 'i2c') === 'smbus-device'
+    ? 'smbus-two-wire'
+    : String(params.mode ?? 'i2c') === 'smbus-host'
+      ? 'smbus-alert'
+      : String(params.mode ?? 'i2c');
+  const fixedDmaWidth = isF1;
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
@@ -240,192 +250,220 @@ export default function I2cPanel({
 
       {tab === 'params' && (
         <>
-          <div className="adc-group-title">Master Features</div>
+          <div className="adc-group-title">I2C Configuration</div>
           <div className="watchdog-row">
-            <span className="uart-label">I2C Speed Mode</span>
+            <span className="uart-label" title="选择 I2C 或 SMBus 工作模式；Disable 会关闭并删除该外设配置">I2C Mode</span>
             <Dropdown
-              value={String(params.speedMode)}
+              value={modeValue}
               options={[
-                { value: 'standard', label: 'Standard Mode' },
-                { value: 'fast', label: 'Fast Mode' },
+                { value: 'disable', label: 'Disable' },
+                { value: 'i2c', label: 'I2C' },
+                { value: 'smbus-alert', label: 'SMBus-Alert-mode' },
+                { value: 'smbus-two-wire', label: 'SMBus-two-wire-Interface' },
               ]}
-              disabled={!enabled}
+              disabled={busy || !enabled}
               onChange={(value) => {
-                setValue('speedMode', value);
-                if (value === 'standard' && Number(params.clockSpeed) > 100000) {
-                  setValue('clockSpeed', 100000);
+                if (value === 'disable') {
+                  onPeripheral(peripheral.instance, null, { ...params, mode: value });
+                } else {
+                  setValue('mode', value);
                 }
               }}
             />
           </div>
-          <div className="watchdog-row">
-            <span className="uart-label">I2C Clock Speed (Hz)</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.clockSpeed)}
-                disabled={!enabled}
-                onChange={(event) =>
-                  setNumber(
-                    'clockSpeed',
-                    event.target.value,
-                    10000,
-                    params.speedMode === 'standard' ? 100000 : 400000,
-                  )
-                }
-              />
-            </div>
-          </div>
-          {params.speedMode === 'fast' && (
-            <div className="watchdog-row">
-              <span className="uart-label">Fast Mode Duty Cycle</span>
-              <Dropdown
-                value={String(params.dutyCycle)}
-                options={[
-                  { value: '2', label: '2 / 16' },
-                  { value: '16', label: '16 / 9' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('dutyCycle', value)}
-              />
-            </div>
-          )}
-          <div className="adc-group-title">Slave Features</div>
-          {!isF1 && (
-            <div className="watchdog-row">
-              <span className="uart-label">Clock No Stretch Mode</span>
-              <Dropdown
-                value={params.noStretch ? 'enabled' : 'disabled'}
-                options={[
-                  { value: 'disabled', label: 'Disabled' },
-                  { value: 'enabled', label: 'Enabled' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('noStretch', value === 'enabled')}
-              />
-            </div>
-          )}
-          <div className="watchdog-row">
-            <span className="uart-label">Primary Address Length selection</span>
-            <Dropdown
-              value={String(params.addressingMode)}
-              options={[
-                { value: '7', label: '7-bit' },
-                { value: '10', label: '10-bit' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('addressingMode', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-              <span className="uart-label">Dual Address Acknowledged</span>
-              <Dropdown
-                value={params.dualAddress ? 'enabled' : 'disabled'}
-                options={[
-                  { value: 'disabled', label: 'Disabled' },
-                  { value: 'enabled', label: 'Enabled' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('dualAddress', value === 'enabled')}
-              />
-            </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Primary slave address</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.ownAddress1)}
-                disabled={!enabled}
-                onChange={(event) =>
-                  setNumber(
-                    'ownAddress1',
-                    event.target.value,
-                    0,
-                    params.addressingMode === '10' ? 0x3ff : 0x7f,
-                  )
-                }
-              />
-            </div>
-          </div>
-          {params.dualAddress && (
-            <div className="watchdog-row">
-              <span className="uart-label">Secondary slave address</span>
-              <div className="uart-control">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={Number(params.ownAddress2)}
+
+          {modeValue === 'i2c' ? (
+            <>
+              <div className="adc-group-title">Master Features</div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="I2C 总线速率模式；Standard 最高 100 kHz，Fast 最高 400 kHz">I2C Speed Mode</span>
+                <Dropdown
+                  value={String(params.speedMode)}
+                  options={[
+                    { value: 'standard', label: 'Standard Mode' },
+                    { value: 'fast', label: 'Fast Mode' },
+                  ]}
                   disabled={!enabled}
-                  onChange={(event) => setNumber('ownAddress2', event.target.value, 0, 0x7f)}
+                  onChange={(value) => {
+                    setValue('speedMode', value);
+                    if (value === 'standard' && Number(params.clockSpeed) > 100000) {
+                      setValue('clockSpeed', 100000);
+                    }
+                  }}
                 />
               </div>
-            </div>
-          )}
-          <div className="watchdog-row">
-            <span className="uart-label">General Call address detection</span>
-            <Dropdown
-              value={params.generalCall ? 'enabled' : 'disabled'}
-              options={[
-                { value: 'disabled', label: 'Disabled' },
-                { value: 'enabled', label: 'Enabled' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('generalCall', value === 'enabled')}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">I2C Mode</span>
-            <Dropdown
-              value={String(params.mode)}
-              options={[
-                { value: 'i2c', label: 'I2C' },
-                { value: 'smbus-device', label: 'SMBus Device' },
-                { value: 'smbus-host', label: 'SMBus Host' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('mode', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Acknowledge Enable</span>
-            <Dropdown
-              value={params.ack === false ? 'disabled' : 'enabled'}
-              options={[
-                { value: 'enabled', label: 'Enabled' },
-                { value: 'disabled', label: 'Disabled' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('ack', value === 'enabled')}
-            />
-          </div>
-          {!isF1 && (
-            <div className="watchdog-row">
-              <span className="uart-label">Analog Filter</span>
-              <div className="uart-control">
-                <input
-                  type="checkbox"
-                  checked={Boolean(params.analogFilter)}
+              <div className="watchdog-row">
+                <span className="uart-label" title="I2C 时钟频率，必须符合 Standard/Fast 模式的芯片上限">I2C Clock Speed (Hz)</span>
+                <div className="uart-control">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={Number(params.clockSpeed)}
+                    disabled={!enabled}
+                    onChange={(event) =>
+                      setNumber(
+                        'clockSpeed',
+                        event.target.value,
+                        10000,
+                        params.speedMode === 'standard' ? 100000 : 400000,
+                      )
+                    }
+                  />
+                </div>
+              </div>
+              {params.speedMode === 'fast' && (
+                <div className="watchdog-row">
+                  <span className="uart-label" title="Fast 模式下 SCL 高/低电平占空比；2/16 或 16/9">Fast Mode Duty Cycle</span>
+                  <Dropdown
+                    value={String(params.dutyCycle)}
+                    options={[
+                      { value: '2', label: '2 / 16' },
+                      { value: '16', label: '16 / 9' },
+                    ]}
+                    disabled={!enabled}
+                    onChange={(value) => setValue('dutyCycle', value)}
+                  />
+                </div>
+              )}
+
+              <div className="adc-group-title">Slave Features</div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="Slave 模式关闭时钟延展。NOSTRETCH=1 时从机不会拉低 SCL 等待数据">Clock No Stretch Mode</span>
+                <Dropdown
+                  value={params.noStretch ? 'enabled' : 'disabled'}
+                  options={[
+                    { value: 'disabled', label: 'Disabled' },
+                    { value: 'enabled', label: 'Enabled' },
+                  ]}
                   disabled={!enabled}
-                  onChange={(event) => setValue('analogFilter', event.target.checked)}
+                  onChange={(value) => setValue('noStretch', value === 'enabled')}
                 />
               </div>
-            </div>
-          )}
-          {!isF1 && (
-            <div className="watchdog-row">
-              <span className="uart-label">Digital Filter</span>
-              <div className="uart-control">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={Number(params.digitalFilter)}
+              <div className="watchdog-row">
+                <span className="uart-label" title="从机自身地址长度；7 位或 10 位">Primary Address Length selection</span>
+                <Dropdown
+                  value={String(params.addressingMode)}
+                  options={[
+                    { value: '7', label: '7-bit' },
+                    { value: '10', label: '10-bit' },
+                  ]}
                   disabled={!enabled}
-                  onChange={(event) => setNumber('digitalFilter', event.target.value, 0, 15)}
+                  onChange={(value) => setValue('addressingMode', value)}
                 />
               </div>
-            </div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="启用第二个从机地址 OAR2；匹配 Secondary address 时也会响应">Dual Address Acknowledged</span>
+                <Dropdown
+                  value={params.dualAddress ? 'enabled' : 'disabled'}
+                  options={[
+                    { value: 'disabled', label: 'Disabled' },
+                    { value: 'enabled', label: 'Enabled' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('dualAddress', value === 'enabled')}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="Primary slave address，写入 I2C_OAR1">Primary slave address</span>
+                <div className="uart-control">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={Number(params.ownAddress1)}
+                    disabled={!enabled}
+                    onChange={(event) =>
+                      setNumber(
+                        'ownAddress1',
+                        event.target.value,
+                        0,
+                        params.addressingMode === '10' ? 0x3ff : 0x7f,
+                      )
+                    }
+                  />
+                </div>
+              </div>
+              {params.dualAddress && (
+                <div className="watchdog-row">
+                  <span className="uart-label" title="Secondary slave address，写入 I2C_OAR2">Secondary slave address</span>
+                  <div className="uart-control">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={Number(params.ownAddress2)}
+                      disabled={!enabled}
+                      onChange={(event) => setNumber('ownAddress2', event.target.value, 0, 0x7f)}
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="watchdog-row">
+                <span className="uart-label" title="允许响应 I2C 通用调用地址 0x00">General Call address detection</span>
+                <Dropdown
+                  value={params.generalCall ? 'enabled' : 'disabled'}
+                  options={[
+                    { value: 'disabled', label: 'Disabled' },
+                    { value: 'enabled', label: 'Enabled' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('generalCall', value === 'enabled')}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="I2C 接收时是否自动返回 ACK">Acknowledge Enable</span>
+                <Dropdown
+                  value={params.ack === false ? 'disabled' : 'enabled'}
+                  options={[
+                    { value: 'enabled', label: 'Enabled' },
+                    { value: 'disabled', label: 'Disabled' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('ack', value === 'enabled')}
+                />
+              </div>
+              {!isF1 && (
+                <div className="watchdog-row">
+                  <span className="uart-label" title="I2C 模拟噪声滤波器使能">Analog Filter</span>
+                  <div className="uart-control">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(params.analogFilter)}
+                      disabled={!enabled}
+                      onChange={(event) => setValue('analogFilter', event.target.checked)}
+                    />
+                  </div>
+                </div>
+              )}
+              {!isF1 && (
+                <div className="watchdog-row">
+                  <span className="uart-label" title="I2C 数字噪声滤波器，0 表示关闭">Digital Filter</span>
+                  <div className="uart-control">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={Number(params.digitalFilter)}
+                      disabled={!enabled}
+                      onChange={(event) => setNumber('digitalFilter', event.target.value, 0, 15)}
+                    />
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="adc-group-title">SMBus Slave Features</div>
+              <div className="watchdog-row">
+                <span className="uart-label" title="SMBus 设备主地址，写入 I2C_OAR1；SMBALERT 与 PEC 将自动生成">Primary slave address</span>
+                <div className="uart-control">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={Number(params.ownAddress1)}
+                    disabled={!enabled}
+                    onChange={(event) => setNumber('ownAddress1', event.target.value, 0, 0x7f)}
+                  />
+                </div>
+              </div>
+            </>
           )}
         </>
       )}
@@ -605,9 +643,9 @@ export default function I2cPanel({
                 <div className="dma-field">
                   <span className="dma-field-label">Peripheral</span>
                   <Dropdown
-                    value={selectedDmaRow.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
-                    options={DMA_WIDTHS}
-                    disabled={busy || !enabled}
+                    value={fixedDmaWidth ? 'byte' : selectedDmaRow.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
+                    options={fixedDmaWidth ? [{ value: 'byte', label: 'Byte' }] : DMA_WIDTHS}
+                    disabled={busy || !enabled || fixedDmaWidth}
                     onChange={(value) =>
                       updateDma(selectedDmaRow.request, { periphDataWidth: value })
                     }
@@ -616,9 +654,9 @@ export default function I2cPanel({
                 <div className="dma-field">
                   <span className="dma-field-label">Memory</span>
                   <Dropdown
-                    value={selectedDmaRow.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
-                    options={DMA_WIDTHS}
-                    disabled={busy || !enabled}
+                    value={fixedDmaWidth ? 'byte' : selectedDmaRow.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
+                    options={fixedDmaWidth ? [{ value: 'byte', label: 'Byte' }] : DMA_WIDTHS}
+                    disabled={busy || !enabled || fixedDmaWidth}
                     onChange={(value) =>
                       updateDma(selectedDmaRow.request, { memDataWidth: value })
                     }

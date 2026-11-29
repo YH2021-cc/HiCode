@@ -28,7 +28,8 @@
         {
           "number": 1,
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 2,
@@ -129,17 +130,20 @@
         {
           "number": 7,
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "number": 8,
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 9,
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 10,
@@ -442,7 +446,8 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "number": 21,
@@ -487,12 +492,14 @@
         {
           "number": 23,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 24,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 25,
@@ -713,12 +720,14 @@
         {
           "number": 35,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 36,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 37,
@@ -887,7 +896,8 @@
         {
           "number": 44,
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "number": 45,
@@ -932,12 +942,14 @@
         {
           "number": 47,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 48,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         }
       ]
     }
@@ -1102,5 +1114,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": "fs",
+  "eth": false
 }

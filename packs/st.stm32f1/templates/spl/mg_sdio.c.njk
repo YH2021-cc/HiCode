@@ -1,6 +1,8 @@
 /* MGCODE generated file: Core/Src/mg_sdio.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_sdio.h"
+
+extern uint8_t MG_SDIO_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
@@ -66,11 +68,11 @@ void MG_SDIO_Init(void)
     dma.DMA_PeripheralBaseAddr = (uint32_t)&SDIO->FIFO;
 {% if family == 'STM32F1' %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)sdio_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)MG_SDIO_DMA_BUFFER;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)sdio_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)MG_SDIO_DMA_BUFFER;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = 128U;

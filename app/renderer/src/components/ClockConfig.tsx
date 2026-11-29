@@ -16,8 +16,10 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const clock = state.clock;
   const limits = state.clockLimits;
   const o = state.clockOverrides;
+  const isConnectivity = /^STM32F10[57]/.test(state.project.deviceName);
+  const hasUsb = state.peripherals.some((item) => item.instance === 'USB' || item.instance === 'USB_OTG_FS');
   const source = String(o.source ?? clock.source ?? 'HSE');
-  const xtpre = Number(o.xtpre ?? 1);
+  const xtpre = Number(o.xtpre ?? clock.xtpre ?? 1);
   const rawHse = source === 'HSE' ? clock.inputHz * xtpre : 8_000_000;
   const [hseText, setHseText] = useState((rawHse / 1_000_000).toFixed(2));
   useEffect(() => setHseText((rawHse / 1_000_000).toFixed(2)), [rawHse]);
@@ -43,7 +45,10 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const rtcHz = rtcSource === 'lse' ? 32_768 : rtcSource === 'hse' ? 8_000_000 / 128 : (state.project.family.startsWith('STM32F4') ? 32_000 : 40_000);
   const adcOk = adcHz <= adcMax;
   const maxReached = clock.sysclk >= limits.sysclk;
-  const ok = clock.sysclk <= limits.deviceMax && clock.hclk <= limits.hclk && clock.pclk1 <= limits.pclk1 && clock.pclk2 <= limits.pclk2 && adcOk && (!clock.usbHz || clock.usbHz === 48_000_000);
+  const pll3Used = (o.i2s2Source ?? 'sysclk') === 'pll3' || (o.i2s3Source ?? 'sysclk') === 'pll3';
+  const pll3VcoValid = !pll3Used || Boolean(clock.pll3 && clock.pll3.vcoHz >= 100_000_000 && clock.pll3.vcoHz <= 432_000_000);
+  const pll3Valid = source === 'HSE' || !pll3Used;
+  const ok = clock.sysclk <= limits.deviceMax && clock.hclk <= limits.hclk && clock.pclk1 <= limits.pclk1 && clock.pclk2 <= limits.pclk2 && adcOk && pll3Valid && pll3VcoValid && (!hasUsb || !clock.usbHz || clock.usbHz === 48_000_000);
 
   return (
     <div className="clock-v2-page">
@@ -53,7 +58,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
           ['HCLK', clock.hclk, 'OK', 'core', '▣'],
           ['PCLK1', clock.pclk1, 'OK', 'bus', '＋'],
           ['PCLK2', clock.pclk2, 'OK', 'bus', '＋'],
-          ['USB', clock.usbHz ?? 0, clock.usbHz ? 'OK' : 'N/A', 'usb', '⌁'],
+          ...(hasUsb ? [['USB', clock.usbHz ?? 0, clock.usbHz ? 'OK' : 'N/A', 'usb', '⌁'] as const] : []),
         ].map(([label, value, state, icon, glyph]) => (
           <div className="clock-sum-card" key={String(label)}>
             <span className={'clock-sum-icon ' + icon}>{glyph}</span>
@@ -74,18 +79,68 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
           </div>
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>
-            <label className="clock-v2-field"><span>Source</span><Dropdown value={source} options={[{ value: 'HSE', label: 'HSE' }, { value: 'HSI', label: 'HSI / 2' }]} onChange={(value) => set({ source: value as 'HSE' | 'HSI' })} /></label>
+            <label className="clock-v2-field"><span>Source</span><Dropdown value={source} options={[{ value: 'HSE', label: 'HSE' }, { value: 'HSI', label: 'HSI / 2' }]} onChange={(value) => set({ source: value as 'HSE' | 'HSI', ...(value === 'HSI' ? { i2s2Source: 'sysclk' as const, i2s3Source: 'sysclk' as const } : {}) })} /></label>
             <label className="clock-v2-field"><span>HSE divider</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} disabled={source !== 'HSE'} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>PLL multiplier</span><Dropdown value={String(clock.pllN)} options={mulOptions.map((value) => ({ value: String(value), label: '× ' + value }))} onChange={(value) => set({ n: Number(value) })} /></label>
             <label className="clock-v2-field"><span>HSE input</span><span className="clock-v2-input"><input value={hseText} onChange={(event) => setHseText(event.target.value)} onBlur={() => { const value = Number(hseText); if (Number.isFinite(value) && value >= 4 && value <= 16) void onHse(Math.round(value * 1_000_000)); else setHseText((rawHse / 1_000_000).toFixed(2)); }} /><small>MHz</small></span></label>
           </div>
 
+          {isConnectivity && (
+            <div className="clock-v2-group">
+              <div className="clock-v2-title">PLL3 / I2S Clock</div>
+              <label className="clock-v2-field">
+                <span>PREDIV2</span>
+                <Dropdown
+                  value={String(o.pll3Prediv2 ?? clock.pll3?.prediv2 ?? 1)}
+                  options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: `/ ${i + 1}` }))}
+                  onChange={(value) => set({ pll3Prediv2: Number(value) })}
+                />
+              </label>
+              <label className="clock-v2-field">
+                <span>PLL3 multiplier</span>
+                <Dropdown
+                  value={String(o.pll3Mul ?? clock.pll3?.mul ?? 16)}
+                  options={[8, 9, 10, 11, 12, 13, 14, 16, 20].map((value) => ({ value: String(value), label: `× ${value}` }))}
+                  onChange={(value) => set({ pll3Mul: Number(value) })}
+                />
+              </label>
+              <label className="clock-v2-field">
+                <span>I2S2 source</span>
+                <Dropdown
+                  value={o.i2s2Source ?? clock.i2s2Source ?? 'sysclk'}
+                  options={[
+                    { value: 'sysclk', label: 'SYSCLK' },
+                    { value: 'pll3', label: 'PLL3 VCO × 2' },
+                  ]}
+                  onChange={(value) => set({ i2s2Source: value as 'sysclk' | 'pll3' })}
+                  disabled={source === 'HSI'}
+                />
+              </label>
+              <label className="clock-v2-field">
+                <span>I2S3 source</span>
+                <Dropdown
+                  value={o.i2s3Source ?? clock.i2s3Source ?? 'sysclk'}
+                  options={[
+                    { value: 'sysclk', label: 'SYSCLK' },
+                    { value: 'pll3', label: 'PLL3 VCO × 2' },
+                  ]}
+                  onChange={(value) => set({ i2s3Source: value as 'sysclk' | 'pll3' })}
+                  disabled={source === 'HSI'}
+                />
+              </label>
+              <div className="clock-v2-kv"><span>PLL3 VCO</span><b>{MHz(clock.pll3?.vcoHz ?? 0)}</b></div>
+              <div className="clock-v2-kv"><span>I2S2 clock</span><b>{MHz(clock.i2s2Hz ?? clock.sysclk)}</b></div>
+              <div className="clock-v2-kv"><span>I2S3 clock</span><b>{MHz(clock.i2s3Hz ?? clock.sysclk)}</b></div>
+            </div>
+          )}
+
           <div className="clock-v2-group"><div className="clock-v2-title">Bus Prescalers</div>
             <label className="clock-v2-field"><span>AHB</span><Dropdown value={String(o.ahbDiv ?? clock.ahbDiv)} options={numOptions(ahbOptions)} onChange={(value) => set({ ahbDiv: Number(value) })} /></label>
+            <label className="clock-v2-field"><span>XT PRE</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>APB1</span><Dropdown value={String(o.apb1Div ?? clock.apb1Div)} options={numOptions(apb1Options)} onChange={(value) => set({ apb1Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>APB2</span><Dropdown value={String(o.apb2Div ?? clock.apb2Div)} options={numOptions(apb2Options)} onChange={(value) => set({ apb2Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>ADC</span><Dropdown value={String(o.adcDiv ?? defaultAdcDiv)} options={[2, 4, 6, 8].map((value) => ({ value: String(value), label: '/ ' + value }))} onChange={(value) => set({ adcDiv: Number(value) as 2 | 4 | 6 | 8 })} /></label>
-            <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? 1.5)} options={[{ value: '1.5', label: '/ 1.5' }, { value: '1', label: '/ 1' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>
+            {hasUsb && <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? clock.usbDiv ?? 1.5)} options={[{ value: '1', label: '/ 1' }, { value: '1.5', label: '/ 1.5' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>}
           </div>
           <div className="clock-v2-left-foot"><span>约束检查</span><b className={ok ? 'ok' : 'bad'}>{ok ? '● 全部通过' : '● 存在超限'}</b></div>
         </aside>
@@ -108,7 +163,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
                 <circle className="clock-v2-wire-dot" cx="340" cy="118" r="2.5" /><circle className="clock-v2-wire-dot" cx="492" cy="271" r="2.5" />
                 <text className="clock-v2-wire-label" x="219" y="73">HSE</text><text className="clock-v2-wire-label" x="350" y="178">× {Math.round(clock.pllN)}</text><text className="clock-v2-wire-label" x="497" y="47">/ {clock.ahbDiv}</text><text className="clock-v2-wire-label" x="497" y="138">/ {clock.apb1Div}</text><text className="clock-v2-wire-label" x="497" y="318">/ {clock.apb2Div}</text><text className="clock-v2-wire-label" x="497" y="408">/ {Number(o.adcDiv ?? defaultAdcDiv)}</text>
               </svg>
-              <div className="clock-v2-node n-hse hot"><small>HSE</small><b>{MHz(clock.inputHz)}</b><em>External Crystal</em><span>ON</span></div>
+              <div className="clock-v2-node n-hse hot"><small>HSE / {xtpre}</small><b>{MHz(clock.inputHz)}</b><em>External Crystal</em><span>ON</span></div>
               <div className="clock-v2-node n-hsi"><small>HSI</small><b>8.000 MHz</b><em>Internal RC</em><span>STANDBY</span></div>
               <div className="clock-v2-node n-lse"><small>LSE</small><b>{state.rcc.lse ? KHZ(32_768) : 'OFF'}</b><em>RTC Crystal</em><span>{state.rcc.lse ? 'ON' : 'OFF'}</span></div>
               <div className="clock-v2-node n-pll hot"><small>PLL</small><b>{MHz(clock.sysclk)}</b><em>{clock.pllM > 1 ? `${source} / ${clock.pllM} × ${Math.round(clock.pllN)}` : `${source} × ${Math.round(clock.pllN)}`}</em><span>LOCK</span></div>
@@ -119,7 +174,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
               <div className="clock-v2-node n-apb2"><small>APB2 / {clock.apb2Div}</small><b>PCLK2 {MHz(clock.pclk2)}</b><em>USART1 · SPI1 · GPIO</em></div>
               <div className="clock-v2-node n-tim"><small>TIMER CLOCK</small><b>{MHz(clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1)}</b><em>APB1 × 2 · TIM2-7</em></div>
               <div className="clock-v2-node n-adc"><small>ADC / {Number(o.adcDiv ?? defaultAdcDiv)}</small><b>{MHz(adcHz)}</b><em>ADC1 · ADC2</em></div>
-              <div className="clock-v2-node n-usb usb"><small>USB / {Number(o.usbDiv ?? 1.5)}</small><b>{clock.usbHz ? MHz(clock.usbHz) : '未锁定'}</b><em>USB 2.0 FS</em></div>
+              {hasUsb && <div className="clock-v2-node n-usb usb"><small>USB / {Number(o.usbDiv ?? clock.usbDiv ?? 1.5)}</small><b>{clock.usbHz ? MHz(clock.usbHz) : '未锁定'}</b><em>USB 2.0 FS</em></div>}
             </div>
             <div className="clock-v2-legend"><span><i className="g" />RTC</span><span><i className="a" />主时钟</span><span><i className="p" />APB1</span><span><i className="y" />USB</span></div>
           </div>
@@ -137,7 +192,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
             <div className="clock-v2-kv"><span>SYSCLK ≤ {MHz(limits.sysclk)}</span><b>{clock.sysclk <= limits.sysclk ? 'Pass' : 'Fail'}</b></div>
             <div className="clock-v2-kv"><span>APB1 ≤ {MHz(limits.pclk1)}</span><b>{clock.pclk1 <= limits.pclk1 ? 'Pass' : 'Fail'}</b></div>
             <div className="clock-v2-kv"><span>ADC ≤ {MHz(adcMax)}</span><b>{adcOk ? 'Pass' : 'Fail'}</b></div>
-            <div className="clock-v2-kv"><span>USB = 48 MHz</span><b>{clock.usbHz === 48_000_000 ? 'Pass' : 'Fail'}</b></div>
+            {hasUsb && <div className="clock-v2-kv"><span>USB = 48 MHz</span><b>{clock.usbHz === 48_000_000 ? 'Pass' : 'Fail'}</b></div>}
             <div className="clock-v2-kv"><span>Flash latency</span><b>{clock.flashLatency} WS</b></div>
             <div className="clock-v2-title">Crystal pins</div>
             <div className="clock-v2-kv"><span>HSE IN / OUT</span><b>{state.pins.find((pin) => pin.signal === 'RCC_OSC_IN')?.name ?? '未分配'} / {state.rcc.hse === 'bypass' ? 'Bypass' : state.pins.find((pin) => pin.signal === 'RCC_OSC_OUT')?.name ?? '未分配'}</b></div>

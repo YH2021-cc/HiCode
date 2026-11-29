@@ -4,7 +4,9 @@
 {% endif %}{% if hasTimerDma %}#include "stm32f10x_dma.h"
 {% endif %}{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_tim.h"
-{% import "common/peripheral_nvic.njk" as nvic_init %}
+
+{% for t in timers %}{% if t.dma.length %}extern uint8_t MG_{{ t.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 
@@ -180,7 +182,7 @@ void MG_{{ t.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)MG_{{ t.instance }}_DMA_BUFFER;
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
@@ -194,7 +196,7 @@ void MG_{{ t.instance }}_Init(void)
     dma.DMA_Channel = DMA_Channel_{{ d.channelNumber or 5 }};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)MG_{{ t.instance }}_DMA_BUFFER;
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;

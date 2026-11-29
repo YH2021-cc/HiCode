@@ -1,0 +1,86 @@
+﻿import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { repoRoot } from '../src/core/paths.js';
+import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
+
+const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+
+async function resolveAt(device: string, target: number) {
+  const project = await loadProjectFile(baseFile);
+  project.device.id = `st.stm32f1/${device}`;
+  project.pins = {};
+  project.peripherals = {};
+  if (project.clocks) project.clocks.targets = { SYSCLK: target };
+  return resolveProject(project);
+}
+
+describe('STM32F1 时钟上限', () => {
+  it('F100 最高 24 MHz', async () => {
+    const resolved = await resolveAt('STM32F100C4Tx', 72_000_000);
+    expect(resolved.clock.sysclk).toBeLessThanOrEqual(24_000_000);
+    expect(resolved.diagnostics.some((item) => item.code === 'CLOCK_OVER_MAX')).toBe(true);
+  });
+
+
+  it('125 个 F1 型号均可达到各自 SYSCLK 上限', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const dir = join(repoRoot, 'packs', 'st.stm32f1', 'devices');
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.json'))) {
+      const device = JSON.parse(readFileSync(join(dir, name), 'utf8')) as {
+        core: { maxClockHz: number };
+        packages: { name: string }[];
+      };
+      const chip = name.replace(/\.json$/, '');
+      const project = await loadProjectFile(baseFile);
+      project.device.id = `st.stm32f1/${chip}`;
+      project.device.package = device.packages[0]!.name;
+      project.pins = {};
+      project.peripherals = {};
+      if (project.clocks) project.clocks.targets = { SYSCLK: device.core.maxClockHz };
+      const resolved = await resolveProject(project);
+      expect(resolved.clock.sysclk, chip).toBe(device.core.maxClockHz);
+      expect(resolved.diagnostics.filter((item) => item.severity === 'error'), chip).toEqual([]);
+    }
+  });
+
+  it('F101 最高 36 MHz', async () => {
+    const resolved = await resolveAt('STM32F101C8Tx', 36_000_000);
+    expect(resolved.clock.sysclk).toBe(36_000_000);
+    expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
+  });
+
+  it('F102 最高 48 MHz', async () => {
+    const resolved = await resolveAt('STM32F102C8Tx', 48_000_000);
+    expect(resolved.clock.sysclk).toBeLessThanOrEqual(48_000_000);
+    expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
+  });
+
+  it('F107 PLL3 作为 I2S 时钟源', async () => {
+    const project = await loadProjectFile(baseFile);
+    project.device.id = 'st.stm32f1/STM32F107VCTx';
+    project.device.package = 'LQFP100';
+    project.pins = {};
+    project.peripherals = {};
+    project.clocks = {
+      targets: { SYSCLK: 72_000_000 },
+      overrides: {
+        source: 'HSE',
+        n: 9,
+        pll3Prediv2: 1,
+        pll3Mul: 16,
+        i2s2Source: 'pll3',
+        i2s3Source: 'sysclk',
+      },
+    };
+    const resolved = await resolveProject(project);
+    expect(resolved.clock.pll3).toEqual({ prediv2: 1, mul: 16, vcoHz: 128_000_000, i2sHz: 256_000_000 });
+    expect(resolved.clock.i2s2Hz).toBe(256_000_000);
+    expect(resolved.clock.i2s3Hz).toBe(72_000_000);
+  });
+
+  it('F103 最高 72 MHz', async () => {
+    const resolved = await resolveAt('STM32F103C8Tx', 72_000_000);
+    expect(resolved.clock.sysclk).toBe(72_000_000);
+    expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
+  });
+});

@@ -128,7 +128,8 @@
         {
           "number": 6,
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 7,
@@ -191,12 +192,14 @@
         {
           "number": 10,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 11,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 12,
@@ -229,7 +232,8 @@
         {
           "number": 14,
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "number": 15,
@@ -298,22 +302,26 @@
         {
           "number": 19,
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 20,
           "name": "VREF",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 21,
           "name": "VREF+",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 22,
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 23,
@@ -439,12 +447,14 @@
         {
           "number": 27,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 28,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 29,
@@ -626,7 +636,8 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "number": 38,
@@ -875,12 +886,14 @@
         {
           "number": 49,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 50,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 51,
@@ -1349,17 +1362,20 @@
         {
           "number": 73,
           "name": "NC",
-          "type": "other"
+          "type": "other",
+          "mux": []
         },
         {
           "number": 74,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 75,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 76,
@@ -1780,7 +1796,8 @@
         {
           "number": 94,
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "number": 95,
@@ -1865,12 +1882,14 @@
         {
           "number": 99,
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "number": 100,
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         }
       ]
     }
@@ -2116,5 +2135,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": null,
+  "eth": false
 }

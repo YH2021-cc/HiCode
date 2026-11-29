@@ -1,7 +1,9 @@
 ﻿/* MGCODE generated file: Core/Src/mg_adc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_adc.h"
-{% import "common/peripheral_nvic.njk" as nvic_init %}
+
+{% for a in adcs %}{% if a.dma.length %}extern uint8_t MG_{{ a.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 
@@ -119,13 +121,13 @@ void MG_{{ a.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)adc_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)MG_{{ a.instance }}_DMA_BUFFER;
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_0;
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)adc_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)MG_{{ a.instance }}_DMA_BUFFER;
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
     dma.DMA_BufferSize = 16U;

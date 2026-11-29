@@ -27,7 +27,8 @@
       "pins": [
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC10",
@@ -139,19 +140,23 @@
         },
         {
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA14",
@@ -473,11 +478,13 @@
         },
         {
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "name": "PC13",
@@ -828,7 +835,8 @@
         },
         {
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC0",
@@ -971,7 +979,8 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA0",
@@ -1023,7 +1032,8 @@
         },
         {
           "name": "VREF+",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC1",
@@ -1201,7 +1211,8 @@
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA3",
@@ -1240,15 +1251,18 @@
         },
         {
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB2",
@@ -1257,7 +1271,8 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "name": "PB0",
@@ -1422,7 +1437,10 @@
       "instance": "ADC3",
       "ip": "spl-f1",
       "base": "0x40013C00",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "ADC3_IRQn"
+      ]
     },
     {
       "instance": "CAN",
@@ -1693,5 +1711,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": true,
+    "I2S3": true
+  },
+  "usb": "fs",
+  "eth": false
 }

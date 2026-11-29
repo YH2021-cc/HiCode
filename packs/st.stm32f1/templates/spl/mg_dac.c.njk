@@ -1,6 +1,9 @@
 /* MGCODE generated file: Core/Src/mg_dac.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_dac.h"
+
+extern uint8_t MG_DAC1_DMA_BUFFER[]; /* user-defined DMA buffer */
+extern uint8_t MG_DAC2_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
@@ -106,13 +109,13 @@ void MG_DAC_Init(void)
 {% if family == 'STM32F1' %}
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_MemoryBaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
+        dma.DMA_MemoryBaseAddr = (uint32_t){% if row.request == 'DAC2' %}MG_DAC2_DMA_BUFFER{% else %}MG_DAC1_DMA_BUFFER{% endif %};
         dma.DMA_DIR = DMA_DIR_PeripheralDST;
 {% else %}
         dma.DMA_Channel = DMA_Channel_7;
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_Memory0BaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
+        dma.DMA_Memory0BaseAddr = (uint32_t){% if row.request == 'DAC2' %}MG_DAC2_DMA_BUFFER{% else %}MG_DAC1_DMA_BUFFER{% endif %};
         dma.DMA_DIR = DMA_DIR_MemoryToPeripheral;
 {% endif %}
         dma.DMA_BufferSize = 16U;

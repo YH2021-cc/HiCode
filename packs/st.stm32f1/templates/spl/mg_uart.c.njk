@@ -1,7 +1,9 @@
 /* MGCODE generated file: Core/Src/mg_uart.c */
 #include "stm32f10x.h"
 #include "mg_uart.h"
-{% if uarts.length %}
+
+{% for u in uarts %}{% if u.dma.length %}extern uint8_t MG_{{ u.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% endif %}{% endfor %}{% if uarts.length %}
 #include <stdio.h>
 {% endif %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
@@ -78,7 +80,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         DMA_StructInit(&dma);
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_MemoryBaseAddr = (uint32_t)uart_dma_buffer;
+        dma.DMA_MemoryBaseAddr = (uint32_t)MG_{{ u.instance }}_DMA_BUFFER;
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
         dma.DMA_BufferSize = 64U;
         dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};

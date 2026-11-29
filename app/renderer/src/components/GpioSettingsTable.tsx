@@ -113,8 +113,8 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
       <span>{pin.signal ?? 'Reset_State'}</span>
       <span>{levelLabel(pin)}</span>
       <span>{modeLabel(pin)}</span>
-      <span>{pullLabel(pin.pull)}</span>
-      <span>{speedLabel(pin.speed, family)}</span>
+      <span>{pin.mode === 'analog' ? 'n/a' : pullLabel(pin.pull)}</span>
+      <span>{pin.mode === 'analog' ? 'n/a' : speedLabel(pin.speed, family)}</span>
       <span>{pin.label ?? ''}</span>
       <span className="gpio-modified">{pin.signal ? '☑' : ''}</span>
     </div>
@@ -253,6 +253,13 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
               </div>
 
               <div className="uart-row">
+                <span className="uart-label">5V Tolerant</span>
+                <div className="uart-control">
+                  <span className="hint">{selected.ft === true ? 'Yes' : selected.ft === false ? 'No' : 'Unknown'}</span>
+                </div>
+              </div>
+
+              {selected.mode !== 'analog' && <div className="uart-row">
                 <span className="uart-label">GPIO Pull-up/Pull-down</span>
                 <div className="uart-control">
                   <Dropdown
@@ -263,9 +270,9 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
                     }
                   />
                 </div>
-              </div>
+              </div>}
 
-              <div className="uart-row">
+              {selected.mode !== 'analog' && <div className="uart-row">
                 <span className="uart-label">Maximum output speed</span>
                 <div className="uart-control">
                   <Dropdown
@@ -279,7 +286,7 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
                     }
                   />
                 </div>
-              </div>
+              </div>}
 
               <div className="uart-row">
                 <span className="uart-label">User Label</span>

@@ -8,6 +8,73 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(SPL "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F10x_StdPeriph_Driver")
 set(CMSIS "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS")
 set(STARTUP_FILE "${CMAKE_CURRENT_SOURCE_DIR}/{{ startupFile }}")
+{% if eth %}
+set(ETH "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_ETH_Driver")
+set(ETH_SOURCES ${ETH}/src/stm32_eth.c)
+{% endif %}
+{% if usb and usb.instance == 'USB_OTG_FS' and usb.params.usbRole == 'host' %}
+set(USB_OTG "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_OTG_Driver")
+set(USBH "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_HOST_Library")
+set(USB_SOURCES
+    ${USB_OTG}/src/usb_core.c
+    ${USB_OTG}/src/usb_hcd.c
+    ${USB_OTG}/src/usb_hcd_int.c
+    ${USB_OTG}/src/usb_otg.c
+    ${USBH}/Core/Src/usbh_core.c
+    ${USBH}/Core/Src/usbh_hcs.c
+    ${USBH}/Core/Src/usbh_ioreq.c
+    ${USBH}/Core/Src/usbh_stdreq.c
+    ${USBH}/Class/HID/Src/usbh_hid_core.c
+    ${USBH}/Class/HID/Src/usbh_hid_keybd.c
+    ${USBH}/Class/HID/Src/usbh_hid_mouse.c
+)
+{% elif usb and usb.instance == 'USB_OTG_FS' and usb.params.usbRole == 'otg' %}
+set(USB_OTG "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_OTG_Driver")
+set(USBD "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_Device_Library")
+set(USBH "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_HOST_Library")
+set(USB_SOURCES
+    ${USB_OTG}/src/usb_core.c
+    ${USB_OTG}/src/usb_dcd.c
+    ${USB_OTG}/src/usb_dcd_int.c
+    ${USB_OTG}/src/usb_hcd.c
+    ${USB_OTG}/src/usb_hcd_int.c
+    ${USB_OTG}/src/usb_otg.c
+    ${USBD}/Core/Src/usbd_core.c
+    ${USBD}/Core/Src/usbd_ioreq.c
+    ${USBD}/Core/Src/usbd_req.c
+    ${USBD}/Class/HID/Src/usbd_hid_core.c
+    ${USBH}/Core/Src/usbh_core.c
+    ${USBH}/Core/Src/usbh_hcs.c
+    ${USBH}/Core/Src/usbh_ioreq.c
+    ${USBH}/Core/Src/usbh_stdreq.c
+    ${USBH}/Class/HID/Src/usbh_hid_core.c
+    ${USBH}/Class/HID/Src/usbh_hid_keybd.c
+    ${USBH}/Class/HID/Src/usbh_hid_mouse.c
+)
+{% elif usb and usb.instance == 'USB_OTG_FS' %}
+set(USB_OTG "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_OTG_Driver")
+set(USBD "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_Device_Library")
+set(USB_SOURCES
+    ${USB_OTG}/src/usb_core.c
+    ${USB_OTG}/src/usb_dcd.c
+    ${USB_OTG}/src/usb_dcd_int.c
+    ${USB_OTG}/src/usb_otg.c
+    ${USBD}/Core/Src/usbd_core.c
+    ${USBD}/Core/Src/usbd_ioreq.c
+    ${USBD}/Core/Src/usbd_req.c
+    ${USBD}/Class/HID/Src/usbd_hid_core.c
+)
+{% elif usb %}
+set(USB "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB-FS-Device_Driver")
+set(USB_SOURCES
+    ${USB}/src/usb_core.c
+    ${USB}/src/usb_init.c
+    ${USB}/src/usb_int.c
+    ${USB}/src/usb_mem.c
+    ${USB}/src/usb_regs.c
+    ${USB}/src/usb_sil.c
+)
+{% endif %}
 {% else %}
 set(MGCODE_SDK "{{ sdkPath }}" CACHE PATH "STM32F1 Standard Peripheral Library root")
 set(SPL "${MGCODE_SDK}/Libraries/STM32F10x_StdPeriph_Driver")
@@ -24,7 +91,10 @@ set(MGCODE_SDK_SOURCES
 add_executable(${PROJECT_NAME}
 {% for f in coreSources %}    {{ f }}
 {% endfor %}    ${MGCODE_SDK_SOURCES}
-)
+{% if usb %}    ${USB_SOURCES}
+{% endif %}
+{% if eth %}    ${ETH_SOURCES}
+{% endif %})
 
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
 set_source_files_properties(${MGCODE_SDK_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
@@ -34,7 +104,21 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMSIS}/Include
     ${CMSIS}/Device/ST/STM32F10x/Include
     ${SPL}/inc
-)
+{% if eth %}    ${ETH}/inc
+{% endif %}
+{% if usb and usb.instance == 'USB_OTG_FS' and usb.params.usbRole == 'host' %}    ${USB_OTG}/inc
+    ${USBH}/Core/Inc
+    ${USBH}/Class/HID/Inc
+{% elif usb and usb.instance == 'USB_OTG_FS' and usb.params.usbRole == 'otg' %}    ${USB_OTG}/inc
+    ${USBD}/Core/Inc
+    ${USBD}/Class/HID/Inc
+    ${USBH}/Core/Inc
+    ${USBH}/Class/HID/Inc
+{% elif usb and usb.instance == 'USB_OTG_FS' %}    ${USB_OTG}/inc
+    ${USBD}/Core/Inc
+    ${USBD}/Class/HID/Inc
+{% elif usb %}    ${USB}/inc
+{% endif %})
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER {{ deviceDefine }})
 

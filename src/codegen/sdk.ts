@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+﻿import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
 import { expandEnv } from './generate.js';
@@ -111,6 +111,33 @@ export async function planSdkFiles(
       'Drivers/STM32F10x_StdPeriph_Driver/src',
       necessary ? (name) => neededSources!.has(name) : undefined,
     );
+    if (r.file.peripherals?.ETH?.mode) {
+      const ethPackage = process.env.MGCODE_ETH_PACKAGE ?? join(process.cwd(), 'packages/st.eth.f107/Libraries/STM32_ETH_Driver');
+      await addDir(join(ethPackage, 'inc'), 'Drivers/STM32_ETH_Driver/inc');
+      await addDir(join(ethPackage, 'src'), 'Drivers/STM32_ETH_Driver/src');
+    }
+    if (r.file.peripherals?.USB?.mode) {
+      const usbPackage =
+        process.env.MGCODE_USB_PACKAGE ??
+        join(process.cwd(), 'packages/st.usb-fs.f1/Libraries/STM32_USB-FS-Device_Driver');
+      await addDir(join(usbPackage, 'inc'), 'Drivers/STM32_USB-FS-Device_Driver/inc');
+      await addDir(join(usbPackage, 'src'), 'Drivers/STM32_USB-FS-Device_Driver/src');
+    }
+    if (r.file.peripherals?.USB_OTG_FS?.mode) {
+      const otgPackage =
+        process.env.MGCODE_USB_OTG_PACKAGE ??
+        join(process.cwd(), 'packages/st.usb-otg.f1/Libraries');
+      await addDir(join(otgPackage, 'STM32_USB_OTG_Driver/inc'), 'Drivers/STM32_USB_OTG_Driver/inc');
+      await addDir(join(otgPackage, 'STM32_USB_OTG_Driver/src'), 'Drivers/STM32_USB_OTG_Driver/src');
+      await addDir(join(otgPackage, 'STM32_USB_Device_Library/Core/Inc'), 'Drivers/STM32_USB_Device_Library/Core/Inc');
+      await addDir(join(otgPackage, 'STM32_USB_Device_Library/Core/Src'), 'Drivers/STM32_USB_Device_Library/Core/Src');
+      await addDir(join(otgPackage, 'STM32_USB_Device_Library/Class/HID/Inc'), 'Drivers/STM32_USB_Device_Library/Class/HID/Inc');
+      await addDir(join(otgPackage, 'STM32_USB_Device_Library/Class/HID/Src'), 'Drivers/STM32_USB_Device_Library/Class/HID/Src');
+      await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Core/Inc'), 'Drivers/STM32_USB_HOST_Library/Core/Inc');
+      await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Core/Src'), 'Drivers/STM32_USB_HOST_Library/Core/Src');
+      await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Inc'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Inc');
+      await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Src'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Src');
+    }
     return files;
   }
 

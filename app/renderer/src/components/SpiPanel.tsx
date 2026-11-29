@@ -46,6 +46,11 @@ const DEFAULTS: Record<string, unknown> = {
   crcPolynomial: 7,
   tiMode: false,
   ssOutput: false,
+  i2sStandard: 'philips',
+  i2sDataFormat: '16',
+  i2sMclk: false,
+  i2sAudioFreq: 8000,
+  i2sCpol: 'low',
 };
 
 const DMA_WIDTHS = [
@@ -75,7 +80,8 @@ const spiDirection = (mode: string) => {
   return 'full';
 };
 
-const wantedSignals = (mode: string, nss: string) => {
+const wantedSignals = (mode: string, nss: string, i2sMclk = false) => {
+  if (mode.startsWith('i2s')) return ['WS', 'CK', 'SD', ...(i2sMclk ? ['MCK'] : [])];
   const signals = ['SCK'];
   const direction = spiDirection(mode);
   if (direction === 'full') signals.push('MISO', 'MOSI');
@@ -89,6 +95,8 @@ const PREFERRED_PINS: Record<string, Record<string, string>> = {
   SPI1: { SCK: 'PB3', MISO: 'PA6', MOSI: 'PA7', NSS: 'PA15' },
   SPI2: { SCK: 'PB10', MISO: 'PC2', MOSI: 'PC3', NSS: 'PB12' },
   SPI3: { SCK: 'PC10', MISO: 'PC11', MOSI: 'PC12', NSS: 'PA15' },
+  I2S2: { WS: 'PB12', CK: 'PB13', SD: 'PB15', MCK: 'PC6' },
+  I2S3: { WS: 'PA15', CK: 'PB3', SD: 'PB5', MCK: 'PC7' },
 };
 
 export default function SpiPanel({
@@ -112,6 +120,12 @@ export default function SpiPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const isI2s = String(params.spiMode).startsWith('i2s');
+  const i2sPrefix = `I2S${peripheral.instance.slice(-1)}`;
+  const signalPrefix = isI2s ? i2sPrefix : peripheral.instance;
+  const fixedDmaWidth = family?.startsWith('STM32F1')
+    ? (String(params.dataSize) === '16' ? 'halfword' : 'byte')
+    : undefined;
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
@@ -145,14 +159,14 @@ export default function SpiPanel({
       return;
     }
     const wanted = new Set(
-      wantedSignals(String(params.spiMode), String(params.nss)).map(
-        (signal) => `${peripheral.instance}_${signal}`,
+      wantedSignals(String(params.spiMode), String(params.nss), Boolean(params.i2sMclk)).map(
+        (signal) => `${signalPrefix}_${signal}`,
       ),
     );
     const entries: { pin: string; signal: string | null }[] = [];
     for (const pin of pins) {
       if (
-        pin.signal?.startsWith(`${peripheral.instance}_`) &&
+        (pin.signal?.startsWith(`${peripheral.instance}_`) || pin.signal?.startsWith(`${i2sPrefix}_`)) &&
         !wanted.has(pin.signal)
       ) {
         entries.push({ pin: pin.name, signal: null });
@@ -161,18 +175,18 @@ export default function SpiPanel({
     for (const signal of wanted) {
       const existing = pins.find((pin) => pin.signal === signal);
       if (existing) continue;
-      const preferred = PREFERRED_PINS[peripheral.instance]?.[signal.slice(peripheral.instance.length + 1)];
+      const preferred = PREFERRED_PINS[signalPrefix]?.[signal.slice(signalPrefix.length + 1)];
       const preferredPin = pins.find(
         (pin) =>
           pin.name === preferred &&
-          (!pin.signal || pin.signal.startsWith(`${peripheral.instance}_`)) &&
+          (!pin.signal || pin.signal.startsWith(`${peripheral.instance}_`) || pin.signal.startsWith(`${i2sPrefix}_`)) &&
           pin.candidates.includes(signal),
       );
       const candidate =
         preferredPin ??
         pins.find(
           (pin) =>
-            (!pin.signal || pin.signal.startsWith(`${peripheral.instance}_`)) &&
+            (!pin.signal || pin.signal.startsWith(`${peripheral.instance}_`) || pin.signal.startsWith(`${i2sPrefix}_`)) &&
             pin.candidates.includes(signal),
         );
       if (candidate) entries.push({ pin: candidate.name, signal });
@@ -292,6 +306,71 @@ export default function SpiPanel({
               onChange={(value) => setValue('spiMode', value)}
             />
           </div>
+          {isI2s && (
+            <>
+              <div className="watchdog-row">
+                <span className="uart-label">I2S Standard</span>
+                <Dropdown
+                  value={String(params.i2sStandard)}
+                  options={[
+                    { value: 'philips', label: 'Philips' },
+                    { value: 'msb', label: 'MSB Justified' },
+                    { value: 'lsb', label: 'LSB Justified' },
+                    { value: 'pcm', label: 'PCM' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('i2sStandard', value)}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">I2S Data Format</span>
+                <Dropdown
+                  value={String(params.i2sDataFormat)}
+                  options={[
+                    { value: '16', label: '16-bit' },
+                    { value: '24', label: '24-bit' },
+                    { value: '32', label: '32-bit' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('i2sDataFormat', value)}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Master Clock Output</span>
+                <Dropdown
+                  value={params.i2sMclk ? 'enabled' : 'disabled'}
+                  options={[
+                    { value: 'disabled', label: 'Disabled' },
+                    { value: 'enabled', label: 'Enabled' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('i2sMclk', value === 'enabled')}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Audio Frequency (Hz)</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={Number(params.i2sAudioFreq)}
+                  disabled={!enabled}
+                  onChange={(event) => setNumber('i2sAudioFreq', event.target.value, 8000, 192000)}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">I2S Clock Polarity</span>
+                <Dropdown
+                  value={String(params.i2sCpol)}
+                  options={[
+                    { value: 'low', label: 'Low' },
+                    { value: 'high', label: 'High' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('i2sCpol', value)}
+                />
+              </div>
+            </>
+          )}
           <div className="watchdog-row">
             <span className="uart-label">Data Size</span>
             <Dropdown
@@ -610,9 +689,9 @@ export default function SpiPanel({
                 <div className="dma-field">
                   <span className="dma-field-label">Peripheral</span>
                   <Dropdown
-                    value={selectedDmaRow.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
-                    options={DMA_WIDTHS}
-                    disabled={busy || !enabled}
+                    value={fixedDmaWidth ?? selectedDmaRow.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
+                    options={fixedDmaWidth ? [{ value: fixedDmaWidth, label: fixedDmaWidth === 'halfword' ? 'Half Word' : 'Byte' }] : DMA_WIDTHS}
+                    disabled={busy || !enabled || Boolean(fixedDmaWidth)}
                     onChange={(value) =>
                       updateDma(selectedDmaRow.request, { periphDataWidth: value })
                     }
@@ -621,9 +700,9 @@ export default function SpiPanel({
                 <div className="dma-field">
                   <span className="dma-field-label">Memory</span>
                   <Dropdown
-                    value={selectedDmaRow.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
-                    options={DMA_WIDTHS}
-                    disabled={busy || !enabled}
+                    value={fixedDmaWidth ?? selectedDmaRow.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
+                    options={fixedDmaWidth ? [{ value: fixedDmaWidth, label: fixedDmaWidth === 'halfword' ? 'Half Word' : 'Byte' }] : DMA_WIDTHS}
+                    disabled={busy || !enabled || Boolean(fixedDmaWidth)}
                     onChange={(value) =>
                       updateDma(selectedDmaRow.request, { memDataWidth: value })
                     }

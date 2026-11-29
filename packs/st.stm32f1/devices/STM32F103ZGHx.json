@@ -596,7 +596,8 @@
         },
         {
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PF0",
@@ -764,7 +765,8 @@
         },
         {
           "name": "NC",
-          "type": "other"
+          "type": "other",
+          "mux": []
         },
         {
           "name": "PA11",
@@ -816,11 +818,13 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PF2",
@@ -839,7 +843,8 @@
         },
         {
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "name": "PB7",
@@ -1046,15 +1051,18 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PG9",
@@ -1177,7 +1185,8 @@
         },
         {
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "name": "PF7",
@@ -1227,31 +1236,38 @@
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC8",
@@ -1374,31 +1390,38 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PG8",
@@ -1407,7 +1430,8 @@
           "index": 8,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "name": "PC6",
@@ -1530,15 +1554,18 @@
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PE11",
@@ -1649,7 +1676,8 @@
         },
         {
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA0",
@@ -1756,7 +1784,8 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": []
         },
         {
           "name": "PG1",
@@ -1889,7 +1918,8 @@
         },
         {
           "name": "VREF",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA1",
@@ -2154,7 +2184,8 @@
         },
         {
           "name": "VREF+",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA2",
@@ -2463,7 +2494,8 @@
         },
         {
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA3",
@@ -2806,7 +2838,10 @@
       "instance": "ADC3",
       "ip": "spl-f1",
       "base": "0x40013C00",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "ADC3_IRQn"
+      ]
     },
     {
       "instance": "CAN",
@@ -3140,5 +3175,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": true,
+    "I2S3": true
+  },
+  "usb": "fs",
+  "eth": false
 }

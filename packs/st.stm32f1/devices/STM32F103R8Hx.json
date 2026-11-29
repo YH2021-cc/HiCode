@@ -39,7 +39,8 @@
               "signal": "RCC_OSC32_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC13",
@@ -58,7 +59,8 @@
               "signal": "RTC_TAMPER",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PB9",
@@ -81,7 +83,8 @@
               "signal": "TIM4_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB4",
@@ -104,7 +107,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB3",
@@ -127,7 +131,8 @@
               "signal": "TIM2_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA15",
@@ -162,7 +167,8 @@
               "signal": "TIM2_ETR",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA14",
@@ -177,7 +183,8 @@
               "signal": "SYS_JTCK-SWCLK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA13",
@@ -192,7 +199,8 @@
               "signal": "SYS_JTMS-SWDIO",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PC15",
@@ -216,11 +224,13 @@
               "signal": "RCC_OSC32_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "VBAT",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB8",
@@ -243,11 +253,13 @@
               "signal": "TIM4_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "BOOT0",
-          "type": "boot"
+          "type": "boot",
+          "mux": []
         },
         {
           "name": "PD2",
@@ -262,7 +274,8 @@
               "signal": "TIM3_ETR",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PC11",
@@ -285,7 +298,8 @@
               "signal": "USART3_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PC10",
@@ -300,7 +314,8 @@
               "signal": "USART3_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA12",
@@ -327,7 +342,8 @@
               "signal": "USB_DP",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PD0",
@@ -343,11 +359,13 @@
               "signal": "RCC_OSC_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB7",
@@ -370,7 +388,8 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB5",
@@ -393,7 +412,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC12",
@@ -408,7 +428,8 @@
               "signal": "USART3_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA10",
@@ -427,7 +448,8 @@
               "signal": "USART1_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA9",
@@ -446,7 +468,8 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PA11",
@@ -481,7 +504,8 @@
               "signal": "USB_DM",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PD1",
@@ -497,11 +521,13 @@
               "signal": "RCC_OSC_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PB6",
@@ -524,19 +550,23 @@
               "signal": "USART1_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VSS",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA8",
@@ -559,7 +589,8 @@
               "signal": "USART1_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PC9",
@@ -574,11 +605,13 @@
               "signal": "TIM3_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "NRST",
-          "type": "reset"
+          "type": "reset",
+          "mux": []
         },
         {
           "name": "PC1",
@@ -597,7 +630,8 @@
               "signal": "ADC2_IN11",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC0",
@@ -616,19 +650,23 @@
               "signal": "ADC2_IN10",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "VDD",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC7",
@@ -643,7 +681,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PC8",
@@ -658,11 +697,13 @@
               "signal": "TIM3_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VSSA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PC2",
@@ -681,7 +722,8 @@
               "signal": "ADC2_IN12",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA2",
@@ -708,7 +750,8 @@
               "signal": "USART2_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA5",
@@ -731,7 +774,8 @@
               "signal": "SPI1_SCK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PB0",
@@ -758,7 +802,8 @@
               "signal": "TIM3_CH3",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC6",
@@ -773,7 +818,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB15",
@@ -800,7 +846,8 @@
               "signal": "TIM1_CH3N",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB14",
@@ -823,11 +870,13 @@
               "signal": "USART3_RTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VREF+",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA0",
@@ -863,7 +912,8 @@
               "signal": "USART2_CTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA3",
@@ -890,7 +940,8 @@
               "signal": "USART2_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA6",
@@ -921,7 +972,8 @@
               "signal": "TIM3_CH1",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PB1",
@@ -948,7 +1000,8 @@
               "signal": "TIM3_CH4",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PB2",
@@ -957,7 +1010,9 @@
           "index": 2,
           "caps": [
             "analog"
-          ]
+          ],
+          "mux": [],
+          "ft": true
         },
         {
           "name": "PB10",
@@ -980,7 +1035,8 @@
               "signal": "USART3_TX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB13",
@@ -1003,11 +1059,13 @@
               "signal": "USART3_CTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "VDDA",
-          "type": "power"
+          "type": "power",
+          "mux": []
         },
         {
           "name": "PA1",
@@ -1034,7 +1092,8 @@
               "signal": "USART2_RTS",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA4",
@@ -1061,7 +1120,8 @@
               "signal": "USART2_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PA7",
@@ -1092,7 +1152,8 @@
               "signal": "TIM3_CH2",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC4",
@@ -1111,7 +1172,8 @@
               "signal": "ADC2_IN14",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PC5",
@@ -1130,7 +1192,8 @@
               "signal": "ADC2_IN15",
               "af": "ANALOG"
             }
-          ]
+          ],
+          "ft": false
         },
         {
           "name": "PB11",
@@ -1161,7 +1224,8 @@
               "signal": "USART3_RX",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         },
         {
           "name": "PB12",
@@ -1188,7 +1252,8 @@
               "signal": "USART3_CK",
               "af": "AF"
             }
-          ]
+          ],
+          "ft": true
         }
       ]
     }
@@ -1394,5 +1459,11 @@
   "sdk": {
     "adapter": "st-spl-f1",
     "version": "3.5.0"
-  }
+  },
+  "i2s": {
+    "I2S2": false,
+    "I2S3": false
+  },
+  "usb": "fs",
+  "eth": false
 }

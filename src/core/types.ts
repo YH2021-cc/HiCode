@@ -44,6 +44,7 @@ export interface DevicePin {
   port?: string;
   index?: number;
   caps?: string[];
+  ft?: boolean;
   mux?: DeviceMuxOption[];
   remap?: { signal: string; group: string; value: number };
 }
@@ -216,6 +217,10 @@ export interface ClockOverrides {
   xtpre?: 1 | 2;
   adcDiv?: 2 | 4 | 6 | 8;
   usbDiv?: 1 | 1.5;
+  pll3Prediv2?: number;
+  pll3Mul?: number;
+  i2s2Source?: 'sysclk' | 'pll3';
+  i2s3Source?: 'sysclk' | 'pll3';
 }
 
 export interface RccConfig {
@@ -300,10 +305,23 @@ export interface ClockSolution {
   pclk1: number;
   pclk2: number;
   usbHz: number | null;
+  xtpre?: 1 | 2;
+  adcDiv?: number;
+  usbDiv?: number;
   ahbDiv: number;
   apb1Div: number;
   apb2Div: number;
   flashLatency: number;
+  pll3?: {
+    prediv2: number;
+    mul: number;
+    vcoHz: number;
+    i2sHz: number;
+  };
+  i2s2Source?: 'sysclk' | 'pll3';
+  i2s3Source?: 'sysclk' | 'pll3';
+  i2s2Hz?: number;
+  i2s3Hz?: number;
 }
 
 export type PinMode = 'gpio-out' | 'gpio-in' | 'analog' | 'af';

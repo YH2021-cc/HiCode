@@ -21,6 +21,8 @@ import RtcPanel from './RtcPanel';
 import TimerPanel, { timerInfo } from './TimerPanel';
 import I2cPanel from './I2cPanel';
 import SpiPanel from './SpiPanel';
+import I2sPanel from './I2sPanel';
+import UsbPanel from './UsbPanel';
 import CanPanel from './CanPanel';
 import FsmcPanel from './FsmcPanel';
 import EthPanel from './EthPanel';
@@ -82,6 +84,7 @@ interface TreeItem {
   label: string;
   kind: 'system' | 'peripheral' | 'middleware' | 'placeholder';
   peripheral?: GuiPeripheral;
+  unsupported?: boolean;
   active?: boolean;
   tag?: string;
   tagClass?: string;
@@ -99,6 +102,7 @@ const GROUP_TIPS: Record<string, string> = {
   Analog: '模拟外设：ADC 模数转换器、DAC 数模转换器',
   Timers: '定时器与实时时钟：PWM、输入捕获、编码器、RTC 等',
   Connectivity: '通信接口：串口、SPI、I2C、CAN、USB、SDIO、FSMC 等',
+  Multimedia: '多媒体接口：I2S 音频等',
   Middleware: '中间件：FreeRTOS、FatFS、LwIP、USB Device',
   Computing: '运算加速外设：CRC、RNG、CRYP、HASH',
 };
@@ -130,8 +134,7 @@ const TREE_TIPS: Record<string, string> = {
   I2C3: '内部集成电路总线 3：F1 部分型号的第三路 I2C，支持主/从和 DMA',
   CAN1: 'CAN 总线控制器 1：支持标准帧/扩展帧、过滤器、回环和中断',
   CAN2: 'CAN 总线控制器 2：F1 互联型型号的第二路 CAN，与 CAN1 共享过滤器组',
-  USB: 'USB 设备/主机接口：配置 USB 时钟、端点、中断和 DMA',
-  USB_OTG_FS: 'USB OTG 全速接口：支持设备/主机/OTG 模式',
+  USB_OTG_FS: 'USB OTG FS：支持 Device/Host/OTG，使用 STM32 USB OTG Library',
   USB_OTG_HS: 'USB OTG 高速接口：支持高速设备/主机/OTG 模式',
   SDIO: 'SD 卡/MMC 接口：支持 1/4/8 位总线、DMA、中断和 SD 协议',
   FSMC: '灵活静态存储控制器：驱动 NOR/PSRAM、NAND、PC Card 等外部存储器',
@@ -144,6 +147,7 @@ const TREE_TIPS: Record<string, string> = {
   DCMI: '数字摄像头接口：接收并口摄像头数据，支持 DMA 和裁剪',
   I2S2: 'I2S 接口 2：音频数据/时钟，由 SPI2 复用',
   I2S3: 'I2S 接口 3：音频数据/时钟，由 SPI3 复用',
+  USB: 'USB Device FS：13 个端点，使用 STM32 USB-FS-Device Library',
   ETH: '以太网 MAC：支持 RMII/MII、DMA、MAC 过滤和流控',
   FreeRTOS: '实时操作系统：任务调度、信号量、队列、软件定时器等',
   LVGL: '嵌入式图形库：控件、动画、字体和显示驱动',
@@ -291,7 +295,7 @@ export default function PinoutTab({
   const family = state.project.pack.startsWith('st.stm32f1')
     ? 'STM32F1'
     : state.project.family;
-  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core', 'Analog', 'Timers', 'Connectivity']));
+  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core', 'Analog', 'Timers', 'Connectivity', 'Multimedia']));
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -437,16 +441,23 @@ export default function PinoutTab({
           : objectOn(item),
     }));
 
+    const connectivity = categorized(
+      /^(USART|UART|SPI|I2C|FMPI2C|CAN|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SAI|DCMI|SPDIFRX)\d*$/,
+      'Connectivity',
+    );
+    const multimedia = categorized(/^I2S\d+$/, 'Multimedia');
+
     return [
       { name: 'System Core', items: system },
       { name: 'Analog', items: categorized(/^(ADC|DAC)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
       {
         name: 'Connectivity',
-        items: categorized(
-          /^(USART|UART|SPI|I2S|I2C|FMPI2C|CAN|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SAI|DCMI|SPDIFRX)\d*$/,
-          'Connectivity',
-        ),
+        items: connectivity,
+      },
+      {
+        name: 'Multimedia',
+        items: multimedia,
       },
       { name: 'Middleware', items: middleware },
       {
@@ -589,9 +600,9 @@ export default function PinoutTab({
                       aria-label={`${item.label}：${treeTip(item.key)}`}
                       className={`tree-item ${
                         selection?.kind === item.kind && selection.id === item.key ? 'active' : ''
-                      } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.kind === 'middleware' && item.key !== 'FreeRTOS' ? 'disabled' : ''}`}
+                      } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS') ? 'disabled' : ''}`}
                       onClick={() => {
-                        if (item.kind === 'middleware' && item.key !== 'FreeRTOS') { setUnavailable(item.key); return; }
+                        if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS')) { setUnavailable(item.key); return; }
                         setSelection({ kind: item.kind, id: item.key });
                         setPinName(null);
                         setModalOpen(true);
@@ -679,7 +690,7 @@ export default function PinoutTab({
               selection.id === 'GPIO' || selection.id === 'DMA' || selection.id === 'NVIC' || selection.id === 'EXTI' ? 'xwide' : ''
             } ${selection.kind === 'middleware' ? 'mw-wide' : ''
             } ${selection.id === 'IWDG' || selection.id === 'WWDG' ? 'medium' : ''} ${
-              selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI)\d+$/.test(selection.id) || selection.id === 'ETH' ? 'wide' : ''
+              selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI|I2S)\d+$/.test(selection.id) || selection.id === 'USB' || selection.id === 'USB_OTG_FS' || selection.id === 'ETH' ? 'wide' : ''
             } ${/^CAN/i.test(selection.id) || selectedPeripheral?.kind === 'can' ? 'can-modal' : ''}`}
             onMouseDown={(event) => event.stopPropagation()}
             onMouseOver={(event) => {
@@ -789,6 +800,37 @@ export default function PinoutTab({
                     pins={state.pins}
                     family={family}
                     clock={{ pclk1: state.clock.pclk1, pclk2: state.clock.pclk2 }}
+                    busy={busy}
+                    onPeripheral={onPeripheral}
+                    onConfig={onConfig}
+                    onAssignMany={onAssignMany}
+                    onPinConfig={onPinConfig}
+                    onLabel={onLabel}
+                  />
+                ) : selectedPeripheral.kind === 'i2s' ? (
+                  <I2sPanel
+                    peripheral={selectedPeripheral}
+                    config={state.objectConfigs[selectedPeripheral.instance]}
+                    pins={state.pins}
+                    family={family}
+                    i2sClockHz={
+                      selectedPeripheral.instance === 'I2S2'
+                        ? state.clock.i2s2Hz ?? state.clock.sysclk
+                        : state.clock.i2s3Hz ?? state.clock.sysclk
+                    }
+                    busy={busy}
+                    onPeripheral={onPeripheral}
+                    onConfig={onConfig}
+                    onAssignMany={onAssignMany}
+                    onPinConfig={onPinConfig}
+                    onLabel={onLabel}
+                  />
+                ) : selectedPeripheral.kind === 'usb' ? (
+                  <UsbPanel
+                    peripheral={selectedPeripheral}
+                    config={state.objectConfigs[selectedPeripheral.instance]}
+                    pins={state.pins}
+                    family={family}
                     busy={busy}
                     onPeripheral={onPeripheral}
                     onConfig={onConfig}
@@ -932,8 +974,10 @@ export default function PinoutTab({
       {unavailable && (
         <div className="modal-backdrop">
           <div className="conflict-dialog">
-            <h3>中间件暂不可用</h3>
-            <p>{unavailable} 配置尚未接入。当前仅 FreeRTOS 中间件可用，其他中间件会在后续版本开放。</p>
+            <h3>{unavailable === 'USB' || unavailable === 'ETH' ? '外设暂不支持' : '中间件暂不可用'}</h3>
+            <p>{unavailable === 'USB' || unavailable === 'ETH'
+              ? `${unavailable} 暂不支持配置和代码生成，后续版本开放。`
+              : `${unavailable} 配置尚未接入。当前仅 FreeRTOS 中间件可用，其他中间件会在后续版本开放。`}</p>
             <div className="form-actions"><button className="btn primary" onClick={() => setUnavailable(null)}>知道了</button></div>
           </div>
         </div>

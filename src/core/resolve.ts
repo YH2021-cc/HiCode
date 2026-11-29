@@ -142,7 +142,16 @@ export async function resolveProject(
   if (!clockSpec) throw new ResolveError(`时钟描述未找到: ${device.clock}`);
 
   const hseHz = project.clocks?.sources?.HSE?.freq ?? 8_000_000;
-  const targetHz = project.clocks?.targets?.SYSCLK ?? 168_000_000;
+  const requestedHz = project.clocks?.targets?.SYSCLK ?? 168_000_000;
+  const maxClockHz = device.core.maxClockHz;
+  const targetHz = Math.min(requestedHz, maxClockHz);
+  if (requestedHz > maxClockHz) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'CLOCK_OVER_MAX',
+      message: `SYSCLK ${requestedHz / 1_000_000} MHz 超过 ${device.id} 最大 ${maxClockHz / 1_000_000} MHz`,
+    });
+  }
   const clockRes = solveClock(clockSpec, {
     hseHz,
     targetHz,

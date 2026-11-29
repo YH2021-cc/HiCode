@@ -559,7 +559,12 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
   const pins: GuiPin[] = ioPins.map((p) => {
     const current = assigned.get(p.name);
     const candidates = [
-      ...new Set([...(p.mux ?? []).map((m) => m.signal), 'GPIO_Output', 'GPIO_Input', 'GPIO_Analog']),
+      ...new Set([
+        ...(p.mux ?? []).map((m) => m.signal),
+        'GPIO_Output',
+        'GPIO_Input',
+        ...(p.caps?.includes('analog') ? ['GPIO_Analog'] : []),
+      ]),
     ];
     return {
       name: p.name,
@@ -568,6 +573,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       signal: current?.signal ?? null,
       label: current?.label,
       candidates,
+      caps: p.caps,
+      ft: p.ft,
       mode: current?.mode ?? 'unused',
       af: current?.af,
       pull: current?.pull,
@@ -720,6 +727,246 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     });
   }
 
+  if (resolved.device.family.startsWith('STM32F1')) {
+    for (const spi of ['SPI2', 'SPI3']) {
+      if (!resolved.device.peripherals.some((dev) => dev.instance === spi)) continue;
+      const i2s = `I2S${spi.slice(-1)}`;
+      if (!(resolved.device as { i2s?: Record<string, boolean> }).i2s?.[i2s]) continue;
+      const cfg = project.peripherals?.[i2s];
+      const i2sPins = resolved.pins
+        .filter((pin) => pin.signal.startsWith(`${i2s}_`))
+        .map((pin) => pin.name);
+      const flashKB = Math.round(resolved.device.memory.flash / 1024);
+      const dmaControllers =
+        resolved.device.id.includes('F105') || resolved.device.id.includes('F107') || flashKB >= 256
+          ? ['DMA1', 'DMA2']
+          : ['DMA1'];
+      const irq = `${spi}_IRQn`;
+      const i2sMode = String(cfg?.params?.i2sMode ?? 'half-tx-master');
+      const isReceive = i2sMode.includes('-rx-');
+      const dmaRequest = `${spi}_${isReceive ? 'RX' : 'TX'}`;
+      const dmaRows = (cfg?.dma ?? []).filter((row) => row.request === dmaRequest);
+      const dmaStream = String(dmaRows[0]?.stream ?? (isReceive ? (spi === 'SPI2' ? 'DMA1 Channel4' : 'DMA2 Channel1') : (spi === 'SPI2' ? 'DMA1 Channel5' : 'DMA2 Channel2')));
+      const dmaMatch = dmaStream.match(/^(DMA\d+) Channel(\d+)$/);
+      const dmaIrq = dmaMatch
+        ? dmaMatch[1] === 'DMA2' && Number(dmaMatch[2]) >= 4
+          ? 'DMA2_Channel4_5_IRQn'
+          : `${dmaMatch[1]}_Channel${dmaMatch[2]}_IRQn`
+        : '';
+      const spiIrq = cfg?.irqs?.find((entry) => entry.irq === irq);
+      const dmaIrqRow = dmaIrq ? cfg?.irqs?.find((entry) => entry.irq === dmaIrq) : undefined;
+      const irqRows = [
+        {
+          name: `${spi} global interrupt`,
+          irq,
+          enabled: spiIrq?.enabled ?? false,
+          preempt: spiIrq?.preempt ?? 0,
+          sub: spiIrq?.sub ?? 0,
+        },
+        ...(dmaRows.length > 0 && dmaIrq
+          ? [{
+              name: dmaIrq === 'DMA2_Channel4_5_IRQn' ? 'DMA2 channel4 and channel5 global interrupts' : `${dmaMatch?.[1]} channel${dmaMatch?.[2]} global interrupt`,
+              irq: dmaIrq,
+              enabled: dmaIrqRow?.enabled ?? false,
+              preempt: dmaIrqRow?.preempt ?? 0,
+              sub: dmaIrqRow?.sub ?? 0,
+            }]
+          : []),
+      ];
+      peripherals.push({
+        instance: i2s,
+        category: 'Multimedia',
+        kind: 'i2s',
+        active: Boolean(cfg?.mode),
+        mode: cfg?.mode,
+        modes: ['Master Transmit', 'Master Receive', 'Slave Transmit', 'Slave Receive'],
+        params: {
+          i2sMode: 'half-tx-master',
+          standard: 'philips',
+          dataFormat: '16-16',
+          mclk: false,
+          audioFreq: 8000,
+          cpol: 'low',
+          ...(cfg?.params ?? {}),
+        },
+        paramSpecs: {
+          i2sMode: { type: 'enum', values: ['half-tx-master', 'half-rx-master', 'half-tx-slave', 'half-rx-slave'], default: 'half-tx-master' },
+          standard: { type: 'enum', values: ['philips', 'msb', 'lsb', 'pcm-short', 'pcm-long'], default: 'philips' },
+          dataFormat: { type: 'enum', values: ['16-16', '16-32', '24-32', '32-32'], default: '16-16' },
+          mclk: { type: 'bool', default: false },
+          audioFreq: { type: 'int', min: 8000, max: 192000, default: 8000 },
+          cpol: { type: 'enum', values: ['low', 'high'], default: 'low' },
+        },
+        pins: i2sPins,
+        configurable: true,
+        constants: cfg?.constants ?? [],
+        nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+        dma: dmaRows,
+        dmaControllers,
+        irqs: irqRows,
+      });
+      if (cfg?.mode) {
+        const index = peripherals.findIndex((entry) => entry.instance === spi);
+        if (index >= 0) peripherals.splice(index, 1);
+      }
+    }
+  }
+
+  if (resolved.device.family.startsWith('STM32F1') && (resolved.device as { usb?: string }).usb === 'fs') {
+    const cfg = project.peripherals?.USB;
+    const usbPins = resolved.pins
+      .filter((pin) => pin.signal === 'USB_DM' || pin.signal === 'USB_DP')
+      .map((pin) => pin.name);
+    const configuredIrqs = cfg?.irqs ?? [];
+    const baseIrqs = [
+      { name: 'USB low priority or CAN RX0 interrupt', irq: 'USB_LP_CAN1_RX0_IRQn' },
+      { name: 'USB high priority or CAN TX interrupt', irq: 'USB_HP_CAN1_TX_IRQn' },
+      { name: 'USB wakeup interrupt', irq: 'USBWakeUp_IRQn' },
+    ].map((entry) => {
+      const found = configuredIrqs.find((irq) => irq.irq === entry.irq);
+      return {
+        ...entry,
+        enabled: found?.enabled ?? false,
+        preempt: found?.preempt ?? 0,
+        sub: found?.sub ?? 0,
+      };
+    });
+    peripherals.push({
+      instance: 'USB',
+      category: 'Connectivity',
+      kind: 'usb',
+      active: Boolean(cfg?.mode),
+      mode: cfg?.mode,
+      modes: ['Device only'],
+      params: {
+        mode: 'device',
+        speed: 'full',
+        usbClass: 'hid',
+        vid: '0x0483',
+        pid: '0x5710',
+        manufacturer: 'STMicroelectronics',
+        product: 'MGCode HID Device',
+        maxPower: 100,
+        ...(cfg?.params ?? {}),
+      },
+      paramSpecs: {
+        mode: { type: 'enum', values: ['device'], default: 'device' },
+        speed: { type: 'enum', values: ['full'], default: 'full' },
+        usbClass: { type: 'enum', values: ['hid'], default: 'hid' },
+        vid: { type: 'string', default: '0x0483' },
+        pid: { type: 'string', default: '0x5710' },
+        manufacturer: { type: 'string', default: 'STMicroelectronics' },
+        product: { type: 'string', default: 'MGCode HID Device' },
+        maxPower: { type: 'int', min: 0, max: 500, default: 100 },
+      },
+      pins: usbPins,
+      configurable: true,
+      constants: cfg?.constants ?? [],
+      nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+      dma: [],
+      dmaControllers: ['DMA1'],
+      irqs: baseIrqs,
+    });
+  }
+
+  if (resolved.device.family.startsWith('STM32F1') && (resolved.device as { usb?: string }).usb === 'otg') {
+    const cfg = project.peripherals?.USB_OTG_FS;
+    const otgPins = resolved.pins
+      .filter((pin) => pin.signal.startsWith('USB_OTG_FS_'))
+      .map((pin) => pin.name);
+    const configured = cfg?.irqs ?? [];
+    const found = configured.find((irq) => irq.irq === 'OTG_FS_IRQn');
+    peripherals.push({
+      instance: 'USB_OTG_FS',
+      category: 'Connectivity',
+      kind: 'usb',
+      active: Boolean(cfg?.mode),
+      mode: cfg?.mode,
+      modes: ['Device', 'Host', 'OTG'],
+      params: {
+        usbRole: 'device',
+        speed: 'full',
+        vbusSensing: true,
+        sofOutput: false,
+        usbClass: 'hid',
+        vid: '0x0483',
+        pid: '0x5710',
+        manufacturer: 'STMicroelectronics',
+        product: 'MGCode USB OTG Device',
+        maxPower: 100,
+        ...(cfg?.params ?? {}),
+      },
+      paramSpecs: {
+        usbRole: { type: 'enum', values: ['device', 'host', 'otg'], default: 'device' },
+        speed: { type: 'enum', values: ['full'], default: 'full' },
+        vbusSensing: { type: 'bool', default: true },
+        sofOutput: { type: 'bool', default: false },
+        usbClass: { type: 'enum', values: ['hid'], default: 'hid' },
+        vid: { type: 'string', default: '0x0483' },
+        pid: { type: 'string', default: '0x5710' },
+        manufacturer: { type: 'string', default: 'STMicroelectronics' },
+        product: { type: 'string', default: 'MGCode USB OTG Device' },
+        maxPower: { type: 'int', min: 0, max: 500, default: 100 },
+      },
+      pins: otgPins,
+      configurable: true,
+      constants: cfg?.constants ?? [],
+      nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+      dma: [],
+      dmaControllers: ['DMA1'],
+      irqs: [{
+        name: 'OTG FS interrupt',
+        irq: 'OTG_FS_IRQn',
+        enabled: found?.enabled ?? false,
+        preempt: found?.preempt ?? 0,
+        sub: found?.sub ?? 0,
+      }, {
+        name: 'OTG FS wakeup interrupt',
+        irq: 'OTG_FS_WKUP_IRQn',
+        enabled: (cfg?.irqs ?? []).find((irq) => irq.irq === 'OTG_FS_WKUP_IRQn')?.enabled ?? false,
+        preempt: (cfg?.irqs ?? []).find((irq) => irq.irq === 'OTG_FS_WKUP_IRQn')?.preempt ?? 0,
+        sub: (cfg?.irqs ?? []).find((irq) => irq.irq === 'OTG_FS_WKUP_IRQn')?.sub ?? 0,
+      }],
+    });
+  }
+
+  if (resolved.device.family.startsWith('STM32F1') && (resolved.device as { eth?: boolean }).eth) {
+    const cfg = project.peripherals?.ETH;
+    const ethPins = resolved.pins.filter((pin) => pin.signal.startsWith('ETH_')).map((pin) => pin.name);
+    const configured = cfg?.irqs ?? [];
+    const found = configured.find((irq) => irq.irq === 'ETH_IRQn');
+    peripherals.push({
+      instance: 'ETH',
+      category: 'Connectivity',
+      kind: 'eth',
+      active: Boolean(cfg?.mode),
+      mode: cfg?.mode,
+      modes: ['Enabled'],
+      params: {
+        interface: 'rmii',
+        autoNegotiation: true,
+        speed: '100',
+        duplex: 'full',
+        macAddress: '00:00:00:00:00:00',
+        ...(cfg?.params ?? {}),
+      },
+      paramSpecs: {
+        interface: { type: 'enum', values: ['rmii', 'mii'], default: 'rmii' },
+        autoNegotiation: { type: 'bool', default: true },
+        speed: { type: 'enum', values: ['10', '100'], default: '100' },
+        duplex: { type: 'enum', values: ['half', 'full'], default: 'full' },
+        macAddress: { type: 'string', default: '00:00:00:00:00:00' },
+      },
+      pins: ethPins,
+      configurable: true,
+      constants: cfg?.constants ?? [],
+      nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+      dma: [],
+      dmaControllers: [],
+      irqs: [{ name: 'Ethernet interrupt', irq: 'ETH_IRQn', enabled: found?.enabled ?? false, preempt: found?.preempt ?? 0, sub: found?.sub ?? 0 }],
+    });
+  }
+
   const pllNode = resolved.clockSpec.nodes.find((n) => n.type === 'pll');
   const range = (min = 0, max = 0) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
   const mParam = (pllNode?.params?.M ?? {}) as { min?: number; max?: number };
@@ -822,6 +1069,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       apb1Div: resolved.clock.apb1Div,
       apb2Div: resolved.clock.apb2Div,
       flashLatency: resolved.clock.flashLatency,
+      xtpre: resolved.clock.xtpre ?? 1,
+      adcDiv: resolved.clock.adcDiv ?? 6,
+      usbDiv: resolved.clock.usbDiv ?? 1.5,
       usbHz: resolved.clock.usbHz,
     },
     clockOverrides: project.clocks?.overrides ?? {},
@@ -982,9 +1232,152 @@ async function createWindow(): Promise<void> {
     ipcMain.once('mg:ready', async () => {
       await new Promise((r) => setTimeout(r, 700));
       const flow = process.env.MGCODE_SHOT_FLOW ?? 'start';
+      const uiDevice = process.env.MGCODE_UI_DEVICE ?? '';
       if (flow !== 'start') {
         await mainWindow!.webContents.executeJavaScript(`(async () => {
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const uiDevice = ${JSON.stringify(uiDevice)};
+          if (uiDevice) {
+            const input = document.querySelector(".home-search input");
+            if (input) {
+              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+              setter.call(input, uiDevice);
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              await sleep(800);
+              const cards = [...document.querySelectorAll(".home-device, .device-card")];
+              const card = cards.find((el) => el.textContent.includes(uiDevice)) ?? cards[0];
+              card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+              await sleep(1500);
+            }
+            return;
+          }
+          if ('${flow}' === 'f107-clock') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F107VCT6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
+            document.querySelectorAll('.config-tab')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(700);
+            return;
+          }
+          if ('${flow}' === 'usb-otg') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F107VCT6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
+            const filter = document.querySelector('.pinout-pane-search input');
+            if (filter) {
+              setter.call(filter, 'USB_OTG_FS');
+              filter.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(400);
+            }
+            const item = [...document.querySelectorAll('.tree-item')].find((el) =>
+              el.textContent.trim().startsWith('USB_OTG_FS'),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            return;
+          }
+          if ('${flow}' === 'usb') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F103ZET6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
+            const filter = document.querySelector('.pinout-pane-search input');
+            if (filter) {
+              setter.call(filter, 'USB');
+              filter.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(400);
+            }
+            const item = [...document.querySelectorAll('.tree-item')].find((el) =>
+              el.textContent.trim().startsWith('USB'),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            return;
+          }
+          if ('${flow}' === 'i2s2' || '${flow}' === 'i2s2-dma' || '${flow}' === 'i2s2-switch') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F103ZET6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
+            const filter = document.querySelector('.pinout-pane-search input');
+            if (filter) {
+              setter.call(filter, 'I2S2');
+              filter.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(400);
+            }
+            const item = [...document.querySelectorAll('.tree-item')].find((el) =>
+              el.textContent.trim().startsWith('I2S2'),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(600);
+            if ('${flow}' === 'i2s2-dma' || '${flow}' === 'i2s2-switch') {
+              const enable = document.querySelector('.generic-enable input[type="checkbox"]');
+              if (enable && !enable.checked) {
+                enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(900);
+              }
+              const dmaTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes('DMA Settings'),
+              );
+              dmaTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(400);
+              const add = [...document.querySelectorAll('.form-actions .btn')].find(
+                (el) => el.textContent.trim() === 'Add',
+              );
+              add?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(700);
+              if ('${flow}' === 'i2s2-switch') {
+                const paramsTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                  el.textContent.includes('Parameter Settings'),
+                );
+                paramsTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(400);
+                const modeRow = [...document.querySelectorAll('.config-modal .watchdog-row')].find((row) =>
+                  row.textContent.includes('Transmission Mode'),
+                );
+                modeRow?.querySelector('.dropdown-trigger')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(300);
+                const option = [...document.querySelectorAll('.dropdown-menu.portal .dropdown-item')].find((el) =>
+                  el.textContent.includes('Half-Duplex Receive Only Master'),
+                );
+                option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(900);
+                const dmaTab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                  el.textContent.includes('DMA Settings'),
+                );
+                dmaTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(500);
+                const addRx = [...document.querySelectorAll('.form-actions .btn')].find(
+                  (el) => el.textContent.trim() === 'Add',
+                );
+                addRx?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(700);
+              }
+            }
+            return;
+          }
           const pickDropdown = async (selector, text) => {
             const trigger = document.querySelector(selector);
             if (!trigger) return;
@@ -1080,6 +1473,7 @@ async function createWindow(): Promise<void> {
               'tim1',
               'tim6',
               'i2c1',
+              'i2c-smbus',
               'i2c-gpio',
               'i2c-dma',
               'i2c2-gpio',
@@ -1706,6 +2100,15 @@ async function createWindow(): Promise<void> {
             await sleep(1400);
           }
           if ('${flow}' === 'eth' || '${flow}' === 'eth-gpio') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F107VCT6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
             const group = document.querySelectorAll('.tree-group')[3];
             if (!group?.querySelector('.tree-item')) {
               group?.querySelector('.tree-group-head')?.dispatchEvent(
@@ -1800,6 +2203,7 @@ async function createWindow(): Promise<void> {
           }
           if (
             '${flow}' === 'i2c1' ||
+            '${flow}' === 'i2c-smbus' ||
             '${flow}' === 'i2c-gpio' ||
             '${flow}' === 'i2c-dma' ||
             '${flow}' === 'i2c2-gpio' ||
@@ -1824,6 +2228,7 @@ async function createWindow(): Promise<void> {
             item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await sleep(400);
             if (
+              '${flow}' === 'i2c-smbus' ||
               '${flow}' === 'i2c-gpio' ||
               '${flow}' === 'i2c-dma' ||
               '${flow}' === 'i2c2-gpio' ||
@@ -1833,6 +2238,19 @@ async function createWindow(): Promise<void> {
               if (enable && !enable.checked) {
                 enable.dispatchEvent(new MouseEvent('click', { bubbles: true }));
                 await sleep(700);
+              }
+              if ('${flow}' === 'i2c-smbus') {
+                const modeRow = [...document.querySelectorAll('.config-modal .watchdog-row')].find((row) =>
+                  row.textContent.includes('I2C Mode'),
+                );
+                modeRow?.querySelector('.dropdown-trigger')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(300);
+                const option = [...document.querySelectorAll('.dropdown-menu.portal .dropdown-item')].find(
+                  (el) => el.textContent.includes('SMBus-Alert-mode'),
+                );
+                option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                await sleep(900);
+                return;
               }
               const tabName = '${flow}' === 'i2c-dma' ? 'DMA Settings' : 'GPIO Settings';
               const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
@@ -2377,6 +2795,15 @@ app.whenReady().then(async () => {
           mode: payload.mode,
           params: { ...existing?.params, ...payload.params },
         };
+        if (payload.instance.startsWith('I2S')) {
+          const previousMode = String(existing?.params?.i2sMode ?? '');
+          const nextMode = String(payload.params?.i2sMode ?? '');
+          const current = project.peripherals[payload.instance];
+          if (previousMode && nextMode && previousMode.includes('-rx-') !== nextMode.includes('-rx-') && current) {
+            current.dma = [];
+            current.irqs = (current.irqs ?? []).filter((entry) => !String(entry.irq).startsWith('DMA'));
+          }
+        }
         if (payload.instance === 'DAC') {
           const dac = project.peripherals.DAC;
           if (dac) {
@@ -2405,6 +2832,14 @@ app.whenReady().then(async () => {
             }
             if (dac.params?.externalTrigger) dac.irqs = irqs;
           }
+        }
+      }
+      const exclusive: Record<string, string> = { I2S2: 'SPI2', I2S3: 'SPI3', SPI2: 'I2S2', SPI3: 'I2S3' };
+      const other = exclusive[payload.instance];
+      if (payload.mode && other) {
+        delete project.peripherals[other];
+        for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
+          if (pinCfg.signal?.startsWith(`${other}_`)) delete project.pins?.[pinName];
         }
       }
       try {
@@ -2449,11 +2884,14 @@ app.whenReady().then(async () => {
             ? 'ADC_IRQn'
             : payload.instance === 'DAC'
               ? ''
-              : `${payload.instance}_IRQn`;
+              : payload.instance.startsWith('I2S')
+                ? `SPI${payload.instance.slice(-1)}_IRQn`
+                : `${payload.instance}_IRQn`;
         const map = new Map((cfg.irqs ?? []).map((entry) => [entry.source ?? entry.irq, entry]));
+        if (payload.instance.startsWith('I2S')) map.delete(`${payload.instance}_IRQn`);
         if (usartIrq && !map.has(usartIrq)) {
           map.set(usartIrq, {
-            name: `${payload.instance} global interrupt`,
+            name: payload.instance.startsWith('I2S') ? `SPI${payload.instance.slice(-1)} global interrupt` : `${payload.instance} global interrupt`,
             irq: usartIrq,
             enabled: false,
             preempt: 0,
@@ -2461,22 +2899,37 @@ app.whenReady().then(async () => {
           });
         }
         const streams = new Set<string>();
+        const isF1 = String(project.device.id).includes('st.stm32f1');
         for (const row of cfg.dma) {
           if (!row.stream || row.stream === '0') continue;
-          const irq = `${row.stream.replace(' ', '_')}_IRQn`;
+          const match = String(row.stream).match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/);
+          if (!match) continue;
+          const controller = match[1];
+          const number = Number(match[2]);
+          const irq = isF1 && controller === 'DMA2' && number >= 4
+            ? 'DMA2_Channel4_5_IRQn'
+            : `${controller}_${isF1 ? 'Channel' : 'Stream'}${number}_IRQn`;
           streams.add(irq);
-          if (!map.has(irq)) {
+          const entry = map.get(irq);
+          const requested = Boolean(row.irqTc || row.irqHt || row.irqTe);
+          if (entry) {
+            entry.enabled = entry.enabled || requested;
+          } else {
             map.set(irq, {
-              name: `${row.stream.replace(/Stream(\d+)/, 'stream$1')} global interrupt`,
+              name: irq === 'DMA2_Channel4_5_IRQn'
+                ? 'DMA2 channel4 and channel5 global interrupts'
+                : `${irq.replace('_IRQn', '')} global interrupt`,
               irq,
-              enabled: false,
+              enabled: requested,
               preempt: 0,
               sub: 0,
             });
           }
         }
         for (const key of [...map.keys()]) {
-          if (/^DMA\d+_Stream\d+_IRQn$/.test(key) && !streams.has(key)) map.delete(key);
+          if ((/^DMA\d+_Stream\d+_IRQn$/.test(key) || /^DMA\d+_Channel\d+(_5)?_IRQn$/.test(key)) && !streams.has(key)) {
+            map.delete(key);
+          }
         }
         cfg.irqs = [...map.values()];
       }

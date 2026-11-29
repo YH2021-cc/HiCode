@@ -38,14 +38,25 @@ void MG_System_Init(void)
     while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
     }
 
+{% if deviceDefine == 'STM32F10X_CL' and clock.source == 'HSE' and clock.pll3 and (clock.i2s2Source == 'pll3' or clock.i2s3Source == 'pll3') %}
+    RCC_PREDIV2Config(RCC_PREDIV2_Div{{ clock.pll3.prediv2 }});
+    RCC_PLL3Config(RCC_PLL3Mul_{{ clock.pll3.mul }});
+    RCC_PLL3Cmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLL3RDY) == RESET) {
+    }
+    RCC_I2S2CLKConfig({% if clock.i2s2Source == 'pll3' %}RCC_I2S2CLKSource_PLL3_VCO{% else %}RCC_I2S2CLKSource_SYSCLK{% endif %});
+    RCC_I2S3CLKConfig({% if clock.i2s3Source == 'pll3' %}RCC_I2S3CLKSource_PLL3_VCO{% else %}RCC_I2S3CLKSource_SYSCLK{% endif %});
+{% endif %}
     RCC_HCLKConfig(RCC_SYSCLK_Div{{ clock.ahbDiv }});
     RCC_PCLK1Config(RCC_HCLK_Div{{ clock.apb1Div }});
     RCC_PCLK2Config(RCC_HCLK_Div{{ clock.apb2Div }});
     RCC_ADCCLKConfig(RCC_PCLK2_Div{{ clock.adcDiv }});
+{% if usb %}
 {% if deviceDefine == 'STM32F10X_CL' %}
-    RCC_OTGFSCLKConfig({% if clock.usbDiv == 1 %}RCC_OTGFSCLKSource_PLLVCO_Div2{% else %}RCC_OTGFSCLKSource_PLLVCO_Div3{% endif %});
+    RCC_OTGFSCLKConfig(RCC_OTGFSCLKSource_PLLVCO_Div3);
 {% else %}
-    RCC_USBCLKConfig({% if clock.usbDiv == 1 %}RCC_USBCLKSource_PLLCLK_Div1{% else %}RCC_USBCLKSource_PLLCLK_1Div5{% endif %});
+    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);
+{% endif %}
 {% endif %}
 
     FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});

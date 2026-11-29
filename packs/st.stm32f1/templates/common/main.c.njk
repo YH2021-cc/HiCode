@@ -115,7 +115,7 @@ int main(void)
     MG_DAC_Init();
 {%- endfor %}
 {%- for s in spis %}
-    MG_{{ s.instance }}_Init();
+    MG_{{ s.name or s.instance }}_Init();
 {%- endfor %}
 {%- for i in i2cs %}
     MG_{{ i.instance }}_Init();

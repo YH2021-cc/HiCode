@@ -7,6 +7,8 @@ export interface GuiPin {
   signal: string | null;
   label?: string;
   candidates: string[];
+  caps?: string[];
+  ft?: boolean;
   mode: PinMode;
   af?: string;
   pull?: 'none' | 'up' | 'down';
@@ -35,7 +37,15 @@ export interface GuiClock {
   apb1Div: number;
   apb2Div: number;
   flashLatency: number;
+  xtpre?: number;
+  adcDiv?: number;
   usbHz: number | null;
+  usbDiv?: number;
+  pll3?: { prediv2: number; mul: number; vcoHz: number; i2sHz: number };
+  i2s2Source?: 'sysclk' | 'pll3';
+  i2s3Source?: 'sysclk' | 'pll3';
+  i2s2Hz?: number;
+  i2s3Hz?: number;
 }
 
 export interface GuiDiagnostic {
@@ -69,6 +79,10 @@ export interface ClockOverrides {
   xtpre?: 1 | 2;
   adcDiv?: 2 | 4 | 6 | 8;
   usbDiv?: 1 | 1.5;
+  pll3Prediv2?: number;
+  pll3Mul?: number;
+  i2s2Source?: 'sysclk' | 'pll3';
+  i2s3Source?: 'sysclk' | 'pll3';
 }
 
 export interface DmaRow {

@@ -1,15 +1,17 @@
 /* MGCODE generated file: Core/Src/mg_spi.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "mg_spi.h"
-{% import "common/peripheral_nvic.njk" as nvic_init %}
+
+{% for s in spis %}{% if s.dma.length %}extern uint8_t MG_{{ s.name or s.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {% for s in spis %}
-void MG_{{ s.instance }}_Init(void)
+void MG_{{ s.name or s.instance }}_Init(void)
 {
-    {{ nvic_init.init(nvicByInstance[s.instance]) }}
-    {{ dma_init.init(dmaClockByInstance[s.instance], family) }}
+    {{ nvic_init.init(nvicByInstance[s.name or s.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[s.name or s.instance], family) }}
 
     SPI_InitTypeDef spi;
 {% if s.dma.length %}
@@ -51,6 +53,19 @@ void MG_{{ s.instance }}_Init(void)
 {% else %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ s.instance }}, ENABLE);
 {% endif %}
+{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
+    I2S_InitTypeDef i2s;
+    SPI_I2S_DeInit({{ s.instance }});
+    I2S_StructInit(&i2s);
+    i2s.I2S_Mode = {% if s.params.i2sMode == 'half-rx-master' or s.params.i2sMode == 'master-rx' %}I2S_Mode_MasterRx{% elif s.params.i2sMode == 'half-rx-slave' or s.params.i2sMode == 'slave-rx' %}I2S_Mode_SlaveRx{% elif s.params.i2sMode == 'half-tx-slave' or s.params.i2sMode == 'slave-tx' %}I2S_Mode_SlaveTx{% else %}I2S_Mode_MasterTx{% endif %};
+    i2s.I2S_Standard = {% if s.params.i2sStandard == 'msb' %}I2S_Standard_MSB{% elif s.params.i2sStandard == 'lsb' %}I2S_Standard_LSB{% elif s.params.i2sStandard == 'pcm-long' %}I2S_Standard_PCMLong{% elif s.params.i2sStandard == 'pcm-short' or s.params.i2sStandard == 'pcm' %}I2S_Standard_PCMShort{% else %}I2S_Standard_Phillips{% endif %};
+    i2s.I2S_DataFormat = {% if s.params.i2sDataFormat == '16bextended' %}I2S_DataFormat_16bextended{% elif s.params.i2sDataFormat == '24' %}I2S_DataFormat_24b{% elif s.params.i2sDataFormat == '32' %}I2S_DataFormat_32b{% else %}I2S_DataFormat_16b{% endif %};
+    i2s.I2S_MCLKOutput = {% if s.params.i2sMclk %}I2S_MCLKOutput_Enable{% else %}I2S_MCLKOutput_Disable{% endif %};
+    i2s.I2S_AudioFreq = {{ s.params.i2sAudioFreq or 8000 }}U;
+    i2s.I2S_CPOL = {% if s.params.i2sCpol == 'high' %}I2S_CPOL_High{% else %}I2S_CPOL_Low{% endif %};
+    I2S_Init({{ s.instance }}, &i2s);
+    I2S_Cmd({{ s.instance }}, ENABLE);
+{% else %}
 {% if family != 'STM32F1' %}
     SPI_DeInit({{ s.instance }});
 {% endif %}
@@ -74,6 +89,7 @@ void MG_{{ s.instance }}_Init(void)
 {% endfor %}
 {% endif %}
     SPI_Cmd({{ s.instance }}, ENABLE);
+{% endif %}
 {% if s.dma.length %}
 {% for row in s.dma %}
     DMA_DeInit({{ row.stream|replace(' ', '_') }});
@@ -81,13 +97,13 @@ void MG_{{ s.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)MG_{{ s.name or s.instance }}_DMA_BUFFER;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     dma.DMA_Channel = {% if s.instance == 'SPI1' %}DMA_Channel_3{% else %}DMA_Channel_0{% endif %};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)MG_{{ s.name or s.instance }}_DMA_BUFFER;
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = 16U;
