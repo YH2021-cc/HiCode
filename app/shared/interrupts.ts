@@ -25,6 +25,13 @@ const SPI: IrqSourceSpec[] = [
   { source: 'SPI_I2S_IT_ERR', label: 'Error interrupt (ERR)' },
 ];
 
+const ADC_F4: IrqSourceSpec[] = [
+  { source: 'ADC_IT_EOC', label: 'End of conversion (EOC)' },
+  { source: 'ADC_IT_JEOC', label: 'Injected end of conversion (JEOC)' },
+  { source: 'ADC_IT_AWD', label: 'Analog watchdog (AWD)' },
+  { source: 'ADC_IT_OVR', label: 'Overrun (OVR)' },
+];
+
 const ADC: IrqSourceSpec[] = [
   { source: 'ADC_IT_EOC', label: 'End of conversion (EOC)' },
   { source: 'ADC_IT_JEOC', label: 'Injected end of conversion (JEOC)' },
@@ -96,6 +103,7 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   I2C,
   SPI,
   ADC,
+  ADC_F4,
   CAN,
   RTC,
   RTC_F4,

@@ -1,0 +1,31 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "i2s-f4",
+  "kind": "i2s",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": { "zh": "启用", "en": "Enabled" },
+      "params": {
+        "i2sMode": {
+          "type": "enum",
+          "values": ["half-tx-master", "half-rx-master", "half-tx-slave", "half-rx-slave"],
+          "default": "half-tx-master"
+        },
+        "standard": {
+          "type": "enum",
+          "values": ["philips", "msb", "lsb", "pcm-short", "pcm-long"],
+          "default": "philips"
+        },
+        "dataFormat": {
+          "type": "enum",
+          "values": ["16-16", "16-32", "24-32", "32-32"],
+          "default": "16-16"
+        },
+        "mclk": { "type": "bool", "default": false },
+        "audioFreq": { "type": "uint32", "default": 44100, "min": 8000, "max": 192000 },
+        "cpol": { "type": "enum", "values": ["low", "high"], "default": "low" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "dcmi-f4",
+  "kind": "dcmi",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": {
+        "zh": "启用",
+        "en": "Enabled"
+      },
+      "params": {
+        "captureMode": {
+          "type": "enum",
+          "values": [
+            "continuous",
+            "snapshot"
+          ],
+          "default": "continuous"
+        },
+        "dataWidth": {
+          "type": "enum",
+          "values": [
+            "8",
+            "10",
+            "12",
+            "14"
+          ],
+          "default": "8"
+        },
+        "hsyncPolarity": {
+          "type": "enum",
+          "values": [
+            "low",
+            "high"
+          ],
+          "default": "high"
+        },
+        "vsyncPolarity": {
+          "type": "enum",
+          "values": [
+            "low",
+            "high"
+          ],
+          "default": "high"
+        },
+        "pixelClockPolarity": {
+          "type": "enum",
+          "values": [
+            "rising",
+            "falling"
+          ],
+          "default": "rising"
+        },
+        "jpeg": {
+          "type": "bool",
+          "default": false
+        },
+        "interrupt": {
+          "type": "bool",
+          "default": true
+        },
+        "useDma": {
+          "type": "bool",
+          "default": false
+        },
+        "dmaBuffer": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "doubleBuffer": {
+          "type": "bool",
+          "default": false
+        },
+        "dmaBuffer2": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        }
+      }
+    }
+  ]
+}

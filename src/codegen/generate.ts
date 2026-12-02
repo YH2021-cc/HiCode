@@ -8,6 +8,8 @@ import { getCodegenBackend } from './backends.js';
 import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './gd32.js';
 import './gd32f4.js';
+import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
+import { renderF4UsbHs } from './f4-usb-hs.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
 
@@ -234,6 +236,7 @@ export interface UartModel {
   mode: string;
   directionMacro: string;
   overSampling: string;
+  oneBitMethod: boolean;
   clockPolarityMacro: string;
   clockPhaseMacro: string;
   lastBitMacro: string;
@@ -579,7 +582,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -593,6 +596,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -649,7 +654,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -663,7 +668,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? 'adc_dma_buffer'),
+              buffer: String(item.buffer ?? '0x20000000'),
               bufferSize: Number(item.bufferSize ?? 16) || 16,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -696,7 +701,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -710,6 +715,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -750,7 +757,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -764,6 +771,8 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -875,7 +884,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? ''),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -889,6 +898,8 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -916,10 +927,11 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
         const id = Number(filter.id ?? 0);
         const mask = Number(filter.mask ?? 0);
         const id2 = Number(filter.id2 ?? 0);
+        const ideBit = Boolean(filter.extended) ? 4 : 0;
         const idHigh = filter.idHigh === undefined ? (scale === '16' ? (id << 5) & 0xffff : (id >> 13) & 0xffff) : Number(filter.idHigh) & 0xffff;
-        const idLow = filter.idLow === undefined ? (scale === '16' ? (id2 << 5) & 0xffff : ((id << 3) | 0x4) & 0xffff) : Number(filter.idLow) & 0xffff;
+        const idLow = filter.idLow === undefined ? (scale === '16' ? (id2 << 5) & 0xffff : ((id << 3) | ideBit) & 0xffff) : Number(filter.idLow) & 0xffff;
         const maskHigh = filter.maskHigh === undefined ? (scale === '16' ? (mask << 5) & 0xffff : (mask >> 13) & 0xffff) : Number(filter.maskHigh) & 0xffff;
-        const maskLow = filter.maskLow === undefined ? (scale === '16' ? 0 : ((mask << 3) | 0x4) & 0xffff) : Number(filter.maskLow) & 0xffff;
+        const maskLow = filter.maskLow === undefined ? (scale === '16' ? 0 : ((mask << 3) | ideBit) & 0xffff) : Number(filter.maskLow) & 0xffff;
         return { bank: Number(filter.bank ?? index), mode, scale, idHigh, idLow, maskHigh, maskLow, fifo: String(filter.fifo ?? 'fifo0') };
       });
       const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => irq.source!);
@@ -962,7 +974,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? 'DMA2 Stream3'),
-              direction: String(item.direction ?? 'p2m'),
+              direction: String(item.direction ?? 'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -976,6 +988,8 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -1295,6 +1309,8 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
+              buffer: String(item.buffer ?? '0x20000000'),
+              buffer2: String(item.buffer2 ?? '0x20001000'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
               };
@@ -1407,14 +1423,22 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (fsmcs.length > 0) coreSources.push('Core/Src/mg_fsmc.c');
   coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c');
   if (r.file.peripherals?.ETH?.mode) coreSources.push('Core/Src/mg_eth.c', 'Core/Src/mg_eth_irq.c');
+  if (r.file.peripherals?.DCMI?.mode) coreSources.push('Core/Src/mg_dcmi.c');
+  if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/mg_dma2d.c');
+  if (r.file.peripherals?.SAI1?.mode) coreSources.push('Core/Src/mg_sai.c');
+  if (r.file.peripherals?.LTDC?.mode) coreSources.push('Core/Src/mg_ltdc.c');
   if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/mg_freertos.c');
   if (r.file.peripherals?.USB?.mode) {
     coreSources.push('Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
   }
-  if (r.file.peripherals?.USB_OTG_FS?.mode) {
-    coreSources.push('Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Src/usb_bsp.c', 'Core/Src/usbd_desc.c', 'Core/Src/usbd_usr.c');
-    if (r.file.peripherals.USB_OTG_FS.params?.usbRole === 'host' || r.file.peripherals.USB_OTG_FS.params?.usbRole === 'otg') {
+  if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
+    coreSources.push('Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Src/usb_bsp.c');
+    const role = (r.file.peripherals.USB_OTG_FS ?? r.file.peripherals.USB_OTG_HS)?.params?.usbRole;
+    if (role === 'host') {
       coreSources.push('Core/Src/usbh_usr.c');
+    } else {
+      coreSources.push('Core/Src/usbd_desc.c', 'Core/Src/usbd_usr.c');
+      if (role === 'otg') coreSources.push('Core/Src/usbh_usr.c');
     }
   }
 
@@ -1476,6 +1500,13 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (cans.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_can.c' : 'stm32f4xx_can.c');
   }
+  if (r.file.peripherals?.DCMI?.mode) {
+    splSources.push('stm32f4xx_dcmi.c');
+    if ((r.file.peripherals.DCMI.dma?.length ?? 0) > 0) splSources.push('stm32f4xx_dma.c');
+  }
+  if (r.file.peripherals?.DMA2D?.mode) splSources.push('stm32f4xx_dma2d.c');
+  if (r.file.peripherals?.SAI1?.mode) splSources.push('stm32f4xx_sai.c');
+  if (r.file.peripherals?.LTDC?.mode) splSources.push('stm32f4xx_ltdc.c');
   if (sdios.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_sdio.c' : 'stm32f4xx_sdio.c');
     if (sdios.some((s) => s.dma.length > 0)) {
@@ -1522,6 +1553,12 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     if (series === '401') {
       deviceDefine = 'STM32F401xx';
       startupFile = 'startup_stm32f401xx.s';
+    } else if (series === '411') {
+      deviceDefine = 'STM32F411xE';
+      startupFile = 'startup_stm32f411xe.s';
+    } else if (series === '446') {
+      deviceDefine = 'STM32F446xx';
+      startupFile = 'startup_stm32f446xx.s';
     } else if (series === '427' || series === '437') {
       deviceDefine = 'STM32F427_437xx';
       startupFile = 'startup_stm32f427_437xx.s';
@@ -1651,10 +1688,10 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     fsmcs,
     eth: r.file.peripherals?.ETH?.mode ? { params: r.file.peripherals.ETH.params ?? {} } : undefined,
     usb: (() => {
-      const config = r.file.peripherals?.USB ?? r.file.peripherals?.USB_OTG_FS;
+      const config = r.file.peripherals?.USB ?? r.file.peripherals?.USB_OTG_FS ?? r.file.peripherals?.USB_OTG_HS;
       if (!config?.mode) return undefined;
       return {
-        instance: r.file.peripherals?.USB?.mode ? 'USB' : 'USB_OTG_FS',
+        instance: r.file.peripherals?.USB?.mode ? 'USB' : r.file.peripherals?.USB_OTG_FS?.mode ? 'USB_OTG_FS' : 'USB_OTG_HS',
         params: config.params ?? {},
       };
     })(),
@@ -1731,6 +1768,7 @@ function buildUart(u: ResolvedUart): UartModel {
           ? 'USART_Mode_Tx'
           : 'USART_Mode_Rx | USART_Mode_Tx',
     overSampling: u.overSampling ?? '16',
+    oneBitMethod: Boolean(u.oneBitMethod),
     clockPolarityMacro: u.clockPolarity === 'high' ? 'USART_CPOL_High' : 'USART_CPOL_Low',
     clockPhaseMacro: u.clockPhase === '2edge' ? 'USART_CPHA_2Edge' : 'USART_CPHA_1Edge',
     lastBitMacro: u.lastBit === 'enable' ? 'USART_LastBit_Enable' : 'USART_LastBit_Disable',
@@ -2056,6 +2094,220 @@ void MG_FreeRTOS_Start(void)
 ${weakSection}
 `;
   return { header, source };
+}
+
+function renderF4Dcmi(r: ResolvedProject): string {
+  const p = r.file.peripherals?.DCMI?.params ?? {};
+  const pins = r.pins.filter((pin) => pin.signal.startsWith('DCMI_'));
+  const byPort = new Map<string, number[]>();
+  for (const pin of pins) {
+    const match = /^P([A-Z])(\d+)$/.exec(pin.name);
+    if (!match) continue;
+    const list = byPort.get(match[1]!) ?? [];
+    list.push(Number(match[2]));
+    byPort.set(match[1]!, list);
+  }
+  const clocks = [...byPort.keys()].map((port) => `RCC_AHB1Periph_GPIO${port}`).join(' | ') || 'RCC_AHB1Periph_GPIOA';
+  const af = [...byPort.entries()]
+    .flatMap(([port, numbers]) => numbers.map((n) => `    GPIO_PinAFConfig(GPIO${port}, GPIO_PinSource${n}, GPIO_AF_DCMI);`))
+    .join('\n');
+  const init = [...byPort.entries()]
+    .map(([port, numbers]) => `    GPIO_InitStructure.GPIO_Pin = ${numbers.map((n) => `GPIO_Pin_${n}`).join(' | ')};\n    GPIO_Init(GPIO${port}, &GPIO_InitStructure);`)
+    .join('\n');
+  const embedded = String(p.dcmiMode ?? (String(p.syncMode ?? '') === 'embedded' ? 'embedded8' : 'external8')).startsWith('embedded');
+  const dcmiDma = r.file.peripherals?.DCMI?.dma?.[0];
+  const useDma = Boolean(dcmiDma) || Boolean(p.useDma);
+  const dmaStream = String(dcmiDma?.stream ?? 'DMA2 Stream1');
+  const streamNo = dmaStream.match(/Stream\s*(\d+)/)?.[1] ?? '1';
+  const dbl = Boolean(dcmiDma?.doubleBuffer ?? p.doubleBuffer);
+  const dmaPriorityMacro = dcmiDma?.priority === 'medium' ? 'DMA_Priority_Medium' : dcmiDma?.priority === 'high' ? 'DMA_Priority_High' : dcmiDma?.priority === 'veryhigh' ? 'DMA_Priority_VeryHigh' : 'DMA_Priority_Low';
+  const dmaModeMacro = dcmiDma?.mode === 'circular' ? 'DMA_Mode_Circular' : 'DMA_Mode_Normal';
+  const memWidthMacro = dcmiDma?.memDataWidth === 'byte' ? 'DMA_MemoryDataSize_Byte' : dcmiDma?.memDataWidth === 'halfword' ? 'DMA_MemoryDataSize_HalfWord' : 'DMA_MemoryDataSize_Word';
+  const fifo = Boolean(dcmiDma?.useFifo);
+  const fifoThresholdMacro = dcmiDma?.fifoThreshold === 'quarter' ? 'DMA_FIFOThreshold_1QuarterFull' : dcmiDma?.fifoThreshold === 'half' ? 'DMA_FIFOThreshold_HalfFull' : dcmiDma?.fifoThreshold === 'threeQuarter' ? 'DMA_FIFOThreshold_3QuartersFull' : 'DMA_FIFOThreshold_Full';
+  const memBurstMacro = dcmiDma?.memBurst === 'inc4' ? 'DMA_MemoryBurst_INC4' : dcmiDma?.memBurst === 'inc8' ? 'DMA_MemoryBurst_INC8' : dcmiDma?.memBurst === 'inc16' ? 'DMA_MemoryBurst_INC16' : 'DMA_MemoryBurst_Single';
+  const periphBurstMacro = dcmiDma?.periphBurst === 'inc4' ? 'DMA_PeripheralBurst_INC4' : dcmiDma?.periphBurst === 'inc8' ? 'DMA_PeripheralBurst_INC8' : dcmiDma?.periphBurst === 'inc16' ? 'DMA_PeripheralBurst_INC16' : 'DMA_PeripheralBurst_Single';
+  const dmaIrqName = `DMA2_Stream${streamNo}_IRQn`;
+  const dmaIrqConfig = (r.file.peripherals?.DCMI?.irqs ?? []).find((entry) => entry.irq === dmaIrqName);
+  const dmaIrqEnabled = Boolean(dcmiDma?.irqTc) || Boolean(dmaIrqConfig?.enabled) || dbl;
+  const dmaIrq = useDma && dmaIrqEnabled
+    ? `
+void DMA2_Stream${streamNo}_IRQHandler(void)
+{
+    if (DMA_GetITStatus(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo}) != RESET) {
+        if (DMA_GetCurrentMemoryTarget(DMA2_Stream${streamNo}) == DMA_Memory_0) {
+            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_1);
+        } else {
+            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0x20000000)}U, DMA_Memory_0);
+        }
+        DMA_ClearITPendingBit(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo});
+    }
+}
+`
+    : '';
+  return `/* MGCODE generated STM32F4 DCMI initialization */
+#include "stm32f4xx.h"
+#include "stm32f4xx_dcmi.h"
+#include "stm32f4xx_dma.h"
+#include "mg_dcmi.h"
+
+void MG_DCMI_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    DCMI_InitTypeDef DCMI_InitStructure;
+
+    RCC_AHB1PeriphClockCmd(${clocks}, ENABLE);
+    RCC_AHB2PeriphClockCmd(RCC_AHB2Periph_DCMI, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
+${af}
+${init}
+
+    DCMI_DeInit();
+    DCMI_InitStructure.DCMI_CaptureMode = ${String(p.captureMode ?? 'continuous') === 'snapshot' ? 'DCMI_CaptureMode_SnapShot' : 'DCMI_CaptureMode_Continuous'};
+    DCMI_InitStructure.DCMI_SynchroMode = ${embedded ? 'DCMI_SynchroMode_Embedded' : 'DCMI_SynchroMode_Hardware'};
+    DCMI_InitStructure.DCMI_PCKPolarity = ${String(p.pixelClockPolarity ?? 'rising') === 'falling' ? 'DCMI_PCKPolarity_Falling' : 'DCMI_PCKPolarity_Rising'};
+    DCMI_InitStructure.DCMI_VSPolarity = ${String(p.vsyncPolarity ?? 'high') === 'low' ? 'DCMI_VSPolarity_Low' : 'DCMI_VSPolarity_High'};
+    DCMI_InitStructure.DCMI_HSPolarity = ${String(p.hsyncPolarity ?? 'high') === 'low' ? 'DCMI_HSPolarity_Low' : 'DCMI_HSPolarity_High'};
+    DCMI_InitStructure.DCMI_CaptureRate = ${String(p.captureRate ?? 'all') === 'alternate' ? 'DCMI_CaptureRate_1of2_Frame' : String(p.captureRate ?? 'all') === 'one4' ? 'DCMI_CaptureRate_1of4_Frame' : 'DCMI_CaptureRate_All_Frame'};
+    DCMI_InitStructure.DCMI_ExtendedDataMode = ${String(p.dataWidth ?? '8') === '10' ? 'DCMI_ExtendedDataMode_10b' : String(p.dataWidth ?? '8') === '12' ? 'DCMI_ExtendedDataMode_12b' : String(p.dataWidth ?? '8') === '14' ? 'DCMI_ExtendedDataMode_14b' : 'DCMI_ExtendedDataMode_8b'};
+    DCMI_Init(&DCMI_InitStructure);
+    if (${embedded ? '1' : '0'}) {
+        DCMI_CodesInitTypeDef codes;
+        codes.DCMI_FrameStartCode = ${Number(p.frameStartCode ?? 0)}U;
+        codes.DCMI_FrameEndCode = ${Number(p.frameEndCode ?? 0)}U;
+        codes.DCMI_LineStartCode = ${Number(p.lineStartCode ?? 0)}U;
+        codes.DCMI_LineEndCode = ${Number(p.lineEndCode ?? 0)}U;
+        DCMI_SetEmbeddedSynchroCodes(&codes);
+    }
+
+
+${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
+    DCMI_Cmd(ENABLE);
+    DCMI_CaptureCmd(ENABLE);
+    if (${p.interrupt !== false ? '1' : '0'}) {
+        DCMI_ITConfig(DCMI_IT_FRAME, ENABLE);
+        NVIC_EnableIRQ(DCMI_IRQn);
+    }
+    if (${useDma ? '1' : '0'}) {
+        DMA_InitTypeDef DMA_InitStructure;
+        RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
+        DMA_StructInit(&DMA_InitStructure);
+        DMA_InitStructure.DMA_Channel = DMA_Channel_1;
+        DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&DCMI->DR;
+        DMA_InitStructure.DMA_Memory0BaseAddr = ${Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0x20000000)}U;
+        DMA_InitStructure.DMA_DIR = DMA_DIR_PeripheralToMemory;
+        DMA_InitStructure.DMA_BufferSize = ${Number(dcmiDma?.bufferSize ?? p.pixels ?? 1)}U;
+        DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+        DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
+        DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Word;
+        DMA_InitStructure.DMA_MemoryDataSize = ${memWidthMacro};
+        DMA_InitStructure.DMA_Mode = ${dmaModeMacro};
+        DMA_InitStructure.DMA_Priority = ${dmaPriorityMacro};
+        DMA_InitStructure.DMA_FIFOMode = ${fifo ? 'DMA_FIFOMode_Enable' : 'DMA_FIFOMode_Disable'};
+        DMA_InitStructure.DMA_FIFOThreshold = ${fifoThresholdMacro};
+        DMA_InitStructure.DMA_MemoryBurst = ${memBurstMacro};
+        DMA_InitStructure.DMA_PeripheralBurst = ${periphBurstMacro};
+        DMA_Init(DMA2_Stream${streamNo}, &DMA_InitStructure);
+        if (${dbl ? '1' : '0'}) {
+            DMA_DoubleBufferModeConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_0);
+            DMA_DoubleBufferModeCmd(DMA2_Stream${streamNo}, ENABLE);
+            DMA_ITConfig(DMA2_Stream${streamNo}, DMA_IT_TC, ENABLE);
+            NVIC_EnableIRQ(DMA2_Stream${streamNo}_IRQn);
+        }
+        if (${dmaIrqEnabled && !dbl ? '1' : '0'}) {
+            DMA_ITConfig(DMA2_Stream${streamNo}, DMA_IT_TC, ENABLE);
+            NVIC_EnableIRQ(DMA2_Stream${streamNo}_IRQn);
+        }
+        DMA_Cmd(DMA2_Stream${streamNo}, ENABLE);
+        /* DCMI DMA has no separate SPL enable function; DCMI_CaptureCmd starts it. */
+    }
+}
+
+void DCMI_IRQHandler(void)
+{
+    if (DCMI_GetITStatus(DCMI_IT_FRAME) != RESET) {
+        DCMI_ClearITPendingBit(DCMI_IT_FRAME);
+    }
+}
+${dmaIrq}
+`;
+}
+
+function renderF4Eth(r: ResolvedProject): { source: string; irq: string } {
+  const params = r.file.peripherals?.ETH?.params ?? {};
+  const phy = Number(params.phyAddress ?? 1);
+  const pins = r.pins.filter((pin) => pin.signal.startsWith('ETH_'));
+  const byPort = new Map<string, number[]>();
+  for (const pin of pins) {
+    const match = /^P([A-Z])(\d+)$/.exec(pin.name);
+    if (!match) continue;
+    const list = byPort.get(match[1]!) ?? [];
+    list.push(Number(match[2]));
+    byPort.set(match[1]!, list);
+  }
+  const portName = (port: string) => `GPIO${port}`;
+  const clock = [...byPort.keys()].map((port) => `RCC_AHB1Periph_GPIO${port}`).join(' | ') || 'RCC_AHB1Periph_GPIOA';
+  const af = [...byPort.entries()]
+    .flatMap(([port, numbers]) => numbers.map((number) => `    GPIO_PinAFConfig(${portName(port)}, GPIO_PinSource${number}, GPIO_AF_ETH);`))
+    .join('\n');
+  const init = [...byPort.entries()]
+    .map(([port, numbers]) => `    GPIO_InitStructure.GPIO_Pin = ${numbers.map((number) => `GPIO_Pin_${number}`).join(' | ')};\n    GPIO_Init(${portName(port)}, &GPIO_InitStructure);`)
+    .join('\n');
+  const resetPin = String(params.phyResetPin ?? 'none');
+  const resetMatch = /^P([A-Z])(\d+)$/.exec(resetPin);
+  const reset = params.phyReset && resetMatch
+    ? `\n    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO${resetMatch[1]}, ENABLE);\n    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${resetMatch[2]};\n    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_OUT;\n    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;\n    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;\n    GPIO_Init(GPIO${resetMatch[1]}, &GPIO_InitStructure);\n    GPIO_ResetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});\n    for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}\n    GPIO_SetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});`
+    : '';
+  const source = `/* MGCODE generated STM32F4 Ethernet initialization */
+#include "stm32f4xx.h"
+#include "stm32f4x7_eth.h"
+#include "mg_eth.h"
+
+void MG_ETH_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    ETH_InitTypeDef ETH_InitStructure;
+
+    RCC_AHB1PeriphClockCmd(${clock}, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_ETH_MAC | RCC_AHB1Periph_ETH_MAC_Tx | RCC_AHB1Periph_ETH_MAC_Rx, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
+${af}
+${init}
+${reset}
+
+    ETH_DeInit();
+    ETH_SoftwareReset();
+    while (ETH_GetSoftwareResetStatus() == SET) {}
+
+    ETH_StructInit(&ETH_InitStructure);
+    ETH_InitStructure.ETH_AutoNegotiation = ${params.autoNegotiation === false ? 'ETH_AutoNegotiation_Disable' : 'ETH_AutoNegotiation_Enable'};
+    ETH_InitStructure.ETH_Speed = ${String(params.speed ?? '100') === '10' ? 'ETH_Speed_10M' : 'ETH_Speed_100M'};
+    ETH_InitStructure.ETH_Mode = ${String(params.duplex ?? 'full') === 'half' ? 'ETH_Mode_HalfDuplex' : 'ETH_Mode_FullDuplex'};
+    ETH_InitStructure.ETH_ReceiveAll = ${params.receiveAll ? 'ETH_ReceiveAll_Enable' : 'ETH_ReceiveAll_Disable'};
+    ETH_InitStructure.ETH_PromiscuousMode = ${params.promiscuous ? 'ETH_PromiscuousMode_Enable' : 'ETH_PromiscuousMode_Disable'};
+    ETH_Init(&ETH_InitStructure, ${phy});
+}
+`;
+  return {
+    source,
+    irq: `/* MGCODE generated STM32F4 Ethernet interrupt handler */
+#include "stm32f4xx.h"
+#include "stm32f4x7_eth.h"
+
+void ETH_IRQHandler(void)
+{
+    ETH_DMAClearITPendingBit(ETH_DMA_IT_R | ETH_DMA_IT_T);
+}
+`,
+  };
 }
 
 function renderMainHeader(model: CodegenModel): string {
@@ -2529,7 +2781,238 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
     }
   }
 
-  if (model.usb && model.usb.instance === 'USB_OTG_FS' && (model.usb.params.usbRole === 'host' || model.usb.params.usbRole === 'otg')) {
+  if (model.usb && model.usb.instance === 'USB_OTG_HS' && !r.device.family.startsWith('STM32F1')) {
+    for (const file of renderF4UsbHs(r)) files.push({ path: file.path, ownership: 'generated', content: file.content });
+  } else if (model.usb && model.usb.instance === 'USB_OTG_FS' && !r.device.family.startsWith('STM32F1')) {
+    const usb = model.usb;
+    const role = String(usb.params.usbRole ?? 'device');
+    const host = role === 'host';
+    const usbConf = `/* MGCODE generated STM32F4 USB OTG configuration */
+#ifndef __USB_CONF__H__
+#define __USB_CONF__H__
+
+#include "stm32f4xx.h"
+
+#define USE_USB_OTG_FS
+${host ? '#define USE_HOST_MODE' : '#define USE_DEVICE_MODE'}
+#define USB_OTG_FS_CORE
+#define USB_OTG_MAX_EP0_SIZE 64
+#define RX_FIFO_FS_SIZE 128
+#define TXH_NP_FS_FIFOSIZ 128
+#define TXH_P_FS_FIFOSIZ 128
+#define TX0_FIFO_FS_SIZE 64
+#define TX1_FIFO_FS_SIZE 128
+#define TX2_FIFO_FS_SIZE 0
+#define TX3_FIFO_FS_SIZE 0
+
+#ifndef __ALIGN_BEGIN
+#define __ALIGN_BEGIN
+#endif
+#ifndef __ALIGN_END
+#define __ALIGN_END __attribute__((aligned(4)))
+#endif
+#if defined(__GNUC__)
+#ifndef __packed
+#define __packed __attribute__((packed))
+#endif
+#endif
+
+#endif
+`;
+    const bsp = `/* MGCODE generated STM32F4 USB OTG board support */
+#include "stm32f4xx.h"
+#include "usb_bsp.h"
+#include "usb_core.h"
+
+void USB_OTG_BSP_Init(USB_OTG_CORE_HANDLE *pdev)
+{
+    GPIO_InitTypeDef gpio;
+    (void)pdev;
+
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
+    RCC_AHB2PeriphClockCmd(RCC_AHB2Periph_OTG_FS, ENABLE);
+
+    GPIO_PinAFConfig(GPIOA, GPIO_PinSource11, GPIO_AF_OTG1_FS);
+    GPIO_PinAFConfig(GPIOA, GPIO_PinSource12, GPIO_AF_OTG1_FS);
+    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_Speed = GPIO_Speed_100MHz;
+    gpio.GPIO_OType = GPIO_OType_PP;
+    gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
+    GPIO_Init(GPIOA, &gpio);
+${host ? `
+    gpio.GPIO_Pin = GPIO_Pin_9;
+    gpio.GPIO_Mode = GPIO_Mode_OUT;
+    gpio.GPIO_Speed = GPIO_Speed_100MHz;
+    gpio.GPIO_OType = GPIO_OType_PP;
+    gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
+    GPIO_Init(GPIOA, &gpio);` : ''}
+}
+
+void USB_OTG_BSP_EnableInterrupt(USB_OTG_CORE_HANDLE *pdev)
+{
+    NVIC_InitTypeDef nvic;
+    (void)pdev;
+    nvic.NVIC_IRQChannel = OTG_FS_IRQn;
+    nvic.NVIC_IRQChannelPreemptionPriority = 2;
+    nvic.NVIC_IRQChannelSubPriority = 0;
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);
+}
+
+void USB_OTG_BSP_DriveVBUS(USB_OTG_CORE_HANDLE *pdev, uint8_t state)
+{
+    (void)pdev;
+    if (state) GPIO_SetBits(GPIOA, GPIO_Pin_9);
+    else GPIO_ResetBits(GPIOA, GPIO_Pin_9);
+}
+
+void USB_OTG_BSP_ConfigVBUS(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
+void USB_OTG_BSP_uDelay(const uint32_t usec)
+{
+    volatile uint32_t count = usec * (SystemCoreClock / 1000000U);
+    while (count-- > 0U) {}
+}
+void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U); }
+`;
+    const init = host ? `/* MGCODE generated STM32F4 USB host initialization */
+#include "stm32f4xx.h"
+#include "usbh_core.h"
+#include "usbh_hid_core.h"
+#include "usbh_usr.h"
+#include "usb_bsp.h"
+#include "mg_usb.h"
+
+USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
+USBH_HOST USB_Host;
+
+void MG_USB_Init(void)
+{
+    USB_OTG_BSP_Init(&USB_OTG_Core_dev);
+    USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
+}
+
+void MG_USB_Process(void)
+{
+    USBH_Process(&USB_OTG_Core_dev, &USB_Host);
+}
+` : `/* MGCODE generated STM32F4 USB device initialization */
+#include "stm32f4xx.h"
+#include "usb_core.h"
+#include "usbd_core.h"
+#include "usbd_hid_core.h"
+#include "usbd_desc.h"
+#include "usbd_usr.h"
+#include "usb_bsp.h"
+#include "mg_usb.h"
+
+USB_OTG_CORE_HANDLE USB_OTG_dev;
+
+void MG_USB_Init(void)
+{
+    USB_OTG_BSP_Init(&USB_OTG_dev);
+    USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
+}
+`;
+    const irq = host ? `/* MGCODE generated STM32F4 USB host interrupt handler */
+#include "stm32f4xx.h"
+#include "usb_core.h"
+#include "usb_hcd_int.h"
+#include "mg_usb.h"
+
+extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
+
+void OTG_FS_IRQHandler(void)
+{
+    USBH_OTG_ISR_Handler(&USB_OTG_Core_dev);
+}
+` : `/* MGCODE generated STM32F4 USB device interrupt handler */
+#include "stm32f4xx.h"
+#include "usb_core.h"
+#include "usbd_core.h"
+#include "usb_dcd_int.h"
+#include "mg_usb.h"
+
+extern USB_OTG_CORE_HANDLE USB_OTG_dev;
+
+void OTG_FS_IRQHandler(void)
+{
+    USBD_OTG_ISR_Handler(&USB_OTG_dev);
+}
+`;
+    files.push(
+      { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
+      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* MGCODE generated LCD log stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
+      { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
+      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: init },
+      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: irq },
+      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: host
+        ? '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\nvoid MG_USB_Process(void);\n\n#endif\n'
+        : '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\n\n#endif\n' },
+    );
+    if (host) {
+      files.push(
+        { path: 'Core/Inc/usbh_conf.h', ownership: 'generated', content: renderUsbStatic('usbh_conf.h', r.templatesRoot, 'usb_host') },
+        { path: 'Core/Inc/usbh_usr.h', ownership: 'generated', content: renderUsbStatic('usbh_usr.h', r.templatesRoot, 'usb_host') },
+        { path: 'Core/Inc/usbh_usr_lcd.h', ownership: 'generated', content: renderUsbStatic('usbh_usr_lcd.h', r.templatesRoot, 'usb_host') },
+        { path: 'Core/Src/usbh_usr.c', ownership: 'generated', content: `/* MGCODE generated USB host callbacks */
+#include "usbh_usr.h"
+
+static void MG_HOST_Init(void) {}
+static void MG_HOST_DeInit(void) {}
+static void MG_HOST_Attached(void) {}
+static void MG_HOST_Reset(void) {}
+static void MG_HOST_Disconnected(void) {}
+static void MG_HOST_OverCurrent(void) {}
+static void MG_HOST_Speed(uint8_t speed) { (void)speed; }
+static void MG_HOST_Desc(void *desc) { (void)desc; }
+static void MG_HOST_Address(void) {}
+static void MG_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
+{
+    (void)cfg; (void)itf; (void)ep;
+}
+static void MG_HOST_Manufacturer(void *value) { (void)value; }
+static void MG_HOST_Product(void *value) { (void)value; }
+static void MG_HOST_Serial(void *value) { (void)value; }
+static void MG_HOST_EnumDone(void) {}
+static USBH_USR_Status MG_HOST_Input(void) { return USBH_USR_NO_RESP; }
+static int MG_HOST_App(void) { return 0; }
+static void MG_HOST_NotSupported(void) {}
+static void MG_HOST_Error(void) {}
+
+USBH_Usr_cb_TypeDef USR_Callbacks = {
+    MG_HOST_Init, MG_HOST_DeInit, MG_HOST_Attached, MG_HOST_Reset, MG_HOST_Disconnected,
+    MG_HOST_OverCurrent, MG_HOST_Speed, MG_HOST_Desc, MG_HOST_Address, MG_HOST_Config,
+    MG_HOST_Manufacturer, MG_HOST_Product, MG_HOST_Serial, MG_HOST_EnumDone,
+    MG_HOST_Input, MG_HOST_App, MG_HOST_NotSupported, MG_HOST_Error,
+};
+` },
+      );
+    } else {
+      const desc = '#include "usb_conf.h"\n' + renderUsbStatic('usbd_desc.c', r.templatesRoot, 'usb_otg')
+        .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
+        .replace(/#define USBD_PID\s+.*/, `#define USBD_PID                     ${String(usb.params.pid ?? '0x5710')}`)
+        .replace(/#define USBD_MANUFACTURER_STRING\s+.*/, `#define USBD_MANUFACTURER_STRING      "${String(usb.params.manufacturer ?? 'STMicroelectronics')}"`)
+        .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING             "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`)
+        .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING             "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`);
+      files.push(
+        { path: 'Core/Inc/usbd_conf.h', ownership: 'generated', content: renderUsbStatic('usbd_conf.h', r.templatesRoot, 'usb_otg') },
+        { path: 'Core/Inc/usbd_desc.h', ownership: 'generated', content: renderUsbStatic('usbd_desc.h', r.templatesRoot, 'usb_otg') },
+        { path: 'Core/Src/usbd_desc.c', ownership: 'generated', content: desc },
+        { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: `/* MGCODE generated USB device callbacks */
+#include "usbd_usr.h"
+static void MG_USBD_Init(void) {}
+static void MG_USBD_Reset(uint8_t speed) { (void)speed; }
+static void MG_USBD_Configured(void) {}
+static void MG_USBD_Suspended(void) {}
+static void MG_USBD_Resumed(void) {}
+static void MG_USBD_Connected(void) {}
+static void MG_USBD_Disconnected(void) {}
+USBD_Usr_cb_TypeDef USR_cb = { MG_USBD_Init, MG_USBD_Reset, MG_USBD_Configured, MG_USBD_Suspended, MG_USBD_Resumed, MG_USBD_Connected, MG_USBD_Disconnected };
+` },
+      );
+    }
+  } else if (model.usb && model.usb.instance === 'USB_OTG_FS' && (model.usb.params.usbRole === 'host' || model.usb.params.usbRole === 'otg')) {
     const usb = model.usb;
     const usbConf = `/* MGCODE generated USB host configuration */
 #ifndef __USB_CONF__H__
@@ -2723,7 +3206,7 @@ void OTG_FS_WKUP_IRQHandler(void)
     );
   }
 
-  if (model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole !== 'host') {
+  if (r.device.family.startsWith('STM32F1') && model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole !== 'host') {
     const usb = model.usb;
     const desc = renderUsbStatic('usbd_desc.c', r.templatesRoot, 'usb_otg')
       .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
@@ -2866,7 +3349,7 @@ void OTG_FS_IRQHandler(void)
     );
   }
 
-  if (model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole === 'otg') {
+  if (r.device.family.startsWith('STM32F1') && model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole === 'otg') {
     const bsp = `/* MGCODE generated USB OTG dual-role board support */
 #include "stm32f10x.h"
 #include "usb_bsp.h"
@@ -3007,7 +3490,40 @@ void OTG_FS_WKUP_IRQHandler(void)
     );
   }
 
-  if (model.eth) {
+  if (r.file.peripherals?.DMA2D?.mode) {
+    files.push(
+      { path: 'Core/Inc/mg_dma2d.h', ownership: 'generated', content: '/* MGCODE generated DMA2D header */\n#ifndef MG_DMA2D_H\n#define MG_DMA2D_H\n\nvoid MG_DMA2D_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/mg_dma2d.c', ownership: 'generated', content: renderF4Dma2d(r) },
+    );
+  }
+  if (r.file.peripherals?.SAI1?.mode) {
+    files.push(
+      { path: 'Core/Inc/mg_sai.h', ownership: 'generated', content: '/* MGCODE generated SAI header */\n#ifndef MG_SAI_H\n#define MG_SAI_H\n\nvoid MG_SAI1_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/mg_sai.c', ownership: 'generated', content: renderF4Sai(r) },
+    );
+  }
+  if (r.file.peripherals?.LTDC?.mode) {
+    files.push(
+      { path: 'Core/Inc/mg_ltdc.h', ownership: 'generated', content: '/* MGCODE generated LTDC header */\n#ifndef MG_LTDC_H\n#define MG_LTDC_H\n\nvoid MG_LTDC_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/mg_ltdc.c', ownership: 'generated', content: renderF4Ltdc(r) },
+    );
+  }
+
+  if (r.file.peripherals?.DCMI?.mode) {
+    files.push(
+      { path: 'Core/Inc/mg_dcmi.h', ownership: 'generated', content: '/* MGCODE generated DCMI header */\n#ifndef MG_DCMI_H\n#define MG_DCMI_H\n\nvoid MG_DCMI_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/mg_dcmi.c', ownership: 'generated', content: renderF4Dcmi(r) },
+    );
+  }
+
+  if (model.eth && !r.device.family.startsWith('STM32F1')) {
+    const eth = renderF4Eth(r);
+    files.push(
+      { path: 'Core/Inc/mg_eth.h', ownership: 'generated', content: '/* MGCODE generated Ethernet header */\n#ifndef MG_ETH_H\n#define MG_ETH_H\n\nvoid MG_ETH_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/mg_eth.c', ownership: 'generated', content: eth.source },
+      { path: 'Core/Src/mg_eth_irq.c', ownership: 'generated', content: eth.irq },
+    );
+  } else if (model.eth) {
     const p = model.eth.params;
     const mac = String(p.macAddress ?? '00:00:00:00:00:00').split(':').map((part) => Number.parseInt(part, 16) & 0xff);
     const auto = p.autoNegotiation !== false;

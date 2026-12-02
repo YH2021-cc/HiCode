@@ -105,10 +105,14 @@ function TreeView({
   nodes,
   expanded,
   toggle,
+  selected,
+  onSelect,
 }: {
   nodes: TreeNode[];
   expanded: Set<string>;
   toggle: (path: string) => void;
+  selected: string;
+  onSelect: (path: string) => void;
 }) {
   return (
     <>
@@ -118,7 +122,8 @@ function TreeView({
           <div key={node.path}>
             <div
               className={`ps-node ${node.type === 'folder' ? 'folder' : 'file'} ${open ? '' : 'closed'}`}
-              onClick={() => node.type === 'folder' && toggle(node.path)}
+              onClick={() => node.type === 'folder' ? toggle(node.path) : onSelect(node.path)}
+              data-selected={selected === node.path ? 'true' : 'false'}
             >
               <span className={`ps-caret ${node.type}`}>{node.type === 'folder' ? '⌄' : ''}</span>
               <span className={`ps-ico ${node.type}`}>
@@ -133,7 +138,7 @@ function TreeView({
             </div>
             {node.type === 'folder' && open && node.children.length > 0 && (
               <div className="ps-children">
-                <TreeView nodes={node.children} expanded={expanded} toggle={toggle} />
+                <TreeView nodes={node.children} expanded={expanded} toggle={toggle} selected={selected} onSelect={onSelect} />
               </div>
             )}
           </div>
@@ -153,6 +158,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [previewNonce, setPreviewNonce] = useState(0);
+  const [selectedFile, setSelectedFile] = useState('Core/Src/main.c');
 
   useEffect(() => {
     setName(state.project.name);
@@ -288,15 +294,15 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
         <nav className="pm-nav">
           <button className={section === 'project' ? 'on' : ''} onClick={() => setSection('project')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06a2 2 0 11-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 .34l-.06.06a2 2 0 11-4 0l-.06-.06A1.7 1.7 0 009 19.4a1.7 1.7 0 00-1.88.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-.34-1l-.06-.06a2 2 0 110-4l.06-.06A1.7 1.7 0 004.6 9a1.7 1.7 0 00.34-1.88l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-.34l.06-.06a2 2 0 114 0l.06.06A1.7 1.7 0 0015 4.6a1.7 1.7 0 001.88-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.15.35.4.68.74.94l.06.06a2 2 0 110 4l-.06.06c-.34.26-.59.59-.74.94z"/></svg>
-            工程设置
+            <b>1</b> 工程信息
           </button>
           <button className={section === 'codegen' ? 'on' : ''} onClick={() => setSection('codegen')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg>
-            代码生成
+            <b>2</b> 生成选项
           </button>
           <button className={section === 'structure' ? 'on' : ''} onClick={() => setSection('structure')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7h6v5H3zM15 3h6v5h-6zM15 16h6v5h-6z"/><path d="M9 9.5h3v9h3"/></svg>
-            项目结构
+            <b>3</b> 文件预览
           </button>
         </nav>
         <div className="pm-side-foot">代码生成设置会同时影响<br/>CMake 与 Keil MDK 工程。</div>
@@ -305,31 +311,19 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
       <main className="pm-main">
         <header className="pm-top">
           <div>
-            <h1>Project Manager</h1>
+            <h1>代码生成</h1>
             <p>{state.project.deviceName} · {state.project.packageName} · CMake / MDK</p>
           </div>
           <div className="pm-actions">
-            <button className="btn" onClick={onClose}>← 返回引脚配置</button>
             <button className="btn primary" onClick={onGenerate} disabled={busy}>{busy ? '处理中…' : '生成代码'}</button>
           </div>
         </header>
 
-      {progress && (
-        <div className="gen-progress" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="gen-progress-head">
-            <span>{progress.label}</span>
-            <b>{Math.max(1, progress.percent)}%</b>
-          </div>
-          <div className="gen-progress-track">
-            <div className="gen-progress-fill" style={{ width: `${Math.max(1, progress.percent)}%` }} />
-          </div>
-        </div>
-      )}
 
       <div className="project-content">
         {section === 'project' && (
           <section className="panel-card">
-            <h2>Project Settings</h2>
+            <h2>工程信息</h2>
             <label className="field"><span>Project Name</span>
               <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name !== state.project.name && onUpdate({ name })} />
             </label>
@@ -417,7 +411,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
               <code>{state.project.path ? dirOf(state.project.path) : 'workspace'}</code>
             </div>
             {previewError && <p className="hint">预览失败：{previewError}</p>}
-            <div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} /></div>
+            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{state.files.find((file) => file.path.replaceAll("\\", "/") === selectedFile)?.content ?? "该文件属于 SDK 或尚未生成，暂无内容。生成代码后可在此查看。"}</pre></div></div>
             <div className="pm-legend">
               <span><i className="g" />生成文件</span>
               <span><i className="c" />工程配置</span>

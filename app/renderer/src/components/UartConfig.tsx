@@ -9,6 +9,7 @@ interface Props {
   peripheral: GuiPeripheral;
   pins: GuiPin[];
   family: string;
+  clock?: { pclk1: number; pclk2: number };
   busy: boolean;
   onPeripheral: (
     instance: string,
@@ -159,6 +160,7 @@ export default function UartConfig({
   peripheral,
   pins,
   family,
+  clock,
   busy,
   onPeripheral,
   onConfig,
@@ -202,6 +204,19 @@ export default function UartConfig({
   const setParam = (key: string, value: unknown) => {
     onPeripheral(peripheral.instance, peripheral.mode ?? null, { [key]: value });
   };
+
+  const baudError = (() => {
+    const target = Number(baud) || 0;
+    if (!target || !clock) return 0;
+    const divisions = String(params.overSampling ?? '16') === '8' ? 8 : 16;
+    const pclk = ['USART1', 'USART6'].includes(peripheral.instance) ? clock.pclk2 : clock.pclk1;
+    const div = pclk / (divisions * target);
+    let mantissa = Math.floor(div);
+    let fraction = Math.round((div - mantissa) * divisions);
+    if (fraction === divisions) { mantissa += 1; fraction = 0; }
+    const actual = pclk / (divisions * (mantissa + fraction / divisions));
+    return Math.abs(actual - target) / target * 100;
+  })();
 
   const commitBaud = (value: string | number) => {
     const parsed = Number(value);
@@ -468,6 +483,12 @@ export default function UartConfig({
                   </div>
                 </div>
                 <div className="uart-row">
+                  <span className="uart-label">Baud Error</span>
+                  <div className="uart-control">
+                    <span className={baudError > 3 ? 'baud-error bad' : 'baud-error'}>{baudError.toFixed(2)}%</span>
+                  </div>
+                </div>
+                <div className="uart-row">
                   <span className="uart-label">Word Length</span>
                   <div className="uart-control">{enumParam('wordLength', WORD_LENGTH)}</div>
                 </div>
@@ -488,10 +509,18 @@ export default function UartConfig({
                   <div className="uart-control">{enumParam('dataDirection', DIRECTION)}</div>
                 </div>
                 {!family?.startsWith('STM32F1') && (
+                  <>
                   <div className="uart-row">
                     <span className="uart-label">Over Sampling</span>
                     <div className="uart-control">{enumParam('overSampling', OVERSAMPLING)}</div>
                   </div>
+                  <div className="uart-row">
+                    <span className="uart-label">One Bit Sampling</span>
+                    <div className="uart-control">
+                      <input type="checkbox" checked={Boolean(params.oneBitMethod)} onChange={(event) => setParam('oneBitMethod', event.target.checked)} />
+                    </div>
+                  </div>
+                  </>
                 )}
               </div>
 

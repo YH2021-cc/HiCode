@@ -40,10 +40,10 @@ void MG_{{ a.instance }}_Init(void)
 
 {% if family != 'STM32F1' %}
     ADC_CommonStructInit(&common);
-    common.ADC_Mode = ADC_Mode_Independent;
-    common.ADC_Prescaler = ADC_Prescaler_Div4;
-    common.ADC_DMAAccessMode = ADC_DMAAccessMode_Disabled;
-    common.ADC_TwoSamplingDelay = ADC_TwoSamplingDelay_5Cycles;
+    common.ADC_Mode = {% if a.params.commonMode == 'dual_regsim_inj' %}ADC_DualMode_RegSimult_InjecSimult{% elif a.params.commonMode == 'dual_regsim_alt' %}ADC_DualMode_RegSimult_AlterTrig{% elif a.params.commonMode == 'dual_inj' %}ADC_DualMode_InjecSimult{% elif a.params.commonMode == 'dual_regsim' %}ADC_DualMode_RegSimult{% elif a.params.commonMode == 'dual_interl' %}ADC_DualMode_Interl{% elif a.params.commonMode == 'dual_alt' %}ADC_DualMode_AlterTrig{% elif a.params.commonMode == 'triple_regsim_inj' %}ADC_TripleMode_RegSimult_InjecSimult{% elif a.params.commonMode == 'triple_regsim_alt' %}ADC_TripleMode_RegSimult_AlterTrig{% elif a.params.commonMode == 'triple_inj' %}ADC_TripleMode_InjecSimult{% elif a.params.commonMode == 'triple_regsim' %}ADC_TripleMode_RegSimult{% elif a.params.commonMode == 'triple_interl' %}ADC_TripleMode_Interl{% elif a.params.commonMode == 'triple_alt' %}ADC_TripleMode_AlterTrig{% else %}ADC_Mode_Independent{% endif %};
+    common.ADC_Prescaler = {% if a.params.clockPrescaler == 'div2' %}ADC_Prescaler_Div2{% elif a.params.clockPrescaler == 'div6' %}ADC_Prescaler_Div6{% elif a.params.clockPrescaler == 'div8' %}ADC_Prescaler_Div8{% else %}ADC_Prescaler_Div4{% endif %};
+    common.ADC_DMAAccessMode = {% if a.params.dmaAccessMode == 'mode1' %}ADC_DMAAccessMode_1{% elif a.params.dmaAccessMode == 'mode2' %}ADC_DMAAccessMode_2{% elif a.params.dmaAccessMode == 'mode3' %}ADC_DMAAccessMode_3{% else %}ADC_DMAAccessMode_Disabled{% endif %};
+    common.ADC_TwoSamplingDelay = ADC_TwoSamplingDelay_{{ a.params.twoSamplingDelay or 5 }}Cycles;
     ADC_CommonInit(&common);
 {% endif %}
 
@@ -51,7 +51,7 @@ void MG_{{ a.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     adc.ADC_Mode = ADC_Mode_Independent;
 {% else %}
-    adc.ADC_Resolution = ADC_Resolution_12b;
+    adc.ADC_Resolution = {% if a.params.resolution == '10b' %}ADC_Resolution_10b{% elif a.params.resolution == '8b' %}ADC_Resolution_8b{% elif a.params.resolution == '6b' %}ADC_Resolution_6b{% else %}ADC_Resolution_12b{% endif %};
 {% endif %}
     adc.ADC_ScanConvMode = {% if a.params.scan %}ENABLE{% else %}DISABLE{% endif %};
     adc.ADC_ContinuousConvMode = {% if a.params.continuous %}ENABLE{% else %}DISABLE{% endif %};
@@ -88,6 +88,12 @@ void MG_{{ a.instance }}_Init(void)
 {% if a.params.injectedCount > 1 %}
     ADC_InjectedChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.injectedChannel2 or 1 }}, 2U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if a.params.injectedSample2 == '1' %}1Cycles5{% elif a.params.injectedSample2 == '2' %}7Cycles5{% elif a.params.injectedSample2 == '3' %}13Cycles5{% elif a.params.injectedSample2 == '4' %}28Cycles5{% elif a.params.injectedSample2 == '5' %}41Cycles5{% elif a.params.injectedSample2 == '7' %}71Cycles5{% elif a.params.injectedSample2 == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ a.params.injectedSample2 or 56 }}Cycles{% endif %});
 {% endif %}
+{% if a.params.injectedCount > 2 %}
+    ADC_InjectedChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.injectedChannel3 or 2 }}, 3U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if a.params.injectedSample3 == '1' %}1Cycles5{% elif a.params.injectedSample3 == '2' %}7Cycles5{% elif a.params.injectedSample3 == '3' %}13Cycles5{% elif a.params.injectedSample3 == '4' %}28Cycles5{% elif a.params.injectedSample3 == '5' %}41Cycles5{% elif a.params.injectedSample3 == '7' %}71Cycles5{% elif a.params.injectedSample3 == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ a.params.injectedSample3 or 56 }}Cycles{% endif %});
+{% endif %}
+{% if a.params.injectedCount > 3 %}
+    ADC_InjectedChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.injectedChannel4 or 3 }}, 4U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if a.params.injectedSample4 == '1' %}1Cycles5{% elif a.params.injectedSample4 == '2' %}7Cycles5{% elif a.params.injectedSample4 == '3' %}13Cycles5{% elif a.params.injectedSample4 == '4' %}28Cycles5{% elif a.params.injectedSample4 == '5' %}41Cycles5{% elif a.params.injectedSample4 == '7' %}71Cycles5{% elif a.params.injectedSample4 == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ a.params.injectedSample4 or 56 }}Cycles{% endif %});
+{% endif %}
 {% endif %}
 {% if a.params.analogWatchdog %}
     ADC_AnalogWatchdogThresholdsConfig({{ a.instance }}, {{ a.params.watchdogHigh or 4095 }}U, {{ a.params.watchdogLow or 0 }}U);
@@ -111,13 +117,13 @@ void MG_{{ a.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)adc_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_{% if d.channel %}{{ d.channel }}{% elif a.instance == 'ADC3' %}2{% elif a.instance == 'ADC2' %}1{% else %}0{% endif %};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)adc_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
     dma.DMA_BufferSize = {{ d.bufferSize or 16 }}U;
@@ -133,6 +139,7 @@ void MG_{{ a.instance }}_Init(void)
     {{ dma_f4.fifo(d, '    ') }}
 {% endif %}
     DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+    {{ dma_f4.double_buffer(d, d.stream|replace(' ', '_'), '    ') }}
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
     ADC_DMACmd({{ a.instance }}, ENABLE);
 {% if a.dmaIrqEnabled %}
@@ -150,6 +157,13 @@ void MG_{{ a.instance }}_Init(void)
 {% endif %}
 
     ADC_Cmd({{ a.instance }}, ENABLE);
+{% if a.params.extTrigger == 'software' %}
+{% if family == 'STM32F1' %}
+    ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
+{% else %}
+    ADC_SoftwareStartConv({{ a.instance }});
+{% endif %}
+{% endif %}
 {% if family == 'STM32F1' %}
     ADC_ResetCalibration({{ a.instance }});
     while (ADC_GetResetCalibrationStatus({{ a.instance }}) == SET) {
@@ -159,7 +173,11 @@ void MG_{{ a.instance }}_Init(void)
     }
 {% endif %}
 {% if a.params.extTrigger == 'software' %}
+{% if family == 'STM32F1' %}
     ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
+{% else %}
+    ADC_SoftwareStartConv({{ a.instance }});
+{% endif %}
 {% endif %}
 }
 {% if a.irqEnabled %}

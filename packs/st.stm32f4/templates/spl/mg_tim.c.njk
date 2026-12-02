@@ -152,7 +152,7 @@ void MG_{{ t.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
@@ -166,7 +166,7 @@ void MG_{{ t.instance }}_Init(void)
     dma.DMA_Channel = DMA_Channel_{{ d.channelNumber or 5 }};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)tim_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
@@ -178,6 +178,7 @@ void MG_{{ t.instance }}_Init(void)
     {{ dma_f4.fifo(d, '    ') }}
 {% endif %}
     DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+    {{ dma_f4.double_buffer(d, d.stream|replace(' ', '_'), '    ') }}
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
     TIM_DMACmd({{ t.instance }}, {% if ev == 'CH1' %}TIM_DMA_CC1{% elif ev == 'CH2' %}TIM_DMA_CC2{% elif ev == 'CH3' %}TIM_DMA_CC3{% elif ev == 'CH4' %}TIM_DMA_CC4{% elif ev == 'TRIG' %}TIM_DMA_Trigger{% elif ev == 'COM' %}TIM_DMA_COM{% else %}TIM_DMA_Update{% endif %}, ENABLE);
 {%- endfor %}

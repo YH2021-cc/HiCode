@@ -142,6 +142,16 @@ export default function DacPanel({
 
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const setUnderrun = (key: string, checked: boolean) => {
+    setValue(key, checked);
+    if (checked) {
+      void onConfig?.('DAC', {
+        irqs: dacIrqs.map((entry) =>
+          entry.irq === 'TIM6_DAC_IRQn' ? { ...entry, enabled: true } : entry,
+        ),
+      });
+    }
+  };
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const triggerOptions = (family?.startsWith('STM32F1') ? TRIGGERS_F1 : TRIGGERS).filter(
@@ -496,7 +506,7 @@ export default function DacPanel({
                     type="checkbox"
                     checked={Boolean(params.out1Underrun)}
                     disabled={!enabled}
-                    onChange={(event) => setValue('out1Underrun', event.target.checked)}
+                    onChange={(event) => setUnderrun('out1Underrun', event.target.checked)}
                   />
                 </div>
               </div>
@@ -559,7 +569,7 @@ export default function DacPanel({
                     type="checkbox"
                     checked={Boolean(params.out2Underrun)}
                     disabled={!enabled}
-                    onChange={(event) => setValue('out2Underrun', event.target.checked)}
+                    onChange={(event) => setUnderrun('out2Underrun', event.target.checked)}
                   />
                 </div>
               </div>

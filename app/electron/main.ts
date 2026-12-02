@@ -9,6 +9,7 @@ import { loadPack } from '../../src/core/pack.js';
 import { renderProject } from '../../src/codegen/generate.js';
 import { filterConfIncludes, planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
+import { augmentMdkUserSources } from '../../src/codegen/mdk-user.js';
 import { flash as flashDevice } from '../../src/toolchain/flash.js';
 import { requestsForInstance } from '../shared/dma.js';
 import type { ProjectFile, ResolvedProject } from '../../src/core/types.js';
@@ -63,11 +64,7 @@ const workspaceRoot = process.env.MGCODE_WORKSPACE
 
 const BRANDS: BrandInfo[] = [
   { id: 'st', name: 'STMicroelectronics', subtitle: 'STM32 全系列', color: '#0ea5e9', available: true },
-  { id: 'gd', name: 'GigaDevice', subtitle: 'GD32 系列', color: '#22c55e', available: false },
-  { id: 'nxp', name: 'NXP', subtitle: 'LPC / i.MX RT', color: '#f59e0b', available: false },
-  { id: 'wch', name: 'WCH', subtitle: 'CH32 / CH58x', color: '#a78bfa', available: false },
-  { id: 'mm', name: 'MindMotion', subtitle: 'MM32 系列', color: '#f472b6', available: false },
-  { id: 'artery', name: 'Artery', subtitle: 'AT32 系列', color: '#38bdf8', available: false },
+  { id: 'gd', name: 'GigaDevice', subtitle: '暂不支持', color: '#22c55e', available: false },
 ];
 
 interface ProjectContext {
@@ -654,7 +651,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       .map((p) => p.name);
     const isF1 = resolved.device.family.startsWith('STM32F1');
     if (isF1 && /^USB/.test(dev.instance)) continue;
-    const dmaRows = (cfg?.dma ?? []).map((row) => {
+    const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
       if (!isF1) return row;
       const spec = requestsForInstance(dev.instance, 'STM32F1').find(
         (item) => item.request === row.request,
@@ -869,7 +866,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     });
   }
 
-  if (resolved.device.family.startsWith('STM32F1') && (resolved.device as { usb?: string }).usb === 'otg') {
+  const isF1Family = resolved.device.family.startsWith('STM32F1');
+  const isF4Family = resolved.device.family.startsWith('STM32F4');
+  if ((isF1Family || (isF4Family && (resolved.device as { usb?: string }).usb === 'otg')) && (resolved.device as { usb?: string }).usb === 'otg' && !resolved.device.peripherals.some((p) => p.instance === 'USB_OTG_FS')) {
     const cfg = project.peripherals?.USB_OTG_FS;
     const otgPins = resolved.pins
       .filter((pin) => pin.signal.startsWith('USB_OTG_FS_'))
@@ -882,7 +881,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       kind: 'usb',
       active: Boolean(cfg?.mode),
       mode: cfg?.mode,
-      modes: ['Device', 'Host', 'OTG'],
+      modes: isF4Family ? ['Device', 'Host'] : ['Device', 'Host', 'OTG'],
       params: {
         usbRole: 'device',
         speed: 'full',
@@ -930,7 +929,59 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     });
   }
 
-  if (resolved.device.family.startsWith('STM32F1') && (resolved.device as { eth?: boolean }).eth) {
+  if (isF4Family && (resolved.device as { usbHs?: boolean }).usbHs && !resolved.device.peripherals.some((p) => p.instance === 'USB_OTG_HS')) {
+    const cfg = project.peripherals?.USB_OTG_HS;
+    const pins = resolved.pins.filter((pin) => pin.signal.startsWith('USB_OTG_HS_')).map((pin) => pin.name);
+    const irqs = cfg?.irqs ?? [];
+    peripherals.push({
+      instance: 'USB_OTG_HS',
+      category: 'Connectivity',
+      kind: 'usb',
+      active: Boolean(cfg?.mode),
+      mode: cfg?.mode,
+      modes: ['Device', 'Host'],
+      params: {
+        usbRole: 'device',
+        speed: 'high',
+        vbusSensing: true,
+        sofOutput: false,
+        usbClass: 'hid',
+        vid: '0x0483',
+        pid: '0x5711',
+        manufacturer: 'STMicroelectronics',
+        product: 'MGCode USB HS Device',
+        maxPower: 100,
+        ...(cfg?.params ?? {}),
+      },
+      paramSpecs: {
+        usbRole: { type: 'enum', values: ['device', 'host'], default: 'device' },
+        speed: { type: 'enum', values: ['high'], default: 'high' },
+        vbusSensing: { type: 'bool', default: true },
+        sofOutput: { type: 'bool', default: false },
+        usbClass: { type: 'enum', values: ['hid'], default: 'hid' },
+        vid: { type: 'string', default: '0x0483' },
+        pid: { type: 'string', default: '0x5711' },
+        manufacturer: { type: 'string', default: 'STMicroelectronics' },
+        product: { type: 'string', default: 'MGCode USB HS Device' },
+        maxPower: { type: 'int', min: 0, max: 500, default: 100 },
+      },
+      pins,
+      configurable: true,
+      constants: cfg?.constants ?? [],
+      nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
+      dma: [],
+      dmaControllers: [],
+      irqs: [{
+        name: 'OTG HS interrupt',
+        irq: 'OTG_HS_IRQn',
+        enabled: irqs.find((irq) => irq.irq === 'OTG_HS_IRQn')?.enabled ?? false,
+        preempt: irqs.find((irq) => irq.irq === 'OTG_HS_IRQn')?.preempt ?? 0,
+        sub: irqs.find((irq) => irq.irq === 'OTG_HS_IRQn')?.sub ?? 0,
+      }],
+    });
+  }
+
+  if ((isF1Family || isF4Family) && (resolved.device as { eth?: boolean }).eth && !resolved.device.peripherals.some((p) => p.instance === 'ETH')) {
     const cfg = project.peripherals?.ETH;
     const ethPins = resolved.pins.filter((pin) => pin.signal.startsWith('ETH_')).map((pin) => pin.name);
     const configured = cfg?.irqs ?? [];
@@ -944,6 +995,10 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       modes: ['Enabled'],
       params: {
         interface: 'rmii',
+        phyType: 'dp83848',
+        phyAddress: 1,
+        phyReset: false,
+        phyResetPin: 'none',
         autoNegotiation: true,
         speed: '100',
         duplex: 'full',
@@ -952,6 +1007,10 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       },
       paramSpecs: {
         interface: { type: 'enum', values: ['rmii', 'mii'], default: 'rmii' },
+        phyType: { type: 'enum', values: ['dp83848', 'lan8720', 'ksz8081', 'generic'], default: 'dp83848' },
+        phyAddress: { type: 'int', min: 0, max: 31, default: 1 },
+        phyReset: { type: 'bool', default: false },
+        phyResetPin: { type: 'string', default: 'none' },
         autoNegotiation: { type: 'bool', default: true },
         speed: { type: 'enum', values: ['10', '100'], default: '100' },
         duplex: { type: 'enum', values: ['half', 'full'], default: 'full' },
@@ -1399,7 +1458,34 @@ async function createWindow(): Promise<void> {
             await sleep(500);
             return;
           }
-          if ('${flow}' === 'generate-run') {
+          if ('${flow}' === 'generate-progress') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F103ZET6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1400);
+            }
+            document.querySelectorAll('.config-tab')[2]?.click();
+            await sleep(500);
+            document.querySelector('.pm-actions .btn.primary')?.click();
+            await sleep(250);
+            return;
+          }
+          if ('${flow}' === 'generate-run' || '${flow}' === 'generate-f103') {
+            if ('${flow}' === 'generate-f103') {
+              const input = document.querySelector('.home-search input');
+              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              if (input) {
+                setter.call(input, 'STM32F103ZET6');
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                await sleep(800);
+                document.querySelector('.home-device')?.click();
+                await sleep(1400);
+              }
+            }
             document.querySelectorAll('.config-tab')[2]?.click();
             await sleep(500);
             document.querySelector('.pm-actions .btn.primary')?.click();
@@ -2626,6 +2712,7 @@ app.whenReady().then(async () => {
   );
 
   ipcMain.handle('mg:open-recent', (_event, payload: { path: string }) => openRecent(payload.path));
+  ipcMain.handle('mg:refresh-state', () => getState());
 
   ipcMain.handle(
     'mg:assign-many',

@@ -62,6 +62,7 @@ export interface DevicePeripheral {
   base: string;
   bus: 'AHB1' | 'AHB2' | 'APB1' | 'APB2';
   irq?: string[];
+  dma?: { request: string; stream: string; channel?: number; direction: string; priority: string }[];
   clockGate?: string;
   signals?: string[];
   excludeModes?: string[];
@@ -193,6 +194,9 @@ export interface DmaConfig {
   periphBurst?: string;
   memBurst?: string;
   doubleBuffer?: boolean;
+  buffer?: string;
+  buffer2?: string;
+  bufferSize?: number;
 }
 
 export interface PeripheralConfig {
@@ -361,6 +365,7 @@ export interface ResolvedUart {
   flowControl: string;
   dataDirection?: string;
   overSampling?: string;
+  oneBitMethod?: boolean;
   clockPolarity?: string;
   clockPhase?: string;
   lastBit?: string;

@@ -1,0 +1,161 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "ltdc-f4",
+  "kind": "ltdc",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": {
+        "zh": "启用",
+        "en": "Enabled"
+      },
+      "params": {
+        "width": {
+          "type": "uint32",
+          "default": 800,
+          "min": 16,
+          "max": 4096
+        },
+        "height": {
+          "type": "uint32",
+          "default": 480,
+          "min": 16,
+          "max": 4096
+        },
+        "hsync": {
+          "type": "uint32",
+          "default": 48,
+          "min": 1,
+          "max": 1024
+        },
+        "hbp": {
+          "type": "uint32",
+          "default": 88,
+          "min": 0,
+          "max": 1024
+        },
+        "hfp": {
+          "type": "uint32",
+          "default": 40,
+          "min": 1,
+          "max": 1024
+        },
+        "vsync": {
+          "type": "uint32",
+          "default": 3,
+          "min": 1,
+          "max": 1024
+        },
+        "vbp": {
+          "type": "uint32",
+          "default": 32,
+          "min": 0,
+          "max": 1024
+        },
+        "vfp": {
+          "type": "uint32",
+          "default": 13,
+          "min": 1,
+          "max": 1024
+        },
+        "pixelClockHz": {
+          "type": "uint32",
+          "default": 33000000,
+          "min": 1000000,
+          "max": 100000000
+        },
+        "layer2Enable": {
+          "type": "bool",
+          "default": false
+        },
+        "layer2Address": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "layer2Format": {
+          "type": "enum",
+          "values": [
+            "rgb565",
+            "rgb888",
+            "argb8888"
+          ],
+          "default": "rgb565"
+        },
+        "layer2Alpha": {
+          "type": "uint32",
+          "default": 255,
+          "min": 0,
+          "max": 255
+        },
+        "colorKeyEnable": {
+          "type": "bool",
+          "default": false
+        },
+        "colorKeyRed": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "colorKeyGreen": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "colorKeyBlue": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "blendFactor1": {
+          "type": "enum",
+          "values": [
+            "ca",
+            "paxca"
+          ],
+          "default": "ca"
+        },
+        "blendFactor2": {
+          "type": "enum",
+          "values": [
+            "ca",
+            "paxca"
+          ],
+          "default": "ca"
+        },
+        "clutEnable": {
+          "type": "bool",
+          "default": false
+        },
+        "clutAddress": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "clutRed": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "clutGreen": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        },
+        "clutBlue": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 255
+        }
+      }
+    }
+  ]
+}

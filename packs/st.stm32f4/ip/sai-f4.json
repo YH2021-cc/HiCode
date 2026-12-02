@@ -1,0 +1,153 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "sai-f4",
+  "kind": "sai",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": {
+        "zh": "启用",
+        "en": "Enabled"
+      },
+      "params": {
+        "protocol": {
+          "type": "enum",
+          "values": [
+            "free",
+            "i2s",
+            "ac97",
+            "spdif"
+          ],
+          "default": "i2s"
+        },
+        "direction": {
+          "type": "enum",
+          "values": [
+            "tx",
+            "rx"
+          ],
+          "default": "tx"
+        },
+        "master": {
+          "type": "bool",
+          "default": true
+        },
+        "dataSize": {
+          "type": "enum",
+          "values": [
+            "8",
+            "16",
+            "24",
+            "32"
+          ],
+          "default": "16"
+        },
+        "audioFreq": {
+          "type": "uint32",
+          "default": 48000,
+          "min": 8000,
+          "max": 192000
+        },
+        "frameLength": {
+          "type": "uint32",
+          "default": 64,
+          "min": 8,
+          "max": 256
+        },
+        "activeFrameLength": {
+          "type": "uint32",
+          "default": 32,
+          "min": 1,
+          "max": 128
+        },
+        "slotSize": {
+          "type": "enum",
+          "values": [
+            "datasize",
+            "16",
+            "32"
+          ],
+          "default": "datasize"
+        },
+        "slotCount": {
+          "type": "uint32",
+          "default": 2,
+          "min": 1,
+          "max": 16
+        },
+        "slotActive": {
+          "type": "uint32",
+          "default": 3,
+          "min": 0,
+          "max": 65535
+        },
+        "firstBitOffset": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 24
+        },
+        "fsPolarity": {
+          "type": "enum",
+          "values": [
+            "low",
+            "high"
+          ],
+          "default": "low"
+        },
+        "fsOffset": {
+          "type": "enum",
+          "values": [
+            "before",
+            "on"
+          ],
+          "default": "before"
+        },
+        "pllN": {
+          "type": "uint32",
+          "default": 192,
+          "min": 50,
+          "max": 432
+        },
+        "pllQ": {
+          "type": "uint32",
+          "default": 4,
+          "min": 2,
+          "max": 15
+        },
+        "pllR": {
+          "type": "uint32",
+          "default": 2,
+          "min": 2,
+          "max": 7
+        },
+        "mclkDiv": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 63
+        },
+        "saiDiv": {
+          "type": "uint32",
+          "default": 1,
+          "min": 1,
+          "max": 32
+        },
+        "autoPll": {
+          "type": "bool",
+          "default": true
+        },
+        "useDma": {
+          "type": "bool",
+          "default": false
+        },
+        "dmaBuffer": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        }
+      }
+    }
+  ]
+}

@@ -70,6 +70,9 @@ void MG_DAC_Init(void)
     dac.DAC_OutputBuffer = {% if d.params.out1Buffer == false %}DAC_OutputBuffer_Disable{% else %}DAC_OutputBuffer_Enable{% endif %};
     DAC_Init(DAC_Channel_1, &dac);
     DAC_Cmd(DAC_Channel_1, ENABLE);
+{% if d.params.out1Underrun %}
+    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);
+{% endif %}
 {% if d.irqSources.length %}
 {% for src in d.irqSources %}
     DAC_ITConfig(DAC_Channel_1, {{ src.source }}, ENABLE);
@@ -84,6 +87,9 @@ void MG_DAC_Init(void)
     dac.DAC_OutputBuffer = {% if d.params.out2Buffer == false %}DAC_OutputBuffer_Disable{% else %}DAC_OutputBuffer_Enable{% endif %};
     DAC_Init(DAC_Channel_2, &dac);
     DAC_Cmd(DAC_Channel_2, ENABLE);
+{% if d.params.out2Underrun %}
+    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);
+{% endif %}
 {% if d.irqSources.length %}
 {% for src in d.irqSources %}
     DAC_ITConfig(DAC_Channel_2, {{ src.source }}, ENABLE);
@@ -103,13 +109,13 @@ void MG_DAC_Init(void)
 {% if family == 'STM32F1' %}
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_MemoryBaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
+        dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
         dma.DMA_DIR = DMA_DIR_PeripheralDST;
 {% else %}
         dma.DMA_Channel = DMA_Channel_{{ row.channel or 7 }};
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_Memory0BaseAddr = (uint32_t){% if row.request == 'DAC2' %}dac_dma_buffer2{% else %}dac_dma_buffer1{% endif %};
+        dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
         dma.DMA_DIR = DMA_DIR_MemoryToPeripheral;
 {% endif %}
         dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
@@ -125,6 +131,7 @@ void MG_DAC_Init(void)
         {{ dma_f4.fifo(row, '        ') }}
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+        {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '        ') }}
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         DAC_DMACmd({% if row.request == 'DAC2' %}DAC_Channel_2{% else %}DAC_Channel_1{% endif %}, ENABLE);
 {% endfor %}

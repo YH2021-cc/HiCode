@@ -26,6 +26,7 @@ import UsbPanel from './UsbPanel';
 import CanPanel from './CanPanel';
 import FsmcPanel from './FsmcPanel';
 import EthPanel from './EthPanel';
+import DcmiPanel from './DcmiPanel';
 import ExtiConfig from './ExtiConfig';
 import DebugConfig, { type DebugMode } from './DebugConfig';
 import SysTickConfig from './SysTickConfig';
@@ -238,6 +239,8 @@ function propertyTip(text: string): string | undefined {
   return PROPERTY_TIPS[text] ?? PROPERTY_TIPS[base];
 }
 
+const F4_UNSUPPORTED = new Set(['LTDC', 'DMA2D', 'SAI1']);
+
 const CATALOG: Record<string, string[]> = {
   Analog: ['ADC1', 'ADC2', 'ADC3', 'DAC'],
   Timers: [
@@ -301,6 +304,8 @@ export default function PinoutTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [pinConflictOpen, setPinConflictOpen] = useState(false);
+  const [saiNotice, setSaiNotice] = useState(false);
   const pinConflicts = useMemo(() => {
     const signals = new Map<string, string[]>();
     const exti = new Map<number, string[]>();
@@ -322,7 +327,15 @@ export default function PinoutTab({
       exti: [...exti.entries()].filter(([, pins]) => pins.length > 1),
     };
   }, [state.pins]);
-  const pinErrors = state.diagnostics.filter((item) => item.severity === 'error');
+  const pinErrors = state.diagnostics.filter((item) =>
+    item.severity === 'error' &&
+    (item.code.startsWith('PIN_') || item.code.startsWith('EXTI_')),
+  );
+  const pinConflictCount =
+    pinConflicts.signals.length + pinConflicts.exti.length + pinErrors.length;
+  useEffect(() => {
+    if (pinConflictCount > 0) setPinConflictOpen(true);
+  }, [pinConflictCount]);
 
   const [leftWidth, setLeftWidth] = useState(330);
   const [treeFilter, setTreeFilter] = useState('');
@@ -330,6 +343,7 @@ export default function PinoutTab({
   const dragging = useRef(false);
 
   const groups = useMemo<TreeGroup[]>(() => {
+    const isF4Baseline = state.project.pack.startsWith('st.stm32f4');
     const byName = new Map(state.peripherals.map((p) => [p.instance, p]));
     const objectOn = (id: string) => Boolean(state.objectConfigs[id]?.mode);
     const instances = new Set(state.peripherals.map((peripheral) => peripheral.instance));
@@ -364,12 +378,14 @@ export default function PinoutTab({
             : timer
               ? 'General'
               : undefined;
+      const unsupported = isF4Baseline && F4_UNSUPPORTED.has(item);
       return peripheral
         ? {
             key: item,
             label: item,
             kind: 'peripheral' as const,
             peripheral,
+            unsupported,
             tag,
             tagClass: timer?.kind,
           }
@@ -378,6 +394,7 @@ export default function PinoutTab({
             label: item,
             kind: 'placeholder' as const,
             active: item === 'FSMC' ? fsmcActive : objectOn(item),
+            unsupported,
             tag,
             tagClass: timer?.kind,
           };
@@ -442,10 +459,11 @@ export default function PinoutTab({
     }));
 
     const connectivity = categorized(
-      /^(USART|UART|SPI|I2C|FMPI2C|CAN|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SAI|DCMI|SPDIFRX)\d*$/,
+      /^(USART|UART|SPI|I2C|FMPI2C|CAN|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SPDIFRX)\d*$/,
       'Connectivity',
     );
-    const multimedia = categorized(/^I2S\d+$/, 'Multimedia');
+    const multimedia = categorized(/^(I2S\d+|SAI\d+|DCMI)$/, 'Multimedia');
+    const display = categorized(/^(LTDC|DMA2D)$/, 'Display');
 
     return [
       { name: 'System Core', items: system },
@@ -464,7 +482,7 @@ export default function PinoutTab({
         name: 'Computing',
         items: categorized(/^(CRC|RNG|CRYP|HASH)$/, 'Computing'),
       },
-      { name: 'Display', items: categorized(/^(LTDC|DMA2D)$/, 'Display') },
+      { name: 'Display', items: display },
     ];
   }, [state.peripherals, state.pins, state.objectConfigs]);
 
@@ -564,7 +582,7 @@ export default function PinoutTab({
   return (
     <div className="pinout-layout" ref={layout}>
       <aside className="pinout-left" style={{ width: leftWidth }}>
-        <div className="pinout-pane-head"><strong>外设</strong><span>{state.project.deviceName}</span></div>
+        <div className="pinout-pane-head"><strong>芯片配置</strong><span>{state.project.deviceName}</span></div>
         <div className="pinout-pane-search"><svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="m12.7 12.7 4 4" stroke="currentColor" strokeWidth="1.6"/></svg><input value={treeFilter} onChange={(event) => setTreeFilter(event.target.value)} placeholder="筛选外设…" /></div>
         <div
           className="pinout-tree"
@@ -642,31 +660,11 @@ export default function PinoutTab({
       />
 
       <section className="pinout-right">
-        {(pinConflicts.signals.length > 0 || pinConflicts.exti.length > 0 || pinErrors.length > 0) && (
-          <div className="pin-conflicts">
-            <div className="pin-conflicts-head">
-              <strong>引脚冲突检查</strong>
-              <span>{pinConflicts.signals.length + pinConflicts.exti.length} 个冲突 · {pinErrors.length} 个错误</span>
-            </div>
-            {pinConflicts.signals.map(([signal, names]) => (
-              <div className="pin-conflict-row" key={'signal-' + signal}>
-                <span><b>{signal}</b> 被分配给 {names.join('、')}</span>
-                <button className="btn" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>保留 {names[0]}，解除其余</button>
-              </div>
-            ))}
-            {pinConflicts.exti.map(([line, names]) => (
-              <div className="pin-conflict-row" key={'exti-' + line}>
-                <span><b>EXTI{line}</b> 被 {names.join('、')} 同时占用</span>
-                <button className="btn" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>保留 {names[0]}，解除其余</button>
-              </div>
-            ))}
-            {pinErrors.filter((item) => !item.code.startsWith('PIN_DUPLICATE') && !item.code.startsWith('EXTI_LINE')).map((item) => (
-              <div className="pin-conflict-row" key={item.code + item.message}>
-                <span><b>{item.code}</b> {item.message}</span>
-              </div>
-            ))}
-            <p className="hint">解决方式：解除重复引脚、改选其他候选功能，或关闭产生冲突的外设。</p>
-          </div>
+        {pinConflictCount > 0 && (
+          <button className="pin-conflict-trigger" onClick={() => setPinConflictOpen(true)}>
+            <strong>引脚冲突 {pinConflictCount} 项</strong>
+            <span>查看详情与解决方法</span>
+          </button>
         )}
         <ChipView
           pins={state.pins}
@@ -690,8 +688,8 @@ export default function PinoutTab({
               selection.id === 'GPIO' || selection.id === 'DMA' || selection.id === 'NVIC' || selection.id === 'EXTI' ? 'xwide' : ''
             } ${selection.kind === 'middleware' ? 'mw-wide' : ''
             } ${selection.id === 'IWDG' || selection.id === 'WWDG' ? 'medium' : ''} ${
-              selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI|I2S)\d+$/.test(selection.id) || selection.id === 'USB' || selection.id === 'USB_OTG_FS' || selection.id === 'ETH' ? 'wide' : ''
-            } ${/^CAN/i.test(selection.id) || selectedPeripheral?.kind === 'can' ? 'can-modal' : ''}`}
+              selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI|I2S)\d+$/.test(selection.id) || selection.id === 'USB' || selection.id === 'USB_OTG_FS' || selection.id === 'USB_OTG_HS' || selection.id === 'ETH' ? 'wide' : ''
+            } ${/^CAN/i.test(selection.id) || selectedPeripheral?.kind === 'can' ? 'can-modal' : ''} ${selection.id === 'DCMI' ? 'dcmi-modal' : ''}`}
             onMouseDown={(event) => event.stopPropagation()}
             onMouseOver={(event) => {
               const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
@@ -911,11 +909,21 @@ export default function PinoutTab({
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}
                   />
-                ) : (
-                  <GenericPanel
-                    id={selectedPeripheral.instance}
+                ) : selectedPeripheral.instance === 'DCMI' ? (
+                    <DcmiPanel
+                      peripheral={selectedPeripheral}
+                      pins={state.pins}
+                      busy={busy}
+                      onPeripheral={onPeripheral}
+                      onConfig={onConfig}
+                      onAssignMany={onAssignMany}
+                    />
+                  ) : (
+                    <GenericPanel
+                      id={selectedPeripheral.instance}
                     state={state}
                     onPeripheral={onPeripheral}
+                    onConfig={onConfig}
                   />
                 )
               ) : selection.id === 'FSMC' ? (
@@ -964,9 +972,88 @@ export default function PinoutTab({
                   onSys={onSys}
                   onMiddleware={onMiddleware}
                 />
-              ) : (
-                <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} />
+              ) : selection.id === 'DCMI' ? (
+                  <DcmiPanel
+                    peripheral={state.peripherals.find((p) => p.instance === 'DCMI')!}
+                    pins={state.pins}
+                    busy={busy}
+                    onPeripheral={onPeripheral}
+                    onConfig={onConfig}
+                    onAssignMany={onAssignMany}
+                  />
+                ) : (
+                  <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {saiNotice && (
+        <div className="modal-backdrop">
+          <div className="conflict-dialog">
+            <h3>SAI1 使用限制</h3>
+            <p>当前 SAI1 可以生成初始化和 DMA 代码，但以下内容尚未完成验证，使用时请自行确认：</p>
+            <ul>
+              <li>PLLI2S 自动求解按近似组合选择 N/Q/R，不能保证精确命中目标采样率。</li>
+              <li>实际 MCLK 和采样率没有回读校验，需要逻辑分析仪或 I2S 从设备确认。</li>
+              <li>F407 不支持 SAI 时钟分频配置；F429 支持。</li>
+              <li>DMA 仅覆盖 SAI1_A 的 TX/RX；SAI1_B 尚未接入。</li>
+              <li>未做真实音频链路验证。</li>
+            </ul>
+            <div className="form-actions">
+              <button className="btn primary" onClick={() => setSaiNotice(false)}>继续配置</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pinConflictOpen && pinConflictCount > 0 && (
+        <div className="modal-backdrop" onClick={() => setPinConflictOpen(false)}>
+          <div className="conflict-dialog pin-conflict-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="pin-conflict-modal-head">
+              <div>
+                <h3>引脚冲突检查</h3>
+                <p>{pinConflicts.signals.length + pinConflicts.exti.length} 个冲突 · {pinErrors.length} 个错误</p>
+              </div>
+              <button className="icon-btn" onClick={() => setPinConflictOpen(false)} aria-label="关闭">×</button>
+            </div>
+            <div className="pin-conflict-modal-body">
+              {pinConflicts.signals.map(([signal, names]) => (
+                <div className="pin-conflict-card" key={'signal-' + signal}>
+                  <strong>{signal} 被重复分配</strong>
+                  <p>{names.join('、')} 同时使用该信号。</p>
+                  <div className="pin-conflict-actions">
+                    <span>解决方法：只保留一个引脚，或关闭产生该信号的外设。</span>
+                    <button className="btn primary" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>
+                      保留 {names[0]}，解除其余
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {pinConflicts.exti.map(([line, names]) => (
+                <div className="pin-conflict-card" key={'exti-' + line}>
+                  <strong>EXTI{line} 被重复占用</strong>
+                  <p>{names.join('、')} 同时映射到该 EXTI 线。</p>
+                  <div className="pin-conflict-actions">
+                    <span>解决方法：F4 每个 EXTI 线只能选择一个 GPIO，其余改为普通 GPIO 或换到别的 EXTI 线。</span>
+                    <button className="btn primary" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>
+                      保留 {names[0]}，解除其余
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {pinErrors.filter((item) => !item.code.startsWith('PIN_DUPLICATE') && !item.code.startsWith('EXTI_LINE')).map((item) => (
+                <div className="pin-conflict-card" key={item.code + item.message}>
+                  <strong>{item.code}</strong>
+                  <p>{item.message}</p>
+                  <div className="pin-conflict-actions">
+                    <span>解决方法：改选该引脚支持的候选复用信号；若该外设不再使用，请关闭对应外设后重新分配。</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="form-actions">
+              <button className="btn" onClick={() => setPinConflictOpen(false)}>稍后处理</button>
+              <button className="btn primary" onClick={() => setPinConflictOpen(false)}>知道了</button>
             </div>
           </div>
         </div>
@@ -974,9 +1061,9 @@ export default function PinoutTab({
       {unavailable && (
         <div className="modal-backdrop">
           <div className="conflict-dialog">
-            <h3>{unavailable === 'USB' || unavailable === 'ETH' ? '外设暂不支持' : '中间件暂不可用'}</h3>
-            <p>{unavailable === 'USB' || unavailable === 'ETH'
-              ? `${unavailable} 暂不支持配置和代码生成，后续版本开放。`
+            <h3>{unavailable && F4_UNSUPPORTED.has(unavailable) ? '外设暂不支持' : '中间件暂不可用'}</h3>
+            <p>{unavailable && F4_UNSUPPORTED.has(unavailable)
+              ? `${unavailable} 是 F407ZGT6 不支持的外设，暂不支持配置和代码生成。`
               : `${unavailable} 配置尚未接入。当前仅 FreeRTOS 中间件可用，其他中间件会在后续版本开放。`}</p>
             <div className="form-actions"><button className="btn primary" onClick={() => setUnavailable(null)}>知道了</button></div>
           </div>
@@ -1089,7 +1176,7 @@ function SystemPanel({
   }
 
   if (id === 'EXTI') {
-    return <ExtiConfig state={state} busy={busy} onAssign={onAssign} onPinConfig={onPinConfig} />;
+    return <ExtiConfig state={state} family={family} busy={busy} onAssign={onAssign} onPinConfig={onPinConfig} />;
   }
 
   if (id === 'DMA') {
@@ -1229,6 +1316,97 @@ function genericFields(id: string): GenericField[] {
     default: value,
   });
 
+  if (id === 'DCMI') {
+    return [
+      en('captureMode', 'Capture Mode', [['continuous', 'Continuous'], ['snapshot', 'Snapshot']], 'continuous'),
+      en('dataWidth', 'Data Width', [['8', '8-bit'], ['10', '10-bit'], ['12', '12-bit'], ['14', '14-bit']], '8'),
+      en('hsyncPolarity', 'HSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'high'),
+      en('vsyncPolarity', 'VSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'high'),
+      en('pixelClockPolarity', 'PIXCLK Polarity', [['rising', 'Rising'], ['falling', 'Falling']], 'rising'),
+      { key: 'jpeg', label: 'JPEG Mode', type: 'bool', default: false },
+      { key: 'interrupt', label: 'Interrupt', type: 'bool', default: true },
+      { key: 'useDma', label: 'DMA', type: 'bool', default: false },
+      num('dmaBuffer', 'DMA Buffer', 0x20000000, 0, 0xffffffff),
+      { key: 'doubleBuffer', label: 'Double Buffer', type: 'bool', default: false },
+      num('dmaBuffer2', 'DMA Buffer 2', 0x20000000, 0, 0xffffffff),
+    ];
+  }
+  if (id === 'DMA2D') {
+    return [
+      en('mode', 'Transfer Mode', [['m2m', 'Memory to Memory'], ['m2m-pfc', 'Memory to Memory + PFC'], ['m2m-blend', 'Memory to Memory + Blend']], 'm2m'),
+      en('colorMode', 'Output Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'argb8888'),
+      num('outputOffset', 'Output Offset', 0, 0, 65535),
+      num('outputAddress', 'Output Address', 0x20000000, 0, 0xffffffff),
+      num('foregroundAddress', 'Foreground Address', 0x20000000, 0, 0xffffffff),
+      num('backgroundAddress', 'Background Address', 0x20000000, 0, 0xffffffff),
+      num('pixels', 'Pixels / Line', 1, 1, 16383),
+      num('lines', 'Lines', 1, 1, 65535),
+      num('alpha', 'Alpha', 255, 0, 255),
+      en('fgColorMode', 'Foreground Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'rgb565'),
+      en('bgColorMode', 'Background Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'rgb565'),
+      num('fgAlpha', 'Foreground Alpha', 255, 0, 255),
+      num('bgAlpha', 'Background Alpha', 255, 0, 255),
+      { key: 'clutEnable', label: 'CLUT', type: 'bool', default: false },
+      num('clutAddress', 'CLUT Address', 0x20000000, 0, 0xffffffff),
+      num('clutSize', 'CLUT Size', 16, 1, 256),
+      { key: 'bgClutEnable', label: 'BG CLUT', type: 'bool', default: false },
+      num('bgClutAddress', 'BG CLUT Address', 0x20000000, 0, 0xffffffff),
+      num('bgClutSize', 'BG CLUT Size', 16, 1, 256),
+    ];
+  }
+  if (id === 'SAI1') {
+    return [
+      en('protocol', 'Protocol', [['free', 'Free'], ['i2s', 'I2S'], ['ac97', 'AC97'], ['spdif', 'SPDIF']], 'i2s'),
+      en('direction', 'Direction', [['tx', 'Transmit'], ['rx', 'Receive']], 'tx'),
+      { key: 'master', label: 'Master', type: 'bool', default: true },
+      en('dataSize', 'Data Size', [['8', '8-bit'], ['16', '16-bit'], ['24', '24-bit'], ['32', '32-bit']], '16'),
+      num('audioFreq', 'Audio Frequency', 48000, 8000, 192000),
+      num('frameLength', 'Frame Length', 64, 8, 256),
+      num('activeFrameLength', 'Active Frame Length', 32, 1, 128),
+      en('slotSize', 'Slot Size', [['datasize', 'Data Size'], ['16', '16-bit'], ['32', '32-bit']], 'datasize'),
+      num('slotCount', 'Slot Count', 2, 1, 16),
+      num('slotActive', 'Slot Active', 3, 0, 65535),
+      num('firstBitOffset', 'First Bit Offset', 0, 0, 24),
+      en('fsPolarity', 'FS Polarity', [['low', 'Low'], ['high', 'High']], 'low'),
+      en('fsOffset', 'FS Offset', [['before', 'Before First Bit'], ['on', 'On First Bit']], 'before'),
+      num('pllN', 'PLLI2S N', 192, 50, 432),
+      num('pllQ', 'PLLI2S Q', 4, 2, 15),
+      num('pllR', 'PLLI2S R', 2, 2, 7),
+      num('mclkDiv', 'MCLK Divider', 0, 0, 63),
+      num('saiDiv', 'SAI Clock Divider', 1, 1, 32),
+      { key: 'autoPll', label: 'Auto PLLI2S', type: 'bool', default: true },
+      { key: 'useDma', label: 'DMA', type: 'bool', default: false },
+      num('dmaBuffer', 'DMA Buffer', 0x20000000, 0, 0xffffffff),
+    ];
+  }
+  if (id === 'LTDC') {
+    return [
+      num('width', 'Width', 800, 16, 4096),
+      num('height', 'Height', 480, 16, 4096),
+      num('hsync', 'HSYNC', 48, 1, 1024),
+      num('hbp', 'HBP', 88, 0, 1024),
+      num('hfp', 'HFP', 40, 1, 1024),
+      num('vsync', 'VSYNC', 3, 1, 1024),
+      num('vbp', 'VBP', 32, 0, 1024),
+      num('vfp', 'VFP', 13, 1, 1024),
+      num('pixelClockHz', 'Pixel Clock', 33000000, 1000000, 100000000),
+      { key: 'layer2Enable', label: 'Layer 2', type: 'bool', default: false },
+      num('layer2Address', 'Layer 2 Address', 0x20000000, 0, 0xffffffff),
+      en('layer2Format', 'Layer 2 Format', [['rgb565', 'RGB565'], ['rgb888', 'RGB888'], ['argb8888', 'ARGB8888']], 'rgb565'),
+      num('layer2Alpha', 'Layer 2 Alpha', 255, 0, 255),
+      { key: 'colorKeyEnable', label: 'Color Keying', type: 'bool', default: false },
+      num('colorKeyRed', 'Color Key R', 0, 0, 255),
+      num('colorKeyGreen', 'Color Key G', 0, 0, 255),
+      num('colorKeyBlue', 'Color Key B', 0, 0, 255),
+      en('blendFactor1', 'Blend Factor 1', [['ca', 'Constant Alpha'], ['paxca', 'Pixel Alpha x CA']], 'ca'),
+      en('blendFactor2', 'Blend Factor 2', [['ca', 'Constant Alpha'], ['paxca', 'Pixel Alpha x CA']], 'ca'),
+      { key: 'clutEnable', label: 'CLUT', type: 'bool', default: false },
+      num('clutAddress', 'CLUT Index', 0, 0, 255),
+      num('clutRed', 'CLUT R', 0, 0, 255),
+      num('clutGreen', 'CLUT G', 0, 0, 255),
+      num('clutBlue', 'CLUT B', 0, 0, 255),
+    ];
+  }
   if (id === 'IWDG') {
     return [
       en('prescaler', 'Prescaler', [
@@ -1421,16 +1599,19 @@ function GenericPanel({
   id,
   state,
   onPeripheral,
+  onConfig,
 }: {
   id: string;
   state: GuiState;
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
+  onConfig: (instance: string, patch: { dma?: DmaRow[]; irqs?: NvicEntry[] }) => void | Promise<void>;
 }) {
   const config = state.objectConfigs[id];
   const enabled = Boolean(config?.mode);
   const fields = genericFields(id);
   const params = config?.params ?? {};
   const defaults = Object.fromEntries(fields.map((field) => [field.key, field.default]));
+  const device = state.peripherals.find((item) => item.instance === id);
 
   return (
     <div>
@@ -1450,6 +1631,37 @@ function GenericPanel({
         <span>Enable</span>
       </label>
 
+      {device && device.irqs.length > 0 && (
+        <div className="nvic-block">
+          <div className="nvic-head"><strong>中断</strong></div>
+          {device.irqs.map((irq) => (
+            <label className="dma-check" key={irq.irq}>
+              <input
+                type="checkbox"
+                checked={irq.enabled}
+                onChange={(event) =>
+                  onConfig(id, {
+                    irqs: device.irqs.map((item) =>
+                      item.irq === irq.irq ? { ...item, enabled: event.target.checked } : item,
+                    ),
+                  })
+                }
+              />
+              <span>{irq.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {device && device.dma.length > 0 && (
+        <div className="nvic-block">
+          <div className="nvic-head"><strong>DMA</strong></div>
+          {device.dma.map((row) => (
+            <p className="hint" key={`${row.request}-${row.stream}`}>
+              {row.request} → {row.stream} Channel {row.channel ?? '-'} · {row.direction} · {row.priority}
+            </p>
+          ))}
+        </div>
+      )}
       {fields.length === 0 ? (
         <p className="hint">该对象还没有可编辑参数；补器件 IP 定义后可继续扩展。</p>
       ) : (
@@ -1591,4 +1803,5 @@ function PeripheralConfig({
     </div>
   );
 }
+
 

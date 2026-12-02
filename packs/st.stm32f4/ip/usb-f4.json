@@ -1,0 +1,30 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "usb-f4",
+  "kind": "usb",
+  "modes": [
+    {
+      "id": "Device",
+      "label": { "zh": "设备", "en": "Device" },
+      "params": {
+        "usbRole": { "type": "enum", "values": ["device", "host"], "default": "device" },
+        "speed": { "type": "enum", "values": ["full", "high"], "default": "full" },
+        "vbusSensing": { "type": "bool", "default": true },
+        "usbClass": { "type": "enum", "values": ["hid"], "default": "hid" },
+        "vid": { "type": "string", "default": "0x0483" },
+        "pid": { "type": "string", "default": "0x5711" },
+        "manufacturer": { "type": "string", "default": "STMicroelectronics" },
+        "product": { "type": "string", "default": "MGCode USB Device" },
+        "maxPower": { "type": "uint32", "default": 100, "min": 0, "max": 500 }
+      }
+    },
+    {
+      "id": "Host",
+      "label": { "zh": "主机", "en": "Host" },
+      "params": {
+        "usbRole": { "type": "enum", "values": ["host"], "default": "host" },
+        "speed": { "type": "enum", "values": ["full", "high"], "default": "full" }
+      }
+    }
+  ]
+}

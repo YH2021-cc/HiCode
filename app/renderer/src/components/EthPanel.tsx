@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
@@ -198,7 +198,7 @@ export default function EthPanel({
             <li>代码生成目前固定为 RMII 引脚；选择 MII 不会生成对应 MII 引脚和时序。</li>
             <li>Receive All、Promiscuous、VLAN、Pause、Multicast/Unicast Filter 等高级 MAC 参数尚未全部写入初始化代码。</li>
             <li>ETH 中断只清除 DMA 挂起位，没有接入接收/错误回调。</li>
-            <li>仅 STM32F107 的 5 个型号支持；F105 不生成 ETH。</li>
+            <li>STM32F107 与 STM32F4 带 ETH 的型号支持；F105 和没有 ETH 的 F4 型号不生成。</li>
           </ul>
         </div>
       )}
@@ -251,7 +251,7 @@ export default function EthPanel({
             </>
           )}
           <div className="watchdog-row">
-            <span className="uart-label" data-tip="外部 PHY 型号；STM32F107 只有 MAC，必须外接 PHY">PHY Type</span>
+            <span className="uart-label" data-tip="外部 PHY 型号；STM32F107/F4 只有 MAC，必须外接 PHY">PHY Type</span>
             <Dropdown
               value={String(params.phyType)}
               options={[

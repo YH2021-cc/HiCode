@@ -1,0 +1,19 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "eth-f4",
+  "kind": "eth",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": { "zh": "启用", "en": "Enabled" },
+      "params": {
+        "interface": { "type": "enum", "values": ["rmii", "mii"], "default": "rmii" },
+        "phyAddress": { "type": "uint32", "default": 1, "min": 0, "max": 31 },
+        "autoNegotiation": { "type": "bool", "default": true },
+        "speed": { "type": "enum", "values": ["10", "100"], "default": "100" },
+        "duplex": { "type": "enum", "values": ["half", "full"], "default": "full" },
+        "phyResetPin": { "type": "string", "default": "none" }
+      }
+    }
+  ]
+}

@@ -48,6 +48,9 @@ void MG_{{ i.instance }}_Init(void)
     I2C_AnalogFilterCmd({{ i.instance }}, {% if i.params.analogFilter == false %}DISABLE{% else %}ENABLE{% endif %});
     I2C_DigitalFilterConfig({{ i.instance }}, {{ i.params.digitalFilter or 0 }}U);
     I2C_DualAddressCmd({{ i.instance }}, {% if i.params.dualAddress %}ENABLE{% else %}DISABLE{% endif %});
+{% if i.params.dualAddress %}
+    I2C_OwnAddress2Config({{ i.instance }}, {{ i.params.ownAddress2 or 0 }}U);
+{% endif %}
     I2C_GeneralCallCmd({{ i.instance }}, {% if i.params.generalCall %}ENABLE{% else %}DISABLE{% endif %});
     I2C_StretchClockCmd({{ i.instance }}, {% if i.params.noStretch %}DISABLE{% else %}ENABLE{% endif %});
 {% endif %}
@@ -74,13 +77,13 @@ void MG_{{ i.instance }}_Init(void)
 {% if family == 'STM32F1' %}
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ i.instance }}->DR;
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_MemoryBaseAddr = (uint32_t)i2c_dma_buffer;
+        dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
         dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
         dma.DMA_Channel = DMA_Channel_{% if row.channel %}{{ row.channel }}{% elif i.instance == 'I2C2' %}7{% elif i.instance == 'I2C3' %}3{% else %}1{% endif %};
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ i.instance }}->DR;
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_Memory0BaseAddr = (uint32_t)i2c_dma_buffer;
+        dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
         dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
         dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
@@ -96,6 +99,7 @@ void MG_{{ i.instance }}_Init(void)
         {{ dma_f4.fifo(row, '        ') }}
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+        {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '        ') }}
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         I2C_DMACmd({{ i.instance }}, ENABLE);
 {% if i.dmaIrqEnabled %}

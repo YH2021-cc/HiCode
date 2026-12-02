@@ -1,6 +1,8 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import type { ClockOverrides, GuiState, RccConfig } from '../../../shared/types';
 import Dropdown from './Dropdown';
+import ClockTreeView from './ClockTreeView';
+import PeripheralClocks from './PeripheralClocks';
 
 interface Props {
   state: GuiState;
@@ -22,6 +24,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const xtpre = Number(o.xtpre ?? clock.xtpre ?? 1);
   const rawHse = source === 'HSE' ? clock.inputHz * xtpre : 8_000_000;
   const [hseText, setHseText] = useState((rawHse / 1_000_000).toFixed(2));
+  const [clockView, setClockView] = useState<'tree' | 'peripheral'>('tree');
   useEffect(() => setHseText((rawHse / 1_000_000).toFixed(2)), [rawHse]);
 
   const pllInput = source === 'HSI' ? 4_000_000 : rawHse / xtpre;
@@ -68,7 +71,12 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
         ))}
       </section>
 
-      <div className="clock-v2-main">
+      <div className="clock-v2-tabs">
+        <button className={clockView === 'tree' ? 'on' : ''} onClick={() => setClockView('tree')}>时钟树</button>
+        <button className={clockView === 'peripheral' ? 'on' : ''} onClick={() => setClockView('peripheral')}>外设时钟</button>
+      </div>
+      {clockView === 'peripheral' ? <PeripheralClocks state={state} /> : (
+      <div className="clock-v2-main tree-mode">
         <aside className="clock-v2-left">
           <div className="clock-v2-pane-head"><strong>时钟源与 PLL</strong><span>{state.project.deviceName}</span></div>
           <div className="clock-v2-sources">
@@ -145,39 +153,9 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
           <div className="clock-v2-left-foot"><span>约束检查</span><b className={ok ? 'ok' : 'bad'}>{ok ? '● 全部通过' : '● 存在超限'}</b></div>
         </aside>
 
-        <section className="clock-v2-tree">
-          <div className="clock-v2-tree-head"><strong>时钟树</strong><span className="clock-v2-view on">Tree</span><span className="clock-v2-view">Table</span><span className="clock-v2-spacer" /><span className="clock-v2-target">目标 SYSCLK <b>{MHz(limits.sysclk)}</b><i className={ok ? 'ok' : 'bad'} /></span><button className="btn" onClick={() => void onClock({})}>自动计算</button></div>
-          <div className="clock-v2-stage">
-            <div className="clock-v2-board">
-              <svg className="clock-v2-wires" viewBox="0 0 820 570">
-                <path className="clock-v2-wire hot" d="M164 79 H215 V86 H250" />
-                <path className="clock-v2-wire" d="M164 233 H215 V255 H250" />
-                {rtcSource === 'lse' && state.rcc.lse && <path className="clock-v2-wire rtc" d="M164 387 H215 V435 H250" />}
-                <path className="clock-v2-wire hot" d="M340 118 V238" />
-                <path className="clock-v2-wire hot" d="M430 271 H492 V55 H548" />
-                <path className="clock-v2-wire apb1" d="M430 271 H492 V145 H548" />
-                <path className="clock-v2-wire" d="M430 271 H492 V235 H548" />
-                <path className="clock-v2-wire" d="M430 271 H492 V325 H548" />
-                <path className="clock-v2-wire" d="M430 271 H492 V415 H548" />
-                <path className="clock-v2-wire usb" d="M430 271 H492 V505 H548" />
-                <circle className="clock-v2-wire-dot" cx="340" cy="118" r="2.5" /><circle className="clock-v2-wire-dot" cx="492" cy="271" r="2.5" />
-                <text className="clock-v2-wire-label" x="219" y="73">HSE</text><text className="clock-v2-wire-label" x="350" y="178">× {Math.round(clock.pllN)}</text><text className="clock-v2-wire-label" x="497" y="47">/ {clock.ahbDiv}</text><text className="clock-v2-wire-label" x="497" y="138">/ {clock.apb1Div}</text><text className="clock-v2-wire-label" x="497" y="318">/ {clock.apb2Div}</text><text className="clock-v2-wire-label" x="497" y="408">/ {Number(o.adcDiv ?? defaultAdcDiv)}</text>
-              </svg>
-              <div className="clock-v2-node n-hse hot"><small>HSE / {xtpre}</small><b>{MHz(clock.inputHz)}</b><em>External Crystal</em><span>ON</span></div>
-              <div className="clock-v2-node n-hsi"><small>HSI</small><b>8.000 MHz</b><em>Internal RC</em><span>STANDBY</span></div>
-              <div className="clock-v2-node n-lse"><small>LSE</small><b>{state.rcc.lse ? KHZ(32_768) : 'OFF'}</b><em>RTC Crystal</em><span>{state.rcc.lse ? 'ON' : 'OFF'}</span></div>
-              <div className="clock-v2-node n-pll hot"><small>PLL</small><b>{MHz(clock.sysclk)}</b><em>{clock.pllM > 1 ? `${source} / ${clock.pllM} × ${Math.round(clock.pllN)}` : `${source} × ${Math.round(clock.pllN)}`}</em><span>LOCK</span></div>
-              <div className="clock-v2-node n-sys hot"><small>SYSCLK</small><b>{MHz(clock.sysclk)}</b><em>System Clock</em><span>{maxReached ? 'MAX' : 'OK'}</span></div>
-              <div className="clock-v2-node n-rtc rtc"><small>RTC</small><b>{rtcHz >= 1_000_000 ? MHz(rtcHz) : KHZ(rtcHz)}</b><em>{rtcSource === 'lse' ? 'LSE / 1' : rtcSource === 'hse' ? 'HSE / 128' : 'LSI'}</em></div>
-              <div className="clock-v2-node n-hclk"><small>AHB / {clock.ahbDiv}</small><b>HCLK {MHz(clock.hclk)}</b><em>Cortex-M3 · Memory</em></div>
-              <div className="clock-v2-node n-apb1 apb1"><small>APB1 / {clock.apb1Div}</small><b>PCLK1 {MHz(clock.pclk1)}</b><em>USART2 · I2C · TIM2-4</em></div>
-              <div className="clock-v2-node n-apb2"><small>APB2 / {clock.apb2Div}</small><b>PCLK2 {MHz(clock.pclk2)}</b><em>USART1 · SPI1 · GPIO</em></div>
-              <div className="clock-v2-node n-tim"><small>TIMER CLOCK</small><b>{MHz(clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1)}</b><em>APB1 × 2 · TIM2-7</em></div>
-              <div className="clock-v2-node n-adc"><small>ADC / {Number(o.adcDiv ?? defaultAdcDiv)}</small><b>{MHz(adcHz)}</b><em>ADC1 · ADC2</em></div>
-              {hasUsb && <div className="clock-v2-node n-usb usb"><small>USB / {Number(o.usbDiv ?? clock.usbDiv ?? 1.5)}</small><b>{clock.usbHz ? MHz(clock.usbHz) : '未锁定'}</b><em>USB 2.0 FS</em></div>}
-            </div>
-            <div className="clock-v2-legend"><span><i className="g" />RTC</span><span><i className="a" />主时钟</span><span><i className="p" />APB1</span><span><i className="y" />USB</span></div>
-          </div>
+        <section className="clock-v2-tree clock-v2-tree-new">
+          <div className="clock-v2-tree-head"><strong>时钟树</strong><span className="clock-v2-spacer" /><span className="clock-v2-target">目标 SYSCLK <b>{MHz(limits.sysclk)}</b><i className={ok ? 'ok' : 'bad'} /></span><button className="btn" onClick={() => void onClock({})}>自动计算</button></div>
+          <ClockTreeView state={state} />
           <div className="clock-v2-tree-foot"><span><b>PLL</b> {ok ? '已锁定' : '需要检查'} · {MHz(clock.sysclk)}</span><span>{ok ? '所有时钟均在规格范围内' : '存在超出芯片上限的时钟'}</span></div>
         </section>
 
@@ -202,6 +180,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
           <div className="clock-v2-right-foot"><button className="btn" onClick={() => void onClock({})}>恢复默认</button><button className="btn primary" onClick={() => void onClock({ ...o })}>应用时钟</button></div>
         </aside>
       </div>
+      )}
       <div className="clock-v2-status"><span><b>●</b> 时钟配置 {ok ? '有效 · PLL 已锁定' : '存在错误'}</span><span>{state.project.deviceName} · {state.project.packageName}</span></div>
     </div>
   );

@@ -49,6 +49,9 @@ void MG_{{ u.funcPrefix }}_Init(void)
 {%- if u.overSampling == '8' %}
     USART_OverSampling8Cmd({{ u.instance }}, ENABLE);
 {%- endif %}
+{%- if u.oneBitMethod %}
+    USART_OneBitMethodCmd({{ u.instance }}, ENABLE);
+{%- endif %}
 {%- if u.mode == 'Single Wire (Half-Duplex)' %}
     USART_HalfDuplexCmd({{ u.instance }}, ENABLE);
 {%- endif %}
@@ -86,7 +89,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         dma.DMA_Channel = DMA_Channel_{{ d.channel or (5 if u.instance == 'USART6' else 4) }};
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
         /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_Memory0BaseAddr = (uint32_t)uart_dma_buffer;
+        dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
         dma.DMA_BufferSize = {{ d.bufferSize or 64 }}U;
         dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
@@ -97,6 +100,7 @@ void MG_{{ u.funcPrefix }}_Init(void)
         dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
         {{ dma_f4.fifo(d, '        ') }}
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+        {{ dma_f4.double_buffer(d, d.stream|replace(' ', '_'), '        ') }}
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
         USART_DMACmd({{ u.instance }}, {% if d.direction == 'm2p' %}USART_DMAReq_Tx{% else %}USART_DMAReq_Rx{% endif %}, ENABLE);
 {% if u.dmaIrqEnabled %}

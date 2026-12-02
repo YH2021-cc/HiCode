@@ -43,8 +43,8 @@ void MG_{{ s.instance }}_Init(void)
     GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, {{ p.afMacro }});
 {% endfor %}
 {% endif %}
-{% if s.instance == 'SPI1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SPI1, ENABLE);
+{% if s.instance == 'SPI1' or s.instance == 'SPI4' or s.instance == 'SPI5' or s.instance == 'SPI6' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_{{ s.instance }}, ENABLE);
 {% else %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ s.instance }}, ENABLE);
 {% endif %}
@@ -62,6 +62,12 @@ void MG_{{ s.instance }}_Init(void)
     spi.SPI_FirstBit = {% if s.params.firstBit == 'lsb' %}SPI_FirstBit_LSB{% else %}SPI_FirstBit_MSB{% endif %};
     spi.SPI_CRCPolynomial = {{ s.params.crcPolynomial or 7 }}U;
     SPI_Init({{ s.instance }}, &spi);
+{% if s.params.tiMode %}
+    SPI_TIModeCmd({{ s.instance }}, ENABLE);
+{% endif %}
+{% if s.params.ssOutput %}
+    SPI_SSOutputCmd({{ s.instance }}, ENABLE);
+{% endif %}
 {% if s.params.crc %}
     SPI_CalculateCRC({{ s.instance }}, ENABLE);
 {% endif %}
@@ -78,13 +84,13 @@ void MG_{{ s.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     dma.DMA_Channel = DMA_Channel_{{ row.channel or (3 if s.instance == 'SPI1' else 0) }};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)spi_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
@@ -100,6 +106,7 @@ void MG_{{ s.instance }}_Init(void)
     {{ dma_f4.fifo(row, '        ') }}
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '    ') }}
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
     SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
 {% endfor %}

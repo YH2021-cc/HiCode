@@ -284,11 +284,42 @@ export async function resolveProject(
 
   const uarts: ResolvedUart[] = [];
 
+  const dcmiConfig = project.peripherals?.DCMI;
+  if (dcmiConfig?.mode) {
+    const params = dcmiConfig.params ?? {};
+    const mode = String(params.dcmiMode ?? (String(params.syncMode ?? '') === 'embedded' ? 'embedded8' : 'external8'));
+    const width = Number(String(params.dataWidth ?? (mode.includes('external') ? mode.replace('external', '') : '8')) || 8);
+    const external = !mode.startsWith('embedded');
+    const required = [`DCMI_PIXCLK`, ...Array.from({ length: width }, (_, i) => `DCMI_D${i}`)];
+    if (external) required.push('DCMI_HSYNC', 'DCMI_VSYNC');
+    for (const signal of required) {
+      if (!pkg.pins.some((pin) => pin.type === 'io' && pin.mux?.some((mux) => mux.signal === signal))) {
+        diagnostics.push(err('DCMI_PIN_UNSUPPORTED', `${device.id} 封装不支持 ${signal}，不能使用 ${mode}`, 'DCMI'));
+        break;
+      }
+    }
+    const dmaStream = dcmiConfig.dma?.[0]?.stream;
+    const devDcmi = device.peripherals.find((item) => item.instance === 'DCMI');
+    const streams = [...new Set((devDcmi?.dma ?? []).map((row) => row.stream))];
+    if (dmaStream && streams.length > 0 && !streams.includes(dmaStream)) {
+      diagnostics.push(err('DCMI_DMA_STREAM_UNSUPPORTED', `${device.id} 不支持 DCMI ${dmaStream}`, 'DCMI'));
+    }
+  }
+
   for (const [instance, pcfg] of Object.entries(project.peripherals ?? {})) {
     const dev = device.peripherals.find((p) => p.instance === instance);
-    if (!dev) continue;
+    if (!dev) {
+      if (device.family.startsWith('STM32F4')) {
+        diagnostics.push(err('PERIPHERAL_NOT_PRESENT', `${device.id} 没有外设 ${instance}，不能生成初始化代码`, instance));
+      }
+      continue;
+    }
     const ip = pack.ips.get(dev.ip);
     if (!ip) continue;
+    if (pcfg.mode && !['Enabled', 'Disabled', 'Disable'].includes(pcfg.mode) && !ip.modes.some((mode) => mode.id === pcfg.mode)) {
+      diagnostics.push(err('PERIPHERAL_MODE_UNSUPPORTED', `${device.id} 的 ${instance} 不支持模式 ${pcfg.mode}`, instance));
+      continue;
+    }
     if (ip.kind !== 'serial') continue;
     const availableModes = ip.modes.filter((m) => !dev.excludeModes?.includes(m.id));
     const mode = availableModes.find((m) => m.id === pcfg.mode) ?? availableModes[0];
@@ -390,7 +421,7 @@ export async function resolveProject(
     const params = resolveParams(ip, mode, pcfg.params);
     const clockHz = dev.bus === 'APB2' ? clock.pclk2 : clock.pclk1;
     const baudRate = Number(params.baudRate ?? 115200);
-    const baudError = calcBaudError(clockHz, baudRate);
+    const baudError = calcBaudError(clockHz, baudRate, params.overSampling === '8' ? 8 : 16);
     if (baudError > 0.03) {
       diagnostics.push({
         severity: 'warning',
@@ -416,6 +447,7 @@ export async function resolveProject(
       flowControl: String(params.flowControl ?? 'none'),
       dataDirection: String(params.dataDirection ?? 'rx_tx'),
       overSampling: String(params.overSampling ?? '16'),
+      oneBitMethod: Boolean(params.oneBitMethod),
       clockPolarity: String(params.clockPolarity ?? 'low'),
       clockPhase: String(params.clockPhase ?? '1edge'),
       lastBit: String(params.lastBit ?? 'disable'),
@@ -471,16 +503,17 @@ function resolveParams(
   return { ...out, ...overrides };
 }
 
-export function calcBaudError(clockHz: number, baud: number): number {
+export function calcBaudError(clockHz: number, baud: number, overSampling = 16): number {
   if (baud <= 0) return 1;
-  const usartDiv = clockHz / (16 * baud);
+  const divisions = overSampling === 8 ? 8 : 16;
+  const usartDiv = clockHz / (divisions * baud);
   let mantissa = Math.floor(usartDiv);
-  let fraction = Math.round((usartDiv - mantissa) * 16);
-  if (fraction === 16) {
+  let fraction = Math.round((usartDiv - mantissa) * divisions);
+  if (fraction === divisions) {
     mantissa += 1;
     fraction = 0;
   }
-  const actual = clockHz / (16 * (mantissa + fraction / 16));
+  const actual = clockHz / (divisions * (mantissa + fraction / divisions));
   return Math.abs(actual - baud) / baud;
 }
 

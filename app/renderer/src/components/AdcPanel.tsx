@@ -70,6 +70,20 @@ const EOC_SELECTIONS = [
   { value: 'sequence', label: 'EOC flag at the end of sequence conversion' },
 ];
 
+const TRIGGERS_ADC3_F4 = [
+  { value: 'software', label: 'Regular Conversion launched by software' },
+  { value: 't1cc1', label: 'Timer 1 CC1 event' },
+  { value: 't1cc3', label: 'Timer 1 CC3 event' },
+  { value: 't2cc3', label: 'Timer 2 CC3 event' },
+  { value: 't3cc1', label: 'Timer 3 CC1 event' },
+  { value: 't4cc2', label: 'Timer 4 CC2 event' },
+  { value: 't5cc1', label: 'Timer 5 CC1 event' },
+  { value: 't5cc3', label: 'Timer 5 CC3 event' },
+  { value: 't8cc1', label: 'Timer 8 CC1 event' },
+  { value: 't8trgo', label: 'Timer 8 TRGO event' },
+  { value: 'exti11', label: 'EXTI Line 11 event' },
+];
+
 const TRIGGERS = [
   { value: 'software', label: 'Regular Conversion launched by software' },
   { value: 't1cc1', label: 'Timer 1 CC1 event' },
@@ -117,6 +131,22 @@ const SAMPLE_TIMES_F1 = [
   { value: '8', label: '239.5 Cycles' },
 ];
 
+const ADC_MODES_F4 = [
+  { value: 'independent', label: 'Independent mode' },
+  { value: 'dual_regsim_inj', label: 'Dual regular simultaneous + injected simultaneous' },
+  { value: 'dual_regsim_alt', label: 'Dual regular simultaneous + alternate trigger' },
+  { value: 'dual_inj', label: 'Dual injected simultaneous' },
+  { value: 'dual_regsim', label: 'Dual regular simultaneous' },
+  { value: 'dual_interl', label: 'Dual interleaved' },
+  { value: 'dual_alt', label: 'Dual alternate trigger' },
+  { value: 'triple_regsim_inj', label: 'Triple regular simultaneous + injected simultaneous' },
+  { value: 'triple_regsim_alt', label: 'Triple regular simultaneous + alternate trigger' },
+  { value: 'triple_inj', label: 'Triple injected simultaneous' },
+  { value: 'triple_regsim', label: 'Triple regular simultaneous' },
+  { value: 'triple_interl', label: 'Triple interleaved' },
+  { value: 'triple_alt', label: 'Triple alternate trigger' },
+];
+
 const ADC_MODES_F1 = [
   { value: 'independent', label: 'Independent mode' },
   { value: 'reginjec', label: 'Regular + Injected simultaneous' },
@@ -141,6 +171,8 @@ const CHANNELS = [  ...Array.from({ length: 16 }, (_, index) => ({
 
 const DEFAULTS: Record<string, unknown> = {
   commonMode: 'independent',
+  dmaAccessMode: 'disabled',
+  twoSamplingDelay: '5',
   clockPrescaler: 'div4',
   resolution: '12b',
   dataAlign: 'right',
@@ -160,6 +192,10 @@ const DEFAULTS: Record<string, unknown> = {
   injectedChannel2: '1',
   injectedSample1: '3',
   injectedSample2: '3',
+  injectedChannel3: '2',
+  injectedSample3: '3',
+  injectedChannel4: '3',
+  injectedSample4: '3',
   analogWatchdog: false,
   watchdogLow: 0,
   watchdogHigh: 4095,
@@ -251,8 +287,11 @@ export default function AdcPanel({
   const timerAvailable = (name: string) =>
     !availablePeripherals || availablePeripherals.includes(name);
   const f1 = Boolean(family?.startsWith('STM32F1'));
+  const hasAdc2 = timerAvailable('ADC2');
+  const hasAdc3 = timerAvailable('ADC3');
+  const f4AdcModes = ADC_MODES_F4.filter((mode) => mode.value === 'independent' || (mode.value.startsWith('dual') ? hasAdc2 : hasAdc2 && hasAdc3));
   const triggerOptions = !f1
-    ? TRIGGERS
+    ? (peripheral.instance === 'ADC3' ? TRIGGERS_ADC3_F4 : TRIGGERS)
     : peripheral.instance === 'ADC3'
       ? [
           { value: 'software', label: 'Regular Conversion launched by software' },
@@ -384,7 +423,7 @@ export default function AdcPanel({
         : 'ADC1_2_IRQn'
     : 'ADC_IRQn';
   const legacyAdc = peripheral.irqs.find((entry) => entry.irq === adcIrq && !entry.source);
-  const adcSourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES.ADC ?? []).map((spec) => {
+  const adcSourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES[family?.startsWith('STM32F1') ? 'ADC' : 'ADC_F4'] ?? []).map((spec) => {
     const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
     return {
       name: spec.label,
@@ -449,7 +488,8 @@ export default function AdcPanel({
               options={
                 family?.startsWith('STM32F1')
                   ? ADC_MODES_F1
-                  : [{ value: 'independent', label: 'Independent mode' }]
+                  
+                  : f4AdcModes
               }
               disabled={!enabled}
               onChange={(value) => setValue('commonMode', value)}
@@ -464,6 +504,34 @@ export default function AdcPanel({
               onChange={(value) => setValue('clockPrescaler', value)}
             />
           </div>
+
+          {!family?.startsWith('STM32F1') && (
+            <>
+              <div className="watchdog-row">
+                <span className="uart-label">DMA Access Mode</span>
+                <Dropdown
+                  value={String(params.dmaAccessMode)}
+                  options={[
+                    { value: 'disabled', label: 'Disabled' },
+                    { value: 'mode1', label: 'DMA mode 1' },
+                    { value: 'mode2', label: 'DMA mode 2' },
+                    { value: 'mode3', label: 'DMA mode 3' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('dmaAccessMode', value)}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Two Sampling Delay</span>
+                <Dropdown
+                  value={String(params.twoSamplingDelay)}
+                  options={['5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20'].map((v) => ({ value: v, label: v + ' Cycles' }))}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('twoSamplingDelay', value)}
+                />
+              </div>
+            </>
+          )}
 
           <div className="adc-group-title">ADC_Settings</div>
           {!family?.startsWith('STM32F1') && (
@@ -645,7 +713,7 @@ export default function AdcPanel({
                 inputMode="numeric"
                 value={Number(params.injectedCount) || 0}
                 disabled={!enabled}
-                onChange={(event) => setValue('injectedCount', Number(event.target.value))}
+                onChange={(event) => setValue('injectedCount', Math.max(0, Math.min(4, Number(event.target.value) || 0)))}
               />
             </div>
           </div>
@@ -667,6 +735,7 @@ export default function AdcPanel({
                         { value: 't8cc4', label: 'Timer 8 CC4' },
                         { value: 't5trgo', label: 'Timer 5 TRGO' },
                         { value: 't5cc4', label: 'Timer 5 CC4' },
+                        { value: 'exti15', label: 'EXTI Line 15' },
                       ]
                     : [
                         { value: 'software', label: 'Software' },
@@ -725,6 +794,51 @@ export default function AdcPanel({
                 }
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedSample2', value)}
+              />
+            </div>
+            </>
+          )}
+
+          {Number(params.injectedCount) > 2 && (
+            <>
+            <div className="watchdog-row">
+              <span className="uart-label">Injected Channel 3</span>
+              <Dropdown
+                value={String(params.injectedChannel3)}
+                options={channelOptions}
+                disabled={!enabled}
+                onChange={(value) => setValue('injectedChannel3', value)}
+              />
+            </div>
+            <div className="watchdog-row">
+              <span className="uart-label">Injected Sampling Time 3</span>
+              <Dropdown
+                value={String(params.injectedSample3)}
+                options={family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
+                disabled={!enabled}
+                onChange={(value) => setValue('injectedSample3', value)}
+              />
+            </div>
+            </>
+          )}
+          {Number(params.injectedCount) > 3 && (
+            <>
+            <div className="watchdog-row">
+              <span className="uart-label">Injected Channel 4</span>
+              <Dropdown
+                value={String(params.injectedChannel4)}
+                options={channelOptions}
+                disabled={!enabled}
+                onChange={(value) => setValue('injectedChannel4', value)}
+              />
+            </div>
+            <div className="watchdog-row">
+              <span className="uart-label">Injected Sampling Time 4</span>
+              <Dropdown
+                value={String(params.injectedSample4)}
+                options={family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
+                disabled={!enabled}
+                onChange={(value) => setValue('injectedSample4', value)}
               />
             </div>
             </>

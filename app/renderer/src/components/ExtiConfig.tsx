@@ -5,6 +5,7 @@ import HelpTip from './HelpTip';
 
 interface Props {
   state: GuiState;
+  family?: string;
   busy: boolean;
   onAssign: (pin: string, signal: string | null) => void | Promise<void>;
   onPinConfig: (
@@ -17,7 +18,8 @@ interface Props {
   ) => void;
 }
 
-export default function ExtiConfig({ state, busy, onAssign, onPinConfig }: Props) {
+export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, onPinConfig }: Props) {
+  const isF4 = family.startsWith('STM32F4');
   const configured = useMemo(() => {
     const map = new Map<number, GuiPin>();
     for (const pin of state.pins) {
@@ -43,7 +45,7 @@ export default function ExtiConfig({ state, busy, onAssign, onPinConfig }: Props
         <span className="badge">System Core</span>
       </div>
       <p className="hint">
-        管理芯片全部外部中断线。每个 EXTI 线只能选择一个带 GPIO 功能的引脚，切换引脚会自动释放原引脚。
+        {isF4 ? 'F4 使用 SYSCFG_EXTICR 把 EXTI0–15 映射到 GPIO，不存在 AFIO；EXTI16–22 为内部唤醒/系统事件。' : 'F1 使用 AFIO 把 EXTI0–15 映射到 GPIO。'} 每个 EXTI 线只能选择一个带 GPIO 功能的引脚，切换引脚会自动释放原引脚。
       </p>
       <div className="exti-table">
         <div className="exti-head">

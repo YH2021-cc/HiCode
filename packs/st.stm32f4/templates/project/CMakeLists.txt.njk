@@ -17,6 +17,41 @@ set(CMSIS "${MGCODE_SDK}/Libraries/CMSIS")
 set(STARTUP_FILE "${CMSIS}/Device/ST/STM32F4xx/Source/Templates/gcc_ride7/{{ startupFile }}")
 {% endif %}
 
+{% if eth %}
+set(ETH "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F4x7_ETH_Driver")
+set(ETH_SOURCES ${ETH}/src/stm32f4x7_eth.c)
+{% endif %}
+
+{% if usb and (usb.instance == 'USB_OTG_FS' or usb.instance == 'USB_OTG_HS') %}
+set(USB_OTG "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_OTG_Driver")
+set(USBD "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_Device_Library")
+set(USBH "${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32_USB_HOST_Library")
+{% if usb.params.usbRole == 'host' %}
+set(USB_SOURCES
+    ${USB_OTG}/src/usb_core.c
+    ${USB_OTG}/src/usb_hcd.c
+    ${USB_OTG}/src/usb_hcd_int.c
+    ${USBH}/Core/Src/usbh_core.c
+    ${USBH}/Core/Src/usbh_hcs.c
+    ${USBH}/Core/Src/usbh_ioreq.c
+    ${USBH}/Core/Src/usbh_stdreq.c
+    ${USBH}/Class/HID/Src/usbh_hid_core.c
+    ${USBH}/Class/HID/Src/usbh_hid_keybd.c
+    ${USBH}/Class/HID/Src/usbh_hid_mouse.c
+)
+{% else %}
+set(USB_SOURCES
+    ${USB_OTG}/src/usb_core.c
+    ${USB_OTG}/src/usb_dcd.c
+    ${USB_OTG}/src/usb_dcd_int.c
+    ${USBD}/Core/Src/usbd_core.c
+    ${USBD}/Core/Src/usbd_ioreq.c
+    ${USBD}/Core/Src/usbd_req.c
+    ${USBD}/Class/HID/Src/usbd_hid_core.c
+)
+{% endif %}
+{% endif %}
+
 set(MGCODE_SDK_SOURCES
     ${CMSIS}/Device/ST/STM32F4xx/Source/Templates/system_stm32f4xx.c
     ${STARTUP_FILE}
@@ -26,6 +61,31 @@ set(MGCODE_SDK_SOURCES
 add_executable(${PROJECT_NAME}
 {% for f in coreSources %}    {{ f }}
 {% endfor %}    ${MGCODE_SDK_SOURCES}
+{% if usb and (usb.instance == 'USB_OTG_FS' or usb.instance == 'USB_OTG_HS') %}    ${USB_SOURCES}
+{% endif %}
+{% if eth %}    ${ETH_SOURCES}
+{% endif %}
+)
+
+# 用户扩展目录：App 与 BSP 自动发现
+file(GLOB_RECURSE MG_APP_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/App/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/App/*.s"
+    "${CMAKE_CURRENT_SOURCE_DIR}/App/*.S"
+)
+file(GLOB MG_APP_INCLUDE_DIRS LIST_DIRECTORIES true
+    "${CMAKE_CURRENT_SOURCE_DIR}/App/*/Inc"
+)
+file(GLOB_RECURSE MG_BSP_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.s"
+    "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.S"
+)
+target_sources(${PROJECT_NAME} PRIVATE ${MG_APP_SOURCES} ${MG_BSP_SOURCES})
+target_include_directories(${PROJECT_NAME} PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/App/Inc"
+    ${MG_APP_INCLUDE_DIRS}
+    "${CMAKE_CURRENT_SOURCE_DIR}/BSP/Inc"
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
@@ -38,9 +98,18 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMSIS}/Include
     ${CMSIS}/Device/ST/STM32F4xx/Include
     ${SPL}/inc
+{% if eth %}    ${ETH}/inc
+{% endif %}
+{% if usb and (usb.instance == 'USB_OTG_FS' or usb.instance == 'USB_OTG_HS') %}    ${USB_OTG}/inc
+{% if usb.params.usbRole == 'host' %}    ${USBH}/Core/Inc
+    ${USBH}/Class/HID/Inc
+{% else %}    ${USBD}/Core/Inc
+    ${USBD}/Class/HID/Inc
+{% endif %}
+{% endif %}
 )
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F40_41xxx HSE_VALUE={{ clock.inputHz }}UL)
+target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER {{ deviceDefine }} HSE_VALUE={{ clock.inputHz }}UL)
 
 set(CPU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 

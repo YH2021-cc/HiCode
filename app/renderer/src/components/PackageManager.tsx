@@ -163,7 +163,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
             >
               <span className="brand-dot" style={{ background: item.color }} />
               {item.name}
-              <small>{item.id === brand ? '' : ''}</small>
+              <small>{item.id === 'gd' ? '暂不支持' : ''}</small>
             </button>
           ))}
         </div>}
@@ -186,6 +186,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                 <div className="pack-title">
                   <strong>{firmware.name}</strong>
                   <span className="badge device">固件包</span>
+                  {firmware.unsupported && <span className="badge">暂不支持</span>}
                   <span className="pack-version">v{firmware.version}</span>
                 </div>
                 <div className="pack-id">{firmware.id}</div>
@@ -205,6 +206,8 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                     <i style={{ width: `${progress}%` }} />
                     <span>{progressText || `${progress}%`}</span>
                   </div>
+                ) : firmware.unsupported ? (
+                  <button className="btn" disabled>暂不支持</button>
                 ) : (
                   <button className="btn primary" onClick={() => download(firmware)}>
                     下载

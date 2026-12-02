@@ -7,6 +7,10 @@ interface Props {
   family?: string;
   busy?: boolean;
   fixedWord?: boolean;
+  fixedBothWord?: boolean;
+  memoryWordWhenNoFifo?: boolean;
+  bursts?: { value: string; label: string }[];
+  hideBuffers?: boolean;
   hideInterrupts?: boolean;
   showPriority?: boolean;
   onChange: (patch: Partial<DmaRow>) => void;
@@ -25,12 +29,14 @@ const BURSTS = [
   { value: 'inc16', label: '16 Beats' },
 ];
 
-export default function DmaSettings({ row, family, busy, fixedWord, hideInterrupts, showPriority = true, onChange }: Props) {
+export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWord, memoryWordWhenNoFifo, bursts, hideBuffers, hideInterrupts, showPriority = true, onChange }: Props) {
+  const useFifo = row.useFifo ?? DMA_DEFAULTS.useFifo;
+  const burstOptions = bursts ?? BURSTS;
   const isF1 = family?.startsWith('STM32F1') === true;
   return (
     <div className="dma-settings">
       <div className="dma-settings-title">DMA Request Settings</div>
-      {!isF1 && (
+      {!isF1 && !hideBuffers && (
         <div className="dma-settings-row">
           <span>Buffer Size</span>
           <input
@@ -91,7 +97,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, hideInterrup
         </div>
         <div className="dma-field">
           <span className="dma-field-label">Memory</span>
-          <Dropdown value={row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy} onChange={(memDataWidth) => onChange({ memDataWidth })} />
+          <Dropdown value={fixedBothWord || (memoryWordWhenNoFifo && !useFifo) ? 'word' : row.memDataWidth ?? DMA_DEFAULTS.memDataWidth} options={WIDTHS} disabled={busy || fixedBothWord || (memoryWordWhenNoFifo && !useFifo)} onChange={(memDataWidth) => onChange({ memDataWidth })} />
         </div>
       </div>
       {!hideInterrupts && <div className="dma-settings-row dma-interrupts">
@@ -118,12 +124,39 @@ export default function DmaSettings({ row, family, busy, fixedWord, hideInterrup
             />
             <span />
           </div>
+          {!hideBuffers && <div className="dma-settings-row">
+            <span>Buffer Address</span>
+            <input
+              type="text"
+              value={row.buffer ?? '0x20000000'}
+              disabled={busy}
+              onChange={(event) => onChange({ buffer: event.target.value })}
+            />
+            <span />
+          </div>}
+          {!hideBuffers && <div className="dma-settings-row">
+            <span>Double Buffer</span>
+            <input type="checkbox" checked={row.doubleBuffer ?? false} disabled={busy} onChange={(e) => onChange(e.target.checked ? { doubleBuffer: true, mode: 'circular' } : { doubleBuffer: false })} />
+            <span />
+          </div>}
+          {row.doubleBuffer && (
+            <div className="dma-settings-row">
+              <span>Buffer 2 Address</span>
+              <input
+                type="text"
+                value={row.buffer2 ?? '0x20001000'}
+                disabled={busy}
+                onChange={(e) => onChange({ buffer2: e.target.value })}
+              />
+              <span />
+            </div>
+          )}
           <div className="dma-settings-row">
             <span>FIFO Threshold</span>
             <div className="dma-span2">
               <Dropdown
                 value={row.fifoThreshold ?? DMA_DEFAULTS.fifoThreshold}
-                disabled={busy || !row.useFifo}
+                disabled={busy || !useFifo}
                 options={[
                   { value: 'quarter', label: '1/4' },
                   { value: 'half', label: '1/2' },
@@ -138,7 +171,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, hideInterrup
             <span>Burst Size</span>
             <div className="dma-field">
               <span className="dma-field-label">Peripheral</span>
-              <Dropdown value={row.periphBurst ?? DMA_DEFAULTS.periphBurst} options={BURSTS} disabled={busy || !row.useFifo} onChange={(periphBurst) => onChange({ periphBurst })} />
+              <Dropdown value={row.periphBurst ?? DMA_DEFAULTS.periphBurst} options={burstOptions} disabled={busy || !row.useFifo} onChange={(periphBurst) => onChange({ periphBurst })} />
             </div>
             <div className="dma-field">
               <span className="dma-field-label">Memory</span>

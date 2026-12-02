@@ -1,4 +1,4 @@
-﻿import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
 import { expandEnv } from './generate.js';
@@ -123,7 +123,7 @@ export async function planSdkFiles(
       await addDir(join(usbPackage, 'inc'), 'Drivers/STM32_USB-FS-Device_Driver/inc');
       await addDir(join(usbPackage, 'src'), 'Drivers/STM32_USB-FS-Device_Driver/src');
     }
-    if (r.file.peripherals?.USB_OTG_FS?.mode) {
+    if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
       const otgPackage =
         process.env.MGCODE_USB_OTG_PACKAGE ??
         join(process.cwd(), 'packages/st.usb-otg.f1/Libraries');
@@ -154,11 +154,15 @@ export async function planSdkFiles(
   const f4series = /^STM32F(\d{3})/.exec(f4chip)?.[1] ?? '';
   const f4startup = f4series === '401'
     ? 'startup_stm32f401xx.s'
-    : f4series === '427' || f4series === '437'
-      ? 'startup_stm32f427_437xx.s'
-      : f4series === '429' || f4series === '439'
-        ? 'startup_stm32f429_439xx.s'
-        : 'startup_stm32f40_41xxx.s';
+    : f4series === '411'
+      ? 'startup_stm32f411xe.s'
+      : f4series === '446'
+        ? 'startup_stm32f446xx.s'
+        : f4series === '427' || f4series === '437'
+          ? 'startup_stm32f427_437xx.s'
+          : f4series === '429' || f4series === '439'
+            ? 'startup_stm32f429_439xx.s'
+            : 'startup_stm32f40_41xxx.s';
   const f4startupDir = r.file.toolchain.id === 'mdk' ? 'arm' : 'gcc_ride7';
   await pushStartup(
     f4startup,
@@ -175,6 +179,25 @@ export async function planSdkFiles(
     'Drivers/STM32F4xx_StdPeriph_Driver/src',
     necessary ? (name) => neededSources!.has(name) : undefined,
   );
+
+  if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
+    const otgPackage = process.env.MGCODE_USB_OTG_PACKAGE ?? join(process.cwd(), 'packages/st.usb-otg.f1/Libraries');
+    await addDir(join(otgPackage, 'STM32_USB_OTG_Driver/inc'), 'Drivers/STM32_USB_OTG_Driver/inc');
+    await addDir(join(otgPackage, 'STM32_USB_OTG_Driver/src'), 'Drivers/STM32_USB_OTG_Driver/src');
+    await addDir(join(otgPackage, 'STM32_USB_Device_Library/Core/Inc'), 'Drivers/STM32_USB_Device_Library/Core/Inc');
+    await addDir(join(otgPackage, 'STM32_USB_Device_Library/Core/Src'), 'Drivers/STM32_USB_Device_Library/Core/Src');
+    await addDir(join(otgPackage, 'STM32_USB_Device_Library/Class/HID/Inc'), 'Drivers/STM32_USB_Device_Library/Class/HID/Inc');
+    await addDir(join(otgPackage, 'STM32_USB_Device_Library/Class/HID/Src'), 'Drivers/STM32_USB_Device_Library/Class/HID/Src');
+    await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Core/Inc'), 'Drivers/STM32_USB_HOST_Library/Core/Inc');
+    await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Core/Src'), 'Drivers/STM32_USB_HOST_Library/Core/Src');
+    await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Inc'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Inc');
+    await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Src'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Src');
+  }
+  if (r.file.peripherals?.ETH?.mode) {
+    const ethPackage = process.env.MGCODE_ETH_F4_PACKAGE ?? join(process.cwd(), 'packages/st.eth.f4/Libraries/STM32F4x7_ETH_Driver');
+    await addDir(join(ethPackage, 'inc'), 'Drivers/STM32F4x7_ETH_Driver/inc');
+    await addDir(join(ethPackage, 'src'), 'Drivers/STM32F4x7_ETH_Driver/src');
+  }
 
   for (const license of ['Package_license.md', 'Package_license.html']) {
     const from = join(sdk, license);

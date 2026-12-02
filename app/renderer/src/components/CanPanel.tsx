@@ -85,10 +85,11 @@ export default function CanPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const legacyCan = Boolean(family?.startsWith('STM32F1')) && peripheral.instance === 'CAN';
+  const isF1 = Boolean(family?.startsWith('STM32F1'));
+  const legacyCan = isF1 && peripheral.instance === 'CAN';
   const can2 = peripheral.instance === 'CAN2';
   const filterBankMin = can2 ? 14 : 0;
-  const filterBankMax = can2 ? 27 : 13;
+  const filterBankMax = isF1 ? (can2 ? 27 : 13) : 27;
   const canBase = peripheral.instance === 'CAN' ? 'CAN1' : peripheral.instance;
   const canIrqName = (kind: 'TX' | 'RX0' | 'RX1' | 'SCE') => {
     if (!legacyCan) return `${canBase}_${kind}_IRQn`;
@@ -115,6 +116,7 @@ export default function CanPanel({
     maskHigh?: number;
     maskLow?: number;
     fifo: string;
+    extended?: boolean;
   };
   const filters: CanFilterRow[] =
     Array.isArray(params.filters) && params.filters.length > 0
@@ -444,7 +446,7 @@ export default function CanPanel({
                       onClick={() => {
                         setFilters([
                           ...filters,
-                          { bank: filters.length, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0' },
+                          { bank: filters.length, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0', extended: false },
                         ]);
                         setSelectedFilter(filters.length);
                       }}
@@ -515,6 +517,18 @@ export default function CanPanel({
                               disabled={!enabled}
                               onChange={(value) => patchFilter(selectedFilter, { scale: value, idHigh: undefined, idLow: undefined, maskHigh: undefined, maskLow: undefined })}
                             />
+                          </div>
+                          <div className="can-field">
+                            <div className="can-label-row"><span>Identifier Type</span><i className="can-info" data-tip="标准帧为 11 位 ID；扩展帧为 29 位 ID">i</i></div>
+                            <label className="dma-check">
+                              <span>Extended ID</span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(filters[selectedFilter].extended)}
+                                disabled={!enabled}
+                                onChange={(event) => patchFilter(selectedFilter, { extended: event.target.checked, idLow: undefined, maskLow: undefined })}
+                              />
+                            </label>
                           </div>
                           <div className="can-field">
                             <div className="can-label-row"><span>FIFO Assignment</span><i className="can-info" data-tip="匹配报文进入 FIFO0 或 FIFO1">i</i></div>

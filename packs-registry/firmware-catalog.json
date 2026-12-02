@@ -65,7 +65,8 @@
           "version": "2.0.2",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F10x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F10x 标准外设库（Cortex-M3）"
+          "description": "GigaDevice 官方 GD32F10x 标准外设库（Cortex-M3）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f4",
@@ -74,7 +75,8 @@
           "version": "2.1.0",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F4xx_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F4xx 标准外设库（Cortex-M4）"
+          "description": "GigaDevice 官方 GD32F4xx 标准外设库（Cortex-M4）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f1x0",
@@ -83,7 +85,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F1x0_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F1x0 标准外设库（Cortex-M3）"
+          "description": "GigaDevice 官方 GD32F1x0 标准外设库（Cortex-M3）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f20x",
@@ -92,7 +95,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F20x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F20x 标准外设库（Cortex-M3）"
+          "description": "GigaDevice 官方 GD32F20x 标准外设库（Cortex-M3）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f30x",
@@ -101,7 +105,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F30x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F30x 标准外设库（Cortex-M4）"
+          "description": "GigaDevice 官方 GD32F30x 标准外设库（Cortex-M4）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f3x0",
@@ -110,7 +115,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F3x0_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F3x0 标准外设库（Cortex-M4）"
+          "description": "GigaDevice 官方 GD32F3x0 标准外设库（Cortex-M4）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.f403",
@@ -119,7 +125,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32F403_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32F403 标准外设库（Cortex-M4）"
+          "description": "GigaDevice 官方 GD32F403 标准外设库（Cortex-M4）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.e10x",
@@ -128,7 +135,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E10x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32E10x 标准外设库（Cortex-M4）"
+          "description": "GigaDevice 官方 GD32E10x 标准外设库（Cortex-M4）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.e23x",
@@ -137,7 +145,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E23x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32E23x 标准外设库（Cortex-M23）"
+          "description": "GigaDevice 官方 GD32E23x 标准外设库（Cortex-M23）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.e50x",
@@ -146,7 +155,8 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32E50x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32E50x 标准外设库（Cortex-M33）"
+          "description": "GigaDevice 官方 GD32E50x 标准外设库（Cortex-M33）",
+          "unsupported": true
         },
         {
           "id": "gd32.spl.l23x",
@@ -155,29 +165,11 @@
           "version": "latest",
           "url": "https://codeload.github.com/GigaDevice-GD32-MCU/GD32L23x_Firmware_Library/zip/refs/heads/main",
           "size": "GitHub 官方",
-          "description": "GigaDevice 官方 GD32L23x 低功耗标准外设库（Cortex-M23）"
+          "description": "GigaDevice 官方 GD32L23x 低功耗标准外设库（Cortex-M23）",
+          "unsupported": true
         }
-      ]
-    },
-    {
-      "id": "nxp",
-      "name": "NXP",
-      "firmwares": []
-    },
-    {
-      "id": "wch",
-      "name": "WCH",
-      "firmwares": []
-    },
-    {
-      "id": "mm",
-      "name": "MindMotion",
-      "firmwares": []
-    },
-    {
-      "id": "artery",
-      "name": "Artery",
-      "firmwares": []
+      ],
+      "status": "unsupported"
     }
   ]
 }

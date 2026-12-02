@@ -86,7 +86,7 @@
         },
         {
           "number": 5,
-          "name": "PH0 ",
+          "name": "PH0",
           "type": "io",
           "caps": [
             "analog",
@@ -97,11 +97,13 @@
               "signal": "RCC_OSC_IN",
               "af": "AF"
             }
-          ]
+          ],
+          "port": "H",
+          "index": 0
         },
         {
           "number": 6,
-          "name": "PH1 ",
+          "name": "PH1",
           "type": "io",
           "caps": [
             "analog",
@@ -112,7 +114,9 @@
               "signal": "RCC_OSC_OUT",
               "af": "AF"
             }
-          ]
+          ],
+          "port": "H",
+          "index": 1
         },
         {
           "number": 7,
@@ -1384,10 +1388,24 @@
       ],
       "clockGate": "RCC_APB2ENR_ADC1EN",
       "signals": [
+        "EXTI11",
+        "EXTI15",
         "IN0",
         "IN1",
+        "IN10",
+        "IN11",
+        "IN12",
+        "IN13",
+        "IN14",
+        "IN15",
         "IN2",
-        "IN3"
+        "IN3",
+        "IN4",
+        "IN5",
+        "IN6",
+        "IN7",
+        "IN8",
+        "IN9"
       ]
     },
     {
@@ -1408,7 +1426,8 @@
       "clockGate": "RCC_APB1ENR_I2C1EN",
       "signals": [
         "SCL",
-        "SDA"
+        "SDA",
+        "SMBA"
       ]
     },
     {
@@ -1423,7 +1442,8 @@
       "clockGate": "RCC_APB1ENR_I2C2EN",
       "signals": [
         "SCL",
-        "SDA"
+        "SDA",
+        "SMBA"
       ]
     },
     {
@@ -1438,7 +1458,8 @@
       "clockGate": "RCC_APB1ENR_I2C3EN",
       "signals": [
         "SCL",
-        "SDA"
+        "SDA",
+        "SMBA"
       ]
     },
     {
@@ -1451,19 +1472,51 @@
       "instance": "RCC",
       "ip": "spl-f4",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "APB1",
+      "signals": [
+        "MCO_1",
+        "MCO_2",
+        "OSC32_IN",
+        "OSC32_OUT",
+        "OSC_IN",
+        "OSC_OUT"
+      ]
     },
     {
       "instance": "RTC",
       "ip": "rtc-f4",
       "base": "0x40002800",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "RTC_WKUP_IRQn",
+        "TAMP_STAMP_IRQn",
+        "RTC_Alarm_IRQn"
+      ],
+      "signals": [
+        "AF1",
+        "REFIN"
+      ]
     },
     {
       "instance": "SDIO",
       "ip": "sdio-f4",
       "base": "0x40012C00",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "SDIO_IRQn"
+      ],
+      "signals": [
+        "CK",
+        "CMD",
+        "D0",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ]
     },
     {
       "instance": "SPI1",
@@ -1517,7 +1570,24 @@
       "instance": "TIM1",
       "ip": "tim-f4",
       "base": "0x40010000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_BRK_TIM9_IRQn",
+        "TIM1_UP_TIM10_IRQn",
+        "TIM1_TRG_COM_TIM11_IRQn",
+        "TIM1_CC_IRQn"
+      ],
+      "signals": [
+        "BKIN",
+        "CH1",
+        "CH1N",
+        "CH2",
+        "CH2N",
+        "CH3",
+        "CH3N",
+        "CH4",
+        "ETR"
+      ]
     },
     {
       "instance": "TIM2",
@@ -1527,7 +1597,14 @@
       "irq": [
         "TIM2_IRQn"
       ],
-      "clockGate": "RCC_APB1ENR_TIM2EN"
+      "clockGate": "RCC_APB1ENR_TIM2EN",
+      "signals": [
+        "CH1",
+        "CH2",
+        "CH3",
+        "CH4",
+        "ETR"
+      ]
     },
     {
       "instance": "TIM3",
@@ -1537,7 +1614,14 @@
       "irq": [
         "TIM3_IRQn"
       ],
-      "clockGate": "RCC_APB1ENR_TIM3EN"
+      "clockGate": "RCC_APB1ENR_TIM3EN",
+      "signals": [
+        "CH1",
+        "CH2",
+        "CH3",
+        "CH4",
+        "ETR"
+      ]
     },
     {
       "instance": "TIM4",
@@ -1547,7 +1631,13 @@
       "irq": [
         "TIM4_IRQn"
       ],
-      "clockGate": "RCC_APB1ENR_TIM4EN"
+      "clockGate": "RCC_APB1ENR_TIM4EN",
+      "signals": [
+        "CH1",
+        "CH2",
+        "CH3",
+        "CH4"
+      ]
     },
     {
       "instance": "TIM5",
@@ -1557,25 +1647,50 @@
       "irq": [
         "TIM5_IRQn"
       ],
-      "clockGate": "RCC_APB1ENR_TIM5EN"
+      "clockGate": "RCC_APB1ENR_TIM5EN",
+      "signals": [
+        "CH1",
+        "CH2",
+        "CH3",
+        "CH4"
+      ]
     },
     {
       "instance": "TIM9",
       "ip": "tim-f4",
       "base": "0x40014000",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_BRK_TIM9_IRQn"
+      ],
+      "signals": [
+        "CH1",
+        "CH2"
+      ]
     },
     {
       "instance": "TIM10",
       "ip": "tim-f4",
       "base": "0x40014400",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_UP_TIM10_IRQn"
+      ],
+      "signals": [
+        "CH1"
+      ]
     },
     {
       "instance": "TIM11",
       "ip": "tim-f4",
       "base": "0x40014800",
-      "bus": "APB2"
+      "bus": "APB2",
+      "irq": [
+        "TIM1_TRG_COM_TIM11_IRQn"
+      ],
+      "signals": [
+        "CH1"
+      ]
     },
     {
       "instance": "USART1",
@@ -1587,10 +1702,11 @@
       ],
       "clockGate": "RCC_APB2ENR_USART1EN",
       "signals": [
-        "TX",
-        "RX",
+        "CK",
         "CTS",
-        "RTS"
+        "RTS",
+        "RX",
+        "TX"
       ]
     },
     {
@@ -1603,10 +1719,11 @@
       ],
       "clockGate": "RCC_APB1ENR_USART2EN",
       "signals": [
-        "TX",
-        "RX",
+        "CK",
         "CTS",
-        "RTS"
+        "RTS",
+        "RX",
+        "TX"
       ]
     },
     {
@@ -1619,17 +1736,19 @@
       ],
       "clockGate": "RCC_APB2ENR_USART6EN",
       "signals": [
-        "TX",
+        "CK",
         "RX",
-        "CTS",
-        "RTS"
+        "TX"
       ]
     },
     {
       "instance": "WWDG",
       "ip": "spl-f4",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "WWDG_IRQn"
+      ]
     },
     {
       "instance": "GPIO",
@@ -1642,11 +1761,136 @@
       "ip": "spl-f4",
       "base": "0x0",
       "bus": "APB1"
+    },
+    {
+      "instance": "I2S2",
+      "ip": "i2s-f4",
+      "base": "0x40003800",
+      "bus": "APB1",
+      "irq": [
+        "SPI2_IRQn"
+      ],
+      "signals": [
+        "CK",
+        "MCK",
+        "SD",
+        "WS"
+      ]
+    },
+    {
+      "instance": "I2S3",
+      "ip": "i2s-f4",
+      "base": "0x40003C00",
+      "bus": "APB1",
+      "irq": [
+        "SPI3_IRQn"
+      ],
+      "signals": [
+        "CK",
+        "MCK",
+        "SD",
+        "WS"
+      ]
+    },
+    {
+      "instance": "USB_OTG_FS",
+      "ip": "usb-f4",
+      "base": "0x50000000",
+      "bus": "AHB2",
+      "irq": [
+        "OTG_FS_IRQn",
+        "OTG_FS_WKUP_IRQn"
+      ]
     }
   ],
   "clock": "clock/f407.json",
   "sdk": {
     "adapter": "st-spl-f4",
     "version": "1.9.0"
+  },
+  "i2s": {
+    "I2S2": true,
+    "I2S3": true
+  },
+  "usb": "otg",
+  "electrical": {
+    "current": {
+      "lowestMa": 1.7,
+      "runMa": 128
+    },
+    "temperature": {
+      "minC": -40,
+      "maxC": 85
+    }
+  },
+  "analog": {
+    "source": "DS9716 Rev 11 Table 66",
+    "adc": {
+      "resolutionBits": 12,
+      "vrefMin": 1.7,
+      "vrefMax": 3.6,
+      "fAdcMaxMHz": 36,
+      "sampleRateSingleMsps": 2.4,
+      "externalInputImpedanceMaxKohm": 50,
+      "sampleHoldCapacitancePf": 4
+    },
+    "dac": null
+  },
+  "interfaces": {
+    "source": {
+      "spi": "DS8626 SPI dynamic characteristics",
+      "i2c": "DS8626 I2C characteristics",
+      "gpio": "DS8626 I/O static/output characteristics"
+    },
+    "spi": {
+      "maxMasterMHz": 42,
+      "maxMasterLowVoltageMHz": 21,
+      "maxSlaveMHz": 42,
+      "timing": {
+        "inputSetupMasterNs": 0,
+        "inputHoldMasterNs": null,
+        "inputSetupSlaveNs": 2.5,
+        "inputHoldSlaveNs": null,
+        "source": "DS9716 Table 61"
+      }
+    },
+    "i2c": {
+      "standardModeKHz": 100,
+      "fastModeKHz": 400,
+      "analogFilterMinNs": 0,
+      "analogFilterMaxNs": 50,
+      "timing": {
+        "standard": {
+          "riseNsMax": 1000,
+          "fallNsMax": 300,
+          "spikeNsMax": 50
+        },
+        "fast": {
+          "riseNsMax": 300,
+          "fallNsMax": 300,
+          "spikeNsMax": 50
+        },
+        "busCapacitancePfMax": 400,
+        "source": "DS9716 Table 59"
+      }
+    },
+    "gpio": {
+      "outputCurrent8mA": true,
+      "outputCurrentRelaxed20mA": true,
+      "pc13_14_15MaxMa": 3,
+      "pullUpKohmMin": 30,
+      "pullUpKohmMax": 50,
+      "pullDownKohmMin": 30,
+      "pullDownKohmMax": 50,
+      "pinCapacitancePfMax": 5,
+      "vilMax": "0.3*VDD-0.04",
+      "vihMin": "0.45*VDD+0.3",
+      "pi8MaxMa": null
+    },
+    "usart": {
+      "maxUsart16Mbps": 10.5,
+      "maxOtherMbps": 5.25,
+      "baudErrorNote": "实际误差由 PCLK、16/8 过采样、BRR 分频决定"
+    }
   }
 }

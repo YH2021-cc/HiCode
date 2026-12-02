@@ -61,7 +61,7 @@ export default function UsbPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isOtg = peripheral.instance === 'USB_OTG_FS';
-  const signalPrefix = isOtg ? 'USB_OTG_FS' : 'USB';
+  const signalPrefix = peripheral.instance === 'USB_OTG_HS' ? 'USB_OTG_HS' : isOtg ? 'USB_OTG_FS' : 'USB';
   const showDevice = String(params.usbRole) !== 'host';
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { ...params, [key]: value });

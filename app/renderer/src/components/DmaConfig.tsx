@@ -71,7 +71,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
 
   const rows = useMemo<RowRef[]>(
     () =>
-      state.peripherals.flatMap((peripheral) =>
+      state.peripherals.filter((peripheral) => peripheral.active).flatMap((peripheral) =>
         (peripheral.dma ?? []).map((row) => ({
           key: `${peripheral.instance}:${row.request}`,
           owner: peripheral.instance,
@@ -227,7 +227,6 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
         <div className="dma-head dma-head-row">
           <span>DMA Request</span>
           <span>{isF1 ? 'Channel' : 'Stream'}</span>
-          {!isF1 && <span>Channel</span>}
           <span>Direction</span>
           <span>Priority</span>
           <span />
@@ -252,9 +251,6 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
                 void onConfig(item.owner, { dma });
               }}
             />
-            {!isF1 && (
-              <span className="dma-cell">CH{requestSpec(item.row.request, family)?.channel ?? item.row.channel ?? 0}</span>
-            )}
             <span className="dma-cell">{directionLabel(item.row.direction)}</span>
             <Dropdown
               value={item.row.priority}
@@ -301,163 +297,6 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
         </button>
       </div>
 
-      {selected && (
-        <div className="dma-settings">
-          <div className="dma-settings-title">DMA Request Settings</div>
-
-          {!isF1 && (
-            <div className="dma-settings-row">
-              <span>Buffer Size</span>
-              <div className="dma-span2">
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={selected.row.bufferSize ?? ''}
-                  placeholder="默认" 
-                  disabled={busy}
-                  onChange={(e) => update({ bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)) })}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="dma-settings-row">
-            <span>Mode</span>
-            <div className="dma-span2">
-              <Dropdown
-                value={selected.row.mode ?? DMA_DEFAULTS.mode}
-                options={[
-                  { value: 'normal', label: 'Normal' },
-                  { value: 'circular', label: 'Circular' },
-                ]}
-                disabled={busy}
-                onChange={(mode) => update({ mode })}
-              />
-            </div>
-          </div>
-
-          <div className="dma-settings-row">
-            <span>Increment Address</span>
-            <label className="dma-check">
-              <span>Peripheral</span>
-              <input
-                type="checkbox"
-                checked={selected.row.periphInc ?? DMA_DEFAULTS.periphInc}
-                disabled={busy}
-                onChange={(e) => update({ periphInc: e.target.checked })}
-              />
-            </label>
-            <label className="dma-check">
-              <span>Memory</span>
-              <input
-                type="checkbox"
-                checked={selected.row.memInc ?? DMA_DEFAULTS.memInc}
-                disabled={busy}
-                onChange={(e) => update({ memInc: e.target.checked })}
-              />
-            </label>
-          </div>
-
-          <div className="dma-settings-row">
-            <span>Data Width</span>
-            <div className="dma-field">
-              <span className="dma-field-label">Peripheral</span>
-              <Dropdown
-                value={selected.row.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth}
-                options={WIDTHS}
-                disabled={busy}
-                onChange={(periphDataWidth) => update({ periphDataWidth })}
-              />
-            </div>
-            <div className="dma-field">
-              <span className="dma-field-label">Memory</span>
-              <Dropdown
-                value={selected.row.memDataWidth ?? DMA_DEFAULTS.memDataWidth}
-                options={WIDTHS}
-                disabled={busy}
-                onChange={(memDataWidth) => update({ memDataWidth })}
-              />
-            </div>
-          </div>
-
-          <div className="dma-settings-row dma-interrupts">
-            <span>Interrupts</span>
-            <label className="dma-check">
-              <span>TC</span>
-              <input type="checkbox" checked={selected.row.irqTc ?? false} disabled={busy} onChange={(e) => update({ irqTc: e.target.checked })} />
-            </label>
-            <label className="dma-check">
-              <span>HT</span>
-              <input type="checkbox" checked={selected.row.irqHt ?? false} disabled={busy} onChange={(e) => update({ irqHt: e.target.checked })} />
-            </label>
-            <label className="dma-check">
-              <span>TE</span>
-              <input type="checkbox" checked={selected.row.irqTe ?? false} disabled={busy} onChange={(e) => update({ irqTe: e.target.checked })} />
-            </label>
-          </div>
-
-          {!isF1 && (
-            <>
-          <div className="dma-settings-row">
-            <span>Use Fifo</span>
-            <input
-              type="checkbox"
-              checked={selected.row.useFifo ?? DMA_DEFAULTS.useFifo}
-              disabled={busy}
-              onChange={(e) =>
-                update(
-                  e.target.checked
-                    ? { useFifo: true }
-                    : {
-                        useFifo: false,
-                        fifoThreshold: 'full',
-                        periphBurst: 'single',
-                        memBurst: 'single',
-                      },
-                )
-              }
-            />
-            <span />
-          </div>
-
-          <div className="dma-settings-row">
-            <span>FIFO Threshold</span>
-            <div className="dma-span2">
-              <Dropdown
-                value={selected.row.fifoThreshold ?? DMA_DEFAULTS.fifoThreshold}
-                options={THRESHOLDS}
-                disabled={busy || !selected.row.useFifo}
-                onChange={(fifoThreshold) => update({ fifoThreshold })}
-              />
-            </div>
-          </div>
-
-          <div className="dma-settings-row">
-            <span>Burst Size</span>
-            <div className="dma-field">
-              <span className="dma-field-label">Peripheral</span>
-              <Dropdown
-                value={selected.row.periphBurst ?? DMA_DEFAULTS.periphBurst}
-                options={BURSTS}
-                disabled={busy || !selected.row.useFifo}
-                onChange={(periphBurst) => update({ periphBurst })}
-              />
-            </div>
-            <div className="dma-field">
-              <span className="dma-field-label">Memory</span>
-              <Dropdown
-                value={selected.row.memBurst ?? DMA_DEFAULTS.memBurst}
-                options={BURSTS}
-                disabled={busy || !selected.row.useFifo}
-                onChange={(memBurst) => update({ memBurst })}
-              />
-            </div>
-          </div>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

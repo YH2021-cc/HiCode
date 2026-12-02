@@ -168,6 +168,7 @@ export default function TimerPanel({
   const f100 = f1Family && Boolean(chip?.startsWith('STM32F100'));
   const f1Xl = f1Family && !f100 && Number(flashKB) > 512 && !/^STM32F10[57]/.test(chip ?? '');
   const advanced = id === 'TIM1' || id === 'TIM8';
+  const supportsEncoder = ['TIM1', 'TIM2', 'TIM3', 'TIM4', 'TIM5', 'TIM8'].includes(id);
   const advancedIrq = (kind: 'BRK' | 'UP' | 'TRG_COM') => {
     if (!advanced) return '';
     const n = kind === 'BRK' ? (id === 'TIM1' ? 9 : 12) : kind === 'UP' ? (id === 'TIM1' ? 10 : 13) : (id === 'TIM1' ? 11 : 14);
@@ -455,7 +456,7 @@ export default function TimerPanel({
               onChange={(value) => setValue('clockSource', value)}
             />
           </div>
-          {kind !== 'basic' && channels >= 2 && (
+          {supportsEncoder && (
             <div className="watchdog-row">
               <span className="uart-label">Encoder Mode</span>
               <Dropdown

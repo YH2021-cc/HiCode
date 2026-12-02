@@ -22,16 +22,18 @@ function familyOf(device: DeviceSummary): string {
 
 export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePacks }: Props) {
   const availableBrands = info.brands.filter((item) => item.available);
-  const initialBrand = brand && info.brands.some((item) => item.id === brand)
+  const availableBrandIds = new Set(availableBrands.map((item) => item.id));
+  const configurableDevices = info.devices.filter((device) => availableBrandIds.has(device.packId.split('.')[0] ?? ''));
+  const initialBrand = brand && availableBrandIds.has(brand)
     ? brand
-    : (availableBrands[0]?.id ?? info.brands[0]?.id ?? null);
+    : (availableBrands[0]?.id ?? null);
   const [brandFilter, setBrandFilter] = useState<string | null>(initialBrand);
   const [familyFilter, setFamilyFilter] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
   const scoped = useMemo(
-    () => (brandFilter ? info.devices.filter((device) => device.packId.startsWith(`${brandFilter}.`)) : info.devices),
-    [info.devices, brandFilter],
+    () => (brandFilter ? configurableDevices.filter((device) => device.packId.startsWith(`${brandFilter}.`)) : configurableDevices),
+    [configurableDevices, brandFilter],
   );
   const families = useMemo(() => [...new Set(scoped.map(familyOf))].sort(), [scoped]);
 
@@ -44,10 +46,10 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return info.devices.filter((device) =>
+    return configurableDevices.filter((device) =>
       `${device.name} ${device.family} ${device.core} ${device.packName}`.toLowerCase().includes(q),
     );
-  }, [info.devices, query]);
+  }, [configurableDevices, query]);
 
   const familyScoped = familyFilter ? scoped.filter((device) => familyOf(device) === familyFilter) : scoped;
   const common = useMemo(() => {
@@ -77,8 +79,8 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
             <p>搜索全部芯片型号，或从当前品牌的常用型号开始。</p>
           </div>
           <div className="home-metrics">
-            <div><strong>{info.devices.length}</strong><span>可配置芯片</span></div>
-            <div><strong>{new Set(info.devices.map(familyOf)).size}</strong><span>芯片系列</span></div>
+            <div><strong>{configurableDevices.length}</strong><span>可配置芯片</span></div>
+            <div><strong>{new Set(configurableDevices.map(familyOf)).size}</strong><span>芯片系列</span></div>
             <div><strong>SPL</strong><span>标准库</span></div>
           </div>
         </section>
@@ -104,9 +106,11 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
                     <button
                       key={item.id}
                       className={`home-chip-btn ${brandFilter === item.id ? 'on' : ''} ${item.available ? '' : 'muted'}`}
-                      onClick={() => { setBrandFilter(item.id); setFamilyFilter(null); }}
+                      disabled={!item.available}
+                      onClick={() => { if (!item.available) return; setBrandFilter(item.id); setFamilyFilter(null); }}
                     >
                       <i style={{ background: item.color }} />{item.name}
+                      {!item.available && <small className="home-chip-note">暂不支持</small>}
                     </button>
                   ))}
                 </div>

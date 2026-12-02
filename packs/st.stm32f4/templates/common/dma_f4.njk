@@ -1,3 +1,10 @@
+{% macro double_buffer(row, stream, indent) %}
+{% if row.doubleBuffer %}
+{{ indent }}DMA_DoubleBufferModeConfig({{ stream }}, (uint32_t)({{ row.buffer2 or '0x20001000' }}), DMA_Memory_0);
+{{ indent }}DMA_DoubleBufferModeCmd({{ stream }}, ENABLE);
+{% endif %}
+{% endmacro %}
+
 {% macro fifo(row, indent) %}
 {{ indent }}dma.DMA_FIFOMode = {% if row.useFifo %}DMA_FIFOMode_Enable{% else %}DMA_FIFOMode_Disable{% endif %};
 {% if row.useFifo %}

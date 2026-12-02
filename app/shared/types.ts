@@ -102,6 +102,7 @@ export interface DmaRow {
   memBurst?: string;
   doubleBuffer?: boolean;
   buffer?: string;
+  buffer2?: string;
   bufferSize?: number;
   irqTc?: boolean;
   irqHt?: boolean;
@@ -130,6 +131,7 @@ export interface GuiPeripheral {
   constants: { name: string; value: string }[];
   nvic: { enabled: boolean; preempt: number; sub: number };
   dma: DmaRow[];
+  dmaStreams?: string[];
   dmaControllers: string[];
   irqs: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
 }
@@ -160,6 +162,7 @@ export interface NvicEntry {
 }
 
 export interface GuiState {
+  electrical?: Record<string, unknown>;
   project: {
     name: string;
     path: string;
@@ -271,6 +274,7 @@ export interface FirmwareEntry {
   url: string;
   size?: string;
   description?: string;
+  unsupported?: boolean;
   installed?: boolean;
   path?: string;
 }
@@ -278,6 +282,7 @@ export interface FirmwareEntry {
 export interface FirmwareBrand {
   id: string;
   name: string;
+  status?: string;
   firmwares: FirmwareEntry[];
 }
 
@@ -469,6 +474,7 @@ export interface MgApi {
   setHseFrequency(freqHz: number): Promise<GuiState>;
   updateProject(patch: ProjectPatch): Promise<GuiState>;
   generate(): Promise<GenerateResult>;
+  refreshState(): Promise<GuiState>;
   onGenerateProgress(callback: (progress: { percent: number; label: string }) => void): () => void;
   flash(): Promise<FlashResult>;
   installPack(id: string): Promise<InstallPackResult>;

@@ -192,12 +192,21 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
 
   const generate = async () => {
     if (busy) return;
+    const startedAt = Date.now();
     setBusy(true);
     setGenerateProgress({ percent: 1, label: '准备生成工程' });
     try {
       const result = await window.mgcode.generate();
-      if (result.ok) setGenerated(result);
-      else onToast({ message: `生成失败：${result.error}`, bad: true });
+      if (result.ok) {
+        const remaining = 650 - (Date.now() - startedAt);
+        if (remaining > 0) await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        setGenerated(result);
+        try {
+          onState(await window.mgcode.refreshState());
+        } catch {
+          // 生成已完成；刷新预览失败不覆盖成功结果。
+        }
+      } else onToast({ message: `生成失败：${result.error}`, bad: true });
     } finally {
       setBusy(false);
       setGenerateProgress(null);
@@ -256,7 +265,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
           <nav className="config-tabs">
             <button className={`config-tab ${tab === 'pinout' ? 'active' : ''}`} onClick={() => setTab('pinout')}>
               <svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.5 2v2.2M12.5 2v2.2M7.5 15.8V18M12.5 15.8V18M2 7.5h2.2M2 12.5h2.2M15.8 7.5H18M15.8 12.5H18" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
-              引脚配置
+              芯片配置
             </button>
             <button className={`config-tab ${tab === 'clock' ? 'active' : ''}`} onClick={() => setTab('clock')}>
               <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M10 5.8v4.6l3.1 1.9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
@@ -264,7 +273,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
             </button>
             <button className={`config-tab ${tab === 'project' ? 'active' : ''}`} onClick={() => setTab('project')}>
               <svg viewBox="0 0 20 20"><path d="M3.2 6.5A2.5 2.5 0 0 1 5.7 4h3l1.5 2h4.1a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H5.7a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.2 10.5h5.6M10 7.7v5.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
-              项目管理
+              代码生成
             </button>
           </nav>
         </header>
@@ -303,6 +312,38 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
         )}
       </div>
 
+      {generateProgress && (() => {
+        const percent = Math.max(1, Math.min(100, generateProgress.percent));
+        const stages = [
+          { label: '准备工程', at: 1 },
+          { label: '分析外设与引脚', at: 25 },
+          { label: '生成源码与头文件', at: 45 },
+          { label: '写入工程文件', at: 80 },
+        ];
+        const active = stages.reduce((index, stage, i) => (percent >= stage.at ? i : index), 0);
+        return (
+          <div className="modal-backdrop gen-modal-backdrop">
+            <div className="gen-modal gen-progress-modal" role="dialog" aria-modal="true" aria-label="正在生成代码">
+              <div className="gen-modal-icon generating">⟳</div>
+              <h3>正在生成代码</h3>
+              <p className="gen-modal-desc">正在写入 Core / Drivers / CMakeLists.txt<br />请勿关闭窗口</p>
+              <div className="gen-modal-bar-row"><span>生成进度</span><b>{percent}%</b></div>
+              <div className="gen-modal-track"><div className="gen-modal-fill" style={{ width: `${percent}%` }} /></div>
+              <div className="gen-modal-stages">
+                {stages.map((stage, i) => (
+                  <div className={`gen-modal-stage ${i < active ? 'done' : i === active ? 'now' : ''}`} key={stage.label}>
+                    <span className="gen-modal-dot">{i < active ? '✓' : i === active ? '●' : ''}</span>
+                    <span>{stage.label}</span>
+                    <small>{i < active ? '完成' : i === active ? `${percent}%` : '等待'}</small>
+                  </div>
+                ))}
+              </div>
+              <div className="gen-modal-current">正在生成：{generateProgress.label}</div>
+            </div>
+          </div>
+        );
+      })()}
+
       {generated && (() => {
         const out = (generated.outDir ?? '').replace(/[\\/]+$/, '');
         const open = async (relative: string) => {
@@ -312,16 +353,22 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
         };
         const projectFile = state.project.toolchain === 'mdk' ? 'Project.uvprojx' : 'CMakeLists.txt';
         return (
-          <div className="modal-backdrop">
-            <div className="gen-done-card">
-              <div className="gen-done-icon">✓</div>
+          <div className="modal-backdrop gen-modal-backdrop">
+            <div className="gen-modal gen-result-modal" role="dialog" aria-modal="true" aria-label="代码生成完成">
+              <div className="gen-modal-icon success">✓</div>
               <h3>代码生成完成</h3>
-              <p>已生成 {generated.appFiles ?? 0} 个应用文件，{generated.vendorFiles ?? 0} 个厂商依赖。</p>
-              <code className="gen-done-path">{out || '未返回输出目录'}</code>
-              <div className="gen-done-actions">
-                <button className="btn primary" disabled={!out} onClick={() => open('')}>打开项目文件夹</button>
-                <button className="btn" disabled={!out} onClick={() => open(projectFile)}>打开工程文件</button>
-                <button className="btn" onClick={() => setGenerated(null)}>关闭</button>
+              <p className="gen-modal-desc">已成功生成应用文件与工程配置。</p>
+              <div className="gen-modal-summary">
+                <div><small>应用文件</small><b>{generated.appFiles ?? 0} 个</b></div>
+                <div><small>厂商依赖</small><b>{generated.vendorFiles ?? 0} 个</b></div>
+              </div>
+              <code className="gen-modal-path">{out || '未返回输出目录'}</code>
+              <div className="gen-modal-actions">
+                <button className="btn primary" disabled={!out} onClick={() => open(projectFile)}>打开项目</button>
+                <div className="gen-modal-actions-row">
+                  <button className="btn" disabled={!out} onClick={() => open('')}>打开文件夹</button>
+                  <button className="btn ghost" onClick={() => setGenerated(null)}>关闭</button>
+                </div>
               </div>
             </div>
           </div>

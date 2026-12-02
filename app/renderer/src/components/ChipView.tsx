@@ -335,6 +335,8 @@ export default function ChipView({
           <rect x={BODY.x + 8} y={BODY.y + 8} width={BODY.w - 16} height={BODY.h - 16} rx="13" className="chip-inner" />
           <rect x={BODY.x + 52} y={BODY.y + 72} width={BODY.w - 104} height={BODY.h - 144} rx="9" className="chip-core" />
           <circle cx={BODY.x + 28} cy={BODY.y + 28} r="4" className="chip-dot" />
+          {!bga && (
+          <>
           <g transform={`translate(${BODY.x + BODY.w / 2}, ${BODY.y + BODY.h / 2 - 72})`} className="chip-mark">
             <rect x="-17" y="-17" width="34" height="34" rx="9" />
             <rect x="-7" y="-7" width="14" height="14" rx="3" />
@@ -349,6 +351,8 @@ export default function ChipView({
           <text x={BODY.x + BODY.w / 2} y={BODY.y + BODY.h / 2 + 32} className="chip-package">
             {packageName ?? 'Package'}
           </text>
+          </>
+          )}
 
           {!bga && placed.map(({ pin, x, y, w, h }) => {
             const hit = hits.includes(pin.name);
@@ -470,7 +474,7 @@ export default function ChipView({
                 <circle data-pin={pin.name} cx={cx} cy={cy} r={r} className={`chip-ball ${assigned ? 'assigned' : ''} ${pin.name === selected ? 'selected' : ''} ${hit ? 'hit' : ''}`}>
                   <title>{`${pin.name} · ${pin.signal ?? 'Reset_State'}`}</title>
                 </circle>
-                {(pin.name === selected || hit) && <text x={cx} y={cy - r - 3} className="chip-ball-label" textAnchor="middle">{pin.name}</text>}
+                <text x={cx} y={cy + r + 5} className={`chip-ball-label ${assigned ? 'assigned' : ''} ${pin.name === selected ? 'selected' : ''} ${hit ? 'hit' : ''}`} fontSize={Math.max(6, Math.min(8, r * 1.4))} textAnchor="middle">{pin.name}</text>
               </g>
             );
           })}

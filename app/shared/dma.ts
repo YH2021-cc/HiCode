@@ -285,6 +285,19 @@ const REQUESTS: DmaRequestSpec[] = [
     channel: 4,
     streams: ['DMA2 Stream6', 'DMA2 Stream3'],
   },
+  { request: 'DCMI', instance: 'DCMI', direction: 'p2m', channel: 1, streams: ['DMA2 Stream1'] },
+  { request: 'SAI1_A_TX', instance: 'SAI1', direction: 'm2p', channel: 0, streams: ['DMA2 Stream1'] },
+  { request: 'SAI1_A_RX', instance: 'SAI1', direction: 'p2m', channel: 0, streams: ['DMA2 Stream3'] },
+  { request: 'UART7_TX', instance: 'UART7', direction: 'm2p', channel: 5, streams: ['DMA1 Stream1'] },
+  { request: 'UART7_RX', instance: 'UART7', direction: 'p2m', channel: 5, streams: ['DMA1 Stream3'] },
+  { request: 'UART8_TX', instance: 'UART8', direction: 'm2p', channel: 5, streams: ['DMA1 Stream0'] },
+  { request: 'UART8_RX', instance: 'UART8', direction: 'p2m', channel: 5, streams: ['DMA1 Stream6'] },
+  { request: 'SPI4_RX', instance: 'SPI4', direction: 'p2m', channel: 4, streams: ['DMA2 Stream0'] },
+  { request: 'SPI4_TX', instance: 'SPI4', direction: 'm2p', channel: 4, streams: ['DMA2 Stream1'] },
+  { request: 'SPI5_RX', instance: 'SPI5', direction: 'p2m', channel: 2, streams: ['DMA2 Stream3'] },
+  { request: 'SPI5_TX', instance: 'SPI5', direction: 'm2p', channel: 2, streams: ['DMA2 Stream4'] },
+  { request: 'SPI6_RX', instance: 'SPI6', direction: 'p2m', channel: 1, streams: ['DMA2 Stream6'] },
+  { request: 'SPI6_TX', instance: 'SPI6', direction: 'm2p', channel: 1, streams: ['DMA2 Stream5'] },
 ];
 
 export const DMA_REQUEST_SPECS = REQUESTS;

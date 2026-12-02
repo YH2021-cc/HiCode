@@ -86,6 +86,8 @@
 .home-chip-btn:hover { color:var(--text); border-color:var(--line-strong); }
 .home-chip-btn.on { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 3px var(--accent-soft); }
 .home-chip-btn.muted { opacity:.55; }
+.home-chip-btn:disabled { cursor:not-allowed; }
+.home-chip-note { margin-left:5px; padding:2px 5px; border-radius:4px; background:#f0f2f5; color:#8a94a3; font-size:8px; font-weight:600; }
 .home-series-btn { height:30px; min-width:45px; padding:0 15px; border:1px solid var(--line); border-radius:999px; background:var(--panel-2); color:var(--muted); font-size:10px; font-weight:700; }
 .home-series-btn.on { color:var(--accent); background:var(--accent-soft); border-color:var(--accent); }
 .home-result-count { margin-left:auto; color:var(--muted); font-size:9px; white-space:nowrap; }

@@ -20,27 +20,9 @@
     {
       "id": "gd",
       "name": "GigaDevice",
-      "packs": []
-    },
-    {
-      "id": "nxp",
-      "name": "NXP",
-      "packs": []
-    },
-    {
-      "id": "wch",
-      "name": "WCH",
-      "packs": []
-    },
-    {
-      "id": "mm",
-      "name": "MindMotion",
-      "packs": []
-    },
-    {
-      "id": "artery",
-      "name": "Artery",
-      "packs": []
+      "packs": [],
+      "status": "unsupported",
+      "note": "暂不支持"
     }
   ]
 }

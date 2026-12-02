@@ -67,11 +67,11 @@ void MG_SDIO_Init(void)
     dma.DMA_PeripheralBaseAddr = (uint32_t)&SDIO->FIFO;
 {% if family == 'STM32F1' %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)sdio_dma_buffer;
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)sdio_dma_buffer;
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = {{ row.bufferSize or 128 }}U;
@@ -89,6 +89,7 @@ void MG_SDIO_Init(void)
     dma.DMA_Channel = DMA_Channel_{{ row.channel or 4 }};
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '    ') }}
     DMA_FlowControllerConfig({{ row.stream|replace(' ', '_') }}, DMA_FlowCtrl_Peripheral);
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
 {% endfor %}

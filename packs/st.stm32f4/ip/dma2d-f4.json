@@ -1,0 +1,138 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "dma2d-f4",
+  "kind": "dma2d",
+  "modes": [
+    {
+      "id": "Enabled",
+      "label": {
+        "zh": "启用",
+        "en": "Enabled"
+      },
+      "params": {
+        "mode": {
+          "type": "enum",
+          "values": [
+            "m2m",
+            "m2m-pfc",
+            "m2m-blend"
+          ],
+          "default": "m2m"
+        },
+        "colorMode": {
+          "type": "enum",
+          "values": [
+            "argb8888",
+            "rgb888",
+            "rgb565"
+          ],
+          "default": "argb8888"
+        },
+        "outputOffset": {
+          "type": "uint32",
+          "default": 0,
+          "min": 0,
+          "max": 65535
+        },
+        "outputAddress": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "foregroundAddress": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "backgroundAddress": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "pixels": {
+          "type": "uint32",
+          "default": 1,
+          "min": 1,
+          "max": 16383
+        },
+        "lines": {
+          "type": "uint32",
+          "default": 1,
+          "min": 1,
+          "max": 65535
+        },
+        "alpha": {
+          "type": "uint32",
+          "default": 255,
+          "min": 0,
+          "max": 255
+        },
+        "fgColorMode": {
+          "type": "enum",
+          "values": [
+            "argb8888",
+            "rgb888",
+            "rgb565"
+          ],
+          "default": "rgb565"
+        },
+        "bgColorMode": {
+          "type": "enum",
+          "values": [
+            "argb8888",
+            "rgb888",
+            "rgb565"
+          ],
+          "default": "rgb565"
+        },
+        "fgAlpha": {
+          "type": "uint32",
+          "default": 255,
+          "min": 0,
+          "max": 255
+        },
+        "bgAlpha": {
+          "type": "uint32",
+          "default": 255,
+          "min": 0,
+          "max": 255
+        },
+        "clutEnable": {
+          "type": "bool",
+          "default": false
+        },
+        "clutAddress": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "clutSize": {
+          "type": "uint32",
+          "default": 16,
+          "min": 1,
+          "max": 256
+        },
+        "bgClutEnable": {
+          "type": "bool",
+          "default": false
+        },
+        "bgClutAddress": {
+          "type": "uint32",
+          "default": 536870912,
+          "min": 0,
+          "max": 4294967295
+        },
+        "bgClutSize": {
+          "type": "uint32",
+          "default": 16,
+          "min": 1,
+          "max": 256
+        }
+      }
+    }
+  ]
+}

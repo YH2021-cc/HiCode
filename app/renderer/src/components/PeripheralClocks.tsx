@@ -1,0 +1,103 @@
+import { Fragment, useMemo, useState } from 'react';
+import type { GuiPeripheral, GuiState } from '../../../shared/types';
+
+const mhz = (hz: number) => `${(hz / 1_000_000).toFixed(hz % 1_000_000 === 0 ? 0 : 2)} MHz`;
+
+type Bus = 'AHB' | 'APB1' | 'APB2' | 'AHB1' | 'AHB2';
+interface Row {
+  name: string;
+  bus: Bus;
+  source: string;
+  divider: string;
+  hz: number;
+  gate: string;
+  state: string;
+}
+
+const isTimer = (name: string) => /^TIM\d+$/.test(name);
+
+function busOf(name: string, isF1: boolean): Bus {
+  if (/^GPIO|^DMA|^CRC|^RNG|^HASH|^CRYP|^FSMC|^ETH|^DCMI|^SDIO|^USB|^GPIO/.test(name)) {
+    if (isF1) return 'AHB';
+    if (/^GPIO|^DMA|^CRC|^RNG|^HASH|^CRYP|^FSMC/.test(name)) return 'AHB1';
+    return 'AHB2';
+  }
+  if (/^USART1$|^SPI1$|^TIM(1|8|9|10|11)$|^ADC/.test(name)) return 'APB2';
+  return 'APB1';
+}
+
+function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
+  const clock = state.clock;
+  const name = peripheral.instance;
+  if (/^RTC$/.test(name)) return { source: state.rcc.lse ? 'LSE' : 'LSI', divider: '/ 1', hz: state.rcc.lse ? 32_768 : (isF1 ? 40_000 : 32_000) };
+  if (/^IWDG$|^WWDG$/.test(name)) return { source: 'LSI', divider: '/ 1', hz: isF1 ? 40_000 : 32_000 };
+  if (/^USB/.test(name)) return { source: 'PLLQ', divider: '/ 1', hz: clock.usbHz ?? 0 };
+  if (/^ADC/.test(name)) return { source: 'PCLK2', divider: `/ ${Number(state.clockOverrides.adcDiv ?? (isF1 ? 6 : 4))}`, hz: clock.pclk2 / Number(state.clockOverrides.adcDiv ?? (isF1 ? 6 : 4)) };
+  if (/^DAC$/.test(name)) return { source: 'PCLK1', divider: '/ 1', hz: clock.pclk1 };
+  const bus = busOf(name, isF1);
+  if (bus === 'APB1') {
+    const timer = isTimer(name);
+    return { source: timer ? 'PCLK1 × 2' : 'PCLK1', divider: '/ 1', hz: timer && clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1 };
+  }
+  if (bus === 'APB2') {
+    const timer = isTimer(name);
+    return { source: timer ? 'PCLK2 × 2' : 'PCLK2', divider: '/ 1', hz: timer && clock.apb2Div > 1 ? clock.pclk2 * 2 : clock.pclk2 };
+  }
+  return { source: 'HCLK', divider: '/ 1', hz: clock.hclk };
+}
+
+function gateOf(name: string, bus: Bus): string {
+  if (bus === 'APB1') return `RCC_APB1ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
+  if (bus === 'APB2') return `RCC_APB2ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
+  if (bus === 'AHB2') return `RCC_AHB2ENR_${name.replace(/\d+$/, '')}EN`;
+  return `RCC_AHB1ENR_${name.replace(/\d+$/, '')}EN`;
+}
+
+const BUS_ORDER: Bus[] = ['AHB1', 'AHB2', 'AHB', 'APB2', 'APB1'];
+
+export default function PeripheralClocks({ state }: { state: GuiState }) {
+  const [query, setQuery] = useState('');
+  const [onlyEnabled, setOnlyEnabled] = useState(true);
+  const isF1 = state.project.family.startsWith('STM32F1');
+  const rows = useMemo(() => {
+    return state.peripherals
+      .filter((peripheral) => !onlyEnabled || peripheral.active)
+      .map((peripheral) => {
+        const bus = busOf(peripheral.instance, isF1);
+        const clock = clockOf(peripheral, state, isF1);
+        return { ...clock, name: peripheral.instance, bus, gate: gateOf(peripheral.instance, bus), state: peripheral.active ? (clock.hz > 0 ? 'OK' : '—') : 'OFF' };
+      })
+      .filter((row) => !query || `${row.name} ${row.bus} ${row.source} ${row.gate}`.toLowerCase().includes(query.toLowerCase()))
+      .sort((a, b) => BUS_ORDER.indexOf(a.bus) - BUS_ORDER.indexOf(b.bus) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }, [state.peripherals, state.clock, state.rcc.lse, state.clockOverrides.adcDiv, onlyEnabled, query, isF1]);
+
+  const groups = BUS_ORDER.map((bus) => ({ bus, rows: rows.filter((row) => row.bus === bus) })).filter((group) => group.rows.length > 0);
+
+  return (
+    <div className="clock-peripheral-page">
+      <div className="clock-peripheral-toolbar">
+        <div className="clock-peripheral-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索外设 / 总线 / 时钟源" /></div>
+        <span className="clock-peripheral-count">已开启 {rows.length} 个</span>
+        <label className="clock-peripheral-switch"><input type="checkbox" checked={onlyEnabled} onChange={(event) => setOnlyEnabled(event.target.checked)} /><i />仅显示已开启</label>
+      </div>
+      <div className="clock-peripheral-scroll">
+        <table className="clock-peripheral-table">
+          <thead><tr><th>外设</th><th>总线</th><th>时钟源</th><th>分频</th><th>频率</th><th>使能位</th><th>状态</th></tr></thead>
+          <tbody>
+            {groups.map((group) => (
+              <Fragment key={group.bus}>
+                <tr className="clock-peripheral-group" key={`g-${group.bus}`}><td colSpan={7}>{group.bus} · {group.bus === 'APB1' ? mhz(state.clock.pclk1) : group.bus === 'APB2' ? mhz(state.clock.pclk2) : mhz(state.clock.hclk)}</td></tr>
+                {group.rows.map((row) => (
+                  <tr key={row.name}>
+                    <td><b>{row.name}</b></td><td className="mono">{row.bus}</td><td>{row.source}</td><td>{row.divider}</td><td className="freq">{mhz(row.hz)}</td><td className="mono gate">{row.gate}</td><td className="ok">{row.state}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={7} className="clock-peripheral-empty">当前没有开启的外设。</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

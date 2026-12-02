@@ -5,6 +5,7 @@ const api: MgApi = {
   info: () => ipcRenderer.invoke('mg:info'),
   openDevice: (packId, deviceId) => ipcRenderer.invoke('mg:open-device', { packId, deviceId }),
   openRecent: (path) => ipcRenderer.invoke('mg:open-recent', { path }),
+  refreshState: () => ipcRenderer.invoke('mg:refresh-state'),
   takeStartupProject: () => ipcRenderer.invoke('mg:take-startup-project'),
   onOpenProject: (callback) => {
     const handler = (_event: unknown, projectPath: string) => callback(projectPath);
