@@ -3,7 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { DMA_DEFAULTS, DMA_PRIORITIES, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaSettings from './DmaSettings';
 import Dropdown from './Dropdown';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -148,18 +148,7 @@ export default function SdioPanel({
       ],
     });
   };
-  const sdioSources: NvicEntry[] = (INTERRUPT_SOURCES.SDIO ?? []).map((spec) => {
-    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
-    const legacy = peripheral.irqs.find((entry) => !entry.source && entry.irq === 'SDIO_IRQn');
-    return {
-      name: spec.label,
-      irq: 'SDIO_IRQn',
-      source: spec.source,
-      enabled: saved?.enabled ?? (spec.source === 'SDIO_IT_CMDREND' ? Boolean(legacy?.enabled) : false),
-      preempt: saved?.preempt ?? legacy?.preempt ?? 0,
-      sub: saved?.sub ?? legacy?.sub ?? 0,
-    };
-  });
+  const sdioGlobal = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter((entry) => entry.irq === 'SDIO_IRQn');
   const dmaIrqDefs = (() => {
     if (dmaRows.length === 0) return [];
     if (family?.startsWith('STM32F1')) {
@@ -176,9 +165,9 @@ export default function SdioPanel({
     {
       name: 'SDIO global interrupt',
       irq: 'SDIO_IRQn',
-      enabled: sdioSources.some((entry) => entry.enabled) || Boolean(peripheral.irqs.find((entry) => !entry.source && entry.irq === 'SDIO_IRQn')?.enabled),
-      preempt: sdioSources.find((entry) => entry.enabled)?.preempt ?? 0,
-      sub: sdioSources.find((entry) => entry.enabled)?.sub ?? 0,
+      enabled: Boolean(sdioGlobal[0]?.enabled),
+      preempt: sdioGlobal[0]?.preempt ?? 0,
+      sub: sdioGlobal[0]?.sub ?? 0,
     },
     ...dmaIrqDefs.map((def) => {
       const saved = peripheral.irqs.find((entry) => entry.irq === def.irq);
@@ -193,30 +182,10 @@ export default function SdioPanel({
   ];
   const updateNvic = (row: NvicEntry, patch: Partial<NvicEntry>) => {
     if (row.irq === 'SDIO_IRQn') {
-      const base = peripheral.irqs ?? [];
-      const next = [...base];
-      for (const source of INTERRUPT_SOURCES.SDIO ?? []) {
-        const index = next.findIndex((entry) => entry.source === source.source);
-        const value = {
-          name: source.label,
-          irq: 'SDIO_IRQn',
-          source: source.source,
-          enabled: Boolean(patch.enabled),
-          preempt: patch.preempt ?? row.preempt,
-          sub: patch.sub ?? row.sub,
-        };
-        if (index >= 0) next[index] = { ...next[index], ...value };
-        else next.push(value);
-      }
-      void onConfig(peripheral.instance, { irqs: next });
+      void onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, row.irq, patch) });
       return;
     }
-    const base = peripheral.irqs ?? [];
-    const index = base.findIndex((entry) => entry.irq === row.irq);
-    const next = [...base];
-    if (index >= 0) next[index] = { ...next[index], ...patch, name: row.name, irq: row.irq, enabled: patch.enabled ?? next[index]!.enabled, preempt: patch.preempt ?? next[index]!.preempt, sub: patch.sub ?? next[index]!.sub };
-    else next.push({ name: row.name, irq: row.irq, enabled: false, preempt: 0, sub: 0, ...patch });
-    void onConfig(peripheral.instance, { irqs: next });
+    void onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, row.irq, patch) });
   };
 
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 import { requestSpec } from '../../../shared/dma';
 
@@ -286,39 +286,10 @@ export default function UartConfig({
       : { fifo: false, burst: false };
 
   const irqRows = (() => {
-    const rows: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[] = [];
+    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
     const usartIrq = `${peripheral.instance}_IRQn`;
-    const global = peripheral.irqs.find((entry) => entry.irq === usartIrq && !entry.source);
-    const sourceKind = peripheral.instance.startsWith('USART') ? 'USART' : 'UART';
-    for (const spec of (INTERRUPT_SOURCES[sourceKind] ?? []).filter((item) => !(/^UART[45]$/.test(peripheral.instance) && item.source === 'USART_IT_CTS'))) {
-      const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
-      const legacyEnabled =
-        !peripheral.irqs.some((entry) => entry.source) &&
-        Boolean(global?.enabled) &&
-        spec.source === 'USART_IT_RXNE';
-      rows.push({
-        name: spec.label,
-        irq: usartIrq,
-        source: spec.source,
-        enabled: saved?.enabled ?? legacyEnabled,
-        preempt: saved?.preempt ?? global?.preempt ?? 0,
-        sub: saved?.sub ?? global?.sub ?? 0,
-      });
-    }
-    for (const row of peripheral.dma) {
-      const stream = row.stream;
-      if (!stream || stream === '0') continue;
-      const irq = streamIrq(stream);
-      const existing = peripheral.irqs.find((entry) => entry.irq === irq && !entry.source);
-      rows.push(
-        existing ?? {
-          name: `${streamLabel(stream)} global interrupt`,
-          irq,
-          enabled: false,
-          preempt: 0,
-          sub: 0,
-        },
-      );
+    if (!rows.some((row) => row.irq === usartIrq)) {
+      rows.unshift({ name: `${peripheral.instance} global interrupt`, irq: usartIrq, enabled: false, preempt: 0, sub: 0 });
     }
     return rows;
   })();
@@ -348,18 +319,11 @@ export default function UartConfig({
     }
   }, [peripheral.dma]);
 
-  useEffect(() => {
-    if (!active) return;
-    const missing = irqRows.some((row) => !peripheral.irqs.some((entry) => (row.source ? entry.source === row.source : entry.irq === row.irq)));
-    if (missing) onConfig(peripheral.instance, { irqs: irqRows });
-  }, [peripheral.irqs, peripheral.dma]);
-
   const updateIrq = (
     key: string,
     patch: Partial<{ enabled: boolean; preempt: number; sub: number }>,
   ) => {
-    const next = irqRows.map((row) => ((row.source ?? row.irq) === key ? { ...row, ...patch } : row));
-    onConfig(peripheral.instance, { irqs: next });
+    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
   };
 
   const updateDma = (index: number, patch: Record<string, unknown>) => {

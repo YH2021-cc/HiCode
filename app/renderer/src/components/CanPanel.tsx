@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -205,14 +205,14 @@ export default function CanPanel({
 
   const defaultIrqs: NvicEntry[] = [
     {
-      name: `${peripheral.instance} TX interrupts`,
+      name: `${peripheral.instance} TX interrupt`,
       irq: canIrqName('TX'),
       enabled: false,
       preempt: 0,
       sub: 0,
     },
     {
-      name: `${peripheral.instance} RX0 interrupts`,
+      name: `${peripheral.instance} RX0 interrupt`,
       irq: canIrqName('RX0'),
       enabled: false,
       preempt: 0,
@@ -233,27 +233,15 @@ export default function CanPanel({
       sub: 0,
     },
   ];
-  const canIrqFor = (source: string) => {
-    if (source === 'CAN_IT_TME') return canIrqName('TX');
-    if (['CAN_IT_FMP0', 'CAN_IT_FF0', 'CAN_IT_FOV0'].includes(source)) return canIrqName('RX0');
-    if (['CAN_IT_FMP1', 'CAN_IT_FF1', 'CAN_IT_FOV1'].includes(source)) return canIrqName('RX1');
-    return canIrqName('SCE');
-  };
-  const irqs: NvicEntry[] = (INTERRUPT_SOURCES.CAN ?? []).map((spec) => {
-    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
-    return {
-      name: spec.label,
-      irq: canIrqFor(spec.source),
-      source: spec.source,
-      enabled: Boolean(saved?.enabled),
-      preempt: saved?.preempt ?? 0,
-      sub: saved?.sub ?? 0,
-    };
-  });
+  const irqs = (() => {
+    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
+    for (const entry of defaultIrqs) {
+      if (!rows.some((row) => row.irq === entry.irq)) rows.push({ ...entry });
+    }
+    return rows;
+  })();
   const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) => ((entry.source ?? entry.irq) === irq ? { ...entry, ...patch } : entry)),
-    });
+    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, irq, patch) });
   };
   const prescaler = Math.max(1, Number(params.prescaler) || 1);
   const bs1 = Math.max(1, Number(params.bs1) || 1);

@@ -46,7 +46,15 @@ function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean): Omi
   return { source: 'HCLK', divider: '/ 1', hz: clock.hclk };
 }
 
-function gateOf(name: string, bus: Bus): string {
+function gateOf(name: string, bus: Bus, isF1: boolean): string {
+  const suffix = name.match(/\d+$/)?.[0] ?? '';
+  const base = name.replace(/\d+$/, '');
+  if (isF1) {
+    if (name.startsWith('GPIO')) return `RCC_APB2ENR_IOP${name.slice(-1)}EN`;
+    if (bus === 'AHB') return `RCC_AHBENR_${base}${suffix}EN`;
+    if (bus === 'APB2') return `RCC_APB2ENR_${base}${suffix}EN`;
+    return `RCC_APB1ENR_${base}${suffix}EN`;
+  }
   if (bus === 'APB1') return `RCC_APB1ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
   if (bus === 'APB2') return `RCC_APB2ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
   if (bus === 'AHB2') return `RCC_AHB2ENR_${name.replace(/\d+$/, '')}EN`;
@@ -65,7 +73,7 @@ export default function PeripheralClocks({ state }: { state: GuiState }) {
       .map((peripheral) => {
         const bus = busOf(peripheral.instance, isF1);
         const clock = clockOf(peripheral, state, isF1);
-        return { ...clock, name: peripheral.instance, bus, gate: gateOf(peripheral.instance, bus), state: peripheral.active ? (clock.hz > 0 ? 'OK' : '—') : 'OFF' };
+        return { ...clock, name: peripheral.instance, bus, gate: gateOf(peripheral.instance, bus, isF1), state: peripheral.active ? (clock.hz > 0 ? 'OK' : '—') : 'OFF' };
       })
       .filter((row) => !query || `${row.name} ${row.bus} ${row.source} ${row.gate}`.toLowerCase().includes(query.toLowerCase()))
       .sort((a, b) => BUS_ORDER.indexOf(a.bus) - BUS_ORDER.indexOf(b.bus) || a.name.localeCompare(b.name, undefined, { numeric: true }));

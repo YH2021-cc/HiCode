@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Dropdown from './Dropdown';
 import type { NvicEntry } from '../../../shared/types';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { INTERRUPT_SOURCES, groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 
 interface Props {
   config?: { mode?: string; params?: Record<string, unknown> };
@@ -295,6 +295,8 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
     };
   });
 
+  const displayRtcIrqs = groupGlobalIrqs(rtcIrqs, 'RTC');
+
   const setRtcIrq = (source: string, patch: Partial<NvicEntry>) => {
     void onConfig?.('RTC', {
       irqs: rtcIrqs.map((row) => (row.source === source ? { ...row, ...patch } : row)),
@@ -312,15 +314,15 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
   };
 
   const updateRtcRow = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
-    void onConfig?.('RTC', {
-      irqs: rtcIrqs.map((row) => (row.source === irq.source ? { ...row, ...patch } : row)),
-    });
-    if (irq.source === 'RTC_IT_ALR' || irq.source === 'RTC_IT_ALRA') {
+    void onConfig?.('RTC', { irqs: updateGlobalIrq(irqs, irq.irq, patch) });
+    if (/alarm/i.test(irq.name)) {
       if (patch.enabled !== undefined) setValue('alarmAInterrupt', patch.enabled);
       if (patch.preempt !== undefined) setValue('alarmPreempt', patch.preempt);
       if (patch.sub !== undefined) setValue('alarmSub', patch.sub);
-    } else if (irq.source === 'RTC_IT_ALRB' && patch.enabled !== undefined) {
-      setValue('alarmBInterrupt', patch.enabled);
+    } else if (/wakeup/i.test(irq.name) && patch.enabled !== undefined) {
+      setValue('wakeupInterrupt', patch.enabled);
+    } else if (/timestamp/i.test(irq.name) && patch.enabled !== undefined) {
+      setValue('timestampInterrupt', patch.enabled);
     }
   };
 
@@ -653,7 +655,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
         <span>Preemption</span>
         <span>Sub</span>
       </div>
-      {rtcIrqs.map((irq) => (
+      {displayRtcIrqs.map((irq) => (
         <div className="nvic-row" key={irq.source ?? irq.irq}>
           <span>{irq.name}</span>
           <input type="checkbox" checked={irq.enabled} disabled={!enabled} onChange={(event) => updateRtcRow(irq, { enabled: event.target.checked })} />

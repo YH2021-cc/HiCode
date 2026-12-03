@@ -3,7 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import { requestSpec } from '../../../shared/dma';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -195,28 +195,16 @@ export default function I2cPanel({
     });
   };
 
-  const sourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES['I2C'] ?? []).map((spec) => {
-    const irq = 'I2C' === 'I2C'
-      ? spec.source === 'I2C_IT_ERR'
-        ? `${peripheral.instance}_ER_IRQn`
-        : `${peripheral.instance}_EV_IRQn`
-      : `${peripheral.instance}_IRQn`;
-    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
-    const legacy = peripheral.irqs.find((entry) => entry.irq === irq && !entry.source);
-    return {
-      name: spec.label,
-      irq,
-      source: spec.source,
-      enabled: saved?.enabled ?? (spec.source === 'I2C_IT_EVT' ? Boolean(legacy?.enabled) : false),
-      preempt: saved?.preempt ?? legacy?.preempt ?? 0,
-      sub: saved?.sub ?? legacy?.sub ?? 0,
-    };
-  });
-  const irqs = sourceIrqs.length > 0 ? sourceIrqs : peripheral.irqs;
+  const irqs = (() => {
+    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
+    for (const [suffix, name] of [['EV', 'event'], ['ER', 'error']] as const) {
+      const irq = `${peripheral.instance}_${suffix}_IRQn`;
+      if (!rows.some((row) => row.irq === irq)) rows.push({ name: `${peripheral.instance} ${name} interrupt`, irq, enabled: false, preempt: 0, sub: 0 });
+    }
+    return rows;
+  })();
   const updateIrq = (key: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) => ((entry.source ?? entry.irq) === key ? { ...entry, ...patch } : entry)),
-    });
+    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
   };
 
   return (

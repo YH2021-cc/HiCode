@@ -255,6 +255,7 @@ async function appInfo(): Promise<AppInfo> {
   const devices: DeviceSummary[] = [];
   const installedIds = new Set<string>();
 
+  const supportedStPacks = new Set(['st.stm32f1', 'st.stm32f4']);
   for (const dir of installedDirs) {
     const manifest = JSON.parse(await readFile(path.join(dir, 'pack.json'), 'utf8')) as {
       id: string;

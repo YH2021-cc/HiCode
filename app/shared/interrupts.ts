@@ -1,3 +1,5 @@
+import type { NvicEntry } from './types';
+
 export interface IrqSourceSpec {
   source: string;
   label: string;
@@ -111,3 +113,68 @@ export const INTERRUPT_SOURCES: Record<string, IrqSourceSpec[]> = {
   SDIO,
   TIM,
 };
+
+
+/** CubeMX-style display name: one row per hardware IRQ vector, never per peripheral flag. */
+export function globalIrqName(instance: string, irq: string): string {
+  if (/_EV_IRQn$/.test(irq)) return `${instance} event interrupt`;
+  if (/_ER_IRQn$/.test(irq)) return `${instance} error interrupt`;
+  if (/CAN\d*_TX_IRQn$|CAN\d*_TX_IRQn$/.test(irq) || /USB_HP_CAN\d*_TX_IRQn$/.test(irq)) return `${instance} TX interrupt`;
+  if (/CAN\d*_RX0_IRQn$|USB_LP_CAN\d*_RX0_IRQn$/.test(irq)) return `${instance} RX0 interrupt`;
+  if (/CAN\d*_RX1_IRQn$/.test(irq)) return `${instance} RX1 interrupt`;
+  if (/CAN\d*_SCE_IRQn$/.test(irq)) return `${instance} SCE interrupt`;
+  if (/RTCAlarm_IRQn$|RTC_Alarm_IRQn$/.test(irq)) return `${instance} alarm interrupt`;
+  if (/RTC_WKUP_IRQn$/.test(irq)) return `${instance} wakeup interrupt`;
+  if (/TAMP_STAMP_IRQn$/.test(irq)) return `${instance} tamper and timestamp interrupt`;
+  if (/^TIM[18]_.*BRK/.test(irq)) return `${instance} break interrupt`;
+  if (/^TIM[18]_.*UP/.test(irq)) return `${instance} update interrupt`;
+  if (/^TIM[18]_.*TRG_COM/.test(irq)) return `${instance} trigger and commutation interrupt`;
+  if (/^TIM[18]_CC_IRQn$/.test(irq)) return `${instance} capture compare interrupt`;
+  if (/^DMA2_Channel[45](_5)?_IRQn$/.test(irq)) return 'DMA2 Channel4 and Channel5 global interrupt';
+  if (/^DMA\d+_(Stream|Channel)\d+_IRQn$/.test(irq)) return `${irq.replace('_IRQn', '')} global interrupt`;
+  return `${instance} global interrupt`;
+}
+
+/**
+ * Collapse old source-level rows (RXNE/TXE/EVT/...) into one CubeMX-style row per IRQ vector.
+ * Source metadata is intentionally kept out of the returned UI rows.
+ */
+export function groupGlobalIrqs(entries: NvicEntry[], instance: string): NvicEntry[] {
+  const groups = new Map<string, NvicEntry>();
+  for (const entry of entries) {
+    if (!entry.irq) continue;
+    const existing = groups.get(entry.irq);
+    const next: NvicEntry = {
+      ...entry,
+      name: globalIrqName(instance, entry.irq),
+      source: undefined,
+    };
+    if (!existing) {
+      groups.set(entry.irq, next);
+      continue;
+    }
+    const wasEnabled = existing.enabled;
+    existing.enabled = wasEnabled || next.enabled;
+    if (next.enabled && !wasEnabled) {
+      existing.preempt = next.preempt;
+      existing.sub = next.sub;
+    } else if (next.enabled) {
+      existing.preempt = Math.min(existing.preempt, next.preempt);
+      existing.sub = Math.min(existing.sub, next.sub);
+    }
+  }
+  return [...groups.values()];
+}
+
+/** Apply a UI edit to every hidden source row belonging to one IRQ vector. */
+export function updateGlobalIrq(
+  entries: NvicEntry[],
+  irq: string,
+  patch: Partial<NvicEntry>,
+): NvicEntry[] {
+  const matched = entries.some((entry) => entry.irq === irq);
+  if (!matched) {
+    return [...entries, { name: globalIrqName(irq.replace(/_IRQn$/, ''), irq), irq, enabled: false, preempt: 0, sub: 0, ...patch }];
+  }
+  return entries.map((entry) => (entry.irq === irq ? { ...entry, ...patch } : entry));
+}

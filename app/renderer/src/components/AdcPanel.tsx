@@ -4,7 +4,7 @@ import { ADC_CHANNEL_PINS } from '../../../shared/adc';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import { requestSpec } from '../../../shared/dma';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
+import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface AdcChannel {
@@ -422,24 +422,16 @@ export default function AdcPanel({
         ? 'ADC1_IRQn'
         : 'ADC1_2_IRQn'
     : 'ADC_IRQn';
-  const legacyAdc = peripheral.irqs.find((entry) => entry.irq === adcIrq && !entry.source);
-  const adcSourceIrqs: NvicEntry[] = (INTERRUPT_SOURCES[family?.startsWith('STM32F1') ? 'ADC' : 'ADC_F4'] ?? []).map((spec) => {
-    const saved = peripheral.irqs.find((entry) => entry.source === spec.source);
-    return {
-      name: spec.label,
-      irq: adcIrq,
-      source: spec.source,
-      enabled: saved?.enabled ?? (spec.source === 'ADC_IT_EOC' ? Boolean(legacyAdc?.enabled) : false),
-      preempt: saved?.preempt ?? legacyAdc?.preempt ?? 0,
-      sub: saved?.sub ?? legacyAdc?.sub ?? 0,
-    };
-  });
-  const dmaIrqs = peripheral.irqs.filter((entry) => entry.irq.startsWith('DMA'));
-  const irqs: NvicEntry[] = [...adcSourceIrqs, ...dmaIrqs];
+  const irqs = (() => {
+    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
+    if (!rows.some((row) => row.irq === adcIrq)) {
+      rows.unshift({ name: `${peripheral.instance} global interrupt`, irq: adcIrq, enabled: false, preempt: 0, sub: 0 });
+    }
+    return rows;
+  })();
 
   const updateIrq = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
-    const next = irqs.map((entry) => ((entry.source ?? entry.irq) === (irq.source ?? irq.irq) ? { ...entry, ...patch } : entry));
-    onConfig(peripheral.instance, { irqs: next });
+    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, irq.irq, patch) });
   };
 
   return (

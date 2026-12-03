@@ -109,7 +109,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
       const signal = `DCMI_${suffix}`;
       if (pins.some((pin) => pin.signal === signal)) continue;
       const preferredName = preferred[signal];
-      const candidate = pins.find((pin) => pin.name === preferredName && (pin.candidates ?? []).includes(signal))
+      const candidate = pins.find((pin) => pin.name === preferredName && (pin.candidates ?? []).includes(signal) && (!pin.signal || pin.signal === signal))
         ?? pins.find((pin) => (pin.candidates ?? []).includes(signal) && !pin.signal);
       if (candidate) entries.push({ pin: candidate.name, signal });
     }

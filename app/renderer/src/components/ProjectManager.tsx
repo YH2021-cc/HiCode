@@ -136,7 +136,7 @@ function TreeView({
               <span className="ps-name">{node.name}</span>
               {node.badge && <span className={`ps-badge ${node.badge}`}>{BADGE_LABEL[node.badge]}</span>}
             </div>
-            {node.type === 'folder' && open && node.children.length > 0 && (
+            {node.type === 'folder' && open && (
               <div className="ps-children">
                 <TreeView nodes={node.children} expanded={expanded} toggle={toggle} selected={selected} onSelect={onSelect} />
               </div>
@@ -159,6 +159,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [previewError, setPreviewError] = useState('');
   const [previewNonce, setPreviewNonce] = useState(0);
   const [selectedFile, setSelectedFile] = useState('Core/Src/main.c');
+  const [structureMode, setStructureMode] = useState<'legacy' | 'current'>('current');
 
   useEffect(() => {
     setName(state.project.name);
@@ -201,6 +202,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     ? 'reference'
     : state.project.sdkCopyAll ? 'all' : 'necessary';
   const flags = state.project.codegenFlags;
+  const hasMiddleware = Boolean(state.project.middlewareConfig.freertos.enabled || state.project.middlewareConfig.lvgl.enabled);
 
   const previewPaths = useMemo(() => {
     const familyName = family === 'F1' ? 'STM32F10x' : 'STM32F4xx';
@@ -208,6 +210,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     const sourcePaths = previewFiles !== null ? previewFiles : state.files.map((file) => file.path);
     const rawFiles = sourcePaths
       .map((file) => file.replaceAll('\\', '/'))
+      .filter((path) => structureMode === 'current' || !/^(App|BSP)\//.test(path))
+      .filter((path) => structureMode === 'current' || !/^Middlewares\//.test(path) || (hasMiddleware && (state.project.middlewareConfig.freertos.enabled ? /^Middlewares\/FreeRTOS\//.test(path) : state.project.middlewareConfig.lvgl.enabled ? /^Middlewares\/LVGL\//.test(path) : false)))
       .filter((path) => toolchainView === 'mdk'
         ? !/^(cmake\/|CMakeLists\.txt$|.+\.ld$|build\/.+\.(elf|bin|map)$)/.test(path)
         : !/^(Project\.uv(projx|optx)$|build\/.+\.(axf|hex)$)/.test(path));
@@ -241,6 +245,11 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     }
     const startup = files.find((file) => /startup_.*\.s$/.test(file)) ?? (family === 'F1' ? 'Core/Startup/startup_stm32f10x_md.s' : 'Core/Startup/startup_stm32f40_41xxx.s');
     canonical.push(startup);
+    if (structureMode === 'current') {
+      canonical.push('App/', 'BSP/', 'Middlewares/');
+    } else if (hasMiddleware) {
+      canonical.push('Middlewares/');
+    }
     if (state.project.middlewareConfig.freertos.enabled) {
       canonical.push('Middlewares/FreeRTOS/', 'Middlewares/FreeRTOS/README.md');
     }
@@ -248,7 +257,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
       canonical.push('Middlewares/LVGL/', 'Middlewares/LVGL/lvgl.h');
     }
     return [...files, ...canonical.filter((path) => !has(path.replace(/\/$/, '')))];
-  }, [previewFiles, state.files, state.project.deviceName, toolchainView, family, state.project.middlewareConfig]);
+  }, [previewFiles, state.files, state.project.deviceName, toolchainView, family, state.project.middlewareConfig, structureMode, hasMiddleware]);
 
   const tree = useMemo(() => buildTree(previewPaths), [previewPaths]);
 
@@ -302,7 +311,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
           </button>
           <button className={section === 'structure' ? 'on' : ''} onClick={() => setSection('structure')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7h6v5H3zM15 3h6v5h-6zM15 16h6v5h-6z"/><path d="M9 9.5h3v9h3"/></svg>
-            <b>3</b> 文件预览
+            <b>3</b> 工程结构
           </button>
         </nav>
         <div className="pm-side-foot">代码生成设置会同时影响<br/>CMake 与 Keil MDK 工程。</div>
@@ -398,8 +407,20 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
 
         {section === 'structure' && (
           <section className="panel-card">
+            <h2>工程结构预览</h2>
+            <p className="hint">选择结构 1 或结构 2，预览目录与构建系统接入方式。此页面只读，不会写入文件。</p>
+            <div className="pm-structure-modes">
+              <button className={structureMode === 'legacy' ? 'on' : ''} onClick={() => setStructureMode('legacy')}>
+                <span className="pm-structure-radio" />
+                <span><b>结构 1 · 旧版</b><small>Middlewares 仅在开启库时生成，不使用 User 目录</small></span>
+              </button>
+              <button className={structureMode === 'current' ? 'on' : ''} onClick={() => setStructureMode('current')}>
+                <span className="pm-structure-radio" />
+                <span><b>结构 2 · 当前</b><small>App / BSP / Middlewares 始终生成，可为空目录</small></span>
+              </button>
+            </div>
             <div className="pm-structure-head">
-              <span className="pm-toolchain-label">{toolchainView === 'cmake' ? 'CMake + GCC' : 'MDK-ARM · ARMCC'}</span>
+              <span className="pm-toolchain-label">{toolchainView === 'cmake' ? 'CMake + GCC' : 'MDK-ARM · ARMCC'} · {structureMode === 'legacy' ? '结构 1' : '结构 2'}</span>
               <div className="pm-structure-tools">
                 <button className="btn" onClick={expandAll}>全部展开</button>
                 <button className="btn" onClick={collapseAll}>全部折叠</button>
@@ -418,7 +439,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
               <span><i className="s" />SDK / 库文件</span>
               <span><i className="u" />用户代码保护区</span>
             </div>
-            <p className="hint">该结构为最终生成结果预览，CMake 与 Keil MDK 共用 Core / Drivers 目录，仅工程文件与启动文件位置不同。</p>
+            <p className="hint">结构 1：Middlewares 仅在启用 FreeRTOS / LVGL 时生成，并直接使用 Middlewares/FreeRTOS、Middlewares/LVGL；结构 2：App / BSP / Middlewares 始终生成，即使为空目录。CMake 与 Keil MDK 共用 Core / Drivers。</p>
           </section>
         )}
       </div>

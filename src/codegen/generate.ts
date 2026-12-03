@@ -1246,7 +1246,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
         ),
         needsOc: Array.from({ length: channels }, (_, i) => i + 1)
           .filter((channel) => params[`ch${channel}Mode`] !== 'disable')
-          .some((channel) => ['output', 'pwm'].includes(String(params[`ch${channel}Mode`]))),
+          .some((channel) => ['output', 'pwm', 'pwm1', 'pwm2', 'compare'].includes(String(params[`ch${channel}Mode`]))),
         advanced: number === 1 || number === 8 || number === 15 || number === 16 || number === 17,
         pins,
         params,
@@ -1317,7 +1317,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
             })
           : [],
         prescaler: Number(params.prescaler ?? 0),
-        period: Number(params.counterPeriod ?? 0),
+        period: Number(params.counterPeriod ?? params.period ?? 0),
         clockDivision: String(params.clockDivision ?? '1'),
         counterMode: String(params.counterMode ?? 'up'),
       };
@@ -2399,6 +2399,33 @@ function addCubeUserSections(file: GeneratedFile): GeneratedFile {
   return { ...file, content: lines.join('\n') };
 }
 
+function expandGlobalIrqSources(r: ResolvedProject): void {
+  const add = (cfg: { irqs?: { irq: string; source?: string; enabled: boolean; name: string; preempt: number; sub: number }[] }, irq: string, sources: string[]) => {
+    if (!cfg.irqs) return;
+    const row = cfg.irqs.find((item) => item.irq === irq && item.enabled && !item.source);
+    if (!row) return;
+    for (const source of sources) {
+      if (!cfg.irqs.some((item) => item.irq === irq && item.source === source)) {
+        cfg.irqs.push({ name: source, irq, source, enabled: true, preempt: row.preempt, sub: row.sub });
+      }
+    }
+  };
+  for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
+    for (const row of cfg.irqs ?? []) {
+      if (!row.enabled || row.source) continue;
+      const irq = String(row.irq);
+      if (/^(USART|UART)\d+$/.test(instance)) add(cfg, irq, ['USART_IT_RXNE']);
+      else if (/^SPI\d+$/.test(instance)) add(cfg, irq, ['SPI_I2S_IT_RXNE']);
+      else if (/^I2C\d+$/.test(instance)) add(cfg, irq, irq.includes('_ER_') ? ['I2C_IT_ERR'] : ['I2C_IT_EVT', 'I2C_IT_BUF']);
+      else if (/^ADC\d+$/.test(instance)) add(cfg, irq, ['ADC_IT_EOC']);
+      else if (instance === 'DAC') add(cfg, irq, ['DAC_IT_DMAUDR']);
+      else if (/^CAN\d*$/.test(instance)) add(cfg, irq, irq.includes('_TX_') ? ['CAN_IT_TME'] : irq.includes('_RX0_') ? ['CAN_IT_FMP0'] : irq.includes('_RX1_') ? ['CAN_IT_FMP1'] : ['CAN_IT_ERR']);
+      else if (instance === 'SDIO') add(cfg, irq, ['SDIO_IT_CMDREND', 'SDIO_IT_DATAEND']);
+      else if (/^TIM\d+$/.test(instance)) add(cfg, irq, irq.includes('_UP') ? ['TIM_IT_Update'] : irq.includes('_BRK') ? ['TIM_IT_Break'] : irq.includes('_TRG_COM') ? ['TIM_IT_Trigger', 'TIM_IT_COM'] : irq.includes('_CC_') ? ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'] : ['TIM_IT_Update']);
+    }
+  }
+}
+
 export function renderProject(r: ResolvedProject): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   if (!adapter) {
@@ -2406,6 +2433,7 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
       `未找到 ${r.device.vendor} / ${r.file.device.pack} 的代码生成后端；请安装对应 Vendor Adapter。`,
     );
   }
+  expandGlobalIrqSources(r);
   const backend = getCodegenBackend(adapter.codegenBackend);
   if (backend) return backend.render(r);
   const model = buildModel(r);
