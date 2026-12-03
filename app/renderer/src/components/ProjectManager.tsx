@@ -41,7 +41,7 @@ function projectLocation(file: string, name: string): string {
 function badgeFor(path: string): Badge {
   if (/^(Drivers\/|startup_)/.test(path)) return 'sdk';
   if (/^Core\/(Inc|Src)\/(main\.(c|h))$/.test(path)) return 'user';
-  if (/^(cmake\/|CMakeLists\.txt|.+\.ld$|Project\.uvprojx|Project\.uvoptx)/.test(path)) return 'cfg';
+  if (/^(cmake\/|CMakeLists\.txt|.+\.ld$|MDK-ARM\/|Project\.uvprojx|Project\.uvoptx)/.test(path)) return 'cfg';
   return 'gen';
 }
 
@@ -242,7 +242,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     if (toolchainView === 'cmake') {
       canonical.push('Core/Startup/', 'cmake/arm-none-eabi.cmake', 'CMakeLists.txt', `${state.project.deviceName}_FLASH.ld`, 'build/');
     } else {
-      canonical.push('Project.uvprojx', 'Project.uvoptx', 'build/');
+      canonical.push('MDK-ARM/', 'MDK-ARM/Project.uvprojx', 'MDK-ARM/Project.uvoptx', 'build/');
     }
     const startup = files.find((file) => /startup_.*\.s$/.test(file)) ?? (family === 'F1' ? 'Core/Startup/startup_stm32f10x_md.s' : 'Core/Startup/startup_stm32f40_41xxx.s');
     canonical.push(startup);

@@ -62,7 +62,7 @@ describe('工程解析与代码生成', () => {
     const resolved = await resolveProjectFile(projectFile);
     resolved.file.toolchain.id = 'mdk';
     const files = renderProject(resolved);
-    expect(files.some((file) => file.path === 'Project.uvprojx')).toBe(true);
+    expect(files.some((file) => file.path === 'MDK-ARM/Project.uvprojx')).toBe(true);
     expect(files.some((file) => file.path === 'CMakeLists.txt')).toBe(false);
     expect(files.some((file) => file.path.startsWith('cmake/'))).toBe(false);
   });

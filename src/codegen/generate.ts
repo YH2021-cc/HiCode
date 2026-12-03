@@ -1888,7 +1888,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
       model.splSources.map((source) => `${spl}\\src\\${source}`),
     ),
     ...middlewareGroups,
-  ].join('\n');
+  ].join('\n').replaceAll('.\\', '..\\');
   const includePath = [
     '.\\Core\\Inc',
     `${cmsis}\\Include`,
@@ -1896,7 +1896,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     `${spl}\\inc`,
     ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
     ...(model.middleware.lvgl ? ['.\\Middlewares\\LVGL'] : []),
-  ].join(';');
+  ].join(';').replaceAll('.\\', '..\\');
   const ram = `0x${(model.linker.ramK * 1024).toString(16).toUpperCase()}`;
   const flash = `0x${(model.linker.flashK * 1024).toString(16).toUpperCase()}`;
   return base
@@ -1908,8 +1908,8 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     )
     .replace(/<FlashDriverDll>[\s\S]*?<\/FlashDriverDll>/, '<FlashDriverDll></FlashDriverDll>')
     .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${model.projectName}</OutputName>`)
-    .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>.\\build\\</OutputDirectory>')
-    .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>.\\build\\</ListingPath>')
+    .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>..\\build\\</OutputDirectory>')
+    .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>..\\build\\</ListingPath>')
     .replace(/<CreateHexFile>[\s\S]*?<\/CreateHexFile>/, '<CreateHexFile>1</CreateHexFile>')
     .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>${includePath}</IncludePath>`)
     .replace(
@@ -2538,7 +2538,7 @@ void MG_DelayMs(uint32_t ms)
 
   if (model.toolchain === 'mdk') {
     files.push({
-      path: 'Project.uvprojx',
+      path: 'MDK-ARM/Project.uvprojx',
       ownership: 'managed',
       content: buildMdkProject(model, r.templatesRoot),
     });

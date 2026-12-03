@@ -3086,7 +3086,7 @@ app.whenReady().then(async () => {
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
       await saveProject();
-      const projectList = files.find((file) => file.path === 'CMakeLists.txt')?.content ?? files.find((file) => file.path === 'Project.uvprojx')?.content ?? '';
+      const projectList = files.find((file) => file.path === 'CMakeLists.txt')?.content ?? files.find((file) => file.path === 'MDK-ARM/Project.uvprojx')?.content ?? '';
       const neededSources = new Set(
         [...projectList.matchAll(/(?:stm32f10x|stm32f4xx)_[a-z0-9_]+\.c|misc\.c/g)].map((match) => match[0]),
       );

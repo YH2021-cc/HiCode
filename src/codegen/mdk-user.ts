@@ -36,21 +36,21 @@ function dirsContainingHeaders(root: string, base: string): string[] {
   return result;
 }
 
-function xmlFile(path: string): string {
+function xmlFile(path: string, prefix: string): string {
   const name = path.split('\\').pop() ?? path;
   const type = /\.(s|S)$/.test(name) ? 2 : 1;
-  return `            <File>\n              <FileName>${name}</FileName>\n              <FileType>${type}</FileType>\n              <FilePath>.\\${path}</FilePath>\n            </File>`;
+  return `            <File>\n              <FileName>${name}</FileName>\n              <FileType>${type}</FileType>\n              <FilePath>${prefix}${path}</FilePath>\n            </File>`;
 }
 
-function group(name: string, files: string[]): string {
-  return `        <Group>\n          <GroupName>${name}</GroupName>\n          <Files>\n${files.map(xmlFile).join('\n')}\n          </Files>\n        </Group>`;
+function group(name: string, files: string[], prefix: string): string {
+  return `        <Group>\n          <GroupName>${name}</GroupName>\n          <Files>\n${files.map((file) => xmlFile(file, prefix)).join('\n')}\n          </Files>\n        </Group>`;
 }
 
 /**
  * Inject user-owned App/BSP files and LVGL middleware into a generated Keil project.
  * Keil does not support source globbing, so this must run at generation time.
  */
-export function augmentMdkUserSources(xml: string, projectRoot: string, includeUserDirs = true): string {
+export function augmentMdkUserSources(xml: string, projectRoot: string, includeUserDirs = true, prefix = '.\\'): string {
   const appFiles: string[] = [];
   if (includeUserDirs) walk(projectRoot, join(projectRoot, 'App'), appFiles);
   const bspFiles: string[] = [];
@@ -59,9 +59,9 @@ export function augmentMdkUserSources(xml: string, projectRoot: string, includeU
   walk(projectRoot, join(projectRoot, 'Middlewares', 'LVGL', 'src'), lvglFiles);
 
   const groups: string[] = [];
-  if (appFiles.length > 0) groups.push(group('App', appFiles));
-  if (bspFiles.length > 0) groups.push(group('BSP', bspFiles));
-  if (lvglFiles.length > 0) groups.push(group('LVGL', lvglFiles));
+  if (appFiles.length > 0) groups.push(group('App', appFiles, prefix));
+  if (bspFiles.length > 0) groups.push(group('BSP', bspFiles, prefix));
+  if (lvglFiles.length > 0) groups.push(group('LVGL', lvglFiles, prefix));
   let result = xml;
   if (groups.length > 0 && result.includes('</Groups>')) {
     result = result.replace('</Groups>', `${groups.join('\n')}\n      </Groups>`);
@@ -77,7 +77,7 @@ export function augmentMdkUserSources(xml: string, projectRoot: string, includeU
     result = result.replace(/<IncludePath>([\s\S]*?)<\/IncludePath>/g, (_match, current: string) => {
       const values = current.split(';').filter(Boolean);
       for (const dir of includeDirs) {
-        const entry = `.\\${dir}`;
+        const entry = `${prefix}${dir}`;
         if (!values.includes(entry)) values.push(entry);
       }
       return `<IncludePath>${values.join(';')}</IncludePath>`;
