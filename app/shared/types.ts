@@ -184,6 +184,7 @@ export interface GuiState {
     sdkCopyAll: boolean;
     rtosMode: 'none' | 'freertos' | 'cmsis-rtos-v2';
     middlewareConfig: MiddlewareConfig;
+    structure: 'legacy' | 'current';
     codegenFlags: {
       peripheralPair: boolean;
       backupGenerated: boolean;
@@ -405,6 +406,7 @@ export interface ProjectPatch {
   sdkCopyAll?: boolean;
   rtosMode?: 'none' | 'freertos' | 'cmsis-rtos-v2';
   middleware?: Partial<MiddlewareConfig>;
+  structure?: 'legacy' | 'current';
   codegenFlags?: {
     peripheralPair?: boolean;
     backupGenerated?: boolean;

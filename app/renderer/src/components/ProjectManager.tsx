@@ -159,7 +159,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [previewError, setPreviewError] = useState('');
   const [previewNonce, setPreviewNonce] = useState(0);
   const [selectedFile, setSelectedFile] = useState('Core/Src/main.c');
-  const [structureMode, setStructureMode] = useState<'legacy' | 'current'>('current');
+  const structureMode = state.project.structure ?? 'current';
+  const setStructureMode = (mode: 'legacy' | 'current') => { void onUpdate({ structure: mode }); };
 
   useEffect(() => {
     setName(state.project.name);

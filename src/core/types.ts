@@ -295,6 +295,7 @@ export interface ProjectFile {
     backupGenerated?: boolean;
     keepUserCode?: boolean;
     deleteUnused?: boolean;
+    structure?: 'legacy' | 'current';
   };
 }
 

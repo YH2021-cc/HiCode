@@ -43,6 +43,7 @@ export interface WriteOptions {
   keepUser?: boolean;
   backupAll?: boolean;
   deleteUnused?: boolean;
+  emptyDirs?: string[];
 }
 
 const MGCODE_REGION = /\/\* mgcode:user:begin ([\w.\- ]+) \*\/([\s\S]*?)\/\* mgcode:user:end \1 \*\//g;
@@ -375,6 +376,10 @@ export async function writeFiles(
 
     manifest.files[rel] = { owner: file.ownership, hash: sha256(content) };
     statuses.push({ path: rel, status, kind: 'app' });
+  }
+
+  if (!opts.check) {
+    for (const dir of opts.emptyDirs ?? []) await mkdir(join(root, dir), { recursive: true });
   }
 
   for (const item of opts.vendor ?? []) {

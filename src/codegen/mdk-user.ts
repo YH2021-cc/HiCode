@@ -50,11 +50,11 @@ function group(name: string, files: string[]): string {
  * Inject user-owned App/BSP files and LVGL middleware into a generated Keil project.
  * Keil does not support source globbing, so this must run at generation time.
  */
-export function augmentMdkUserSources(xml: string, projectRoot: string): string {
+export function augmentMdkUserSources(xml: string, projectRoot: string, includeUserDirs = true): string {
   const appFiles: string[] = [];
-  walk(projectRoot, join(projectRoot, 'App'), appFiles);
+  if (includeUserDirs) walk(projectRoot, join(projectRoot, 'App'), appFiles);
   const bspFiles: string[] = [];
-  walk(projectRoot, join(projectRoot, 'BSP'), bspFiles);
+  if (includeUserDirs) walk(projectRoot, join(projectRoot, 'BSP'), bspFiles);
   const lvglFiles: string[] = [];
   walk(projectRoot, join(projectRoot, 'Middlewares', 'LVGL', 'src'), lvglFiles);
 
@@ -68,9 +68,9 @@ export function augmentMdkUserSources(xml: string, projectRoot: string): string 
   }
 
   const includeDirs = [
-    ...(existsSync(join(projectRoot, 'App', 'Inc')) ? ['App\\Inc'] : []),
-    ...dirsContainingHeaders(projectRoot, join(projectRoot, 'App')),
-    ...(existsSync(join(projectRoot, 'BSP', 'Inc')) ? ['BSP\\Inc'] : []),
+    ...(includeUserDirs ? ['App\\Inc'] : []),
+    ...(includeUserDirs ? dirsContainingHeaders(projectRoot, join(projectRoot, 'App')) : []),
+    ...(includeUserDirs ? ['BSP\\Inc'] : []),
     ...(existsSync(join(projectRoot, 'Middlewares', 'LVGL')) ? ['Middlewares\\LVGL', 'Middlewares\\LVGL\\src'] : []),
   ];
   if (includeDirs.length > 0) {

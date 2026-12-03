@@ -1107,6 +1107,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
           memKB: project.middleware?.lvgl?.memKB ?? 48,
         },
       },
+      structure: project.codegen?.structure ?? 'current',
       codegenFlags: {
         peripheralPair: project.codegen?.peripheralPair ?? true,
         backupGenerated: project.codegen?.backupGenerated ?? false,
@@ -2784,6 +2785,9 @@ app.whenReady().then(async () => {
         lvgl: nextLvgl,
         rtos: nextFree.enabled ? 'cmsis-rtos-v2' : 'none',
       };
+    }
+    if (patch.structure) {
+      project.codegen = { ...project.codegen, structure: patch.structure };
     }
     if (patch.codegenFlags) {
       project.codegen = { ...project.codegen, ...patch.codegenFlags };

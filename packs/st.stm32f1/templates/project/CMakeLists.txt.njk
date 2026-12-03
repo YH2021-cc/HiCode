@@ -96,6 +96,7 @@ add_executable(${PROJECT_NAME}
 {% if eth %}    ${ETH_SOURCES}
 {% endif %})
 
+{% if structure != 'legacy' %}
 # 用户扩展目录：App 与 BSP 自动发现
 file(GLOB_RECURSE MG_APP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/App/*.c"
@@ -116,6 +117,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${MG_APP_INCLUDE_DIRS}
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP/Inc"
 )
+{% endif %}
 
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
 set_source_files_properties(${MGCODE_SDK_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")

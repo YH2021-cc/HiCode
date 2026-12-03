@@ -342,6 +342,7 @@ export interface CodegenModel {
   usb?: { instance: string; params: Record<string, unknown> };
   eth?: { params: Record<string, unknown> };
   family: string;
+  structure: 'legacy' | 'current';
   startupFile: string;
   deviceDefine: string;
   coreSources: string[];
@@ -1699,6 +1700,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     hasTimerDma: timers.some((timer) => timer.dma.length > 0),
     hasTimerDac: timers.some((timer) => Boolean(timer.clearDacUnderrun)),
     family: r.device.family,
+    structure: r.file.codegen?.structure ?? 'current',
     startupFile,
     deviceDefine,
     coreSources,
