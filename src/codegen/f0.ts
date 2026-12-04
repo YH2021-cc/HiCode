@@ -314,6 +314,7 @@ ${spi.lines}
     SPI_InitStructure.SPI_CRCPolynomial = 7;
     SPI_Init(${instance}, &SPI_InitStructure);
     SPI_Cmd(${instance}, ENABLE);
+${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    SPI_I2S_DMACmd(' + instance + ', SPI_I2S_DMAReq_Tx | SPI_I2S_DMAReq_Rx, ENABLE);\n' : ''}
 }
 `;
       add(`mg_spi_${instance}`, source, `mg_spi_${instance}.h`, `MG_${instance}_Init`);
@@ -348,24 +349,65 @@ ${lines}
     I2C_InitStructure.I2C_Timing = 0x00201D2B;
     I2C_Init(${instance}, &I2C_InitStructure);
     I2C_Cmd(${instance}, ENABLE);
+${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    I2C_DMACmd(' + instance + ', I2C_DMAReq_Tx | I2C_DMAReq_Rx, ENABLE);\n' : ''}
 }
 `;
       add(`mg_i2c_${instance}`, source, `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^TIM\d+$/.test(instance)) {
       const p = cfg.params ?? {};
+      const pins = pinsOf(r, instance);
+      const apb = /^TIM(1|15|16|17)$/.test(instance) ? 'APB2' : 'APB1';
+      const gpio = pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
+    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${/^TIM1$/.test(instance) ? 2 : 1});`).join('\n');
+      const mode = String(p.ch1Mode ?? 'disable');
+      const encoder = String(p.encoderMode ?? 'disable');
+      const channelCode = mode === 'input'
+        ? `    TIM_ICInitTypeDef ic;
+    TIM_ICStructInit(&ic);
+    ic.TIM_Channel = TIM_Channel_1;
+    ic.TIM_ICPolarity = TIM_ICPolarity_Rising;
+    ic.TIM_ICSelection = TIM_ICSelection_DirectTI;
+    ic.TIM_ICPrescaler = TIM_ICPSC_DIV1;
+    ic.TIM_ICFilter = ${Number(p.ch1InputFilter ?? 0)}U;
+    TIM_ICInit(${instance}, &ic);`
+        : mode !== 'disable'
+          ? `    TIM_OCInitTypeDef oc;
+    TIM_OCStructInit(&oc);
+    oc.TIM_OCMode = ${String(p.ch1Compare ?? '') === 'pwm2' || mode === 'pwm2' ? 'TIM_OCMode_PWM2' : 'TIM_OCMode_PWM1'};
+    oc.TIM_OutputState = TIM_OutputState_Enable;
+    oc.TIM_Pulse = ${Number(p.ch1Pulse ?? 0)}U;
+    oc.TIM_OCPolarity = TIM_OCPolarity_High;
+    TIM_OC1Init(${instance}, &oc);
+    TIM_OC1PreloadConfig(${instance}, TIM_OCPreload_Enable);`
+          : '';
+      const encoderCode = encoder !== 'disable'
+        ? `    TIM_EncoderInterfaceConfig(${instance}, ${encoder === 'ti1' ? 'TIM_EncoderMode_TI1' : encoder === 'ti2' ? 'TIM_EncoderMode_TI2' : 'TIM_EncoderMode_TI12'}, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);`
+        : '';
       const source = `#include "stm32f0xx.h"
 #include "mg_tim.h"
 
 void MG_${instance}_Init(void)
 {
+    GPIO_InitTypeDef GPIO_InitStructure;
     TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_${instance}, ENABLE);
+${[...new Set(pins.map((pin) => pin.port))].map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
+    RCC_${apb}PeriphClockCmd(RCC_${apb}Periph_${instance}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio}
     TIM_TimeBaseStructInit(&TIM_TimeBaseStructure);
     TIM_TimeBaseStructure.TIM_Prescaler = ${Number(p.prescaler ?? 0)}U;
     TIM_TimeBaseStructure.TIM_Period = ${Number(p.period ?? p.counterPeriod ?? 0)}U;
     TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
     TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;
     TIM_TimeBaseInit(${instance}, &TIM_TimeBaseStructure);
+    TIM_ARRPreloadConfig(${instance}, ENABLE);
+${channelCode}
+${encoderCode}
     TIM_Cmd(${instance}, ENABLE);
 }
 `;

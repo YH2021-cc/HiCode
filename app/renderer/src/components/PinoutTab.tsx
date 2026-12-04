@@ -670,7 +670,7 @@ export default function PinoutTab({
           pins={state.pins}
           deviceName={state.project.deviceName}
           packageName={state.project.packageName}
-          coreLabel={state.project.family.startsWith('STM32F4') ? 'CORTEX-M4' : state.project.family.startsWith('STM32F1') ? 'CORTEX-M3' : 'CORTEX-M'}
+          coreLabel={state.project.family.startsWith('STM32F4') ? 'CORTEX-M4' : state.project.family.startsWith('STM32F1') ? 'CORTEX-M3' : state.project.family.startsWith('STM32F0') ? 'CORTEX-M0' : 'CORTEX-M'}
           clockHz={state.clock.sysclk}
           selected={pinName}
           related={selectedPeripheral?.pins ?? (selection?.id === 'Debug' ? state.pins.filter((p) => /^SYS_(JT|NJTRST)/.test(p.signal ?? '')).map((p) => p.name) : [])}
