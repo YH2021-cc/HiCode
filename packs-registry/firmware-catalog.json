@@ -8,9 +8,9 @@
           "id": "st.spl.f0",
           "family": "F0",
           "name": "STM32F0 Standard Peripheral Library",
-          "version": "1.5.1",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB",
+          "version": "1.6.0",
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32048.html",
+          "size": "ST 官方",
           "unsupported": true
         },
         {
@@ -18,25 +18,25 @@
           "family": "F1",
           "name": "STM32F1 Standard Peripheral Library",
           "version": "3.6.1",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB"
-        },
-        {
-          "id": "st.spl.f2",
-          "family": "F2",
-          "name": "STM32F2 Standard Peripheral Library",
-          "version": "1.1.0",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB",
-          "unsupported": true
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32054.html",
+          "size": "ST 官方"
         },
         {
           "id": "st.spl.f3",
           "family": "F3",
-          "name": "STM32F3 Standard Peripheral Library",
-          "version": "1.2.0",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB",
+          "name": "STM32F3 Standard Peripheral Library (1.1.0)",
+          "version": "1.1.0",
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32115.html",
+          "size": "ST 官方",
+          "unsupported": true
+        },
+        {
+          "id": "st.spl.f3-1.3",
+          "family": "F3",
+          "name": "STM32F3 Standard Peripheral Library (1.3.0)",
+          "version": "1.3.0",
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32108.html",
+          "size": "ST 官方",
           "unsupported": true
         },
         {
@@ -44,16 +44,16 @@
           "family": "F4",
           "name": "STM32F4 Standard Peripheral Library",
           "version": "1.9.0",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB"
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32065.html",
+          "size": "ST 官方"
         },
         {
           "id": "st.spl.l1",
           "family": "L1",
           "name": "STM32L1 Standard Peripheral Library",
-          "version": "1.3.0",
-          "url": "https://codeload.github.com/philpem/STM32_SPL/zip/refs/heads/master",
-          "size": "6.7 MB",
+          "version": "1.4.0",
+          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32077.html",
+          "size": "ST 官方",
           "unsupported": true
         }
       ]
