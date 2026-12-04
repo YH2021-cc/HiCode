@@ -1,0 +1,59 @@
+﻿import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { repoRoot } from '../src/core/paths.js';
+import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
+import { renderProject } from '../src/codegen/generate.js';
+
+const dir = join(repoRoot, 'packs', 'st.stm32f0', 'devices');
+const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+const cases = [
+  { name: 'USART1', mode: 'Asynchronous', signals: ['USART1_TX', 'USART1_RX'], file: 'Core/Src/mg_uart.c' },
+  { name: 'SPI1', mode: 'Enabled', signals: ['SPI1_SCK', 'SPI1_MISO', 'SPI1_MOSI'], file: 'Core/Src/mg_spi_SPI1.c' },
+  { name: 'I2C1', mode: 'Enabled', signals: ['I2C1_SCL', 'I2C1_SDA'], file: 'Core/Src/mg_i2c_I2C1.c' },
+  { name: 'TIM3', mode: 'Enabled', signals: ['TIM3_CH1'], file: 'Core/Src/mg_tim_TIM3.c' },
+  { name: 'ADC1', mode: 'Enabled', signals: ['ADC1_IN1'], file: 'Core/Src/mg_adc_ADC1.c' },
+  { name: 'DAC', mode: 'Enabled', signals: ['DAC_OUT1'], file: 'Core/Src/mg_dac.c' },
+];
+
+describe('STM32F0 全型号外设矩阵', () => {
+  it('每个型号按实际可用外设生成对应文件', async () => {
+    const base = await loadProjectFile(baseFile);
+    const failures: string[] = [];
+    const devices = readdirSync(dir).filter((name) => name.endsWith('.json'));
+    for (const file of devices) {
+      const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as any;
+      const pkg = device.packages[0];
+      for (const test of cases) {
+        const instances = device.peripherals?.map((item: any) => item.instance) ?? [];
+        if (!instances.includes(test.name)) continue;
+        const pins: Record<string, { signal: string }> = {};
+        for (const signal of test.signals) {
+          const pin = pkg.pins.find((candidate: any) => candidate.mux?.some((mux: any) => mux.signal === signal));
+          if (pin) pins[pin.name] = { signal };
+        }
+        if (Object.keys(pins).length !== test.signals.length) {
+          failures.push(`${file} ${test.name}: missing pin ${test.signals.join('/')}`);
+          continue;
+        }
+        const project = structuredClone(base);
+        project.device = { id: `st.stm32f0/${file.replace(/\.json$/, '')}`, package: pkg.name, pack: 'st.stm32f0@0.1.0' };
+        project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
+        project.pins = pins;
+        project.peripherals = { [test.name]: { mode: test.mode, params: {} } };
+        project.sdk = { adapter: 'st-spl-f0', path: '../../packages/st.spl.f0', mode: 'copy' };
+        project.toolchain = { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' };
+        try {
+          const resolved = await resolveProject(project);
+          const errors = resolved.diagnostics.filter((item) => item.severity === 'error');
+          if (errors.length) { failures.push(`${file} ${test.name}: ${errors.map((item) => item.code).join(',')}`); continue; }
+          const generated = renderProject(resolved);
+          if (!generated.some((item) => item.path === test.file)) failures.push(`${file} ${test.name}: missing ${test.file}`);
+        } catch (error) {
+          failures.push(`${file} ${test.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  }, 180_000);
+});
