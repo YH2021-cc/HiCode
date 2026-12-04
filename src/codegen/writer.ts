@@ -423,7 +423,9 @@ export async function writeFiles(
   }
 
   if (!opts.check) {
+    const keep = new Set(files.map((file) => file.path.replaceAll('\\', '/')));
     for (const rel of ['Core/Src/mg_clock.c', 'Core/Inc/mg_clock.h', 'Core/Src/mg_nvic.c', 'Core/Inc/mg_nvic.h', 'Core/Src/mg_dma.c', 'Core/Inc/mg_dma.h']) {
+      if (keep.has(rel)) continue;
       await rm(join(root, rel), { force: true }).catch(() => undefined);
       delete manifest.files[rel];
     }

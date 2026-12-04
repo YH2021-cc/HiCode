@@ -220,7 +220,6 @@ SECTIONS
   .data : { _sdata = .; *(.data*) _edata = .; } > RAM AT > FLASH
   .bss : { _sbss = .; *(.bss*) *(COMMON) _ebss = .; } > RAM
   ._user_heap_stack : { . = ALIGN(8); PROVIDE(end = .); PROVIDE(_end = .); . = . + _Min_Heap_Size; . = . + _Min_Stack_Size; . = ALIGN(8); } > RAM
-  /DISCARD/ : { libc.a(*) libm.a(*) libgcc.a(*) }
 }
 `;
 }
@@ -241,22 +240,31 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
   const base = join(r.templatesRoot, 'project/mdk.base.uvprojx');
   if (!existsSync(base)) throw new GenerateError('F0 MDK 模板不存在');
   let xml = readFileSync(base, 'utf8');
+  const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
+  const spl = existsSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src'))
+    ? readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src')).filter((name) => name.endsWith('.c')).map((name) => `..\\Drivers\\STM32F0xx_StdPeriph_Driver\\src\\${name}`)
+    : [];
   const files = [
     '..\\Core\\Src\\main.c',
     '..\\Core\\Src\\mg_system_config.c',
     ...(gpio ? ['..\\Core\\Src\\mg_gpio.c'] : []),
     ...(uarts ? ['..\\Core\\Src\\mg_uart.c'] : []),
     ...extraSources.map((path) => `..\\${path.replaceAll('/', '\\')}`),
+    '..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Source\\Templates\\system_stm32f0xx.c',
     '..\\startup_stm32f0xx.s',
+    ...spl,
   ];
   const groups = `<Groups>
         <Group><GroupName>Core</GroupName><Files>${files.map((path) => `<File><FileName>${path.split('\\\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>
       </Groups>`;
   xml = xml.replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
+    .replace(/<PackID>[\s\S]*?<\/PackID>/, '<PackID>Keil.STM32F0xx_DFP.1.0.1</PackID>')
     .replace(/<Cpu>[\s\S]*?<\/Cpu>/, `<Cpu>IRAM(0x20000000,${Math.round(r.device.memory.ram / 1024)}) IROM(0x08000000,${Math.round(r.device.memory.flash / 1024)}) CPUTYPE("Cortex-M0") CLOCK(8000000) ELITTLE</Cpu>`)
     .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${r.file.name || 'stm32f0_project'}</OutputName>`)
     .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>..\\build\\</OutputDirectory>')
     .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>..\\build\\</ListingPath>')
+    .replace(/<FlashDriverDll>[\s\S]*?<\/FlashDriverDll>/, '<FlashDriverDll></FlashDriverDll>')
+    .replace(/<RegisterFile>[\s\S]*?<\/RegisterFile>/, '<RegisterFile>..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Include\\stm32f0xx.h</RegisterFile>')
     .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, '<IncludePath>..\\Core\\Inc;..\\Drivers\\CMSIS\\Include;..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Include;..\\Drivers\\STM32F0xx_StdPeriph_Driver\\inc</IncludePath>')
     .replace(/<Groups>[\s\S]*?<\/Groups>/, groups);
   return xml;
