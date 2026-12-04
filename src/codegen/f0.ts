@@ -168,6 +168,7 @@ function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
   const startup = r.file.toolchain.id === 'mdk' ? 'startup_stm32f0xx.s' : 'startup_stm32f0xx.s';
   return `cmake_minimum_required(VERSION 3.22)
+include(\${CMAKE_CURRENT_SOURCE_DIR}/cmake/arm-none-eabi.cmake)
 project(${r.file.name || 'stm32f0_project'} C ASM)
 set(CMAKE_C_STANDARD 11)
 set(SPL "${sdk}/Libraries/STM32F0xx_StdPeriph_Driver")
@@ -189,6 +190,49 @@ target_include_directories(\${PROJECT_NAME} PRIVATE
 target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F0XX HSE_VALUE=${r.clock.inputHz}UL)
 target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3)
 target_link_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -T\${CMAKE_CURRENT_SOURCE_DIR}/${r.file.name || 'stm32f0'}_FLASH.ld -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections)
+`;
+}
+
+function renderLinker(r: ResolvedProject): string {
+  const flash = Math.round(r.device.memory.flash / 1024);
+  const ram = Math.round(r.device.memory.ram / 1024);
+  const stackTop = (0x20000000 + r.device.memory.ram).toString(16).toUpperCase();
+  return `/* MGCODE generated STM32F0 linker script */
+ENTRY(Reset_Handler)
+MEMORY
+{
+  FLASH (rx) : ORIGIN = 0x08000000, LENGTH = ${flash}K
+  RAM (rwx)  : ORIGIN = 0x20000000, LENGTH = ${ram}K
+}
+_estack = 0x${stackTop};
+_Min_Heap_Size = 0x200;
+_Min_Stack_Size = 0x400;
+SECTIONS
+{
+  .isr_vector : { KEEP(*(.isr_vector)) } > FLASH
+  .text : { *(.text*) *(.rodata*) } > FLASH
+  .ARM.extab : { *(.ARM.extab* .gnu.linkonce.armextab.*) } > FLASH
+  .ARM : { __exidx_start = .; *(.ARM.exidx*) __exidx_end = .; } > FLASH
+  .preinit_array : { PROVIDE_HIDDEN(__preinit_array_start = .); KEEP(*(.preinit_array*)) PROVIDE_HIDDEN(__preinit_array_end = .); } > FLASH
+  .init_array : { PROVIDE_HIDDEN(__init_array_start = .); KEEP(*(.init_array*)) PROVIDE_HIDDEN(__init_array_end = .); } > FLASH
+  .fini_array : { PROVIDE_HIDDEN(__fini_array_start = .); KEEP(*(.fini_array*)) PROVIDE_HIDDEN(__fini_array_end = .); } > FLASH
+  .data : { _sdata = .; *(.data*) _edata = .; } > RAM AT > FLASH
+  .bss : { _sbss = .; *(.bss*) *(COMMON) _ebss = .; } > RAM
+  ._user_heap_stack : { . = ALIGN(8); PROVIDE(end = .); PROVIDE(_end = .); . = . + _Min_Heap_Size; . = . + _Min_Stack_Size; . = ALIGN(8); } > RAM
+  /DISCARD/ : { libc.a(*) libm.a(*) libgcc.a(*) }
+}
+`;
+}
+
+function renderToolchain(): string {
+  return `set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(CMAKE_C_COMPILER arm-none-eabi-gcc)
+set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
+set(CMAKE_OBJCOPY arm-none-eabi-objcopy)
+set(CMAKE_SIZE arm-none-eabi-size)
+set(CMAKE_EXECUTABLE_SUFFIX ".elf")
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 `;
 }
 
@@ -534,6 +578,7 @@ void MG_CRC_Init(void)
 }
 
 export function renderF0(r: ResolvedProject): GeneratedFile[] {
+  const linkerName = `${r.file.name || 'stm32f0'}_FLASH.ld`;
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
   if (r.uarts.length > 1) throw new GenerateError('F0 当前只支持一个 UART 实例');
@@ -556,6 +601,8 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: '#include "stm32f0xx.h"\nvoid NMI_Handler(void) {}\nvoid HardFault_Handler(void) { while (1) {} }\nvoid SVC_Handler(void) {}\nvoid PendSV_Handler(void) {}\nvoid SysTick_Handler(void) {}\n' },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path)) },
+    { path: linkerName, ownership: 'generated', content: renderLinker(r) },
+    { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },
   ];
   if (gpio.length > 0) {
