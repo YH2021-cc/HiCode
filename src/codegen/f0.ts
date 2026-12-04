@@ -38,7 +38,7 @@ function renderMain(r: ResolvedProject, calls: string[], includes: string[]): st
 #include "stm32f0xx.h"
 #include "main.h"
 #include "mg_system_config.h"
-${includes.map((name) => `#include "${name}"\n`).join('')}
+${includes.map((name) => `#include "${name}"\n`).join('')}${calls.includes('MG_NVIC_Init') ? 'void MG_NVIC_Init(void);\n' : ''}
 int main(void)
 {
     MG_System_Init();
@@ -578,16 +578,66 @@ void MG_CRC_Init(void)
   return { files, calls, includes };
 }
 
+function f0Irqs(r: ResolvedProject): string[] {
+  const irqs = new Set<string>();
+  for (const cfg of Object.values(r.file.peripherals ?? {})) {
+    for (const entry of cfg.irqs ?? []) {
+      if (entry.enabled && !entry.irq.startsWith('DMA')) irqs.add(String(entry.irq));
+    }
+  }
+  for (const pin of r.pins) {
+    if (!pin.extiMode || pin.extiLine === undefined) continue;
+    const line = Number(pin.extiLine);
+    if (line <= 1) irqs.add('EXTI0_1_IRQn');
+    else if (line <= 3) irqs.add('EXTI2_3_IRQn');
+    else irqs.add('EXTI4_15_IRQn');
+  }
+  return [...irqs];
+}
+
+function renderNvic(irqs: string[]): string {
+  if (irqs.length === 0) return '#include "stm32f0xx.h"\n#include "mg_nvic.h"\nvoid MG_NVIC_Init(void) { }\n';
+  const body = irqs.map((irq) => `    nvic.NVIC_IRQChannel = ${irq};
+    nvic.NVIC_IRQChannelPriority = 1;
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);`).join('\n');
+  return `#include "stm32f0xx.h"
+#include "mg_nvic.h"
+void MG_NVIC_Init(void)
+{
+    NVIC_InitTypeDef nvic;
+${body}
+}
+`;
+}
+
+function renderInterrupts(irqs: string[]): string {
+  const handlers = irqs.map((irq) => `void ${irq.replace(/_IRQn$/, '_IRQHandler')}(void)
+{
+}
+`).join('\n');
+  return `#include "stm32f0xx.h"
+
+void NMI_Handler(void) {}
+void HardFault_Handler(void) { while (1) {} }
+void SVC_Handler(void) {}
+void PendSV_Handler(void) {}
+void SysTick_Handler(void) {}
+${handlers}`;
+}
+
 export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const linkerName = `${r.file.name || 'stm32f0'}_FLASH.ld`;
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
   if (r.uarts.length > 1) throw new GenerateError('F0 当前只支持一个 UART 实例');
   const peripheral = f0Peripherals(r);
+  const irqs = f0Irqs(r);
   const calls = [
     ...(gpio.length > 0 ? ['MG_GPIO_Init'] : []),
     ...(uarts ? ['MG_UART1_Init'] : []),
     ...peripheral.calls,
+    'MG_NVIC_Init',
   ];
   const includes = [
     ...(gpio.length > 0 ? ['mg_gpio.h'] : []),
@@ -600,7 +650,9 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: '#include "stm32f0xx.h"\nvoid NMI_Handler(void) {}\nvoid HardFault_Handler(void) { while (1) {} }\nvoid SVC_Handler(void) {}\nvoid PendSV_Handler(void) {}\nvoid SysTick_Handler(void) {}\n' },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs) },
+    { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
+    { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path)) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
