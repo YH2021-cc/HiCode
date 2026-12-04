@@ -192,7 +192,7 @@ target_link_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -T\${CMAKE_
 `;
 }
 
-function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean): string {
+function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSources: string[] = []): string {
   const base = join(r.templatesRoot, 'project/mdk.base.uvprojx');
   if (!existsSync(base)) throw new GenerateError('F0 MDK 模板不存在');
   let xml = readFileSync(base, 'utf8');
@@ -201,6 +201,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean): string {
     '..\\Core\\Src\\mg_system_config.c',
     ...(gpio ? ['..\\Core\\Src\\mg_gpio.c'] : []),
     ...(uarts ? ['..\\Core\\Src\\mg_uart.c'] : []),
+    ...extraSources.map((path) => `..\\${path.replaceAll('/', '\\')}`),
     '..\\startup_stm32f0xx.s',
   ];
   const groups = `<Groups>
@@ -377,7 +378,7 @@ void MG_DAC_Init(void)
     const match = String(row.stream ?? '').match(/DMA1[ _]Channel(\d+)/);
     const channel = Number(match?.[1] ?? 1);
     const source = `#include "stm32f0xx.h"
-#include "stm32f0xx_dma.h"
+#include "stm32f0xx_dma.h"\n#include "stm32f0xx_exti.h"\n#include "stm32f0xx_syscfg.h"\n#include "stm32f0xx_pwr.h"\n#include "stm32f0xx_rtc.h"\n#include "stm32f0xx_iwdg.h"\n#include "stm32f0xx_wwdg.h"\n#include "stm32f0xx_crc.h"
 #include "mg_dma.h"
 static uint8_t MG_DMA_BUFFER[64];
 void MG_DMA_Init(void)
@@ -402,6 +403,91 @@ void MG_DMA_Init(void)
 }
 `;
     add('mg_dma', source, 'mg_dma.h', 'MG_DMA_Init');
+  }
+  const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
+  if (extiPins.length > 0) {
+    const lines = extiPins.map((pin) => {
+      const line = Number(pin.extiLine ?? pin.index);
+      const trigger = pin.extiEdge === 'falling' ? 'EXTI_Trigger_Falling' : pin.extiEdge === 'both' ? 'EXTI_Trigger_Rising_Falling' : 'EXTI_Trigger_Rising';
+      return `    SYSCFG_EXTILineConfig(EXTI_PortSourceGPIO${pin.port}, EXTI_PinSource${pin.index});
+    EXTI_InitStructure.EXTI_Line = EXTI_Line${line};
+    EXTI_InitStructure.EXTI_Mode = EXTI_Mode_Interrupt;
+    EXTI_InitStructure.EXTI_Trigger = ${trigger};
+    EXTI_InitStructure.EXTI_LineCmd = ENABLE;
+    EXTI_Init(&EXTI_InitStructure);`;
+    }).join('\n');
+    const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_syscfg.h"
+#include "stm32f0xx_exti.h"
+#include "mg_exti.h"
+void MG_EXTI_Init(void)
+{
+    EXTI_InitTypeDef EXTI_InitStructure;
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    EXTI_StructInit(&EXTI_InitStructure);
+${lines}
+}
+`;
+    add('mg_exti', source, 'mg_exti.h', 'MG_EXTI_Init');
+  }
+  const rtc = r.file.peripherals?.RTC;
+  if (rtc?.mode) {
+    const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_pwr.h"
+#include "stm32f0xx_rtc.h"
+#include "mg_rtc.h"
+void MG_RTC_Init(void)
+{
+    RTC_InitTypeDef RTC_InitStructure;
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
+    PWR_BackupAccessCmd(ENABLE);
+    RTC_StructInit(&RTC_InitStructure);
+    RTC_Init(&RTC_InitStructure);
+    RTC_WriteProtectionCmd(DISABLE);
+}
+`;
+    add('mg_rtc', source, 'mg_rtc.h', 'MG_RTC_Init');
+  }
+  const iwdg = r.file.peripherals?.IWDG;
+  if (iwdg?.mode) {
+    add('mg_iwdg', `#include "stm32f0xx.h"
+#include "stm32f0xx_iwdg.h"
+#include "mg_iwdg.h"
+void MG_IWDG_Init(void)
+{
+    IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
+    IWDG_SetPrescaler(IWDG_Prescaler_64);
+    IWDG_SetReload(4095);
+    IWDG_ReloadCounter();
+    IWDG_Enable();
+}
+`, 'mg_iwdg.h', 'MG_IWDG_Init');
+  }
+  const wwdg = r.file.peripherals?.WWDG;
+  if (wwdg?.mode) {
+    add('mg_wwdg', `#include "stm32f0xx.h"
+#include "stm32f0xx_wwdg.h"
+#include "mg_wwdg.h"
+void MG_WWDG_Init(void)
+{
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
+    WWDG_SetPrescaler(WWDG_Prescaler_8);
+    WWDG_SetWindowValue(80);
+    WWDG_Enable(127);
+}
+`, 'mg_wwdg.h', 'MG_WWDG_Init');
+  }
+  const crc = r.file.peripherals?.CRC;
+  if (crc?.mode) {
+    add('mg_crc', `#include "stm32f0xx.h"
+#include "stm32f0xx_crc.h"
+#include "mg_crc.h"
+void MG_CRC_Init(void)
+{
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
+    CRC_ResetDR();
+}
+`, 'mg_crc.h', 'MG_CRC_Init');
   }
   return { files, calls, includes };
 }
@@ -428,7 +514,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: '#include "stm32f0xx.h"\nvoid NMI_Handler(void) {}\nvoid HardFault_Handler(void) { while (1) {} }\nvoid SVC_Handler(void) {}\nvoid PendSV_Handler(void) {}\nvoid SysTick_Handler(void) {}\n' },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path)) },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },
   ];
   if (gpio.length > 0) {
