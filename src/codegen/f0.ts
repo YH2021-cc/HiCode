@@ -33,16 +33,16 @@ function gpioPins(r: ResolvedProject) {
   return r.pins.filter((pin) => /^GPIO_(Output|Input|Analog)$/.test(pin.signal));
 }
 
-function renderMain(r: ResolvedProject, uarts: boolean, gpio: boolean, gpioInit: boolean): string {
+function renderMain(r: ResolvedProject, calls: string[], includes: string[]): string {
   return `/* MGCODE generated STM32F0 application */
 #include "stm32f0xx.h"
 #include "main.h"
 #include "mg_system_config.h"
-${gpioInit ? '#include "mg_gpio.h"\n' : ''}${uarts ? '#include "mg_uart.h"\n' : ''}
+${includes.map((name) => `#include "${name}"\n`).join('')}
 int main(void)
 {
     MG_System_Init();
-${gpioInit ? '    MG_GPIO_Init();\n' : ''}${uarts ? '    MG_UART1_Init();\n' : ''}
+${calls.map((name) => `    ${name}();\n`).join('')}
     while (1)
     {
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
@@ -172,17 +172,13 @@ project(${r.file.name || 'stm32f0_project'} C ASM)
 set(CMAKE_C_STANDARD 11)
 set(SPL "${sdk}/Libraries/STM32F0xx_StdPeriph_Driver")
 set(CMSIS "${sdk}/Libraries/CMSIS")
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c")
+file(GLOB SPL_SOURCES CONFIGURE_DEPENDS "\${SPL}/src/*.c")
 add_executable(\${PROJECT_NAME}
-    Core/Src/main.c
-    Core/Src/stm32f0xx_it.c
-    Core/Src/mg_system_config.c
-${gpio ? '    Core/Src/mg_gpio.c\n' : ''}${uarts ? '    Core/Src/mg_uart.c\n' : ''}    \${CMSIS}/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c
+    \${CORE_SOURCES}
+    \${CMSIS}/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c
     ${startup}
-    \${SPL}/src/stm32f0xx_rcc.c
-    \${SPL}/src/stm32f0xx_gpio.c
-    \${SPL}/src/stm32f0xx_usart.c
-    \${SPL}/src/stm32f0xx_misc.c
-    \${SPL}/src/stm32f0xx_flash.c
+    \${SPL_SOURCES}
 )
 target_include_directories(\${PROJECT_NAME} PRIVATE
     Core/Inc
@@ -220,18 +216,217 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean): string {
   return xml;
 }
 
+function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: string[]; includes: string[] } {
+  const files: GeneratedFile[] = [];
+  const calls: string[] = [];
+  const includes: string[] = [];
+  const add = (name: string, source: string, header: string, call: string) => {
+    files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\nvoid ${call}(void);\n#endif\n` });
+    files.push({ path: `Core/Src/${name}.c`, ownership: 'generated', content: source.replace(/#include "mg_[^"]+\.h"/, `#include "${header}"`) });
+    includes.push(header);
+    calls.push(call);
+  };
+  const gpioLines = (pins: ReturnType<typeof pinsOf>, mode: string) => {
+    const ports = [...new Set(pins.map((pin) => pin.port))];
+    return {
+      clocks: ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n'),
+      lines: pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+    GPIO_InitStructure.GPIO_Mode = ${mode};
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`).join('\n'),
+    };
+  };
+  for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
+    if (!cfg.mode || /^USART|^UART|^GPIO$/.test(instance)) continue;
+    if (/^SPI\d+$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const spi = gpioLines(pins, 'GPIO_Mode_AF');
+      const bus = instance === 'SPI1' ? 'APB2' : 'APB1';
+      const p = cfg.params ?? {};
+      const source = `#include "stm32f0xx.h"
+#include "mg_spi.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    SPI_InitTypeDef SPI_InitStructure;
+${spi.clocks}
+    RCC_${bus}PeriphClockCmd(RCC_${bus}Periph_${instance}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${spi.lines}
+    SPI_StructInit(&SPI_InitStructure);
+    SPI_InitStructure.SPI_Direction = SPI_Direction_2Lines_FullDuplex;
+    SPI_InitStructure.SPI_Mode = SPI_Mode_Master;
+    SPI_InitStructure.SPI_DataSize = SPI_DataSize_8b;
+    SPI_InitStructure.SPI_CPOL = SPI_CPOL_Low;
+    SPI_InitStructure.SPI_CPHA = SPI_CPHA_1Edge;
+    SPI_InitStructure.SPI_NSS = SPI_NSS_Soft;
+    SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_8;
+    SPI_InitStructure.SPI_FirstBit = SPI_FirstBit_MSB;
+    SPI_InitStructure.SPI_CRCPolynomial = 7;
+    SPI_Init(${instance}, &SPI_InitStructure);
+    SPI_Cmd(${instance}, ENABLE);
+}
+`;
+      add(`mg_spi_${instance}`, source, `mg_spi_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^I2C\d+$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const ports = [...new Set(pins.map((pin) => pin.port))];
+      const lines = pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_OD;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
+    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_1);`).join('\n');
+      const source = `#include "stm32f0xx.h"
+#include "mg_i2c.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    I2C_InitTypeDef I2C_InitStructure;
+${ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_${instance}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${lines}
+    I2C_StructInit(&I2C_InitStructure);
+    I2C_InitStructure.I2C_Mode = I2C_Mode_I2C;
+    I2C_InitStructure.I2C_AnalogFilter = I2C_AnalogFilter_Enable;
+    I2C_InitStructure.I2C_DigitalFilter = 0;
+    I2C_InitStructure.I2C_OwnAddress1 = 0;
+    I2C_InitStructure.I2C_Ack = I2C_Ack_Enable;
+    I2C_InitStructure.I2C_AcknowledgedAddress = I2C_AcknowledgedAddress_7bit;
+    I2C_InitStructure.I2C_Timing = 0x00201D2B;
+    I2C_Init(${instance}, &I2C_InitStructure);
+    I2C_Cmd(${instance}, ENABLE);
+}
+`;
+      add(`mg_i2c_${instance}`, source, `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^TIM\d+$/.test(instance)) {
+      const p = cfg.params ?? {};
+      const source = `#include "stm32f0xx.h"
+#include "mg_tim.h"
+
+void MG_${instance}_Init(void)
+{
+    TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_${instance}, ENABLE);
+    TIM_TimeBaseStructInit(&TIM_TimeBaseStructure);
+    TIM_TimeBaseStructure.TIM_Prescaler = ${Number(p.prescaler ?? 0)}U;
+    TIM_TimeBaseStructure.TIM_Period = ${Number(p.period ?? p.counterPeriod ?? 0)}U;
+    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
+    TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;
+    TIM_TimeBaseInit(${instance}, &TIM_TimeBaseStructure);
+    TIM_Cmd(${instance}, ENABLE);
+}
+`;
+      add(`mg_tim_${instance}`, source, `mg_tim_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^ADC\d+$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const source = `#include "stm32f0xx.h"
+#include "mg_adc.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    ADC_InitTypeDef ADC_InitStructure;
+${[...new Set(pins.map((pin) => pin.port))].map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_${instance}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AN;
+    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`).join('\n')}
+    ADC_StructInit(&ADC_InitStructure);
+    ADC_InitStructure.ADC_Resolution = ADC_Resolution_12b;
+    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;
+    ADC_InitStructure.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_None;
+    ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;
+    ADC_InitStructure.ADC_ScanDirection = ADC_ScanDirection_Upward;
+    ADC_Init(${instance}, &ADC_InitStructure);
+    ADC_Cmd(${instance}, ENABLE);
+}
+`;
+      add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+    } else if (instance === 'DAC') {
+      const source = `#include "stm32f0xx.h"
+#include "mg_dac.h"
+
+void MG_DAC_Init(void)
+{
+    DAC_InitTypeDef DAC_InitStructure;
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
+    DAC_StructInit(&DAC_InitStructure);
+    DAC_InitStructure.DAC_Trigger = DAC_Trigger_None;
+    DAC_InitStructure.DAC_WaveGeneration = DAC_WaveGeneration_None;
+    DAC_InitStructure.DAC_LFSRUnmask_TriangleAmplitude = DAC_LFSRUnmask_Bit0;
+    DAC_InitStructure.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
+    DAC_Init(DAC_Channel_1, &DAC_InitStructure);
+    DAC_Cmd(DAC_Channel_1, ENABLE);
+}
+`;
+      add('mg_dac', source, 'mg_dac.h', 'MG_DAC_Init');
+    }
+  }
+  const dmaRows = Object.values(r.file.peripherals ?? {}).flatMap((cfg) => Array.isArray(cfg.dma) ? cfg.dma : []);
+  if (dmaRows.length > 0) {
+    const row = dmaRows[0] as unknown as Record<string, unknown>;
+    const match = String(row.stream ?? '').match(/DMA1[ _]Channel(\d+)/);
+    const channel = Number(match?.[1] ?? 1);
+    const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_dma.h"
+#include "mg_dma.h"
+static uint8_t MG_DMA_BUFFER[64];
+void MG_DMA_Init(void)
+{
+    DMA_InitTypeDef DMA_InitStructure;
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    DMA_DeInit(DMA1_Channel${channel});
+    DMA_StructInit(&DMA_InitStructure);
+    DMA_InitStructure.DMA_PeripheralBaseAddr = 0U;
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER;
+    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
+    DMA_InitStructure.DMA_BufferSize = 64U;
+    DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+    DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
+    DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
+    DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
+    DMA_InitStructure.DMA_Mode = DMA_Mode_Normal;
+    DMA_InitStructure.DMA_Priority = DMA_Priority_Low;
+    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
+    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);
+    DMA_Cmd(DMA1_Channel${channel}, ENABLE);
+}
+`;
+    add('mg_dma', source, 'mg_dma.h', 'MG_DMA_Init');
+  }
+  return { files, calls, includes };
+}
+
 export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
   if (r.uarts.length > 1) throw new GenerateError('F0 当前只支持一个 UART 实例');
-  const unsupported = Object.entries(r.file.peripherals ?? {}).filter(([instance, cfg]) => cfg.mode && !/^USART|^UART/.test(instance) && instance !== 'GPIO').map(([instance]) => instance);
-  if (unsupported.length > 0) throw new GenerateError(`F0 当前模板尚未支持：${unsupported.join(', ')}`);
+  const peripheral = f0Peripherals(r);
+  const calls = [
+    ...(gpio.length > 0 ? ['MG_GPIO_Init'] : []),
+    ...(uarts ? ['MG_UART1_Init'] : []),
+    ...peripheral.calls,
+  ];
+  const includes = [
+    ...(gpio.length > 0 ? ['mg_gpio.h'] : []),
+    ...(uarts ? ['mg_uart.h'] : []),
+    ...peripheral.includes,
+  ];
   const files: GeneratedFile[] = [
     { path: 'Core/Inc/main.h', ownership: 'managed', content: '/* MGCODE generated STM32F0 main header */\n#ifndef MAIN_H\n#define MAIN_H\n#include "stm32f0xx.h"\n#endif\n' },
     { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: '/* MGCODE generated STM32F0 system header */\n#ifndef MG_SYSTEM_CONFIG_H\n#define MG_SYSTEM_CONFIG_H\nvoid MG_System_Init(void);\n#endif\n' },
-    { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, uarts, gpio.length > 0, gpio.length > 0) },
+    { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
-    { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
+    { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: '#include "stm32f0xx.h"\nvoid NMI_Handler(void) {}\nvoid HardFault_Handler(void) { while (1) {} }\nvoid SVC_Handler(void) {}\nvoid PendSV_Handler(void) {}\nvoid SysTick_Handler(void) {}\n' },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0) },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },
@@ -248,6 +443,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
       { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: renderUart(r) },
     );
   }
+  files.push(...peripheral.files);
   return files;
 }
 
@@ -259,8 +455,8 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
     { path: 'startup_stm32f0xx.s', from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/startup_stm32f0xx.s`) },
     { path: 'Drivers/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c', from: join(sdk, 'Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c') },
     ...['Include/stm32f0xx.h', 'Include/system_stm32f0xx.h'].map((name) => ({ path: `Drivers/CMSIS/Device/ST/STM32F0xx/${name}`, from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/${name}`) })),
-    ...['stm32f0xx_rcc.c', 'stm32f0xx_gpio.c', 'stm32f0xx_usart.c', 'stm32f0xx_misc.c', 'stm32f0xx_flash.c'].map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/src/${name}`, from: join(sdk, `Libraries/STM32F0xx_StdPeriph_Driver/src/${name}`) })),
-    ...['stm32f0xx_rcc.h', 'stm32f0xx_gpio.h', 'stm32f0xx_usart.h', 'stm32f0xx_misc.h', 'stm32f0xx_flash.h'].map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/inc/${name}`, from: join(sdk, `Libraries/STM32F0xx_StdPeriph_Driver/inc/${name}`) })),
+    ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/src/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src', name) })),
+    ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/inc')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/inc/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/inc', name) })),
     ...readdirSync(join(sdk, 'Libraries/CMSIS/Include')).map((name) => ({ path: `Drivers/CMSIS/Include/${name}`, from: join(sdk, 'Libraries/CMSIS/Include', name) })),
   ];
 }
