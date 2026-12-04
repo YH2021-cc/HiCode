@@ -1,6 +1,6 @@
 {
   "schema": "mgcode.clock/v1",
-  "solver": "stm32f1-pll",
+  "solver": "stm32f0-pll",
   "sources": [
     {
       "id": "HSI",
