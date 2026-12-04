@@ -327,6 +327,10 @@ void MG_${instance}_Init(void)
       add(`mg_tim_${instance}`, source, `mg_tim_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^ADC\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
+      const p = cfg.params ?? {};
+      const trigger = String(p.trigger ?? p.externalTrigger ?? 'none');
+      const trig = trigger === 'none' ? 'ADC_ExternalTrigConvEdge_None' : 'ADC_ExternalTrigConvEdge_Rising';
+      const trigSrc = trigger.includes('T3') ? 'ADC_ExternalTrigConv_T3_TRGO' : trigger.includes('T2') ? 'ADC_ExternalTrigConv_T2_TRGO' : 'ADC_ExternalTrigConv_T1_TRGO';
       const source = `#include "stm32f0xx.h"
 #include "mg_adc.h"
 
@@ -344,7 +348,8 @@ ${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
     ADC_StructInit(&ADC_InitStructure);
     ADC_InitStructure.ADC_Resolution = ADC_Resolution_12b;
     ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;
-    ADC_InitStructure.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_None;
+    ADC_InitStructure.ADC_ExternalTrigConvEdge = ${trig};
+    ADC_InitStructure.ADC_ExternalTrigConv = ${trigSrc};
     ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;
     ADC_InitStructure.ADC_ScanDirection = ADC_ScanDirection_Upward;
     ADC_Init(${instance}, &ADC_InitStructure);
@@ -353,6 +358,9 @@ ${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
     } else if (instance === 'DAC') {
+      const p = cfg.params ?? {};
+      const trigger = String(p.trigger ?? 'none');
+      const dacTrigger = trigger.includes('T3') ? 'DAC_Trigger_T3_TRGO' : trigger.includes('T6') ? 'DAC_Trigger_T6_TRGO' : trigger.includes('T2') ? 'DAC_Trigger_T2_TRGO' : 'DAC_Trigger_None';
       const source = `#include "stm32f0xx.h"
 #include "mg_dac.h"
 
@@ -361,7 +369,7 @@ void MG_DAC_Init(void)
     DAC_InitTypeDef DAC_InitStructure;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
     DAC_StructInit(&DAC_InitStructure);
-    DAC_InitStructure.DAC_Trigger = DAC_Trigger_None;
+    DAC_InitStructure.DAC_Trigger = ${dacTrigger};
     DAC_InitStructure.DAC_WaveGeneration = DAC_WaveGeneration_None;
     DAC_InitStructure.DAC_LFSRUnmask_TriangleAmplitude = DAC_LFSRUnmask_Bit0;
     DAC_InitStructure.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
@@ -403,6 +411,39 @@ void MG_DMA_Init(void)
 }
 `;
     add('mg_dma', source, 'mg_dma.h', 'MG_DMA_Init');
+  }
+  if (dmaRows.length > 1) {
+    for (let index = 1; index < dmaRows.length; index += 1) {
+      const row = dmaRows[index] as unknown as Record<string, unknown>;
+      const match = String(row.stream ?? '').match(/DMA1[ _]Channel(\d+)/);
+      const channel = Number(match?.[1] ?? index + 1);
+      const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_dma.h"
+#include "mg_dma_${index}.h"
+static uint8_t MG_DMA_BUFFER_${index}[64];
+void MG_DMA_Init_${index}(void)
+{
+    DMA_InitTypeDef DMA_InitStructure;
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    DMA_DeInit(DMA1_Channel${channel});
+    DMA_StructInit(&DMA_InitStructure);
+    DMA_InitStructure.DMA_PeripheralBaseAddr = 0U;
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER_${index};
+    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
+    DMA_InitStructure.DMA_BufferSize = 64U;
+    DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+    DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
+    DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
+    DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
+    DMA_InitStructure.DMA_Mode = DMA_Mode_Normal;
+    DMA_InitStructure.DMA_Priority = DMA_Priority_Low;
+    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
+    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);
+    DMA_Cmd(DMA1_Channel${channel}, ENABLE);
+}
+`;
+      add(`mg_dma_${index}`, source, `mg_dma_${index}.h`, `MG_DMA_Init_${index}`);
+    }
   }
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
   if (extiPins.length > 0) {
