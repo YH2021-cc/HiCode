@@ -210,7 +210,7 @@ export interface PeripheralConfig {
 }
 
 export interface ClockOverrides {
-  source?: 'HSE' | 'HSI';
+  source?: 'HSE' | 'HSI' | 'HSI48';
   m?: number;
   n?: number;
   p?: number;
@@ -300,7 +300,7 @@ export interface ProjectFile {
 }
 
 export interface ClockSolution {
-  source: 'HSE' | 'HSI';
+  source: 'HSE' | 'HSI' | 'HSI48';
   inputHz: number;
   pll: { m: number; n: number; p: number; q: number };
   vcoInHz: number;

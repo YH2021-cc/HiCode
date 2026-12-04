@@ -68,7 +68,7 @@ export interface GuiUart {
 }
 
 export interface ClockOverrides {
-  source?: 'HSE' | 'HSI';
+  source?: 'HSE' | 'HSI' | 'HSI48';
   m?: number;
   n?: number;
   p?: number;

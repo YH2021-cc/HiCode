@@ -261,6 +261,23 @@ function solveF0Clock(
   const maxApb2 = Number(spec.nodes.find((node) => node.id === 'APB2')?.max ?? 48_000_000);
   const hsi = Number(spec.sources.find((source) => source.id === 'HSI')?.freq ?? 8_000_000);
   const source = overrides?.source ?? 'HSE';
+  if (source === 'HSI48') {
+    const sysclk = 48_000_000;
+    const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
+    const hclk = sysclk / ahbDiv;
+    const apb1Div = Math.max(1, Math.trunc(overrides?.apb1Div ?? 1));
+    const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? 1));
+    return {
+      solution: {
+        source: 'HSI48', inputHz: 48_000_000, pll: { m: 1, n: 1, p: 1, q: 1 },
+        vcoInHz: 48_000_000, vcoOutHz: sysclk, sysclk, hclk,
+        pclk1: hclk / apb1Div, pclk2: hclk / apb2Div,
+        usbHz: 48_000_000, adcHz: hclk / 4, rtcHz: spec.sources.some((item) => item.id === 'LSE') ? 32_768 : 40_000,
+        adcDiv: 4, ahbDiv, apb1Div, apb2Div, flashLatency: hclk <= 24_000_000 ? 0 : 1,
+      },
+      diagnostics: [],
+    };
+  }
   let multiplier = 2;
   if (overrides?.n !== undefined) {
     multiplier = Math.max(2, Math.min(16, Math.round(overrides.n)));

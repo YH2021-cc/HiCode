@@ -71,6 +71,7 @@ ${calls.map((name) => `    ${name}();\n`).join('')}
 
 function renderConfig(r: ResolvedProject): string {
   const source = r.clock.source;
+  if (source === 'HSI48') return renderHsi48Config(r);
   const pll = Math.max(2, Math.min(16, Math.round(r.clock.pll.n)));
   const ahb = r.clock.ahbDiv;
   const apb1 = r.clock.apb1Div;
@@ -105,6 +106,34 @@ ${usb ? '    RCC_USBCLKConfig(RCC_USBCLK_PLLCLK);\n' : ''}${lse ? '    RCC_LSECo
     RCC_PCLKConfig(RCC_HCLK_Div${apb1});
     RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
     while (RCC_GetSYSCLKSource() != 0x08U) { }
+    SystemCoreClockUpdate();
+}
+`;
+}
+
+function renderHsi48Config(r: ResolvedProject): string {
+  const adcDiv = r.clock.adcDiv ?? 4;
+  return `#include "stm32f0xx.h"
+#include "stm32f0xx_misc.h"
+#include "stm32f0xx_flash.h"
+#include "stm32f0xx_pwr.h"
+#include "mg_system_config.h"
+
+void MG_System_Init(void)
+{
+    RCC_DeInit();
+    RCC_HSI48Cmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_HSI48RDY) == RESET) { }
+    RCC_HCLKConfig(RCC_SYSCLK_Div${r.clock.ahbDiv});
+    RCC_PCLKConfig(RCC_HCLK_Div${r.clock.apb1Div});
+    RCC_ADCCLKConfig(RCC_ADCCLK_PCLK_Div${adcDiv});
+    RCC_USBCLKConfig(RCC_USBCLK_HSI48);
+    RCC_SYSCLKConfig(RCC_SYSCLKSource_HSI48);
+    while (RCC_GetSYSCLKSource() != 0x04U) { }
+    FLASH_SetLatency(FLASH_Latency_${r.clock.flashLatency});
+    FLASH_PrefetchBufferCmd(ENABLE);
+    RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);
+    RCC_RTCCLKCmd(ENABLE);
     SystemCoreClockUpdate();
 }
 `;

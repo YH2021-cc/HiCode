@@ -19,6 +19,8 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const limits = state.clockLimits;
   const o = state.clockOverrides;
   const isConnectivity = /^STM32F10[57]/.test(state.project.deviceName);
+  const isF0 = state.project.family.startsWith('STM32F0');
+  const hasHsi48 = isF0 && /^STM32F0(71|72|78|91|98)/.test(state.project.deviceName);
   const hasUsb = state.peripherals.some((item) => item.instance === 'USB' || item.instance === 'USB_OTG_FS');
   const source = String(o.source ?? clock.source ?? 'HSE');
   const xtpre = Number(o.xtpre ?? clock.xtpre ?? 1);
@@ -41,7 +43,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const numOptions = (values: number[]) => values.map((value) => ({ value: String(value), label: `/ ${value}` }));
   const defaultAdcDiv = state.project.family.startsWith('STM32F1') ? 6 : 4;
   const adcHz = clock.pclk2 / Number(o.adcDiv ?? defaultAdcDiv);
-  const adcMax = state.project.family.startsWith('STM32F1') ? 14_000_000 : 36_000_000;
+  const adcMax = state.project.family.startsWith('STM32F1') || isF0 ? 14_000_000 : 36_000_000;
   const lsiLabel = state.project.family.startsWith('STM32F4') ? '32 kHz' : '40 kHz';
   const rtcParams = (state.objectConfigs?.RTC?.params ?? {}) as Record<string, unknown>;
   const rtcSource = String(rtcParams.clockSource ?? (state.rcc.lse ? 'lse' : 'lsi'));
@@ -82,12 +84,13 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
           <div className="clock-v2-sources">
             <button className={'clock-v2-source ' + (source === 'HSE' ? 'on' : '')} onClick={() => void set({ source: 'HSE' })}><span className="clock-v2-source-icon">∿</span><div><b>HSE</b><small>外部晶振 · {MHz(clock.inputHz)}</small></div><span className="clock-v2-source-state">{source === 'HSE' ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (source === 'HSI' ? 'on' : '')} onClick={() => void set({ source: 'HSI' })}><span className="clock-v2-source-icon">◌</span><div><b>HSI</b><small>内部 RC · 8 MHz</small></div><span className="clock-v2-source-state">{source === 'HSI' ? 'ON' : 'OFF'}</span></button>
+            {hasHsi48 && <button className={'clock-v2-source ' + (source === 'HSI48' ? 'on' : '')} onClick={() => void set({ source: 'HSI48' })}><span className="clock-v2-source-icon">◈</span><div><b>HSI48</b><small>内部 48 MHz</small></div><span className="clock-v2-source-state">{source === 'HSI48' ? 'ON' : 'OFF'}</span></button>}
             <button className={'clock-v2-source ' + (state.rcc.lse ? 'on' : '')} onClick={() => void onRcc({ lse: !state.rcc.lse })}><span className="clock-v2-source-icon">◷</span><div><b>LSE</b><small>RTC 晶振 · 32.768 kHz</small></div><span className="clock-v2-source-state muted">{state.rcc.lse ? 'ON' : 'OFF'}</span></button>
             <button className={'clock-v2-source ' + (state.rcc.lsi || rtcSource === 'lsi' ? 'on' : '')} onClick={() => void onRcc({ lsi: !state.rcc.lsi })}><span className="clock-v2-source-icon">◍</span><div><b>LSI</b><small>内部 RC · {lsiLabel}</small></div><span className="clock-v2-source-state muted">{state.rcc.lsi || rtcSource === 'lsi' ? 'ON' : 'OFF'}</span></button>
           </div>
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>
-            <label className="clock-v2-field"><span>Source</span><Dropdown value={source} options={[{ value: 'HSE', label: 'HSE' }, { value: 'HSI', label: 'HSI / 2' }]} onChange={(value) => set({ source: value as 'HSE' | 'HSI', ...(value === 'HSI' ? { i2s2Source: 'sysclk' as const, i2s3Source: 'sysclk' as const } : {}) })} /></label>
+            <label className="clock-v2-field"><span>Source</span><Dropdown value={source} options={[{ value: 'HSE', label: 'HSE' }, { value: 'HSI', label: 'HSI / 2' }, ...(hasHsi48 ? [{ value: 'HSI48', label: 'HSI48' }] : [])]} onChange={(value) => set({ source: value as 'HSE' | 'HSI', ...(value === 'HSI' ? { i2s2Source: 'sysclk' as const, i2s3Source: 'sysclk' as const } : {}) })} /></label>
             <label className="clock-v2-field"><span>HSE divider</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} disabled={source !== 'HSE'} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>PLL multiplier</span><Dropdown value={String(clock.pllN)} options={mulOptions.map((value) => ({ value: String(value), label: '× ' + value }))} onChange={(value) => set({ n: Number(value) })} /></label>
             <label className="clock-v2-field"><span>HSE input</span><span className="clock-v2-input"><input value={hseText} onChange={(event) => setHseText(event.target.value)} onBlur={() => { const value = Number(hseText); if (Number.isFinite(value) && value >= 4 && value <= 16) void onHse(Math.round(value * 1_000_000)); else setHseText((rawHse / 1_000_000).toFixed(2)); }} /><small>MHz</small></span></label>
