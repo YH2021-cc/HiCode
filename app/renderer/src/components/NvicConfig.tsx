@@ -63,10 +63,11 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
   const [forceView, setForceView] = useState<boolean | null>(null);
   const [pending, setPending] = useState<Record<string, Partial<NvicEntry>>>({});
   const forceDma = forceView ?? state.nvic.forceDma;
+  const isF0 = state.project.family.startsWith('STM32F0');
 
-  const group = state.nvic.priorityGroup;
-  const maxPreempt = 2 ** group - 1;
-  const maxSub = 2 ** (4 - group) - 1;
+  const group = isF0 ? 2 : state.nvic.priorityGroup;
+  const maxPreempt = isF0 ? 3 : 2 ** group - 1;
+  const maxSub = isF0 ? 0 : 2 ** (4 - group) - 1;
 
   const globalNameFor = (instance: string, irq: string): string => {
     if (/_EV_IRQn$/.test(irq)) return `${instance} event interrupt`;
@@ -420,22 +421,27 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
       <div className="nvic-toolbar">
         <label>
           Priority Group
-          <Dropdown
-            value={String(group)}
-            options={GROUPS}
-            disabled={busy}
-            onChange={(value) => {
-              const next = Number(value);
-              const nextPreempt = 2 ** next - 1;
-              const nextSub = 2 ** (4 - next) - 1;
-              const core = state.nvic.core.map((entry) => ({
-                ...entry,
-                preempt: Math.min(entry.preempt, nextPreempt),
-                sub: Math.min(entry.sub, nextSub),
-              }));
-              void onNvic({ priorityGroup: next, core });
-            }}
-          />        </label>
+          {isF0 ? (
+            <span className="hint">STM32F0 Cortex-M0：2 位抢占优先级，无子优先级</span>
+          ) : (
+            <Dropdown
+              value={String(group)}
+              options={GROUPS}
+              disabled={busy}
+              onChange={(value) => {
+                const next = Number(value);
+                const nextPreempt = 2 ** next - 1;
+                const nextSub = 2 ** (4 - next) - 1;
+                const core = state.nvic.core.map((entry) => ({
+                  ...entry,
+                  preempt: Math.min(entry.preempt, nextPreempt),
+                  sub: Math.min(entry.sub, nextSub),
+                }));
+                void onNvic({ priorityGroup: next, core });
+              }}
+            />
+          )}
+        </label>
       </div>
 
       <div className="nvic-toolbar">

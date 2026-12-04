@@ -206,7 +206,7 @@ target_include_directories(\${PROJECT_NAME} PRIVATE
     \${SPL}/inc
 )
 target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER ${f0DeviceMacro(r.device.id)} HSE_VALUE=${r.clock.inputHz}UL)
-target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3)
+target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3 -ffunction-sections -fdata-sections)
 target_link_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -T\${CMAKE_CURRENT_SOURCE_DIR}/${r.file.name || 'stm32f0'}_FLASH.ld -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections)
 `;
 }
