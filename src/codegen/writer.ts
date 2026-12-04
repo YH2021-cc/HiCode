@@ -343,7 +343,7 @@ export async function writeFiles(
     let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(annotateInterruptClears(pruneDisabledDmaClears(file.content))) : file.content;
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
-    if (previous !== null && opts.keepUser !== false && (file.ownership === 'managed' || (/^Core\//.test(rel) && /\.(c|h)$/.test(rel)))) {
+    if (previous !== null && opts.keepUser !== false && /^Core\//.test(rel) && /\.(c|h)$/.test(rel)) {
       const merged = mergeUserRegions(content, previous);
       if (merged !== content) {
         content = merged;

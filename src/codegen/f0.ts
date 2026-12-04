@@ -8,6 +8,24 @@ import { registerCodegenBackend } from './backends.js';
 
 const family = 'STM32F0';
 
+function f0DeviceMacro(deviceId: string): string {
+  const chip = deviceId.split('/').pop() ?? deviceId;
+  if (chip.includes('STM32F030')) {
+    if (/C[CR]|R[CR]/.test(chip)) return 'STM32F030xC';
+    if (/[CR]8|C8|R8/.test(chip)) return 'STM32F030X8';
+    return 'STM32F030X6';
+  }
+  if (chip.includes('STM32F070xB')) return 'STM32F070xB';
+  if (chip.includes('STM32F070x6')) return 'STM32F070x6';
+  if (chip.includes('STM32F070')) return 'STM32F070x6';
+  if (chip.includes('STM32F031') || chip.includes('STM32F038')) return 'STM32F031';
+  if (chip.includes('STM32F042') || chip.includes('STM32F048')) return 'STM32F042';
+  if (chip.includes('STM32F051') || chip.includes('STM32F058')) return 'STM32F051';
+  if (chip.includes('STM32F091') || chip.includes('STM32F098')) return 'STM32F091';
+  if (chip.includes('STM32F071') || chip.includes('STM32F072') || chip.includes('STM32F078')) return 'STM32F072';
+  return 'STM32F051';
+}
+
 function hz(value: number): string {
   return `${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 2)} MHz`;
 }
@@ -187,7 +205,7 @@ target_include_directories(\${PROJECT_NAME} PRIVATE
     \${CMSIS}/Device/ST/STM32F0xx/Include
     \${SPL}/inc
 )
-target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER STM32F0XX HSE_VALUE=${r.clock.inputHz}UL)
+target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER ${f0DeviceMacro(r.device.id)} HSE_VALUE=${r.clock.inputHz}UL)
 target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3)
 target_link_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -T\${CMAKE_CURRENT_SOURCE_DIR}/${r.file.name || 'stm32f0'}_FLASH.ld -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections)
 `;
@@ -255,10 +273,11 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
     ...spl,
   ];
   const groups = `<Groups>
-        <Group><GroupName>Core</GroupName><Files>${files.map((path) => `<File><FileName>${path.split('\\\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>
+        <Group><GroupName>Core</GroupName><Files>${files.map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>
       </Groups>`;
   xml = xml.replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
     .replace(/<PackID>[\s\S]*?<\/PackID>/, '<PackID>Keil.STM32F0xx_DFP.1.0.1</PackID>')
+    .replace(/<Define>[\s\S]*?<\/Define>/g, `<Define>USE_STDPERIPH_DRIVER,${f0DeviceMacro(r.device.id)}</Define>`)
     .replace(/<Cpu>[\s\S]*?<\/Cpu>/, `<Cpu>IRAM(0x20000000,${Math.round(r.device.memory.ram / 1024)}) IROM(0x08000000,${Math.round(r.device.memory.flash / 1024)}) CPUTYPE("Cortex-M0") CLOCK(8000000) ELITTLE</Cpu>`)
     .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${r.file.name || 'stm32f0_project'}</OutputName>`)
     .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>..\\build\\</OutputDirectory>')
@@ -703,7 +722,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs) },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path)) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c']) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },
