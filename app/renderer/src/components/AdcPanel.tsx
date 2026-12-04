@@ -287,6 +287,7 @@ export default function AdcPanel({
   const timerAvailable = (name: string) =>
     !availablePeripherals || availablePeripherals.includes(name);
   const f1 = Boolean(family?.startsWith('STM32F1'));
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const hasAdc2 = timerAvailable('ADC2');
   const hasAdc3 = timerAvailable('ADC3');
   const f4AdcModes = ADC_MODES_F4.filter((mode) => mode.value === 'independent' || (mode.value.startsWith('dual') ? hasAdc2 : hasAdc2 && hasAdc3));
@@ -696,6 +697,7 @@ export default function AdcPanel({
             </div>
           ))}
 
+          <div className={isF0 ? 'f0-hidden' : ''}>
           <div className="adc-group-title">ADC_Injected_ConversionMode</div>
           <div className="watchdog-row">
             <span className="uart-label">Number Of Conversions</span>
@@ -836,6 +838,7 @@ export default function AdcPanel({
             </>
           )}
 
+          </div>
           <div className="adc-group-title">WatchDog</div>
           <div className="watchdog-row">
             <span className="uart-label">Enable Analog WatchDog Mode</span>

@@ -5482,3 +5482,5 @@ button.clock-node2 { cursor: pointer; }
 .pack-install-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 
 .pack-error-backdrop{z-index:11000}.pack-error-modal{width:440px;padding:22px;gap:0}.pack-error-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--red);color:#fff;font-weight:800;font-size:17px;margin-bottom:10px}.pack-error-modal h3{margin:0;font-size:16px}.pack-error-sub{margin:5px 0 14px;color:var(--muted);font-size:11px}.pack-error-reason,.pack-error-help{border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:9px 10px;margin-bottom:8px;font-size:10px;line-height:1.6}.pack-error-reason b,.pack-error-help b{display:block;font-size:9px;color:var(--muted);margin-bottom:3px}.pack-error-reason span{color:var(--red);word-break:break-word}.pack-error-help span{color:var(--text)}.pack-error-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:13px;flex-wrap:wrap}
+
+.f0-hidden { display: none !important; }
