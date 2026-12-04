@@ -279,6 +279,9 @@ function solveF0Clock(
   const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? (hclk > maxApb2 ? 2 : 1)));
   const pclk1 = hclk / apb1Div;
   const pclk2 = hclk / apb2Div;
+  const adcDiv = hclk / 4 <= 14_000_000 ? 4 : 2;
+  const adcHz = hclk / adcDiv;
+  const rtcHz = spec.sources.some((item) => item.id === 'LSE') ? 32_768 : 40_000;
   const flashLatency = hclk <= 24_000_000 ? 0 : 1;
   if (sysclk > maxSysclk) diagnostics.push({ severity: 'error', code: 'CLOCK_OVER_MAX', message: `SYSCLK ${formatHz(sysclk)} 超过 F0 最大 ${formatHz(maxSysclk)}` });
   if (pclk1 > maxApb1) diagnostics.push({ severity: 'error', code: 'CLOCK_APB1_OVER_MAX', message: `APB1 ${formatHz(pclk1)} 超过最大 ${formatHz(maxApb1)}` });
@@ -296,6 +299,9 @@ function solveF0Clock(
       pclk1,
       pclk2,
       usbHz: Math.abs(sysclk - 48_000_000) < 1 ? 48_000_000 : null,
+      adcHz,
+      rtcHz,
+      adcDiv,
       ahbDiv,
       apb1Div,
       apb2Div,

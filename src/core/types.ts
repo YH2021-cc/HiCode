@@ -310,6 +310,8 @@ export interface ClockSolution {
   pclk1: number;
   pclk2: number;
   usbHz: number | null;
+  adcHz?: number;
+  rtcHz?: number;
   xtpre?: 1 | 2;
   adcDiv?: number;
   usbDiv?: number;

@@ -18,6 +18,25 @@
       },
       "default": 8000000,
       "accuracy": 0.001
+    },
+    {
+      "id": "HSI48",
+      "type": "osc",
+      "freq": 48000000,
+      "accuracy": 0.01
+    },
+    {
+      "id": "LSE",
+      "type": "osc",
+      "freq": 32768,
+      "accuracy": 0.001
+    },
+    {
+      "id": "LSI",
+      "type": "osc",
+      "freq": 40000,
+      "accuracy": 0.01,
+      "alwaysOn": true
     }
   ],
   "nodes": [
