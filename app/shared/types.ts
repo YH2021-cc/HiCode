@@ -69,6 +69,7 @@ export interface GuiUart {
 
 export interface ClockOverrides {
   source?: 'HSE' | 'HSI' | 'HSI48';
+  usbSource?: 'hsi48' | 'pll';
   m?: number;
   n?: number;
   p?: number;

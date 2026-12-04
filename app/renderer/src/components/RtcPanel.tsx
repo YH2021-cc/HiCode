@@ -259,6 +259,7 @@ type Section = 'clock' | 'datetime' | 'alarmA' | 'alarmB' | 'wakeup' | 'output' 
 
 export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs = [] }: Props) {
   const isF1 = Boolean(family?.startsWith('STM32F1'));
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const [section, setSection] = useState<Section>('clock');
@@ -353,7 +354,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
             options={[
               { value: 'lse', label: 'LSE · 32.768 kHz' },
               { value: 'lsi', label: 'LSI · 32 kHz' },
-              { value: 'hse', label: 'HSE' },
+              ...(!isF0 ? [{ value: 'hse', label: 'HSE' }] : []),
             ]}
             disabled={!enabled}
             onChange={(value) => setValue('clockSource', value)}

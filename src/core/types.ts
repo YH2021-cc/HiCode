@@ -211,6 +211,7 @@ export interface PeripheralConfig {
 
 export interface ClockOverrides {
   source?: 'HSE' | 'HSI' | 'HSI48';
+  usbSource?: 'hsi48' | 'pll';
   m?: number;
   n?: number;
   p?: number;
@@ -310,6 +311,7 @@ export interface ClockSolution {
   pclk1: number;
   pclk2: number;
   usbHz: number | null;
+  usbSource?: 'hsi48' | 'pll';
   adcHz?: number;
   rtcHz?: number;
   xtpre?: 1 | 2;

@@ -80,6 +80,7 @@ function renderConfig(r: ResolvedProject): string {
   const lse = r.file.clocks?.sources?.LSE?.enabled === true;
   const adcDiv = r.clock.adcDiv ?? 4;
   const usb = r.clock.usbHz !== null && r.clock.usbHz !== undefined;
+  const usbSource = r.clock.usbSource ?? 'pll';
   const rtc = r.clock.rtcHz !== undefined;
   return `/* MGCODE generated STM32F0 clock tree */
 #include "stm32f0xx.h"
@@ -100,7 +101,7 @@ ${source === 'HSI' ? `    RCC_HSICmd(ENABLE);
     FLASH_SetLatency(FLASH_Latency_${latency});
     FLASH_PrefetchBufferCmd(ENABLE);
     RCC_ADCCLKConfig(RCC_ADCCLK_PCLK_Div${adcDiv});
-${usb ? '    RCC_USBCLKConfig(RCC_USBCLK_PLLCLK);\n' : ''}${lse ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lse ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
+${usb ? `    RCC_USBCLKConfig(${usbSource === 'hsi48' ? 'RCC_USBCLK_HSI48' : 'RCC_USBCLK_PLLCLK'});\n` : ''}${lse ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lse ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
     RCC_RTCCLKCmd(ENABLE);
     RCC_HCLKConfig(RCC_SYSCLK_Div${ahb});
     RCC_PCLKConfig(RCC_HCLK_Div${apb1});

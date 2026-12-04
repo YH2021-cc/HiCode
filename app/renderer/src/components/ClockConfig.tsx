@@ -22,6 +22,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
   const isF0 = state.project.family.startsWith('STM32F0');
   const hasHsi48 = isF0 && /^STM32F0(71|72|78|91|98)/.test(state.project.deviceName);
   const hasUsb = state.peripherals.some((item) => item.instance === 'USB' || item.instance === 'USB_OTG_FS');
+  const usbSource = String(o.usbSource ?? 'pll');
   const source = String(o.source ?? clock.source ?? 'HSE');
   const xtpre = Number(o.xtpre ?? clock.xtpre ?? 1);
   const rawHse = source === 'HSE' ? clock.inputHz * xtpre : 8_000_000;
@@ -150,7 +151,8 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
             <label className="clock-v2-field"><span>XT PRE</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>APB1</span><Dropdown value={String(o.apb1Div ?? clock.apb1Div)} options={numOptions(apb1Options)} onChange={(value) => set({ apb1Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>APB2</span><Dropdown value={String(o.apb2Div ?? clock.apb2Div)} options={numOptions(apb2Options)} onChange={(value) => set({ apb2Div: Number(value) })} /></label>
-            <label className="clock-v2-field"><span>ADC</span><Dropdown value={String(o.adcDiv ?? defaultAdcDiv)} options={[2, 4, 6, 8].map((value) => ({ value: String(value), label: '/ ' + value }))} onChange={(value) => set({ adcDiv: Number(value) as 2 | 4 | 6 | 8 })} /></label>
+            <label className="clock-v2-field"><span>ADC</span><Dropdown value={String(o.adcDiv ?? defaultAdcDiv)} options={(isF0 ? [2, 4] : [2, 4, 6, 8]).map((value) => ({ value: String(value), label: '/ ' + value }))} onChange={(value) => set({ adcDiv: Number(value) as 2 | 4 | 6 | 8 })} /></label>
+            {hasUsb && isF0 && <label className="clock-v2-field"><span>USB source</span><Dropdown value={usbSource} options={hasHsi48 ? [{ value: 'hsi48', label: 'HSI48' }, { value: 'pll', label: 'PLL' }] : [{ value: 'pll', label: 'PLL' }]} onChange={(value) => set({ usbSource: value as 'hsi48' | 'pll' })} /></label>}
             {hasUsb && <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? clock.usbDiv ?? 1.5)} options={[{ value: '1', label: '/ 1' }, { value: '1.5', label: '/ 1.5' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>}
           </div>
           <div className="clock-v2-left-foot"><span>约束检查</span><b className={ok ? 'ok' : 'bad'}>{ok ? '● 全部通过' : '● 存在超限'}</b></div>
