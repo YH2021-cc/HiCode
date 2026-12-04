@@ -391,29 +391,44 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    I2C_DMACmd(' + instance + 
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
     GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
     GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${/^TIM1$/.test(instance) ? 2 : 1});`).join('\n');
-      const mode = String(p.ch1Mode ?? 'disable');
       const encoder = String(p.encoderMode ?? 'disable');
-      const channelCode = mode === 'input'
-        ? `    TIM_ICInitTypeDef ic;
-    TIM_ICStructInit(&ic);
-    ic.TIM_Channel = TIM_Channel_1;
-    ic.TIM_ICPolarity = TIM_ICPolarity_Rising;
-    ic.TIM_ICSelection = TIM_ICSelection_DirectTI;
-    ic.TIM_ICPrescaler = TIM_ICPSC_DIV1;
-    ic.TIM_ICFilter = ${Number(p.ch1InputFilter ?? 0)}U;
-    TIM_ICInit(${instance}, &ic);`
-        : mode !== 'disable'
-          ? `    TIM_OCInitTypeDef oc;
-    TIM_OCStructInit(&oc);
-    oc.TIM_OCMode = ${String(p.ch1Compare ?? '') === 'pwm2' || mode === 'pwm2' ? 'TIM_OCMode_PWM2' : 'TIM_OCMode_PWM1'};
-    oc.TIM_OutputState = TIM_OutputState_Enable;
-    oc.TIM_Pulse = ${Number(p.ch1Pulse ?? 0)}U;
-    oc.TIM_OCPolarity = TIM_OCPolarity_High;
-    TIM_OC1Init(${instance}, &oc);
-    TIM_OC1PreloadConfig(${instance}, TIM_OCPreload_Enable);`
-          : '';
+      const channelCode = [1, 2, 3, 4].map((channel) => {
+        const mode = String(p[`ch${channel}Mode`] ?? (channel === 1 ? p.ch1Mode : 'disable') ?? 'disable');
+        if (mode === 'disable') return '';
+        if (mode === 'input') {
+          return `    TIM_ICInitTypeDef ic${channel};
+    TIM_ICStructInit(&ic${channel});
+    ic${channel}.TIM_Channel = TIM_Channel_${channel};
+    ic${channel}.TIM_ICPolarity = TIM_ICPolarity_Rising;
+    ic${channel}.TIM_ICSelection = ${channel <= 2 ? 'TIM_ICSelection_DirectTI' : 'TIM_ICSelection_IndirectTI'};
+    ic${channel}.TIM_ICPrescaler = TIM_ICPSC_DIV1;
+    ic${channel}.TIM_ICFilter = ${Number(p[`ch${channel}InputFilter`] ?? 0)}U;
+    TIM_ICInit(${instance}, &ic${channel});`;
+        }
+        return `    TIM_OCInitTypeDef oc${channel};
+    TIM_OCStructInit(&oc${channel});
+    oc${channel}.TIM_OCMode = ${String(p[`ch${channel}Compare`] ?? '') === 'pwm2' || mode === 'pwm2' ? 'TIM_OCMode_PWM2' : 'TIM_OCMode_PWM1'};
+    oc${channel}.TIM_OutputState = TIM_OutputState_Enable;
+    oc${channel}.TIM_Pulse = ${Number(p[`ch${channel}Pulse`] ?? 0)}U;
+    oc${channel}.TIM_OCPolarity = TIM_OCPolarity_High;
+    TIM_OC${channel}Init(${instance}, &oc${channel});
+    TIM_OC${channel}PreloadConfig(${instance}, TIM_OCPreload_Enable);`;
+      }).filter(Boolean).join('\n');
       const encoderCode = encoder !== 'disable'
         ? `    TIM_EncoderInterfaceConfig(${instance}, ${encoder === 'ti1' ? 'TIM_EncoderMode_TI1' : encoder === 'ti2' ? 'TIM_EncoderMode_TI2' : 'TIM_EncoderMode_TI12'}, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);`
+        : '';
+      const breakCode = /^TIM1$/.test(instance)
+        ? `    TIM_BDTRInitTypeDef bdtr;
+    TIM_BDTRStructInit(&bdtr);
+    bdtr.TIM_OSSRState = TIM_OSSRState_Enable;
+    bdtr.TIM_OSSIState = TIM_OSSIState_Enable;
+    bdtr.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
+    bdtr.TIM_DeadTime = ${Number(p.deadTime ?? 0)}U;
+    bdtr.TIM_Break = ${p.breakEnable ? 'TIM_Break_Enable' : 'TIM_Break_Disable'};
+    bdtr.TIM_BreakPolarity = TIM_BreakPolarity_High;
+    bdtr.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable;
+    TIM_BDTRConfig(${instance}, &bdtr);
+    TIM_CtrlPWMOutputs(${instance}, ENABLE);`
         : '';
       const source = `#include "stm32f0xx.h"
 #include "mg_tim.h"
@@ -435,6 +450,7 @@ ${gpio}
     TIM_ARRPreloadConfig(${instance}, ENABLE);
 ${channelCode}
 ${encoderCode}
+${breakCode}
     TIM_Cmd(${instance}, ENABLE);
 }
 `;
@@ -445,6 +461,13 @@ ${encoderCode}
       const trigger = String(p.trigger ?? p.externalTrigger ?? 'none');
       const trig = trigger === 'none' ? 'ADC_ExternalTrigConvEdge_None' : 'ADC_ExternalTrigConvEdge_Rising';
       const trigSrc = trigger.includes('T3') ? 'ADC_ExternalTrigConv_T3_TRGO' : trigger.includes('T2') ? 'ADC_ExternalTrigConv_T2_TRGO' : 'ADC_ExternalTrigConv_T1_TRGO';
+      const continuous = p.continuous === true || p.continuousConvMode === 'enable' ? 'ENABLE' : 'DISABLE';
+      const scan = p.scan === true || p.scanConvMode === 'enable' ? 'ENABLE' : 'DISABLE';
+      const channels = pins.map((pin) => {
+        const match = pin.signal.match(/_IN(\d+)$/);
+        return match ? Number(match[1]) : null;
+      }).filter((value): value is number => value !== null);
+      const channelCode = [...new Set(channels)].map((channel) => `    ADC_ChannelConfig(${instance}, ADC_Channel_${channel}, ADC_SampleTime_55_5Cycles);`).join('\n');
       const source = `#include "stm32f0xx.h"
 #include "mg_adc.h"
 
@@ -461,13 +484,16 @@ ${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
     GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`).join('\n')}
     ADC_StructInit(&ADC_InitStructure);
     ADC_InitStructure.ADC_Resolution = ADC_Resolution_12b;
-    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;
+    ADC_InitStructure.ADC_ContinuousConvMode = ${continuous};
     ADC_InitStructure.ADC_ExternalTrigConvEdge = ${trig};
     ADC_InitStructure.ADC_ExternalTrigConv = ${trigSrc};
     ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;
-    ADC_InitStructure.ADC_ScanDirection = ADC_ScanDirection_Upward;
+    ADC_InitStructure.ADC_ScanDirection = ${scan === 'ENABLE' ? 'ADC_ScanDirection_Upward' : 'ADC_ScanDirection_Upward'};
     ADC_Init(${instance}, &ADC_InitStructure);
+${channelCode}
     ADC_Cmd(${instance}, ENABLE);
+${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    ADC_DMACmd(' + instance + ', ENABLE);' : ''}
+${trigger === 'software' ? '    ADC_StartOfConversion(' + instance + ');' : ''}
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
@@ -475,6 +501,8 @@ ${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
       const p = cfg.params ?? {};
       const trigger = String(p.trigger ?? 'none');
       const dacTrigger = trigger.includes('T3') ? 'DAC_Trigger_T3_TRGO' : trigger.includes('T6') ? 'DAC_Trigger_T6_TRGO' : trigger.includes('T2') ? 'DAC_Trigger_T2_TRGO' : 'DAC_Trigger_None';
+      const dacPins = pinsOf(r, 'DAC');
+      const has2 = dacPins.some((pin) => /OUT2/.test(pin.signal));
       const source = `#include "stm32f0xx.h"
 #include "mg_dac.h"
 
@@ -489,6 +517,7 @@ void MG_DAC_Init(void)
     DAC_InitStructure.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
     DAC_Init(DAC_Channel_1, &DAC_InitStructure);
     DAC_Cmd(DAC_Channel_1, ENABLE);
+${has2 ? '    DAC_Init(DAC_Channel_2, &DAC_InitStructure);\n    DAC_Cmd(DAC_Channel_2, ENABLE);' : ''}
 }
 `;
       add('mg_dac', source, 'mg_dac.h', 'MG_DAC_Init');
