@@ -486,6 +486,7 @@ export interface MgApi {
     firmware: FirmwareEntry,
     dir: string,
   ): Promise<InstallPackResult>;
+  importFirmware(firmware: FirmwareEntry): Promise<InstallPackResult>;
   onFirmwareProgress(callback: (progress: FirmwareProgress) => void): () => void;
   openPackageDir(): Promise<string>;
   openExternal(url: string): Promise<void>;

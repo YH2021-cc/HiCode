@@ -9,6 +9,7 @@ import { loadPack } from '../../src/core/pack.js';
 import { renderProject } from '../../src/codegen/generate.js';
 import { filterConfIncludes, planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
+import { installFirmwareArchive } from '../../src/codegen/firmware-install.js';
 import { augmentMdkUserSources } from '../../src/codegen/mdk-user.js';
 import { flash as flashDevice } from '../../src/toolchain/flash.js';
 import { requestsForInstance } from '../shared/dma.js';
@@ -3186,6 +3187,27 @@ app.whenReady().then(async () => {
         }),
       })),
     };
+  });
+
+  ipcMain.handle('mg:import-firmware', async (event, payload: { firmware: { id: string; family: string; version: string } }): Promise<InstallPackResult> => {
+    const layout = SPL_LAYOUT[payload.firmware.family];
+    if (!layout) return { ok: false, message: `不支持的 SPL 系列: ${payload.firmware.family}` };
+    const picked = await dialog.showOpenDialog(mainWindow!, {
+      title: '选择 ST 标准库 ZIP',
+      properties: ['openFile'],
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { ok: false, message: '已取消导入' };
+    await savePackageDir(packageDir);
+    const result = await installFirmwareArchive({
+      packageDir,
+      root,
+      firmware: payload.firmware,
+      zipPath: picked.filePaths[0],
+      layout,
+      notify: (progress) => { try { event.sender.send('mg:firmware-progress', { id: payload.firmware.id, ...progress }); } catch { /* ignore */ } },
+    });
+    return result.ok ? { ok: true, message: result.message, info: await appInfo() } : { ok: false, message: result.message };
   });
 
   ipcMain.handle(

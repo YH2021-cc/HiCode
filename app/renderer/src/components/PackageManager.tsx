@@ -58,6 +58,11 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
 
   const download = async (firmware: FirmwareEntry) => {
     if (busyId) return;
+    if (/\.html?(?:$|\?)/i.test(firmware.url)) {
+      await window.mgcode.openExternal(firmware.url);
+      onToast({ message: '已打开 ST 官网，请下载 ZIP 后点击“导入 ZIP”。' });
+      return;
+    }
     setBusyId(firmware.id);
     setProgress(0);
     setProgressText('准备下载…');
@@ -76,6 +81,28 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
         message: error instanceof Error ? error.message : String(error),
         bad: true,
       });
+    } finally {
+      setBusyId(null);
+      setProgress(0);
+      setProgressText('');
+    }
+  };
+
+  const importFirmware = async (firmware: FirmwareEntry) => {
+    if (busyId) return;
+    setBusyId(firmware.id);
+    setProgress(0);
+    setProgressText('准备导入…');
+    try {
+      const result = await window.mgcode.importFirmware(firmware);
+      onToast({ message: result.message, bad: !result.ok });
+      if (result.ok) {
+        if (result.info) onInstalled(result.info);
+        setTab('installed');
+        refresh();
+      }
+    } catch (error) {
+      onToast({ message: error instanceof Error ? error.message : String(error), bad: true });
     } finally {
       setBusyId(null);
       setProgress(0);
@@ -209,9 +236,10 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                 ) : firmware.unsupported ? (
                   <button className="btn" disabled>暂不支持</button>
                 ) : (
-                  <button className="btn primary" onClick={() => download(firmware)}>
-                    下载
-                  </button>
+                  <div className="pack-install-actions">
+                    <button className="btn primary" onClick={() => download(firmware)}>下载</button>
+                    <button className="btn" onClick={() => importFirmware(firmware)}>导入 ZIP</button>
+                  </div>
                 )}
               </div>
             </div>

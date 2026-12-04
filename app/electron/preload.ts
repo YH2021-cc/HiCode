@@ -38,6 +38,7 @@ const api: MgApi = {
   getFirmwareCatalog: () => ipcRenderer.invoke('mg:get-firmware-catalog'),
   downloadFirmware: (firmware, dir) =>
     ipcRenderer.invoke('mg:download-firmware', { firmware, dir }),
+  importFirmware: (firmware) => ipcRenderer.invoke('mg:import-firmware', { firmware }),
   onFirmwareProgress: (callback) => {
     const handler = (_event: unknown, progress: Parameters<typeof callback>[0]) =>
       callback(progress);
