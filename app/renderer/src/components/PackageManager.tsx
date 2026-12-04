@@ -21,6 +21,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
   const [progressText, setProgressText] = useState('');
   const [packageDir, setPackageDir] = useState(info.packageDir ?? '');
   const [middlewareInstalled, setMiddlewareInstalled] = useState<Record<string, boolean>>({});
+  const [downloadError, setDownloadError] = useState<{ firmware: FirmwareEntry; reason: string } | null>(null);
 
   const refresh = () => {
     window.mgcode
@@ -74,13 +75,10 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
         setTab('installed');
         refresh();
       } else {
-        onToast({ message: result.message, bad: true });
+        setDownloadError({ firmware, reason: result.message });
       }
     } catch (error) {
-      onToast({
-        message: error instanceof Error ? error.message : String(error),
-        bad: true,
-      });
+      setDownloadError({ firmware, reason: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusyId(null);
       setProgress(0);
@@ -95,7 +93,11 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
     setProgressText('准备导入…');
     try {
       const result = await window.mgcode.importFirmware(firmware);
-      onToast({ message: result.message, bad: !result.ok });
+      if (!result.ok) {
+        setDownloadError({ firmware, reason: result.message });
+        return;
+      }
+      onToast({ message: result.message });
       if (result.ok) {
         if (result.info) onInstalled(result.info);
         setTab('installed');
@@ -299,6 +301,22 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
           </div>
         )}
       </div>
+      {downloadError && (
+        <div className="modal-backdrop pack-error-backdrop" onMouseDown={() => setDownloadError(null)}>
+          <div className="modal pack-error-modal" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="pack-error-icon">!</div>
+            <h3>固件包下载失败</h3>
+            <p className="pack-error-sub">{downloadError.firmware.name} · v{downloadError.firmware.version}</p>
+            <div className="pack-error-reason"><b>失败原因</b><span>{downloadError.reason}</span></div>
+            <div className="pack-error-help"><b>解决办法</b><span>打开 ST 官方页面下载 ZIP，然后点击下方“导入本地 ZIP”完成安装。</span></div>
+            <div className="pack-error-actions">
+              <button className="btn" onClick={() => setDownloadError(null)}>关闭</button>
+              <button className="btn" onClick={() => { void window.mgcode.openExternal(downloadError.firmware.url); }}>打开 ST 下载页</button>
+              <button className="btn primary" onClick={() => { const fw = downloadError.firmware; setDownloadError(null); void importFirmware(fw); }}>导入本地 ZIP</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
