@@ -1,0 +1,98 @@
+{
+  "schema": "mgcode.clock/v1",
+  "solver": "stm32f1-pll",
+  "sources": [
+    {
+      "id": "HSI",
+      "type": "osc",
+      "freq": 8000000,
+      "accuracy": 0.01,
+      "alwaysOn": true
+    },
+    {
+      "id": "HSE",
+      "type": "osc",
+      "freq": {
+        "min": 4000000,
+        "max": 32000000
+      },
+      "default": 8000000,
+      "accuracy": 0.001
+    }
+  ],
+  "nodes": [
+    {
+      "id": "PLL",
+      "type": "pll",
+      "inputs": [
+        "HSI",
+        "HSE"
+      ],
+      "params": {
+        "MUL": {
+          "min": 2,
+          "max": 16
+        }
+      }
+    },
+    {
+      "id": "SYSCLK",
+      "type": "mux",
+      "inputs": [
+        "HSI",
+        "HSE",
+        "PLL"
+      ],
+      "max": 48000000
+    },
+    {
+      "id": "AHB",
+      "type": "div",
+      "input": "SYSCLK",
+      "div": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        64,
+        128,
+        256,
+        512
+      ],
+      "max": 48000000
+    },
+    {
+      "id": "APB1",
+      "type": "div",
+      "input": "AHB",
+      "div": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "max": 48000000
+    },
+    {
+      "id": "APB2",
+      "type": "div",
+      "input": "AHB",
+      "div": [
+        1
+      ],
+      "max": 48000000
+    }
+  ],
+  "flashLatencyTable": [
+    {
+      "maxHz": 24000000,
+      "ws": 0
+    },
+    {
+      "maxHz": 48000000,
+      "ws": 1
+    }
+  ]
+}

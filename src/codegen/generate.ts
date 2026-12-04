@@ -7,6 +7,7 @@ import { resolveVendorAdapter } from '../vendor/registry.js';
 import { getCodegenBackend } from './backends.js';
 import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './gd32.js';
+import './f0.js';
 import './gd32f4.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
 import { renderF4UsbHs } from './f4-usb-hs.js';
@@ -1402,6 +1403,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   }
 
   const isF1Device = r.device.family.startsWith('STM32F1');
+  const isF0Device = r.device.family.startsWith('STM32F0');
 
   const coreSources = [
     'Core/Src/main.c',
@@ -1422,7 +1424,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (wdg) coreSources.push('Core/Src/mg_wdg.c');
   if (crc) coreSources.push('Core/Src/mg_crc.c');
   if (fsmcs.length > 0) coreSources.push('Core/Src/mg_fsmc.c');
-  coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c');
+  coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : isF0Device ? 'Core/Src/stm32f0xx_it.c' : 'Core/Src/stm32f4xx_it.c');
   if (r.file.peripherals?.ETH?.mode) coreSources.push('Core/Src/mg_eth.c', 'Core/Src/mg_eth_irq.c');
   if (r.file.peripherals?.DCMI?.mode) coreSources.push('Core/Src/mg_dcmi.c');
   if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/mg_dma2d.c');
@@ -2513,18 +2515,22 @@ void MG_DelayMs(uint32_t ms)
       path:
         model.family.startsWith('STM32F1')
           ? 'Core/Inc/stm32f10x_conf.h'
-          : 'Core/Inc/stm32f4xx_conf.h',
+          : model.family.startsWith('STM32F0')
+            ? 'Core/Inc/stm32f0xx_conf.h'
+            : 'Core/Inc/stm32f4xx_conf.h',
       ownership: 'generated',
       content: render(
         model.family.startsWith('STM32F1')
           ? 'project/stm32f10x_conf.h.njk'
-          : 'project/stm32f4xx_conf.h.njk',
+          : model.family.startsWith('STM32F0')
+            ? 'project/stm32f0xx_conf.h.njk'
+            : 'project/stm32f4xx_conf.h.njk',
       ),
     },
     {
-      path: model.family.startsWith('STM32F1') ? 'Core/Src/stm32f10x_it.c' : 'Core/Src/stm32f4xx_it.c',
+      path: model.family.startsWith('STM32F1') ? 'Core/Src/stm32f10x_it.c' : model.family.startsWith('STM32F0') ? 'Core/Src/stm32f0xx_it.c' : 'Core/Src/stm32f4xx_it.c',
       ownership: 'managed',
-      content: render(model.family.startsWith('STM32F1') ? 'spl/stm32f10x_it.c.njk' : 'spl/stm32f4xx_it.c.njk'),
+      content: render(model.family.startsWith('STM32F1') ? 'spl/stm32f10x_it.c.njk' : model.family.startsWith('STM32F0') ? 'spl/stm32f0xx_it.c.njk' : 'spl/stm32f4xx_it.c.njk'),
     },
   );
 

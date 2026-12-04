@@ -1,0 +1,29 @@
+{
+  "schema": "mgcode.ip/v1",
+  "id": "gpio-f4",
+  "kind": "gpio",
+  "modes": [
+    {
+      "id": "Output",
+      "label": { "zh": "推挽输出", "en": "Output push-pull" },
+      "params": {
+        "outputType": { "type": "enum", "values": ["push-pull", "open-drain"], "default": "push-pull" },
+        "speed": { "type": "enum", "values": ["2MHz", "25MHz", "50MHz", "100MHz"], "default": "50MHz" },
+        "pull": { "type": "enum", "values": ["none", "up", "down"], "default": "none" },
+        "initLevel": { "type": "enum", "values": ["low", "high"], "default": "low" }
+      }
+    },
+    {
+      "id": "Input",
+      "label": { "zh": "输入", "en": "Input" },
+      "params": {
+        "pull": { "type": "enum", "values": ["none", "up", "down"], "default": "none" }
+      }
+    },
+    {
+      "id": "Analog",
+      "label": { "zh": "模拟", "en": "Analog" },
+      "params": {}
+    }
+  ]
+}
