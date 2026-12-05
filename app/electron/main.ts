@@ -35,6 +35,7 @@ import type {
   UpdateInstallResult,
 } from '../shared/types.js';
 
+app.setName('HiCode');
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
 const packsRoot = path.join(root, 'packs');
 const registryRoot = path.join(root, 'packs-registry');

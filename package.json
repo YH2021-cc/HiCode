@@ -1,5 +1,6 @@
 {
   "name": "hicode",
+  "productName": "HiCode",
   "version": "1.0.0",
   "private": true,
   "description": "HiCode — STM32CubeMX-style standard peripheral library configuration and code generation tool",
