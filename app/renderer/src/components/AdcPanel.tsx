@@ -70,6 +70,15 @@ const EOC_SELECTIONS = [
   { value: 'sequence', label: 'EOC flag at the end of sequence conversion' },
 ];
 
+const TRIGGERS_F0 = [
+  { value: 'software', label: 'Regular Conversion launched by software' },
+  { value: 't1trgo', label: 'Timer 1 TRGO event' },
+  { value: 't1cc4', label: 'Timer 1 CC4 event' },
+  { value: 't2trgo', label: 'Timer 2 TRGO event' },
+  { value: 't3trgo', label: 'Timer 3 TRGO event' },
+  { value: 't15trgo', label: 'Timer 15 TRGO event' },
+];
+
 const TRIGGERS_ADC3_F4 = [
   { value: 'software', label: 'Regular Conversion launched by software' },
   { value: 't1cc1', label: 'Timer 1 CC1 event' },
@@ -291,7 +300,9 @@ export default function AdcPanel({
   const hasAdc2 = timerAvailable('ADC2');
   const hasAdc3 = timerAvailable('ADC3');
   const f4AdcModes = ADC_MODES_F4.filter((mode) => mode.value === 'independent' || (mode.value.startsWith('dual') ? hasAdc2 : hasAdc2 && hasAdc3));
-  const triggerOptions = !f1
+  const triggerOptions = isF0
+    ? TRIGGERS_F0
+    : !f1
     ? (peripheral.instance === 'ADC3' ? TRIGGERS_ADC3_F4 : TRIGGERS)
     : peripheral.instance === 'ADC3'
       ? [
@@ -479,9 +490,10 @@ export default function AdcPanel({
             <Dropdown
               value={String(params.commonMode)}
               options={
-                family?.startsWith('STM32F1')
+                isF0
+                  ? [{ value: 'independent', label: 'Independent mode' }]
+                  : family?.startsWith('STM32F1')
                   ? ADC_MODES_F1
-                  
                   : f4AdcModes
               }
               disabled={!enabled}
@@ -683,7 +695,7 @@ export default function AdcPanel({
                 <Dropdown
                   value={channel.samplingTime}
                   options={
-                    family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
+                    family?.startsWith('STM32F1') || family?.startsWith('STM32F0') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
                   }
                   disabled={!enabled}
                   onChange={(value) => {
@@ -760,7 +772,7 @@ export default function AdcPanel({
               <Dropdown
                 value={String(params.injectedSample1)}
                 options={
-                  family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
+                  family?.startsWith('STM32F1') || family?.startsWith('STM32F0') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
                 }
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedSample1', value)}
@@ -784,7 +796,7 @@ export default function AdcPanel({
               <Dropdown
                 value={String(params.injectedSample2)}
                 options={
-                  family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
+                  family?.startsWith('STM32F1') || family?.startsWith('STM32F0') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES
                 }
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedSample2', value)}
@@ -808,7 +820,7 @@ export default function AdcPanel({
               <span className="uart-label">Injected Sampling Time 3</span>
               <Dropdown
                 value={String(params.injectedSample3)}
-                options={family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
+                options={family?.startsWith('STM32F1') || family?.startsWith('STM32F0') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedSample3', value)}
               />
@@ -830,7 +842,7 @@ export default function AdcPanel({
               <span className="uart-label">Injected Sampling Time 4</span>
               <Dropdown
                 value={String(params.injectedSample4)}
-                options={family?.startsWith('STM32F1') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
+                options={family?.startsWith('STM32F1') || family?.startsWith('STM32F0') ? SAMPLE_TIMES_F1 : SAMPLE_TIMES}
                 disabled={!enabled}
                 onChange={(value) => setValue('injectedSample4', value)}
               />

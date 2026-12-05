@@ -15,15 +15,37 @@ function f0DeviceMacro(deviceId: string): string {
     if (/[CR]8|C8|R8/.test(chip)) return 'STM32F030X8';
     return 'STM32F030X6';
   }
-  if (chip.includes('STM32F070xB')) return 'STM32F070xB';
-  if (chip.includes('STM32F070x6')) return 'STM32F070x6';
-  if (chip.includes('STM32F070')) return 'STM32F070x6';
+  if (chip.includes('STM32F070')) return /C6|F6/.test(chip) ? 'STM32F070x6' : 'STM32F070xB';
   if (chip.includes('STM32F031') || chip.includes('STM32F038')) return 'STM32F031';
   if (chip.includes('STM32F042') || chip.includes('STM32F048')) return 'STM32F042';
   if (chip.includes('STM32F051') || chip.includes('STM32F058')) return 'STM32F051';
   if (chip.includes('STM32F091') || chip.includes('STM32F098')) return 'STM32F091';
   if (chip.includes('STM32F071') || chip.includes('STM32F072') || chip.includes('STM32F078')) return 'STM32F072';
   return 'STM32F051';
+}
+
+function f0StartupFile(deviceId: string): string {
+  const chip = deviceId.split('/').pop() ?? deviceId;
+  if (chip.includes('STM32F030')) {
+    return /C[CR]|R[CR]/.test(chip) ? 'startup_stm32f030xc.s' : 'startup_stm32f030.s';
+  }
+  if (chip.includes('STM32F031') || chip.includes('STM32F038')) return 'startup_stm32f031.s';
+  if (chip.includes('STM32F042') || chip.includes('STM32F048')) return 'startup_stm32f042.s';
+  if (chip.includes('STM32F051') || chip.includes('STM32F058')) return 'startup_stm32f051.s';
+  if (chip.includes('STM32F070')) return /C6|F6/.test(chip) ? 'startup_stm32f070x6.s' : 'startup_stm32f070xb.s';
+  if (chip.includes('STM32F091') || chip.includes('STM32F098')) return 'startup_stm32f091.s';
+  if (chip.includes('STM32F071') || chip.includes('STM32F072') || chip.includes('STM32F078')) return 'startup_stm32f072.s';
+  return 'startup_stm32f0xx.s';
+}
+
+function patchF0Startup(text: string, heap?: string, stack?: string): string {
+  const hex = (value: string | undefined, fallback: string) => {
+    const parsed = Number.parseInt(value ?? '', 16);
+    return Number.isFinite(parsed) ? `0x${parsed.toString(16).toUpperCase().padStart(8, '0')}` : fallback;
+  };
+  return text
+    .replace(/(Stack_Size\s+EQU\s+)0x[0-9A-Fa-f]+/, `$1${hex(stack, '0x00000400')}`)
+    .replace(/(Heap_Size\s+EQU\s+)0x[0-9A-Fa-f]+/, `$1${hex(heap, '0x00000200')}`);
 }
 
 function hz(value: number): string {
@@ -82,6 +104,23 @@ function gpioPins(r: ResolvedProject) {
   return r.pins.filter((pin) => /^GPIO_(Output|Input|Analog)$/.test(pin.signal));
 }
 
+function gpioLines(pins: ReturnType<typeof pinsOf>, mode: string) {
+  const ports = [...new Set(pins.map((pin) => pin.port))];
+  return {
+    clocks: ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n'),
+    lines: pins.map((pin) => {
+      const instance = pin.signal.split('_')[0] ?? '';
+      const af = pinAf(pin, instance);
+      return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+    GPIO_InitStructure.GPIO_Mode = ${mode};
+    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
+    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
+    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
+    }).join('\n'),
+  };
+}
+
 function adcSampleTime(value: unknown): string {
   const key = String(value ?? '6');
   const map: Record<string, string> = {
@@ -117,6 +156,157 @@ function adcTrigger(value: unknown): { edge: string; source: string } {
     t15trgo: 'ADC_ExternalTrigConv_T15_TRGO',
   };
   return { edge: 'ADC_ExternalTrigConvEdge_Rising', source: map[key] ?? 'ADC_ExternalTrigConv_T1_TRGO' };
+}
+
+function i2cTiming(pclkHz: number, speedHz: number, duty: unknown): string {
+  const period = 1e9 / Math.max(10_000, speedHz);
+  const fast = speedHz > 100_000;
+  const minScll = fast ? 1300 : 4700;
+  const minSclh = fast ? 600 : 4000;
+  const minSdadel = fast ? 100 : 250;
+  const minScldel = fast ? 300 : 4700;
+  let best: { timing: number; error: number } | null = null;
+  for (let presc = 0; presc < 16; presc += 1) {
+    const tick = ((presc + 1) * 1e9) / Math.max(1, pclkHz);
+    const ticks = period / tick;
+    if (ticks < 8 || ticks > 400) continue;
+    const highRatio = String(duty) === '16' ? 16 / 25 : 0.5;
+    const sclh = Math.max(1, Math.round(ticks * highRatio)) - 1;
+    const scll = Math.max(1, Math.round(ticks * (1 - highRatio))) - 1;
+    const scldel = Math.max(1, Math.ceil(minScldel / tick)) - 1;
+    const sdadel = Math.max(0, Math.ceil(minSdadel / tick) - 1);
+    if (sclh > 255 || scll > 255 || scldel > 15 || sdadel > 15) continue;
+    const actual = (presc + 1) * (sclh + scll + 2) * tick;
+    const error = Math.abs(actual - period);
+    if (!best || error < best.error) {
+      best = {
+        timing: ((presc & 0xf) << 28) | ((scldel & 0xf) << 20) | ((sdadel & 0xf) << 16) | ((sclh & 0xff) << 8) | (scll & 0xff),
+        error,
+      };
+    }
+  }
+  return `0x${((best?.timing ?? 0x00201d2b) >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
+function timCounterMode(value: unknown): string {
+  const key = String(value ?? 'up');
+  const map: Record<string, string> = {
+    up: 'TIM_CounterMode_Up',
+    down: 'TIM_CounterMode_Down',
+    center1: 'TIM_CounterMode_CenterAligned1',
+    center2: 'TIM_CounterMode_CenterAligned2',
+    center3: 'TIM_CounterMode_CenterAligned3',
+  };
+  return map[key] ?? 'TIM_CounterMode_Up';
+}
+
+function timClockDivision(value: unknown): string {
+  const key = String(value ?? '1');
+  return key === '2' ? 'TIM_CKD_DIV2' : key === '4' ? 'TIM_CKD_DIV4' : 'TIM_CKD_DIV1';
+}
+
+function timOcMode(value: unknown, mode: string): string {
+  if (mode === 'pwm2' || value === 'pwm2') return 'TIM_OCMode_PWM2';
+  if (value === 'active') return 'TIM_OCMode_Active';
+  if (value === 'inactive') return 'TIM_OCMode_Inactive';
+  if (value === 'toggle') return 'TIM_OCMode_Toggle';
+  if (value === 'forcedactive' || value === 'forcedinactive') return 'TIM_OCMode_PWM1';
+  return 'TIM_OCMode_PWM1';
+}
+
+function timPolarity(value: unknown): string {
+  return String(value ?? 'high') === 'low' ? 'TIM_OCPolarity_Low' : 'TIM_OCPolarity_High';
+}
+
+function timIcPolarity(value: unknown): string {
+  return String(value ?? 'high') === 'low' ? 'TIM_ICPolarity_Falling' : 'TIM_ICPolarity_Rising';
+}
+
+function timIcSelection(value: unknown): string {
+  return String(value ?? 'direct') === 'indirect'
+    ? 'TIM_ICSelection_IndirectTI'
+    : String(value) === 'trc'
+      ? 'TIM_ICSelection_TRC'
+      : 'TIM_ICSelection_DirectTI';
+}
+
+function timIcPrescaler(value: unknown): string {
+  const key = String(value ?? 'div1');
+  return key === 'div2' ? 'TIM_ICPSC_DIV2' : key === 'div4' ? 'TIM_ICPSC_DIV4' : key === 'div8' ? 'TIM_ICPSC_DIV8' : 'TIM_ICPSC_DIV1';
+}
+
+function timTriggerOutput(value: unknown): string {
+  const key = String(value ?? 'reset');
+  const map: Record<string, string> = {
+    disable: 'TIM_TRGO_Reset',
+    reset: 'TIM_TRGO_Reset',
+    enable: 'TIM_TRGO_Enable',
+    update: 'TIM_TRGO_Update',
+    oc1: 'TIM_TRGO_OC1',
+    oc1ref: 'TIM_TRGO_OC1REF',
+    oc2ref: 'TIM_TRGO_OC2REF',
+    oc3ref: 'TIM_TRGO_OC3REF',
+    oc4ref: 'TIM_TRGO_OC4REF',
+  };
+  return map[key] ?? 'TIM_TRGO_Reset';
+}
+
+function timSlaveMode(value: unknown): string {
+  const key = String(value ?? 'disable');
+  const map: Record<string, string> = {
+    reset: 'TIM_SlaveMode_Reset',
+    trigger: 'TIM_SlaveMode_Trigger',
+    gated: 'TIM_SlaveMode_Gated',
+    external1: 'TIM_SlaveMode_External1',
+  };
+  return map[key] ?? 'TIM_SlaveMode_Reset';
+}
+
+function timInputTrigger(value: unknown): string {
+  const key = String(value ?? 'disable');
+  const map: Record<string, string> = {
+    itr0: 'TIM_TS_ITR0', itr1: 'TIM_TS_ITR1', itr2: 'TIM_TS_ITR2', itr3: 'TIM_TS_ITR3',
+    ti1f_ed: 'TIM_TS_TI1F_ED', ti1fp1: 'TIM_TS_TI1FP1', ti2fp2: 'TIM_TS_TI2FP2', etrf: 'TIM_TS_ETRF',
+  };
+  return map[key] ?? 'TIM_TS_ITR0';
+}
+
+function timEtrPrescaler(value: unknown): string {
+  const key = String(value ?? 'div1');
+  return key === 'div2' ? 'TIM_ExtTRGPSC_DIV2' : key === 'div4' ? 'TIM_ExtTRGPSC_DIV4' : key === 'div8' ? 'TIM_ExtTRGPSC_DIV8' : 'TIM_ExtTRGPSC_DIV1';
+}
+
+function timEtrPolarity(value: unknown): string {
+  return String(value ?? 'noninverted') === 'inverted' ? 'TIM_ExtTRGPolarity_Inverted' : 'TIM_ExtTRGPolarity_NonInverted';
+}
+
+function dmaPeripheralAddress(request: string): string {
+  const owner = request.split('_')[0] ?? '';
+  const rest = request.slice(owner.length + 1);
+  if (/^SPI\d+$/.test(owner)) return `(uint32_t)&${owner}->DR`;
+  if (/^I2C\d+$/.test(owner)) return `(uint32_t)&${owner}->${/^RX/.test(rest) ? 'RXDR' : 'TXDR'}`;
+  if (/^(USART|UART)\d+$/.test(owner)) return `(uint32_t)&${owner}->${/^RX/.test(rest) ? 'RDR' : 'TDR'}`;
+  if (/^ADC\d*$/.test(owner)) return '(uint32_t)&ADC1->DR';
+  if (/^DAC\d*$/.test(owner)) return `(uint32_t)&DAC->DHR12R${rest.includes('CH2') || rest.endsWith('2') ? '2' : '1'}`;
+  if (/^TIM\d+$/.test(owner)) {
+    const channel = /_CH(\d+)/.exec(request);
+    return channel ? `(uint32_t)&${owner}->CCR${channel[1]}` : `(uint32_t)&${owner}->ARR`;
+  }
+  return '0U';
+}
+
+function dmaWidth(value: unknown): string {
+  const key = String(value ?? 'byte');
+  return key === 'word' ? 'DMA_PeripheralDataSize_Word' : key === 'halfword' ? 'DMA_PeripheralDataSize_HalfWord' : 'DMA_PeripheralDataSize_Byte';
+}
+
+function dmaMemoryWidth(value: unknown): string {
+  return dmaWidth(value).replace('PeripheralDataSize', 'MemoryDataSize');
+}
+
+function dmaPriority(value: unknown): string {
+  const key = String(value ?? 'low');
+  return key === 'veryhigh' ? 'DMA_Priority_VeryHigh' : key === 'high' ? 'DMA_Priority_High' : key === 'medium' ? 'DMA_Priority_Medium' : 'DMA_Priority_Low';
 }
 
 function dacTrigger(value: unknown): string {
@@ -192,10 +382,21 @@ function renderConfig(r: ResolvedProject): string {
   const apb2 = r.clock.apb2Div;
   const latency = r.clock.flashLatency;
   const lse = r.file.clocks?.sources?.LSE?.enabled === true;
+  const rtcSource = String(r.file.peripherals?.RTC?.params?.clockSource ?? (lse ? 'lse' : 'lsi'));
+  const lseOn = rtcSource === 'lse' || lse;
   const adcDiv = r.clock.adcDiv ?? 4;
   const usb = r.clock.usbHz !== null && r.clock.usbHz !== undefined;
   const usbSource = r.clock.usbSource ?? 'pll';
-  const rtc = r.clock.rtcHz !== undefined;
+  const mco = r.file.rcc?.mco ?? 'none';
+  const mcoSource =
+    mco === 'lse' ? 'RCC_MCOSource_LSE'
+      : mco === 'hsi' ? 'RCC_MCOSource_HSI'
+        : mco === 'hse' ? 'RCC_MCOSource_HSE'
+          : mco === 'pll' ? 'RCC_MCOSource_PLLCLK' : 'RCC_MCOSource_NoClock';
+  const systick = r.file.sys?.systick?.enabled
+    ? `    SysTick_Config(SystemCoreClock / ${Math.max(1, Number(r.file.sys.systick.freq ?? 1000))}U);\n    NVIC_SetPriority(SysTick_IRQn, ${Math.max(0, Math.min(3, Number(r.file.sys.systick.preempt ?? 0)))}U);\n`
+    : '';
+  const tail = `${r.file.rcc?.css ? '    RCC_ClockSecuritySystemCmd(ENABLE);\n' : ''}${mco !== 'none' ? `    RCC_MCOConfig(${mcoSource});\n` : ''}${systick}`;
   return `/* MGCODE generated STM32F0 clock tree */
 #include "stm32f0xx.h"
 #include "stm32f0xx_misc.h"
@@ -207,7 +408,7 @@ void MG_System_Init(void)
     RCC_DeInit();
 ${source === 'HSI' ? `    RCC_HSICmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) { }
-    RCC_PLLConfig(RCC_PLLSource_HSI_Div2, RCC_PLLMul_${pll});` : `    RCC_HSEConfig(RCC_HSE_ON);
+    RCC_PLLConfig(RCC_PLLSource_HSI_Div2, RCC_PLLMul_${pll});` : `    RCC_HSEConfig(${r.file.rcc?.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON'});
     if (RCC_WaitForHSEStartUp() != SUCCESS) { while (1) { } }
     RCC_PLLConfig(RCC_PLLSource_HSE, RCC_PLLMul_${pll});`}
     RCC_PLLCmd(ENABLE);
@@ -215,19 +416,30 @@ ${source === 'HSI' ? `    RCC_HSICmd(ENABLE);
     FLASH_SetLatency(FLASH_Latency_${latency});
     FLASH_PrefetchBufferCmd(ENABLE);
     RCC_ADCCLKConfig(RCC_ADCCLK_PCLK_Div${adcDiv});
-${usb ? `    RCC_USBCLKConfig(${usbSource === 'hsi48' ? 'RCC_USBCLK_HSI48' : 'RCC_USBCLK_PLLCLK'});\n` : ''}${lse ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lse ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
+${usb ? `${usbSource === 'hsi48' ? '    RCC_HSI48Cmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_HSI48RDY) == RESET) { }\n' : ''}    RCC_USBCLKConfig(${usbSource === 'hsi48' ? 'RCC_USBCLK_HSI48' : 'RCC_USBCLK_PLLCLK'});\n` : ''}${lseOn ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lseOn ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
     RCC_RTCCLKCmd(ENABLE);
     RCC_HCLKConfig(RCC_SYSCLK_Div${ahb});
     RCC_PCLKConfig(RCC_HCLK_Div${apb1});
     RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
     while (RCC_GetSYSCLKSource() != 0x08U) { }
     SystemCoreClockUpdate();
-}
+${tail}}
 `;
 }
 
 function renderHsi48Config(r: ResolvedProject): string {
   const adcDiv = r.clock.adcDiv ?? 4;
+  const lse = r.file.clocks?.sources?.LSE?.enabled === true || String(r.file.peripherals?.RTC?.params?.clockSource ?? '') === 'lse';
+  const mco = r.file.rcc?.mco ?? 'none';
+  const mcoSource =
+    mco === 'lse' ? 'RCC_MCOSource_LSE'
+      : mco === 'hsi' ? 'RCC_MCOSource_HSI'
+        : mco === 'hse' ? 'RCC_MCOSource_HSE'
+          : mco === 'pll' ? 'RCC_MCOSource_PLLCLK' : 'RCC_MCOSource_NoClock';
+  const systick = r.file.sys?.systick?.enabled
+    ? `    SysTick_Config(SystemCoreClock / ${Math.max(1, Number(r.file.sys.systick.freq ?? 1000))}U);\n    NVIC_SetPriority(SysTick_IRQn, ${Math.max(0, Math.min(3, Number(r.file.sys.systick.preempt ?? 0)))}U);\n`
+    : '';
+  const tail = `${r.file.rcc?.css ? '    RCC_ClockSecuritySystemCmd(ENABLE);\n' : ''}${mco !== 'none' ? `    RCC_MCOConfig(${mcoSource});\n` : ''}${systick}`;
   return `#include "stm32f0xx.h"
 #include "stm32f0xx_misc.h"
 #include "stm32f0xx_flash.h"
@@ -247,10 +459,10 @@ void MG_System_Init(void)
     while (RCC_GetSYSCLKSource() != 0x04U) { }
     FLASH_SetLatency(FLASH_Latency_${r.clock.flashLatency});
     FLASH_PrefetchBufferCmd(ENABLE);
-    RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);
+${lse ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lse ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
     RCC_RTCCLKCmd(ENABLE);
     SystemCoreClockUpdate();
-}
+${tail}}
 `;
 }
 
@@ -292,55 +504,102 @@ void MG_GPIO_Init(void);
 `;
 }
 
-function renderUart(r: ResolvedProject): string {
-  const u = r.uarts[0];
-  if (!u) throw new GenerateError('F0 UART 未找到');
+function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]): string {
   const pins = pinsOf(r, u.instance);
-  const ports = [...new Set(pins.map((pin) => pin.port))];
-  const gpio = pins.map((pin) => {
-    const af = pinAf(pin, u.instance);
-    return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
-    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
-    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
-  }).join('\n');
+  const gpio = gpioLines(pins, 'GPIO_Mode_AF');
+  const flow =
+    u.flowControl === 'rts_cts'
+      ? 'USART_HardwareFlowControl_RTS_CTS'
+      : u.flowControl === 'rts'
+        ? 'USART_HardwareFlowControl_RTS'
+        : u.flowControl === 'cts'
+          ? 'USART_HardwareFlowControl_CTS'
+          : 'USART_HardwareFlowControl_None';
+  const direction =
+    u.dataDirection === 'rx'
+      ? 'USART_Mode_Rx'
+      : u.dataDirection === 'tx'
+        ? 'USART_Mode_Tx'
+        : 'USART_Mode_Rx | USART_Mode_Tx';
+  const modeLines: string[] = [];
+  if (u.overSampling === '8') modeLines.push(`    USART_OverSampling8Cmd(${u.instance}, ENABLE);`);
+  if (u.oneBitMethod) modeLines.push(`    USART_OneBitMethodCmd(${u.instance}, ENABLE);`);
+  if (u.mode === 'Synchronous') {
+    modeLines.push(`    USART_ClockInitTypeDef clock;
+    USART_ClockStructInit(&clock);
+    clock.USART_Clock = USART_Clock_Enable;
+    clock.USART_CPOL = ${u.clockPolarity === 'high' ? 'USART_CPOL_High' : 'USART_CPOL_Low'};
+    clock.USART_CPHA = ${u.clockPhase === '2edge' ? 'USART_CPHA_2Edge' : 'USART_CPHA_1Edge'};
+    clock.USART_LastBit = ${u.lastBit === 'enable' ? 'USART_LastBit_Enable' : 'USART_LastBit_Disable'};
+    USART_ClockInit(${u.instance}, &clock);`);
+  }
+  if (u.mode === 'Single Wire (Half-Duplex)') modeLines.push(`    USART_HalfDuplexCmd(${u.instance}, ENABLE);`);
+  if (u.mode === 'Multiprocessor Communication') {
+    modeLines.push(`    USART_SetAddress(${u.instance}, ${Math.max(0, Math.min(15, Number(u.address ?? 0)))}U);`);
+    modeLines.push(`    USART_WakeUpConfig(${u.instance}, ${u.wakeUp === 'idle' ? 'USART_WakeUp_IdleLine' : 'USART_WakeUp_Address'});`);
+  }
+  if (u.mode === 'IrDA') {
+    modeLines.push(`    USART_IrDAConfig(${u.instance}, ${u.irdaMode === 'lowpower' ? 'USART_IrDAMode_LowPower' : 'USART_IrDAMode_Normal'});`);
+    modeLines.push(`    USART_IrDACmd(${u.instance}, ENABLE);`);
+  }
+  if (u.mode === 'LIN') {
+    modeLines.push(`    USART_LINBreakDetectLengthConfig(${u.instance}, ${u.linBreak === '11b' ? 'USART_LINBreakDetectLength_11b' : 'USART_LINBreakDetectLength_10b'});`);
+    modeLines.push(`    USART_LINCmd(${u.instance}, ENABLE);`);
+  }
+  if (u.mode === 'SmartCard') {
+    modeLines.push(`    USART_SetGuardTime(${u.instance}, ${Math.max(0, Math.min(255, Number(u.guardTime ?? 0)))}U);`);
+    modeLines.push(`    USART_SetPrescaler(${u.instance}, ${Math.max(0, Math.min(255, Number(u.prescaler ?? 0)))}U);`);
+    modeLines.push(`    USART_SmartCardCmd(${u.instance}, ENABLE);`);
+    if (u.smartcardNack === 'enable') modeLines.push(`    USART_SmartCardNACKCmd(${u.instance}, ENABLE);`);
+  }
+  const dmaRequests = (r.file.peripherals?.[u.instance]?.dma ?? []).map((row: any) => String(row.request ?? ''));
+  const dmaMask = [
+    dmaRequests.some((request) => request.endsWith('_TX')) ? 'USART_DMAReq_Tx' : '',
+    dmaRequests.some((request) => request.endsWith('_RX')) ? 'USART_DMAReq_Rx' : '',
+  ].filter(Boolean).join(' | ');
+  const irqSources = (u.irqs ?? []).filter((entry) => entry.enabled && String(entry.source ?? '').startsWith('USART_IT_')).map((entry) => String(entry.source));
+  const itMask = [...new Set(irqSources)].join(' | ');
   return `#include "stm32f0xx.h"
 #include "mg_uart.h"
 
-void MG_UART1_Init(void)
+void MG_${u.instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     USART_InitTypeDef USART_InitStructure;
-${ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
+${gpio.clocks}
     ${u.bus === 'APB2' ? 'RCC_APB2PeriphClockCmd' : 'RCC_APB1PeriphClockCmd'}(RCC_${u.bus}Periph_${u.instance}, ENABLE);
     GPIO_StructInit(&GPIO_InitStructure);
-${gpio}
+${gpio.lines}
     USART_StructInit(&USART_InitStructure);
     USART_InitStructure.USART_BaudRate = ${u.baudRate}U;
     USART_InitStructure.USART_WordLength = ${u.wordLength === '9b' ? 'USART_WordLength_9b' : 'USART_WordLength_8b'};
     USART_InitStructure.USART_StopBits = ${u.stopBits === '2' ? 'USART_StopBits_2' : 'USART_StopBits_1'};
     USART_InitStructure.USART_Parity = ${u.parity === 'even' ? 'USART_Parity_Even' : u.parity === 'odd' ? 'USART_Parity_Odd' : 'USART_Parity_No'};
-    USART_InitStructure.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
-    USART_InitStructure.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
+    USART_InitStructure.USART_HardwareFlowControl = ${flow};
+    USART_InitStructure.USART_Mode = ${direction};
     USART_Init(${u.instance}, &USART_InitStructure);
-    USART_Cmd(${u.instance}, ENABLE);
+${modeLines.join('\n')}
+${itMask ? `    USART_ITConfig(${u.instance}, ${itMask}, ENABLE);\n` : ''}${dmaMask ? `    USART_DMACmd(${u.instance}, ${dmaMask}, ENABLE);\n` : ''}    USART_Cmd(${u.instance}, ENABLE);
 }
 `;
 }
 
-function renderUartHeader(): string {
+function renderUart(r: ResolvedProject): string {
+  if (r.uarts.length === 0) throw new GenerateError('F0 UART 未找到');
+  return r.uarts.map((u) => renderUartOne(r, u)).join('\n');
+}
+
+function renderUartHeader(r: ResolvedProject): string {
   return `#ifndef MG_UART_H
 #define MG_UART_H
-void MG_UART1_Init(void);
+${r.uarts.map((u) => `void MG_${u.instance}_Init(void);`).join('\n')}
 #endif
 `;
 }
 
 function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean): string {
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
-  const startup = r.file.toolchain.id === 'mdk' ? 'startup_stm32f0xx.s' : 'startup_stm32f0xx.s';
+  const startup = f0StartupFile(r.device.id);
   return `cmake_minimum_required(VERSION 3.22)
 include(\${CMAKE_CURRENT_SOURCE_DIR}/cmake/arm-none-eabi.cmake)
 project(${r.file.name || 'stm32f0_project'} C ASM)
@@ -371,6 +630,8 @@ function renderLinker(r: ResolvedProject): string {
   const flash = Math.round(r.device.memory.flash / 1024);
   const ram = Math.round(r.device.memory.ram / 1024);
   const stackTop = (0x20000000 + r.device.memory.ram).toString(16).toUpperCase();
+  const heap = Number.parseInt(r.file.toolchain.heapSize ?? '0x200', 16);
+  const stack = Number.parseInt(r.file.toolchain.stackSize ?? '0x400', 16);
   return `/* MGCODE generated STM32F0 linker script */
 ENTRY(Reset_Handler)
 MEMORY
@@ -379,8 +640,8 @@ MEMORY
   RAM (rwx)  : ORIGIN = 0x20000000, LENGTH = ${ram}K
 }
 _estack = 0x${stackTop};
-_Min_Heap_Size = 0x200;
-_Min_Stack_Size = 0x400;
+_Min_Heap_Size = 0x${heap.toString(16).toUpperCase()};
+_Min_Stack_Size = 0x${stack.toString(16).toUpperCase()};
 SECTIONS
 {
   .isr_vector : { KEEP(*(.isr_vector)) } > FLASH
@@ -425,7 +686,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
     ...(uarts ? ['..\\Core\\Src\\mg_uart.c'] : []),
     ...extraSources.map((path) => `..\\${path.replaceAll('/', '\\')}`),
     '..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Source\\Templates\\system_stm32f0xx.c',
-    '..\\startup_stm32f0xx.s',
+    `..\\${f0StartupFile(r.device.id)}`,
     ...spl,
   ];
   const groups = `<Groups>
@@ -455,29 +716,142 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
     includes.push(header);
     calls.push(call);
   };
-  const gpioLines = (pins: ReturnType<typeof pinsOf>, mode: string) => {
-    const ports = [...new Set(pins.map((pin) => pin.port))];
-    return {
-      clocks: ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n'),
-      lines: pins.map((pin) => {
-        const instance = pin.signal.split('_')[0] ?? '';
-        const af = pinAf(pin, instance);
-        return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
-    GPIO_InitStructure.GPIO_Mode = ${mode};
-    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
-    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
-    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
-      }).join('\n'),
-    };
-  };
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     if (!cfg.mode || /^USART|^UART|^GPIO$/.test(instance)) continue;
-    if (/^SPI\d+$/.test(instance)) {
+    if (/^I2S\d+$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const gpio = gpioLines(pins, 'GPIO_Mode_AF');
+      const spi = instance === 'I2S2' ? 'SPI2' : 'SPI1';
+      const bus = spi === 'SPI1' ? 'APB2' : 'APB1';
+      const p = cfg.params ?? {};
+      const i2sMode = String(p.i2sMode ?? 'half-tx-master');
+      const master = !i2sMode.includes('-slave');
+      const receive = i2sMode.includes('-rx-');
+      const modeMacro = master
+        ? receive ? 'I2S_Mode_MasterRx' : 'I2S_Mode_MasterTx'
+        : receive ? 'I2S_Mode_SlaveRx' : 'I2S_Mode_SlaveTx';
+      const standard = String(p.standard ?? 'philips');
+      const standardMacro =
+        standard === 'msb' ? 'I2S_Standard_MSB'
+          : standard === 'lsb' ? 'I2S_Standard_LSB'
+            : standard === 'pcm-short' ? 'I2S_Standard_PCMShort'
+              : standard === 'pcm-long' ? 'I2S_Standard_PCMLong'
+                : 'I2S_Standard_Phillips';
+      const format = String(p.dataFormat ?? '16-16');
+      const formatMacro =
+        format === '16-32' ? 'I2S_DataFormat_16bextended'
+          : format === '24-32' ? 'I2S_DataFormat_24b'
+            : format === '32-32' ? 'I2S_DataFormat_32b'
+              : 'I2S_DataFormat_16b';
+      const source = `#include "stm32f0xx.h"
+#include "mg_i2s.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    I2S_InitTypeDef I2S_InitStructure;
+${gpio.clocks}
+    RCC_${bus}PeriphClockCmd(RCC_${bus}Periph_${spi}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+    I2S_StructInit(&I2S_InitStructure);
+    I2S_InitStructure.I2S_Mode = ${modeMacro};
+    I2S_InitStructure.I2S_Standard = ${standardMacro};
+    I2S_InitStructure.I2S_DataFormat = ${formatMacro};
+    I2S_InitStructure.I2S_MCLKOutput = ${p.mclk ? 'I2S_MCLKOutput_Enable' : 'I2S_MCLKOutput_Disable'};
+    I2S_InitStructure.I2S_AudioFreq = ${Math.max(8000, Math.min(192000, Number(p.audioFreq ?? 8000)))}U;
+    I2S_InitStructure.I2S_CPOL = ${String(p.cpol ?? 'low') === 'high' ? 'I2S_CPOL_High' : 'I2S_CPOL_Low'};
+    I2S_Init(${spi}, &I2S_InitStructure);
+    I2S_Cmd(${spi}, ENABLE);
+}
+`;
+      add(`mg_i2s_${instance}`, source, `mg_i2s_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^CAN\d*$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const gpio = gpioLines(pins, 'GPIO_Mode_AF');
+      const p = cfg.params ?? {};
+      const mode = String(p.operatingMode ?? 'normal');
+      const modeMacro =
+        mode === 'loopback' ? 'CAN_Mode_LoopBack'
+          : mode === 'silent' ? 'CAN_Mode_Silent'
+            : mode === 'silent_loopback' ? 'CAN_Mode_Silent_LoopBack'
+              : 'CAN_Mode_Normal';
+      const filters = Array.isArray(p.filters) ? (p.filters as Array<Record<string, unknown>>) : [];
+      const filterCode = filters.map((filter, index) => {
+        const id = (Number(filter.id ?? 0) & 0x7ff) << 21;
+        const mask = (Number(filter.mask ?? 0x7ff) & 0x7ff) << 21;
+        return `    CAN_FilterInitTypeDef filter${index};
+    filter${index}.CAN_FilterNumber = ${Math.max(0, Math.min(13, Number(filter.bank ?? index)))};
+    filter${index}.CAN_FilterMode = ${String(filter.mode ?? 'mask') === 'list' ? 'CAN_FilterMode_IdList' : 'CAN_FilterMode_IdMask'};
+    filter${index}.CAN_FilterScale = ${String(filter.scale ?? '32') === '16' ? 'CAN_FilterScale_16bit' : 'CAN_FilterScale_32bit'};
+    filter${index}.CAN_FilterIdHigh = ${((id >>> 16) & 0xffff)}U;
+    filter${index}.CAN_FilterIdLow = ${(id & 0xffff)}U;
+    filter${index}.CAN_FilterMaskIdHigh = ${((mask >>> 16) & 0xffff)}U;
+    filter${index}.CAN_FilterMaskIdLow = ${(mask & 0xffff)}U;
+    filter${index}.CAN_FilterFIFOAssignment = ${String(filter.fifo ?? 'fifo0') === 'fifo1' ? 'CAN_Filter_FIFO1' : 'CAN_Filter_FIFO0'};
+    filter${index}.CAN_FilterActivation = ENABLE;
+    CAN_FilterInit(&filter${index});`;
+      }).join('\n');
+      const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_can.h"
+#include "mg_can.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    CAN_InitTypeDef CAN_InitStructure;
+${gpio.clocks}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+    CAN_StructInit(&CAN_InitStructure);
+    CAN_InitStructure.CAN_Prescaler = ${Math.max(1, Math.min(1024, Number(p.prescaler ?? 16)))};
+    CAN_InitStructure.CAN_Mode = ${modeMacro};
+    CAN_InitStructure.CAN_SJW = CAN_SJW_${Math.max(1, Math.min(4, Number(p.sjw ?? 1)))}tq;
+    CAN_InitStructure.CAN_BS1 = CAN_BS1_${Math.max(1, Math.min(16, Number(p.bs1 ?? 1)))}tq;
+    CAN_InitStructure.CAN_BS2 = CAN_BS2_${Math.max(1, Math.min(8, Number(p.bs2 ?? 1)))}tq;
+    CAN_InitStructure.CAN_TTCM = ${p.ttcm ? 'ENABLE' : 'DISABLE'};
+    CAN_InitStructure.CAN_ABOM = ${p.abom ? 'ENABLE' : 'DISABLE'};
+    CAN_InitStructure.CAN_AWUM = ${p.awum ? 'ENABLE' : 'DISABLE'};
+    CAN_InitStructure.CAN_NART = ${p.nart === false ? 'DISABLE' : 'ENABLE'};
+    CAN_InitStructure.CAN_RFLM = ${p.rflm ? 'ENABLE' : 'DISABLE'};
+    CAN_InitStructure.CAN_TXFP = ${p.txfp ? 'ENABLE' : 'DISABLE'};
+    CAN_Init(CAN, &CAN_InitStructure);
+${filterCode}
+}
+`;
+      add(`mg_can_${instance}`, source, `mg_can_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^SPI\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const spi = gpioLines(pins, 'GPIO_Mode_AF');
       const bus = instance === 'SPI1' ? 'APB2' : 'APB1';
       const p = cfg.params ?? {};
+      const spiMode = String(p.spiMode ?? 'full-master');
+      const direction =
+        spiMode === 'half-master' || spiMode === 'half-slave'
+          ? 'SPI_Direction_1Line_Tx'
+          : spiMode === 'rx-master' || spiMode === 'rx-slave'
+            ? 'SPI_Direction_2Lines_RxOnly'
+            : spiMode === 'tx-master' || spiMode === 'tx-slave'
+              ? 'SPI_Direction_1Line_Tx'
+              : 'SPI_Direction_2Lines_FullDuplex';
+      const slave = spiMode.endsWith('-slave');
+      const dataSize = String(p.dataSize ?? '8') === '16' ? 'SPI_DataSize_16b' : 'SPI_DataSize_8b';
+      const cpol = String(p.cpol ?? 'low') === 'high' ? 'SPI_CPOL_High' : 'SPI_CPOL_Low';
+      const cpha = String(p.cpha ?? '1edge') === '2edge' ? 'SPI_CPHA_2Edge' : 'SPI_CPHA_1Edge';
+      const nss = String(p.nss ?? 'soft') === 'hard' ? 'SPI_NSS_Hard' : 'SPI_NSS_Soft';
+      const prescaler = ['2', '4', '8', '16', '32', '64', '128', '256'].includes(String(p.baudRatePrescaler))
+        ? String(p.baudRatePrescaler)
+        : '2';
+      const firstBit = String(p.firstBit ?? 'msb') === 'lsb' ? 'SPI_FirstBit_LSB' : 'SPI_FirstBit_MSB';
+      const crc = Boolean(p.crc);
+      const tiMode = Boolean(p.tiMode);
+      const ssOutput = Boolean(p.ssOutput);
+      const requests = (Array.isArray(cfg.dma) ? cfg.dma : []).map((row: any) => String(row.request ?? ''));
+      const dmaTx = requests.some((request) => request.endsWith('_TX'));
+      const dmaRx = requests.some((request) => request.endsWith('_RX'));
+      const dmaMask = [dmaTx ? 'SPI_I2S_DMAReq_Tx' : '', dmaRx ? 'SPI_I2S_DMAReq_Rx' : ''].filter(Boolean).join(' | ');
+      const dmaCode = dmaMask ? `    SPI_I2S_DMACmd(${instance}, ${dmaMask}, ENABLE);\n` : '';
       const source = `#include "stm32f0xx.h"
 #include "mg_spi.h"
 
@@ -490,25 +864,51 @@ ${spi.clocks}
     GPIO_StructInit(&GPIO_InitStructure);
 ${spi.lines}
     SPI_StructInit(&SPI_InitStructure);
-    SPI_InitStructure.SPI_Direction = SPI_Direction_2Lines_FullDuplex;
-    SPI_InitStructure.SPI_Mode = SPI_Mode_Master;
-    SPI_InitStructure.SPI_DataSize = SPI_DataSize_8b;
-    SPI_InitStructure.SPI_CPOL = SPI_CPOL_Low;
-    SPI_InitStructure.SPI_CPHA = SPI_CPHA_1Edge;
-    SPI_InitStructure.SPI_NSS = SPI_NSS_Soft;
-    SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_8;
-    SPI_InitStructure.SPI_FirstBit = SPI_FirstBit_MSB;
-    SPI_InitStructure.SPI_CRCPolynomial = 7;
+    SPI_InitStructure.SPI_Direction = ${direction};
+    SPI_InitStructure.SPI_Mode = ${slave ? 'SPI_Mode_Slave' : 'SPI_Mode_Master'};
+    SPI_InitStructure.SPI_DataSize = ${dataSize};
+    SPI_InitStructure.SPI_CPOL = ${cpol};
+    SPI_InitStructure.SPI_CPHA = ${cpha};
+    SPI_InitStructure.SPI_NSS = ${nss};
+    SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_${prescaler};
+    SPI_InitStructure.SPI_FirstBit = ${firstBit};
+    SPI_InitStructure.SPI_CRCPolynomial = ${Number(p.crcPolynomial ?? 7)}U;
     SPI_Init(${instance}, &SPI_InitStructure);
-    SPI_Cmd(${instance}, ENABLE);
-${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    SPI_I2S_DMACmd(' + instance + ', SPI_I2S_DMAReq_Tx | SPI_I2S_DMAReq_Rx, ENABLE);\n' : ''}
+${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}${dmaCode}    SPI_Cmd(${instance}, ENABLE);
 }
 `;
       add(`mg_spi_${instance}`, source, `mg_spi_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
-      const ports = [...new Set(pins.map((pin) => pin.port))];
-      const lines = gpioLines(pins, 'GPIO_Mode_AF').lines;
+      const gpio = gpioLines(pins, 'GPIO_Mode_AF');
+      const p = cfg.params ?? {};
+      const mode = String(p.mode ?? 'i2c');
+      const smbus = mode.startsWith('smbus');
+      const i2cMode = smbus
+        ? mode.includes('host')
+          ? 'I2C_Mode_SMBusHost'
+          : 'I2C_Mode_SMBusDevice'
+        : 'I2C_Mode_I2C';
+      const speed = Number(p.clockSpeed ?? (String(p.speedMode ?? 'fast') === 'standard' ? 100_000 : 400_000));
+      const timing = i2cTiming(r.clock.pclk1, speed, p.dutyCycle);
+      const analog = p.analogFilter === false ? 'I2C_AnalogFilter_Disable' : 'I2C_AnalogFilter_Enable';
+      const digital = Math.max(0, Math.min(15, Number(p.digitalFilter ?? 0)));
+      const ownAddress = Math.max(0, Math.min(0x3ff, Number(p.ownAddress1 ?? 0)));
+      const ack = p.ack === false ? 'I2C_Ack_Disable' : 'I2C_Ack_Enable';
+      const addressMode = String(p.addressingMode ?? '7') === '10'
+        ? 'I2C_AcknowledgedAddress_10bit'
+        : 'I2C_AcknowledgedAddress_7bit';
+      const requests = (Array.isArray(cfg.dma) ? cfg.dma : []).map((row: any) => String(row.request ?? ''));
+      const dmaTx = requests.some((request) => request.endsWith('_TX'));
+      const dmaRx = requests.some((request) => request.endsWith('_RX'));
+      const dmaMask = [dmaTx ? 'I2C_DMAReq_Tx' : '', dmaRx ? 'I2C_DMAReq_Rx' : ''].filter(Boolean).join(' | ');
+      const extra = [
+        String(p.noStretch) === 'true' ? `    I2C_StretchClockCmd(${instance}, DISABLE);` : '',
+        p.dualAddress ? `    I2C_DualAddressCmd(${instance}, ENABLE);\n    I2C_OwnAddress2Config(${instance}, ${Math.max(0, Math.min(0x7f, Number(p.ownAddress2 ?? 0)))}U, I2C_OA2_NoMask);` : '',
+        p.generalCall ? `    I2C_GeneralCallCmd(${instance}, ENABLE);` : '',
+        dmaMask ? `    I2C_DMACmd(${instance}, ${dmaMask}, ENABLE);` : '',
+        smbus && p.packetErrorCheck ? `    I2C_CalculatePEC(${instance}, ENABLE);` : '',
+      ].filter(Boolean).join('\n');
       const source = `#include "stm32f0xx.h"
 #include "mg_i2c.h"
 
@@ -516,21 +916,20 @@ void MG_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     I2C_InitTypeDef I2C_InitStructure;
-${ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
+${gpio.clocks}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_${instance}, ENABLE);
     GPIO_StructInit(&GPIO_InitStructure);
-${lines}
+${gpio.lines}
     I2C_StructInit(&I2C_InitStructure);
-    I2C_InitStructure.I2C_Mode = I2C_Mode_I2C;
-    I2C_InitStructure.I2C_AnalogFilter = I2C_AnalogFilter_Enable;
-    I2C_InitStructure.I2C_DigitalFilter = 0;
-    I2C_InitStructure.I2C_OwnAddress1 = 0;
-    I2C_InitStructure.I2C_Ack = I2C_Ack_Enable;
-    I2C_InitStructure.I2C_AcknowledgedAddress = I2C_AcknowledgedAddress_7bit;
-    I2C_InitStructure.I2C_Timing = 0x00201D2B;
+    I2C_InitStructure.I2C_Mode = ${i2cMode};
+    I2C_InitStructure.I2C_AnalogFilter = ${analog};
+    I2C_InitStructure.I2C_DigitalFilter = ${digital}U;
+    I2C_InitStructure.I2C_OwnAddress1 = ${ownAddress}U;
+    I2C_InitStructure.I2C_Ack = ${ack};
+    I2C_InitStructure.I2C_AcknowledgedAddress = ${addressMode};
+    I2C_InitStructure.I2C_Timing = ${timing};
     I2C_Init(${instance}, &I2C_InitStructure);
-    I2C_Cmd(${instance}, ENABLE);
-${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    I2C_DMACmd(' + instance + ', I2C_DMAReq_Tx | I2C_DMAReq_Rx, ENABLE);\n' : ''}
+${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
 }
 `;
       add(`mg_i2c_${instance}`, source, `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
@@ -540,43 +939,85 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    I2C_DMACmd(' + instance + 
       const apb = /^TIM(1|15|16|17)$/.test(instance) ? 'APB2' : 'APB1';
       const gpio = gpioLines(pins, 'GPIO_Mode_AF').lines;
       const encoder = String(p.encoderMode ?? 'disable');
+      const advancedTim = /^TIM(1|15|16|17)$/.test(instance);
       const channelCode = [1, 2, 3, 4].map((channel) => {
-        const mode = String(p[`ch${channel}Mode`] ?? (channel === 1 ? p.ch1Mode : 'disable') ?? 'disable');
+        const mode = String(p[`ch${channel}Mode`] ?? 'disable');
         if (mode === 'disable') return '';
-        if (mode === 'input') {
+        if (mode === 'input' || mode === 'pwmi') {
           return `    TIM_ICInitTypeDef ic${channel};
     TIM_ICStructInit(&ic${channel});
     ic${channel}.TIM_Channel = TIM_Channel_${channel};
-    ic${channel}.TIM_ICPolarity = TIM_ICPolarity_Rising;
-    ic${channel}.TIM_ICSelection = ${channel <= 2 ? 'TIM_ICSelection_DirectTI' : 'TIM_ICSelection_IndirectTI'};
-    ic${channel}.TIM_ICPrescaler = TIM_ICPSC_DIV1;
+    ic${channel}.TIM_ICPolarity = ${timIcPolarity(p[`ch${channel}Polarity`])};
+    ic${channel}.TIM_ICSelection = ${timIcSelection(p[`ch${channel}InputSelection`])};
+    ic${channel}.TIM_ICPrescaler = ${timIcPrescaler(p[`ch${channel}InputPrescaler`])};
     ic${channel}.TIM_ICFilter = ${Number(p[`ch${channel}InputFilter`] ?? 0)}U;
     TIM_ICInit(${instance}, &ic${channel});`;
         }
+        const complementary = Boolean(p[`ch${channel}Complementary`]);
         return `    TIM_OCInitTypeDef oc${channel};
     TIM_OCStructInit(&oc${channel});
-    oc${channel}.TIM_OCMode = ${String(p[`ch${channel}Compare`] ?? '') === 'pwm2' || mode === 'pwm2' ? 'TIM_OCMode_PWM2' : 'TIM_OCMode_PWM1'};
+    oc${channel}.TIM_OCMode = ${timOcMode(p[`ch${channel}Compare`], mode)};
     oc${channel}.TIM_OutputState = TIM_OutputState_Enable;
+    oc${channel}.TIM_OutputNState = ${complementary ? 'TIM_OutputNState_Enable' : 'TIM_OutputNState_Disable'};
     oc${channel}.TIM_Pulse = ${Number(p[`ch${channel}Pulse`] ?? 0)}U;
-    oc${channel}.TIM_OCPolarity = TIM_OCPolarity_High;
+    oc${channel}.TIM_OCPolarity = ${timPolarity(p[`ch${channel}Polarity`])};
+    oc${channel}.TIM_OCNPolarity = ${timPolarity(p[`ch${channel}PolarityN`])};
+    oc${channel}.TIM_OCIdleState = ${String(p[`ch${channel}IdleState`] ?? 'reset') === 'set' ? 'TIM_OCIdleState_Set' : 'TIM_OCIdleState_Reset'};
+    oc${channel}.TIM_OCNIdleState = ${String(p[`ch${channel}IdleStateN`] ?? 'reset') === 'set' ? 'TIM_OCNIdleState_Set' : 'TIM_OCNIdleState_Reset'};
     TIM_OC${channel}Init(${instance}, &oc${channel});
-    TIM_OC${channel}PreloadConfig(${instance}, TIM_OCPreload_Enable);`;
+    TIM_OC${channel}PreloadConfig(${instance}, ${p[`ch${channel}Preload`] === false ? 'TIM_OCPreload_Disable' : 'TIM_OCPreload_Enable'});${p[`ch${channel}FastMode`] ? `\n    TIM_OC${channel}FastConfig(${instance}, TIM_OCFast_Enable);` : ''}`;
       }).filter(Boolean).join('\n');
       const encoderCode = encoder !== 'disable'
-        ? `    TIM_EncoderInterfaceConfig(${instance}, ${encoder === 'ti1' ? 'TIM_EncoderMode_TI1' : encoder === 'ti2' ? 'TIM_EncoderMode_TI2' : 'TIM_EncoderMode_TI12'}, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);`
+        ? `    TIM_EncoderInterfaceConfig(${instance}, ${encoder === 'ti1' ? 'TIM_EncoderMode_TI1' : encoder === 'ti2' ? 'TIM_EncoderMode_TI2' : 'TIM_EncoderMode_TI12'}, ${timIcPolarity(p.ch1Polarity)}, ${timIcPolarity(p.ch2Polarity)});`
         : '';
-      const breakCode = /^TIM1$/.test(instance)
+      const breakCode = advancedTim
         ? `    TIM_BDTRInitTypeDef bdtr;
     TIM_BDTRStructInit(&bdtr);
-    bdtr.TIM_OSSRState = TIM_OSSRState_Enable;
-    bdtr.TIM_OSSIState = TIM_OSSIState_Enable;
+    bdtr.TIM_OSSRState = ${p.ossr ? 'TIM_OSSRState_Enable' : 'TIM_OSSRState_Disable'};
+    bdtr.TIM_OSSIState = ${p.ossi ? 'TIM_OSSIState_Enable' : 'TIM_OSSIState_Disable'};
     bdtr.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
     bdtr.TIM_DeadTime = ${Number(p.deadTime ?? 0)}U;
     bdtr.TIM_Break = ${p.breakEnable ? 'TIM_Break_Enable' : 'TIM_Break_Disable'};
-    bdtr.TIM_BreakPolarity = TIM_BreakPolarity_High;
-    bdtr.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable;
+    bdtr.TIM_BreakPolarity = ${String(p.breakPolarity ?? 'high') === 'low' ? 'TIM_BreakPolarity_Low' : 'TIM_BreakPolarity_High'};
+    bdtr.TIM_AutomaticOutput = ${p.automaticOutput ? 'TIM_AutomaticOutput_Enable' : 'TIM_AutomaticOutput_Disable'};
     TIM_BDTRConfig(${instance}, &bdtr);
     TIM_CtrlPWMOutputs(${instance}, ENABLE);`
+        : '';
+      const clockSetup = (() => {
+        const lines: string[] = [];
+        if (p.onePulse) lines.push(`    TIM_SelectOnePulseMode(${instance}, TIM_OPMode_Single);`);
+        if (String(p.triggerOutput ?? 'disable') !== 'disable') lines.push(`    TIM_SelectOutputTrigger(${instance}, ${timTriggerOutput(p.triggerOutput)});`);
+        if (p.masterSlaveMode) lines.push(`    TIM_SelectMasterSlaveMode(${instance}, TIM_MasterSlaveMode_Enable);`);
+        if (String(p.slaveMode ?? 'disable') !== 'disable') {
+          lines.push(`    TIM_SelectInputTrigger(${instance}, ${timInputTrigger(p.triggerSource)});`);
+          lines.push(`    TIM_SelectSlaveMode(${instance}, ${timSlaveMode(p.slaveMode)});`);
+        }
+        if (String(p.clockSource ?? 'internal') === 'etr') {
+          lines.push(`    TIM_ETRClockMode2Config(${instance}, ${timEtrPrescaler(p.etrPrescaler)}, ${timEtrPolarity(p.etrPolarity)}, ${Number(p.etrFilter ?? 0)}U);`);
+        } else if (String(p.clockSource ?? 'internal') === 'itr') {
+          lines.push(`    TIM_ITRxExternalClockConfig(${instance}, ${timInputTrigger(p.triggerSource)});`);
+        }
+        return lines.join('\n');
+      })();
+      const dmaSources = (Array.isArray(cfg.dma) ? cfg.dma : [])
+        .map((row: any) => {
+          const request = String(row.request ?? '');
+          const cc = /_CH([1-4])$/.exec(request);
+          if (cc) return `TIM_DMA_CC${cc[1]}`;
+          if (request.endsWith('_UP')) return 'TIM_DMA_Update';
+          if (request.endsWith('_TRIG')) return 'TIM_DMA_Trigger';
+          if (request.endsWith('_COM')) return 'TIM_DMA_COM';
+          return '';
+        })
+        .filter(Boolean);
+      const dmaCode = [...new Set(dmaSources)].length > 0
+        ? `    TIM_DMACmd(${instance}, ${[...new Set(dmaSources)].join(' | ')}, ENABLE);\n`
+        : '';
+      const itSources = (cfg.irqs ?? [])
+        .filter((entry: any) => entry.enabled && String(entry.source ?? '').startsWith('TIM_IT_'))
+        .map((entry: any) => String(entry.source));
+      const itCode = [...new Set(itSources)].length > 0
+        ? `    TIM_ITConfig(${instance}, ${[...new Set(itSources)].join(' | ')}, ENABLE);\n`
         : '';
       const source = `#include "stm32f0xx.h"
 #include "mg_tim.h"
@@ -591,15 +1032,17 @@ ${[...new Set(pins.map((pin) => pin.port))].map((port) => `    RCC_AHBPeriphCloc
 ${gpio}
     TIM_TimeBaseStructInit(&TIM_TimeBaseStructure);
     TIM_TimeBaseStructure.TIM_Prescaler = ${Number(p.prescaler ?? 0)}U;
-    TIM_TimeBaseStructure.TIM_Period = ${Number(p.period ?? p.counterPeriod ?? 0)}U;
-    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
-    TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;
+    TIM_TimeBaseStructure.TIM_Period = ${Number(p.counterPeriod ?? p.period ?? 0)}U;
+    TIM_TimeBaseStructure.TIM_ClockDivision = ${timClockDivision(p.clockDivision)};
+    TIM_TimeBaseStructure.TIM_CounterMode = ${timCounterMode(p.counterMode)};
+    TIM_TimeBaseStructure.TIM_RepetitionCounter = ${Number(p.repetitionCounter ?? 0)}U;
     TIM_TimeBaseInit(${instance}, &TIM_TimeBaseStructure);
-    TIM_ARRPreloadConfig(${instance}, ENABLE);
-${channelCode}
+    TIM_ARRPreloadConfig(${instance}, ${p.autoReloadPreload === false ? 'DISABLE' : 'ENABLE'});
+${clockSetup}
+${itCode}${channelCode}
 ${encoderCode}
 ${breakCode}
-    TIM_Cmd(${instance}, ENABLE);
+${dmaCode}    TIM_Cmd(${instance}, ENABLE);
 }
 `;
       add(`mg_tim_${instance}`, source, `mg_tim_${instance}.h`, `MG_${instance}_Init`);
@@ -693,79 +1136,60 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, 
       add('mg_dac', source, 'mg_dac.h', 'MG_DAC_Init');
     }
   }
-  const dmaRows = Object.values(r.file.peripherals ?? {}).flatMap((cfg) => Array.isArray(cfg.dma) ? cfg.dma : []);
+  const dmaRows = Object.values(r.file.peripherals ?? {}).flatMap((cfg) => Array.isArray(cfg.dma) ? cfg.dma : []).filter(Boolean) as unknown as Array<Record<string, unknown>>;
   if (dmaRows.length > 0) {
-    const row = dmaRows[0] as unknown as Record<string, unknown>;
-    const match = String(row.stream ?? '').match(/DMA1[ _]Channel(\d+)/);
-    const channel = Number(match?.[1] ?? 1);
+    const buffers = dmaRows.map((row, index) => `static uint8_t MG_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`).join('\n');
+    const inits = dmaRows.map((row, index) => {
+      const request = String(row.request ?? '');
+      const channel = Number(/DMA1[ _]Channel(\d+)/.exec(String(row.stream ?? ''))?.[1] ?? 1);
+      const it = [
+        row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : '',
+      ].filter(Boolean).join(' | ');
+      return `    DMA_DeInit(DMA1_Channel${channel});
+    DMA_StructInit(&DMA_InitStructure);
+    DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER_${index};
+    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
+    DMA_InitStructure.DMA_BufferSize = ${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}U;
+    DMA_InitStructure.DMA_PeripheralInc = ${row.periphInc ? 'DMA_PeripheralInc_Enable' : 'DMA_PeripheralInc_Disable'};
+    DMA_InitStructure.DMA_MemoryInc = ${row.memInc === false ? 'DMA_MemoryInc_Disable' : 'DMA_MemoryInc_Enable'};
+    DMA_InitStructure.DMA_PeripheralDataSize = ${dmaWidth(row.periphDataWidth)};
+    DMA_InitStructure.DMA_MemoryDataSize = ${dmaMemoryWidth(row.memDataWidth)};
+    DMA_InitStructure.DMA_Mode = ${String(row.mode ?? 'normal') === 'circular' ? 'DMA_Mode_Circular' : 'DMA_Mode_Normal'};
+    DMA_InitStructure.DMA_Priority = ${dmaPriority(row.priority)};
+    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
+    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);${it ? `\n    DMA_ITConfig(DMA1_Channel${channel}, ${it}, ENABLE);` : ''}
+    DMA_Cmd(DMA1_Channel${channel}, ENABLE);`;
+    }).join('\n');
     const source = `#include "stm32f0xx.h"
-#include "stm32f0xx_dma.h"\n#include "stm32f0xx_exti.h"\n#include "stm32f0xx_syscfg.h"\n#include "stm32f0xx_pwr.h"\n#include "stm32f0xx_rtc.h"\n#include "stm32f0xx_iwdg.h"\n#include "stm32f0xx_wwdg.h"\n#include "stm32f0xx_crc.h"
+#include "stm32f0xx_dma.h"
+#include "stm32f0xx_exti.h"
+#include "stm32f0xx_syscfg.h"
+#include "stm32f0xx_pwr.h"
+#include "stm32f0xx_rtc.h"
+#include "stm32f0xx_iwdg.h"
+#include "stm32f0xx_wwdg.h"
+#include "stm32f0xx_crc.h"
 #include "mg_dma.h"
-static uint8_t MG_DMA_BUFFER[64];
+${buffers}
 void MG_DMA_Init(void)
 {
     DMA_InitTypeDef DMA_InitStructure;
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
-    DMA_DeInit(DMA1_Channel${channel});
-    DMA_StructInit(&DMA_InitStructure);
-    DMA_InitStructure.DMA_PeripheralBaseAddr = 0U;
-    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER;
-    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
-    DMA_InitStructure.DMA_BufferSize = 64U;
-    DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-    DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
-    DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
-    DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
-    DMA_InitStructure.DMA_Mode = DMA_Mode_Normal;
-    DMA_InitStructure.DMA_Priority = DMA_Priority_Low;
-    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
-    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);
-    DMA_Cmd(DMA1_Channel${channel}, ENABLE);
+${inits}
 }
 `;
     add('mg_dma', source, 'mg_dma.h', 'MG_DMA_Init');
-  }
-  if (dmaRows.length > 1) {
-    for (let index = 1; index < dmaRows.length; index += 1) {
-      const row = dmaRows[index] as unknown as Record<string, unknown>;
-      const match = String(row.stream ?? '').match(/DMA1[ _]Channel(\d+)/);
-      const channel = Number(match?.[1] ?? index + 1);
-      const source = `#include "stm32f0xx.h"
-#include "stm32f0xx_dma.h"
-#include "mg_dma_${index}.h"
-static uint8_t MG_DMA_BUFFER_${index}[64];
-void MG_DMA_Init_${index}(void)
-{
-    DMA_InitTypeDef DMA_InitStructure;
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
-    DMA_DeInit(DMA1_Channel${channel});
-    DMA_StructInit(&DMA_InitStructure);
-    DMA_InitStructure.DMA_PeripheralBaseAddr = 0U;
-    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER_${index};
-    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
-    DMA_InitStructure.DMA_BufferSize = 64U;
-    DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-    DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
-    DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Byte;
-    DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_Byte;
-    DMA_InitStructure.DMA_Mode = DMA_Mode_Normal;
-    DMA_InitStructure.DMA_Priority = DMA_Priority_Low;
-    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
-    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);
-    DMA_Cmd(DMA1_Channel${channel}, ENABLE);
-}
-`;
-      add(`mg_dma_${index}`, source, `mg_dma_${index}.h`, `MG_DMA_Init_${index}`);
-    }
   }
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
   if (extiPins.length > 0) {
     const lines = extiPins.map((pin) => {
       const line = Number(pin.extiLine ?? pin.index);
       const trigger = pin.extiEdge === 'falling' ? 'EXTI_Trigger_Falling' : pin.extiEdge === 'both' ? 'EXTI_Trigger_Rising_Falling' : 'EXTI_Trigger_Rising';
+      const mode = pin.extiMode === 'event' ? 'EXTI_Mode_Event' : 'EXTI_Mode_Interrupt';
       return `    SYSCFG_EXTILineConfig(EXTI_PortSourceGPIO${pin.port}, EXTI_PinSource${pin.index});
     EXTI_InitStructure.EXTI_Line = EXTI_Line${line};
-    EXTI_InitStructure.EXTI_Mode = EXTI_Mode_Interrupt;
+    EXTI_InitStructure.EXTI_Mode = ${mode};
     EXTI_InitStructure.EXTI_Trigger = ${trigger};
     EXTI_InitStructure.EXTI_LineCmd = ENABLE;
     EXTI_Init(&EXTI_InitStructure);`;
@@ -786,6 +1210,36 @@ ${lines}
   }
   const rtc = r.file.peripherals?.RTC;
   if (rtc?.mode) {
+    const p = rtc.params ?? {};
+    const format = 'RTC_Format_BIN';
+    const hourFormat = String(p.hourFormat ?? '24') === '12' ? 'RTC_HourFormat_12' : 'RTC_HourFormat_24';
+    const alarmMask = [
+      p.alarmAMaskDateWeekDay ? 'RTC_AlarmMask_DateWeekDay' : '',
+      p.alarmAMaskHours ? 'RTC_AlarmMask_Hours' : '',
+      p.alarmAMaskMinutes ? 'RTC_AlarmMask_Minutes' : '',
+      p.alarmAMaskSeconds ? 'RTC_AlarmMask_Seconds' : '',
+    ].filter(Boolean).join(' | ') || 'RTC_AlarmMask_None';
+    const alarmCode = p.alarmAEnable
+      ? `    RTC_AlarmTypeDef alarm;
+    RTC_AlarmStructInit(&alarm);
+    alarm.RTC_AlarmTime.RTC_Hours = ${Math.max(0, Math.min(23, Number(p.alarmAHour ?? 0)))};
+    alarm.RTC_AlarmTime.RTC_Minutes = ${Math.max(0, Math.min(59, Number(p.alarmAMinute ?? 0)))};
+    alarm.RTC_AlarmTime.RTC_Seconds = ${Math.max(0, Math.min(59, Number(p.alarmASecond ?? 0)))};
+    alarm.RTC_AlarmTime.RTC_H12 = RTC_H12_AM;
+    alarm.RTC_AlarmMask = ${alarmMask};
+    alarm.RTC_AlarmDateWeekDaySel = ${String(p.alarmADateWeekDaySel ?? 'date') === 'weekday' ? 'RTC_AlarmDateWeekDaySel_WeekDay' : 'RTC_AlarmDateWeekDaySel_Date'};
+    alarm.RTC_AlarmDateWeekDay = ${Math.max(1, Math.min(31, Number(p.alarmADate ?? 1)))};
+    RTC_SetAlarm(${format}, RTC_Alarm_A, &alarm);
+    RTC_AlarmCmd(RTC_Alarm_A, ENABLE);
+${p.alarmAInterrupt ? '    RTC_ITConfig(RTC_IT_ALRA, ENABLE);\n' : ''}`
+      : '';
+    const wakeupAvailable = /STM32F0(71|72|78|91|98)/.test(r.device.id);
+    const wakeupCode = wakeupAvailable && p.wakeupEnable
+      ? `    RTC_WakeUpClockConfig(${String(p.wakeupClock ?? 'ck_spre_16bits').includes('17') ? 'RTC_WakeUpClock_CK_SPRE_17bits' : 'RTC_WakeUpClock_CK_SPRE_16bits'});
+    RTC_SetWakeUpCounter(${Math.max(0, Number(p.wakeupCounter ?? 0))}U);
+    RTC_WakeUpCmd(ENABLE);
+${p.wakeupInterrupt ? '    RTC_ITConfig(RTC_IT_WUT, ENABLE);\n' : ''}`
+      : '';
     const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_pwr.h"
 #include "stm32f0xx_rtc.h"
@@ -793,25 +1247,45 @@ ${lines}
 void MG_RTC_Init(void)
 {
     RTC_InitTypeDef RTC_InitStructure;
+    RTC_TimeTypeDef RTC_TimeStructure;
+    RTC_DateTypeDef RTC_DateStructure;
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
-    RTC_StructInit(&RTC_InitStructure);
-    RTC_Init(&RTC_InitStructure);
     RTC_WriteProtectionCmd(DISABLE);
+    RTC_StructInit(&RTC_InitStructure);
+    RTC_InitStructure.RTC_HourFormat = ${hourFormat};
+    RTC_InitStructure.RTC_AsynchPrediv = ${Math.max(0, Math.min(127, Number(p.asyncPrescaler ?? 127)))};
+    RTC_InitStructure.RTC_SynchPrediv = ${Math.max(0, Math.min(255, Number(p.syncPrescaler ?? 255)))};
+    RTC_Init(&RTC_InitStructure);
+    RTC_TimeStructInit(&RTC_TimeStructure);
+    RTC_TimeStructure.RTC_Hours = ${Math.max(0, Math.min(23, Number(p.timeHour ?? 0)))};
+    RTC_TimeStructure.RTC_Minutes = ${Math.max(0, Math.min(59, Number(p.timeMinute ?? 0)))};
+    RTC_TimeStructure.RTC_Seconds = ${Math.max(0, Math.min(59, Number(p.timeSecond ?? 0)))};
+    RTC_TimeStructure.RTC_H12 = ${String(p.timeAmPm ?? 'am') === 'pm' ? 'RTC_H12_PM' : 'RTC_H12_AM'};
+    RTC_SetTime(${format}, &RTC_TimeStructure);
+    RTC_DateStructInit(&RTC_DateStructure);
+    RTC_DateStructure.RTC_Year = ${Math.max(0, Math.min(99, Number(p.dateYear ?? 0)))};
+    RTC_DateStructure.RTC_Month = ${Math.max(1, Math.min(12, Number(p.dateMonth ?? 1)))};
+    RTC_DateStructure.RTC_Date = ${Math.max(1, Math.min(31, Number(p.dateDay ?? 1)))};
+    RTC_DateStructure.RTC_WeekDay = ${Math.max(1, Math.min(7, Number(p.dateWeekDay ?? 1)))};
+    RTC_SetDate(${format}, &RTC_DateStructure);
+${alarmCode}${wakeupCode}    RTC_WriteProtectionCmd(ENABLE);
 }
 `;
     add('mg_rtc', source, 'mg_rtc.h', 'MG_RTC_Init');
   }
   const iwdg = r.file.peripherals?.IWDG;
   if (iwdg?.mode) {
+    const p = iwdg.params ?? {};
+    const prescaler = [4, 8, 16, 32, 64, 128, 256].includes(Number(p.prescaler)) ? Number(p.prescaler) : 64;
     add('mg_iwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_iwdg.h"
 #include "mg_iwdg.h"
 void MG_IWDG_Init(void)
 {
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
-    IWDG_SetPrescaler(IWDG_Prescaler_64);
-    IWDG_SetReload(4095);
+    IWDG_SetPrescaler(IWDG_Prescaler_${prescaler});
+    IWDG_SetReload(${Math.max(0, Math.min(4095, Number(p.reload ?? 4095)))}U);
     IWDG_ReloadCounter();
     IWDG_Enable();
 }
@@ -819,15 +1293,17 @@ void MG_IWDG_Init(void)
   }
   const wwdg = r.file.peripherals?.WWDG;
   if (wwdg?.mode) {
+    const p = wwdg.params ?? {};
+    const prescaler = [1, 2, 4, 8].includes(Number(p.prescaler)) ? Number(p.prescaler) : 1;
     add('mg_wwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_wwdg.h"
 #include "mg_wwdg.h"
 void MG_WWDG_Init(void)
 {
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
-    WWDG_SetPrescaler(WWDG_Prescaler_8);
-    WWDG_SetWindowValue(80);
-    WWDG_Enable(127);
+    WWDG_SetPrescaler(WWDG_Prescaler_${prescaler});
+    WWDG_SetWindowValue(${Math.max(64, Math.min(127, Number(p.window ?? 80)))}U);
+${p.ewi ? '    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${Math.max(64, Math.min(127, Number(p.counter ?? 127)))}U);
 }
 `, 'mg_wwdg.h', 'MG_WWDG_Init');
   }
@@ -846,27 +1322,33 @@ void MG_CRC_Init(void)
   return { files, calls, includes };
 }
 
-function f0Irqs(r: ResolvedProject): string[] {
-  const irqs = new Set<string>();
+type F0Irq = { irq: string; preempt: number };
+
+function f0Irqs(r: ResolvedProject): F0Irq[] {
+  const irqs = new Map<string, number>();
+  const add = (irq: string, preempt: number) => {
+    const value = Math.max(0, Math.min(3, Number(preempt) || 0));
+    if (!irqs.has(irq) || value < irqs.get(irq)!) irqs.set(irq, value);
+  };
   for (const cfg of Object.values(r.file.peripherals ?? {})) {
     for (const entry of cfg.irqs ?? []) {
-      if (entry.enabled && !entry.irq.startsWith('DMA')) irqs.add(String(entry.irq));
+      if (entry.enabled) add(String(entry.irq), Number(entry.preempt ?? 0));
     }
   }
   for (const pin of r.pins) {
     if (!pin.extiMode || pin.extiLine === undefined) continue;
     const line = Number(pin.extiLine);
-    if (line <= 1) irqs.add('EXTI0_1_IRQn');
-    else if (line <= 3) irqs.add('EXTI2_3_IRQn');
-    else irqs.add('EXTI4_15_IRQn');
+    if (line <= 1) add('EXTI0_1_IRQn', Number(pin.extiPreempt ?? 0));
+    else if (line <= 3) add('EXTI2_3_IRQn', Number(pin.extiPreempt ?? 0));
+    else add('EXTI4_15_IRQn', Number(pin.extiPreempt ?? 0));
   }
-  return [...irqs];
+  return [...irqs.entries()].map(([irq, preempt]) => ({ irq, preempt }));
 }
 
-function renderNvic(irqs: string[]): string {
+function renderNvic(irqs: F0Irq[]): string {
   if (irqs.length === 0) return '#include "stm32f0xx.h"\n#include "mg_nvic.h"\nvoid MG_NVIC_Init(void) { }\n';
-  const body = irqs.map((irq) => `    nvic.NVIC_IRQChannel = ${irq};
-    nvic.NVIC_IRQChannelPriority = 1;
+  const body = irqs.map((entry) => `    nvic.NVIC_IRQChannel = ${entry.irq};
+    nvic.NVIC_IRQChannelPriority = ${entry.preempt}U;
     nvic.NVIC_IRQChannelCmd = ENABLE;
     NVIC_Init(&nvic);`).join('\n');
   return `#include "stm32f0xx.h"
@@ -879,8 +1361,8 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: string[]): string {
-  const handlers = irqs.map((irq) => `void ${irq.replace(/_IRQn$/, '_IRQHandler')}(void)
+function renderInterrupts(irqs: F0Irq[]): string {
+  const handlers = irqs.map((entry) => `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
 }
 `).join('\n');
@@ -898,12 +1380,11 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const linkerName = `${r.file.name || 'stm32f0'}_FLASH.ld`;
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
-  if (r.uarts.length > 1) throw new GenerateError('F0 当前只支持一个 UART 实例');
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
   const calls = [
     ...(gpio.length > 0 ? ['MG_GPIO_Init'] : []),
-    ...(uarts ? ['MG_UART1_Init'] : []),
+    ...r.uarts.map((u) => `MG_${u.instance}_Init`),
     ...peripheral.calls,
     'MG_NVIC_Init',
   ];
@@ -949,7 +1430,7 @@ ${pinDefines}
   }
   if (uarts) {
     files.push(
-      { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: renderUartHeader() },
+      { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: renderUartHeader(r) },
       { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: renderUart(r) },
     );
   }
@@ -960,9 +1441,11 @@ ${pinDefines}
 export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
   if (!sdk) throw new GenerateError('F0 SDK 路径未配置');
-  const startupDir = r.file.toolchain.id === 'mdk' ? 'arm' : 'gcc_ride7';
+  const startupDir = r.file.toolchain.id === 'mdk' ? 'arm' : 'TrueSTUDIO';
+  const startupFile = f0StartupFile(r.device.id);
+  const startupFrom = join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/${startupFile}`);
   return [
-    { path: 'startup_stm32f0xx.s', from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/startup_stm32f0xx.s`) },
+    { path: startupFile, from: startupFrom, content: patchF0Startup(readFileSync(startupFrom, 'utf8'), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
     { path: 'Drivers/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c', from: join(sdk, 'Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c') },
     ...['Include/stm32f0xx.h', 'Include/system_stm32f0xx.h'].map((name) => ({ path: `Drivers/CMSIS/Device/ST/STM32F0xx/${name}`, from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/${name}`) })),
     ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/src/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src', name) })),
@@ -972,3 +1455,4 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
 }
 
 registerCodegenBackend({ id: 'st-spl-f0', render: renderF0, vendorFiles: f0VendorFiles });
+

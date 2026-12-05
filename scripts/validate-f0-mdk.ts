@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { buildProject } from '../src/toolchain/build.js';
 import { loadPack } from '../src/core/pack.js';
 import { resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
@@ -74,7 +75,26 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         dataDirection: 'rx_tx',
       },
       nvic: { enabled: true, preempt: 0, sub: 0 },
+      dma: [{ request: `${uartName}_RX`, stream: 'DMA1 Channel5', direction: 'p2m', priority: 'low', mode: 'normal', periphInc: false, memInc: true, periphDataWidth: 'byte', memDataWidth: 'byte' }],
     } as any;
+  }
+
+  if (process.env.F0_TWO_UART === '1') {
+    const second = ['USART2', 'USART3', 'USART4'].find(
+      (name) =>
+        name !== uartName &&
+        have(name) &&
+        device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === `${name}_TX`)) &&
+        device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === `${name}_RX`)) &&
+        addPins([`${name}_TX`, `${name}_RX`]),
+    );
+    if (second) {
+      peripherals[second] = {
+        mode: 'Asynchronous',
+        params: { baudRate: 9600, wordLength: '8b', parity: 'none', stopBits: '1', flowControl: 'none', dataDirection: 'rx_tx' },
+        nvic: { enabled: true, preempt: 0, sub: 0 },
+      } as any;
+    }
   }
 
   const timer = ['TIM1', 'TIM3', 'TIM2', 'TIM14', 'TIM16', 'TIM17'].find(
@@ -113,11 +133,12 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         cpol: 'low',
         cpha: '1edge',
         nss: 'software',
-        prescaler: 2,
+        baudRatePrescaler: '2',
         firstBit: 'msb',
         crcPolynomial: 7,
       },
       nvic: { enabled: true, preempt: 0, sub: 0 },
+      dma: [{ request: `${spi}_TX`, stream: 'DMA1 Channel3', direction: 'm2p', priority: 'low', mode: 'normal', periphInc: false, memInc: true, periphDataWidth: 'byte', memDataWidth: 'byte' }],
     } as any;
   }
 
@@ -169,6 +190,34 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     } as any;
   }
 
+  const can = have('CAN') ? 'CAN' : have('CAN1') ? 'CAN1' : null;
+  if (can && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_RX')) && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_TX')) && addPins(['CAN_RX', 'CAN_TX'])) {
+    peripherals[can] = {
+      mode: 'Enabled',
+      params: {
+        prescaler: 16, bs1: 1, bs2: 1, sjw: 1, nart: true, operatingMode: 'normal',
+        filters: [{ bank: 0, mode: 'mask', scale: '32', id: 0x123, mask: 0x7ff, fifo: 'fifo0' }],
+      },
+      nvic: { enabled: true, preempt: 0, sub: 0 },
+    } as any;
+  }
+
+  const i2s = ['I2S1', 'I2S2'].find(
+    (name) =>
+      have(name) &&
+      ['WS', 'CK', 'SD'].every((signal) =>
+        device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === `${name}_${signal}`)),
+      ) &&
+      addPins([`${name}_WS`, `${name}_CK`, `${name}_SD`]),
+  );
+  if (i2s) {
+    peripherals[i2s] = {
+      mode: 'Enabled',
+      params: { i2sMode: 'half-tx-master', standard: 'philips', dataFormat: '16-16', mclk: false, audioFreq: 8000, cpol: 'low' },
+      nvic: { enabled: true, preempt: 0, sub: 0 },
+    } as any;
+  }
+
   if (have('RTC')) peripherals.RTC = { mode: 'Enabled', params: { clockSource: 'lsi', prescaler: 32767 } } as any;
   if (have('IWDG')) peripherals.IWDG = { mode: 'Enabled', params: { prescaler: '4', reload: 4095 } } as any;
   if (have('WWDG')) peripherals.WWDG = { mode: 'Enabled', params: { prescaler: '1', window: 80, counter: 127 } } as any;
@@ -188,8 +237,8 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       mode: 'copy',
     },
     toolchain: {
-      id: 'mdk',
-      compiler: 'armcc',
+      id: process.env.F0_TOOLCHAIN === 'cmake' ? 'cmake-gcc' : 'mdk',
+      compiler: process.env.F0_TOOLCHAIN === 'cmake' ? 'gcc' : 'armcc',
       generateUnderRoot: false,
       heapSize: '0x200',
       stackSize: '0x400',
@@ -214,6 +263,15 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       deviceId: resolved.device.id,
       vendor,
     });
+    if (process.env.F0_TOOLCHAIN === 'cmake') {
+      const result = await buildProject(dir, outDir);
+      if (!result.ok) {
+        failures.push({ device: device.id, reason: `${result.configureLog}\n${result.buildLog}`.slice(-1600) });
+      } else {
+        built += 1;
+      }
+      continue;
+    }
     const logPath = path.join(dir, 'uv4.log');
     const code = await new Promise<number>((resolve) => {
       execFile(
@@ -227,7 +285,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     try {
       log = await readFile(logPath, 'utf8');
     } catch {
-      // UV4 未生成日志时用退出码判断。
+      // UV4 did not produce a log; fall back to exit code.
     }
     if (!log.includes('0 Error(s)')) {
       const errors = log
@@ -248,4 +306,5 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
 
 if (!process.env.F0_KEEP) await rm(base, { recursive: true, force: true }).catch(() => undefined);
 console.log(JSON.stringify({ total: pack.devices.size, built, failed: failures.length, failures }, null, 2));
+
 

@@ -142,6 +142,7 @@ export default function DacPanel({
 
   const enabled = config?.mode === 'Enabled';
   const isF0 = Boolean(family?.startsWith('STM32F0'));
+  const dacPrefix = peripheral.instance === 'DAC1' ? 'DAC1' : 'DAC';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const useExternalTrigger = !isF0 && Boolean(params.externalTrigger);
   const setUnderrun = (key: string, checked: boolean) => {
@@ -170,7 +171,7 @@ export default function DacPanel({
   const f100High = Boolean(family?.startsWith('STM32F1') && chip?.startsWith('STM32F100') && Number(flashKB) >= 256);
   const dacSpecs = f100High && Boolean(params.tim67DacDmaRemap)
     ? F1_DAC_REMAP_REQUESTS
-    : requestsForInstance('DAC', family, peripheral.dmaControllers);
+    : requestsForInstance(peripheral.instance, family, peripheral.dmaControllers);
 
   const syncPins = async (entries: { pin: string; signal: string | null }[]) => {
     if (syncRunning.current) {
@@ -191,7 +192,7 @@ export default function DacPanel({
   useEffect(() => {
     if (!enabled) {
       const stale = pins
-        .filter((pin) => pin.signal?.startsWith('DAC_OUT'))
+        .filter((pin) => pin.signal?.startsWith(`${dacPrefix}_OUT`))
         .map((pin) => ({ pin: pin.name, signal: null }));
       if (stale.length > 0) void syncPins(stale);
       return;
@@ -200,12 +201,12 @@ export default function DacPanel({
     for (const pin of pins) {
       const wanted =
         pin.name === 'PA4' ? out1 : pin.name === 'PA5' ? out2 : false;
-      if (pin.signal?.startsWith('DAC_OUT') && !wanted) {
+      if (pin.signal?.startsWith(`${dacPrefix}_OUT`) && !wanted) {
         entries.push({ pin: pin.name, signal: null });
       }
     }
-    if (out1) entries.push({ pin: 'PA4', signal: 'DAC_OUT1' });
-    if (out2) entries.push({ pin: 'PA5', signal: 'DAC_OUT2' });
+    if (out1) entries.push({ pin: 'PA4', signal: `${dacPrefix}_OUT1` });
+    if (out2) entries.push({ pin: 'PA5', signal: `${dacPrefix}_OUT2` });
     const extiPin = 'PF9';
     if (useExternalTrigger) {
       for (const pin of pins) {
@@ -330,7 +331,7 @@ export default function DacPanel({
   };
 
   const dacPins = pins.filter(
-    (pin) => pin.signal?.startsWith('DAC_OUT') || pin.label === 'DAC_EXTI9',
+    (pin) => pin.signal?.startsWith(`${dacPrefix}_OUT`) || pin.label === 'DAC_EXTI9',
   );
 
   const dacIrqs = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter(

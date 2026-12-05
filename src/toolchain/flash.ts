@@ -90,7 +90,7 @@ export async function probe(): Promise<ProbeResult[]> {
 export interface FlashOptions {
   artifact: string;
   runner?: FlashRunner;
-  family?: 'f4' | 'f1';
+  family?: 'f4' | 'f1' | 'f0';
   connectUnderReset?: boolean;
   address?: string;
 }
@@ -119,7 +119,7 @@ export async function flash(opts: FlashOptions): Promise<FlashResult> {
   }
 
   if (tooling.openocd) {
-    const target = opts.family === 'f1' ? 'target/stm32f1x.cfg' : 'target/stm32f4x.cfg';
+    const target = opts.family === 'f1' ? 'target/stm32f1x.cfg' : opts.family === 'f0' ? 'target/stm32f0x.cfg' : 'target/stm32f4x.cfg';
     const args = [
       ...(tooling.openocdScripts ? ['-s', tooling.openocdScripts] : []),
       '-f',

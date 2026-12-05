@@ -272,7 +272,9 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
   };
 
   const rtcIrqs: NvicEntry[] = (INTERRUPT_SOURCES[isF1 ? 'RTC' : 'RTC_F4'] ?? []).map((spec) => {
-    const irq = isF1
+    const irq = isF0
+      ? 'RTC_IRQn'
+      : isF1
       ? spec.source === 'RTC_IT_ALR' ? 'RTCAlarm_IRQn' : 'RTC_IRQn'
       : spec.source === 'RTC_IT_WUT'
         ? 'RTC_WKUP_IRQn'

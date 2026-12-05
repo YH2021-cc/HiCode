@@ -172,6 +172,7 @@ export default function TimerPanel({
   const supportsEncoder = ['TIM1', 'TIM2', 'TIM3', 'TIM4', 'TIM5', 'TIM8'].includes(id);
   const advancedIrq = (kind: 'BRK' | 'UP' | 'TRG_COM') => {
     if (!advanced) return '';
+    if (isF0 && id === 'TIM1') return 'TIM1_BRK_UP_TRG_COM_IRQn';
     const n = kind === 'BRK' ? (id === 'TIM1' ? 9 : 12) : kind === 'UP' ? (id === 'TIM1' ? 10 : 13) : (id === 'TIM1' ? 11 : 14);
     const f100n = kind === 'BRK' ? 15 : kind === 'UP' ? 16 : 17;
     if (f100 && id === 'TIM1') return `${id}_${kind}_TIM${f100n}_IRQn`;
@@ -180,6 +181,7 @@ export default function TimerPanel({
     return `${id}_${kind}_TIM${n}_IRQn`;
   };
   const sharedTimerIrq = (instance: string) => {
+    if (isF0) return instance === 'TIM6' ? 'TIM6_DAC_IRQn' : `${instance}_IRQn`;
     if (f100) {
       if (instance === 'TIM15') return 'TIM1_BRK_TIM15_IRQn';
       if (instance === 'TIM16') return 'TIM1_UP_TIM16_IRQn';
@@ -195,7 +197,7 @@ export default function TimerPanel({
     }
     return `${instance}_IRQn`;
   };
-  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerIrq(id);
+  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 || isF0 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerIrq(id);
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;
@@ -204,7 +206,23 @@ export default function TimerPanel({
     return true;
   });
   const isF4 = Boolean(family?.startsWith('STM32F4'));
-  const irqGroupDefs = advanced
+  const f0Advanced = isF0 && id === 'TIM1';
+  const irqGroupDefs = f0Advanced
+    ? [
+        {
+          key: 'brkup',
+          name: `${id} break / update / trigger interrupt`,
+          irq: 'TIM1_BRK_UP_TRG_COM_IRQn',
+          sources: ['TIM_IT_Break', 'TIM_IT_Update', 'TIM_IT_Trigger', 'TIM_IT_COM'],
+        },
+        {
+          key: 'cc',
+          name: `${id} capture compare interrupt`,
+          irq: 'TIM1_CC_IRQn',
+          sources: timerSources.filter((spec) => /^TIM_IT_CC\d$/.test(spec.source)).map((spec) => spec.source),
+        },
+      ]
+    : advanced
     ? [
         {
           key: 'brk',

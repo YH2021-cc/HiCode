@@ -1,4 +1,4 @@
-﻿import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../src/core/paths.js';
@@ -12,8 +12,12 @@ const cases = [
   { name: 'SPI1', mode: 'Enabled', signals: ['SPI1_SCK', 'SPI1_MISO', 'SPI1_MOSI'], file: 'Core/Src/mg_spi_SPI1.c' },
   { name: 'I2C1', mode: 'Enabled', signals: ['I2C1_SCL', 'I2C1_SDA'], file: 'Core/Src/mg_i2c_I2C1.c' },
   { name: 'TIM3', mode: 'Enabled', signals: ['TIM3_CH1'], file: 'Core/Src/mg_tim_TIM3.c' },
-  { name: 'ADC1', mode: 'Enabled', signals: ['ADC1_IN1'], file: 'Core/Src/mg_adc_ADC1.c' },
+  { name: 'ADC', mode: 'Enabled', signals: ['ADC_IN1'], file: 'Core/Src/mg_adc_ADC.c' },
   { name: 'DAC', mode: 'Enabled', signals: ['DAC_OUT1'], file: 'Core/Src/mg_dac.c' },
+  { name: 'DAC1', mode: 'Enabled', signals: ['DAC1_OUT1'], file: 'Core/Src/mg_dac.c' },
+  { name: 'CAN', mode: 'Enabled', signals: ['CAN_RX', 'CAN_TX'], file: 'Core/Src/mg_can_CAN.c' },
+  { name: 'I2S1', mode: 'Enabled', signals: ['I2S1_WS', 'I2S1_CK', 'I2S1_SD'], file: 'Core/Src/mg_i2s_I2S1.c' },
+  { name: 'I2S2', mode: 'Enabled', signals: ['I2S2_WS', 'I2S2_CK', 'I2S2_SD'], file: 'Core/Src/mg_i2s_I2S2.c' },
 ];
 
 describe('STM32F0 全型号外设矩阵', () => {

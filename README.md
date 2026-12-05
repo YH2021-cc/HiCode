@@ -2,7 +2,7 @@
 
 多品牌 MCU 图形化配置与标准外设库代码生成工具。
 
-> **v1.0.1** · Electron + React + TypeScript · STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
+> **v1.0.1** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
 
 MGCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
 
@@ -12,7 +12,8 @@ MGCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与�
 
 ### 芯片与引脚
 
-- 支持 STM32F1 全系列 125 颗、STM32F4 全系列 104 颗，共 **229 颗**器件
+- 支持 STM32F0 全系列 111 颗、STM32F1 全系列 125 颗、STM32F4 全系列 104 颗，共 **340 颗**器件
+- STM32F0 引脚复用号、IRQ 向量与 DMA 通道数据由 STM32CubeMX 官方数据库补齐
 - 支持 LQFP、UFQFPN、VFQFPN、BGA、WLCSP 等封装图形
 - 引脚搜索支持大小写，命中引脚持续闪烁
 - 按芯片上/下/左/右方向显示已开启引脚功能文本
@@ -104,7 +105,7 @@ npx tsc --noEmit
 
 本仓库**不包含**以下内容，需要用户自行准备：
 
-- `packages/`：STM32F1/F4 标准外设库固件包
+- `packages/`：STM32F0/F1/F4 标准外设库固件包
 - `middleware/`：FreeRTOS、CMSIS-RTOS 等下载内容
 - 厂商手册、CHM/PDF 文档
 - `node_modules/`、构建产物、生成工程、工作区
@@ -169,6 +170,7 @@ scripts/            构建、验证、导入与截图脚本
 
 ## 开发状态
 
+- F0：111 颗器件，代码生成与 111 型号 Keil MDK 编译通过；已接入 GPIO/AF、ADC、DAC/DAC1、SPI、I2C、TIM、USART、CAN、I2S、DMA、NVIC、EXTI、RTC、IWDG、WWDG、CRC
 - F1：125 颗器件，代码生成与 FreeRTOS 全量检查通过
 - F4：104 颗器件，代码生成与 FreeRTOS 全量检查通过
 - F1/F4 代表工程已通过 CMake 与 Keil MDK 实际编译

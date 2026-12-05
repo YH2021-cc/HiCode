@@ -612,7 +612,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
                       ? 'i2c'
                       : inferred.startsWith('SPI')
                         ? 'spi'
-                        : inferred.startsWith('CAN')
+                        : inferred === 'I2S'
+                        ? 'i2s'
+                      : inferred.startsWith('CAN')
                           ? 'can'
                           : inferred === 'ETH'
                             ? 'eth'
@@ -652,6 +654,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       .filter((p) => p.signal.startsWith(`${dev.instance}_`))
       .map((p) => p.name);
     const isF1 = resolved.device.family.startsWith('STM32F1');
+    const isF0 = resolved.device.family.startsWith('STM32F0');
     if (isF1 && /^USB/.test(dev.instance)) continue;
     const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
       if (!isF1) return row;
@@ -694,7 +697,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     );
 
     const flashKB = Math.round(resolved.device.memory.flash / 1024);
-    const dmaControllers = !isF1
+    const dmaControllers = isF0
+      ? ['DMA1']
+      : !isF1
       ? ['DMA1', 'DMA2']
       : resolved.device.id.includes('F105') || resolved.device.id.includes('F107') || flashKB >= 256
         ? ['DMA1', 'DMA2']
@@ -3151,7 +3156,11 @@ app.whenReady().then(async () => {
       if (!existsSync(artifact)) {
         return { ok: false, message: '未找到固件，请先点击“生成代码”并编译' };
       }
-      const family = resolved.device.family.toLowerCase().includes('f1') ? 'f1' : 'f4';
+      const family = resolved.device.family.startsWith('STM32F0')
+        ? 'f0'
+        : resolved.device.family.toLowerCase().includes('f1')
+          ? 'f1'
+          : 'f4';
       const result = await flashDevice({ artifact, family });
       return {
         ok: result.ok,

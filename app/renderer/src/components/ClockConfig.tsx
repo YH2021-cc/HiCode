@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ClockOverrides, GuiState, RccConfig } from '../../../shared/types';
 import Dropdown from './Dropdown';
 import ClockTreeView from './ClockTreeView';
@@ -92,7 +92,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
 
           <div className="clock-v2-group"><div className="clock-v2-title">PLL Configuration</div>
             <label className="clock-v2-field"><span>Source</span><Dropdown value={source} options={[{ value: 'HSE', label: 'HSE' }, { value: 'HSI', label: 'HSI / 2' }, ...(hasHsi48 ? [{ value: 'HSI48', label: 'HSI48' }] : [])]} onChange={(value) => set({ source: value as 'HSE' | 'HSI', ...(value === 'HSI' ? { i2s2Source: 'sysclk' as const, i2s3Source: 'sysclk' as const } : {}) })} /></label>
-            <label className="clock-v2-field"><span>HSE divider</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} disabled={source !== 'HSE'} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
+            <label className="clock-v2-field"><span>HSE divider</span><Dropdown value={String(xtpre)} options={isF0 ? [{ value: '1', label: '/ 1' }] : [{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} disabled={source !== 'HSE'} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>PLL multiplier</span><Dropdown value={String(clock.pllN)} options={mulOptions.map((value) => ({ value: String(value), label: '× ' + value }))} onChange={(value) => set({ n: Number(value) })} /></label>
             <label className="clock-v2-field"><span>HSE input</span><span className="clock-v2-input"><input value={hseText} onChange={(event) => setHseText(event.target.value)} onBlur={() => { const value = Number(hseText); if (Number.isFinite(value) && value >= 4 && value <= 16) void onHse(Math.round(value * 1_000_000)); else setHseText((rawHse / 1_000_000).toFixed(2)); }} /><small>MHz</small></span></label>
           </div>
@@ -153,7 +153,7 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
             <label className="clock-v2-field"><span>APB2</span><Dropdown value={String(o.apb2Div ?? clock.apb2Div)} options={numOptions(apb2Options)} onChange={(value) => set({ apb2Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>ADC</span><Dropdown value={String(o.adcDiv ?? defaultAdcDiv)} options={(isF0 ? [2, 4] : [2, 4, 6, 8]).map((value) => ({ value: String(value), label: '/ ' + value }))} onChange={(value) => set({ adcDiv: Number(value) as 2 | 4 | 6 | 8 })} /></label>
             {hasUsb && isF0 && <label className="clock-v2-field"><span>USB source</span><Dropdown value={usbSource} options={hasHsi48 ? [{ value: 'hsi48', label: 'HSI48' }, { value: 'pll', label: 'PLL' }] : [{ value: 'pll', label: 'PLL' }]} onChange={(value) => set({ usbSource: value as 'hsi48' | 'pll' })} /></label>}
-            {hasUsb && <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? clock.usbDiv ?? 1.5)} options={[{ value: '1', label: '/ 1' }, { value: '1.5', label: '/ 1.5' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>}
+            {hasUsb && !isF0 && <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? clock.usbDiv ?? 1.5)} options={[{ value: '1', label: '/ 1' }, { value: '1.5', label: '/ 1.5' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>}
           </div>
           <div className="clock-v2-left-foot"><span>约束检查</span><b className={ok ? 'ok' : 'bad'}>{ok ? '● 全部通过' : '● 存在超限'}</b></div>
         </aside>
