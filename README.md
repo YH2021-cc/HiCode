@@ -170,7 +170,8 @@ scripts/            构建、验证、导入与截图脚本
 
 ## 开发状态
 
-- F0：111 颗器件，代码生成与 111 型号 Keil MDK 编译通过；已接入 GPIO/AF、ADC、DAC/DAC1、SPI、I2C、TIM、USART、CAN、I2S、DMA、NVIC、EXTI、RTC、IWDG、WWDG、CRC
+- F0：111 颗器件，代码生成与 111 型号 Keil MDK 编译通过；已接入 GPIO/AF、ADC、DAC/DAC1、SPI、I2C、TIM、USART、CAN、I2S、DMA、NVIC、EXTI、RTC、IWDG、WWDG、CRC、FreeRTOS（默认任务）
+- F0 的 USB / COMP / TSC / CEC 暂无标准库驱动与代码生成，UI 中已隐藏，避免生成空配置
 - F1：125 颗器件，代码生成与 FreeRTOS 全量检查通过
 - F4：104 颗器件，代码生成与 FreeRTOS 全量检查通过
 - F1/F4 代表工程已通过 CMake 与 Keil MDK 实际编译

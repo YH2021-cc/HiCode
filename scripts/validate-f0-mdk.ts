@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { buildProject } from '../src/toolchain/build.js';
@@ -249,6 +249,18 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     },
     pins,
     peripherals,
+    ...(process.env.F0_FREERTOS === '1'
+      ? {
+          middleware: {
+            rtos: 'cmsis-rtos-v2',
+            freertos: {
+              enabled: true,
+              cmsisV2: true,
+              tasks: [{ 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask' }],
+            },
+          },
+        }
+      : {}),
     codegen: { outputDir: 'out', generateProject: true },
   } as ProjectFile;
 
@@ -263,6 +275,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       deviceId: resolved.device.id,
       vendor,
     });
+    if (process.env.F0_FREERTOS === '1') {
+      await cp(
+        path.join(root, 'packages/middleware/freertos-202406-05-cmsis-v2'),
+        path.join(outDir, 'Middlewares/FreeRTOS'),
+        { recursive: true },
+      );
+    }
     if (process.env.F0_TOOLCHAIN === 'cmake') {
       const result = await buildProject(dir, outDir);
       if (!result.ok) {

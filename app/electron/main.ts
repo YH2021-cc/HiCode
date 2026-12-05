@@ -656,6 +656,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     const isF1 = resolved.device.family.startsWith('STM32F1');
     const isF0 = resolved.device.family.startsWith('STM32F0');
     if (isF1 && /^USB/.test(dev.instance)) continue;
+    if (isF0 && ['USB', 'COMP1', 'COMP2', 'TSC', 'TOUCHSENSING', 'HDMI_CEC', 'IRTIM'].includes(dev.instance)) continue;
     const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
       if (!isF1) return row;
       const spec = requestsForInstance(dev.instance, 'STM32F1').find(
@@ -1068,7 +1069,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       heapSize: project.toolchain.heapSize ?? '0x200',
       stackSize: project.toolchain.stackSize ?? '0x400',
       generateUnderRoot: project.toolchain.generateUnderRoot ?? false,
-      sdkLabel: resolved.device.family.startsWith('STM32F1')
+      sdkLabel: resolved.device.family.startsWith('STM32F0')
+        ? `STM32F0 StdPeriph 1.6.0（来自器件包 ${project.device.pack.split('@')[0]}）`
+        : resolved.device.family.startsWith('STM32F1')
         ? `STM32F1 StdPeriph 3.6.1（来自器件包 ${project.device.pack.split('@')[0]}）`
         : `STM32F4 StdPeriph 1.9.0（来自器件包 ${project.device.pack.split('@')[0]}）`,
       sdkCopyAll: project.sdk.copyAll ?? false,

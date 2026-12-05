@@ -589,6 +589,131 @@ function renderUart(r: ResolvedProject): string {
   return r.uarts.map((u) => renderUartOne(r, u)).join('\n');
 }
 
+function renderF0Freertos(r: ResolvedProject): { header: string; source: string; config: string; tick: string } {
+  const freertos = r.file.middleware?.freertos;
+  const tasks = Array.isArray(freertos?.tasks) ? freertos.tasks : [];
+  const taskDefs = tasks.length > 0 ? tasks : [
+    { 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask' },
+  ];
+  const usedNames = new Set<string>();
+  const taskCode = taskDefs.map((task, index) => {
+    const rawEntry = String(task['Entry Function'] ?? `StartTask${index}`);
+    const entry = usedNames.has(rawEntry) ? `${rawEntry}_${index}` : rawEntry;
+    usedNames.add(entry);
+    const name = String(task['Task Name'] ?? `task${index}`);
+    const stack = Math.max(64, Number(task['Stack Size (Words)'] ?? 128)) * 4;
+    const priority = String(task.Priority ?? 'osPriorityNormal');
+    return { entry, name, stack, priority };
+  });
+  const functions = taskCode.map((task) => `static void ${task.entry}(void *argument)
+{
+    (void)argument;
+    for (;;)
+    {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}`).join('\n');
+  const creates = taskCode.map((task) => `    xTaskCreate(${task.entry}, "${task.name}", ${Math.max(64, task.stack / 4)}U, NULL, 2U, NULL);`).join('\n');
+  return {
+    header: `#ifndef MG_FREERTOS_H
+#define MG_FREERTOS_H
+void MG_FreeRTOS_Init(void);
+void MG_FreeRTOS_Start(void);
+#endif
+`,
+    source: `#include "FreeRTOS.h"
+#include "task.h"
+#include "mg_freertos.h"
+
+${functions}
+
+void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
+{
+    (void)task;
+    (void)name;
+    for (;;) { }
+}
+
+void MG_FreeRTOS_Init(void)
+{
+${creates}
+}
+
+void MG_FreeRTOS_Start(void)
+{
+    vTaskStartScheduler();
+}
+`,
+    config: `#ifndef FREERTOS_CONFIG_H
+#define FREERTOS_CONFIG_H
+#include "stm32f0xx.h"
+#define CMSIS_device_header "stm32f0xx.h"
+#define xPortPendSVHandler                      PendSV_Handler
+#define vPortSVCHandler                         SVC_Handler
+#define xPortSysTickHandler                     SysTick_Handler
+#define configUSE_PREEMPTION                    1
+#define configUSE_IDLE_HOOK                     0
+#define configUSE_TICK_HOOK                     0
+#define configCPU_CLOCK_HZ                      ${r.clock.sysclk}U
+#define configPRIO_BITS                         2U
+#define configLIBRARY_LOWEST_INTERRUPT_PRIORITY 3U
+#define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 1U
+#define configKERNEL_INTERRUPT_PRIORITY         ( configLIBRARY_LOWEST_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY    ( configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
+#define configTICK_RATE_HZ                      ${Math.max(1, Number(freertos?.tickRate ?? 1000))}U
+#define configMAX_PRIORITIES                    ${Math.max(5, Number(freertos?.maxPriorities ?? 7))}U
+#define configMINIMAL_STACK_SIZE                ${Math.max(64, Number(freertos?.minimalStackSize ?? 128))}U
+#define configTOTAL_HEAP_SIZE                   ${Math.min(Math.max(2048, Number(freertos?.heapSize ?? 15360)), Math.max(2048, Math.floor(r.device.memory.ram / 2)))}U
+#define configMAX_TASK_NAME_LEN                 ${Math.max(8, Number(freertos?.maxTaskNameLen ?? 16))}U
+#define configUSE_16_BIT_TICKS                  0
+#define configENABLE_MPU                        0
+#define configUSE_TICKLESS_IDLE                 0
+#define configUSE_MUTEXES                       ${freertos?.useMutexes ? 1 : 0}
+#define configUSE_RECURSIVE_MUTEXES              ${freertos?.useRecursiveMutexes ? 1 : 0}
+#define configUSE_COUNTING_SEMAPHORES            ${freertos?.useCountingSemaphores ? 1 : 0}
+#define configUSE_TIMERS                        ${freertos?.useTimers ? 1 : 0}
+#define configTIMER_TASK_PRIORITY               2
+#define configTIMER_QUEUE_LENGTH                10
+#define configTIMER_TASK_STACK_DEPTH            256
+#define configUSE_TASK_NOTIFICATIONS            1
+#define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
+#define configUSE_TRACE_FACILITY                ${freertos?.useTraceFacility ? 1 : 0}
+#define configCHECK_FOR_STACK_OVERFLOW          2
+#define configUSE_MALLOC_FAILED_HOOK            ${freertos?.useMallocFailedHook ? 1 : 0}
+#define configSUPPORT_DYNAMIC_ALLOCATION        1
+#define configSUPPORT_STATIC_ALLOCATION         0
+#define configUSE_TIME_SLICING                  1
+#define configUSE_NEWLIB_REENTRANT              0
+#define configUSE_CO_ROUTINES                   0
+#define configGENERATE_RUN_TIME_STATS           0
+#define INCLUDE_vTaskDelay                      1
+#define INCLUDE_vTaskDelayUntil                 1
+#define INCLUDE_vTaskDelete                     1
+#define INCLUDE_xTaskGetSchedulerState          1
+#define INCLUDE_xTaskGetCurrentTaskHandle       1
+#endif
+`,
+    tick: `#include "stm32f0xx.h"
+#include "os_tick.h"
+
+uint32_t OS_Tick_GetInterval(void)
+{
+    return SysTick->LOAD + 1U;
+}
+
+uint32_t OS_Tick_GetCount(void)
+{
+    return SysTick->VAL;
+}
+
+uint32_t OS_Tick_GetOverflow(void)
+{
+    return (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U;
+}
+`,
+  };
+}
+
 function renderUartHeader(r: ResolvedProject): string {
   return `#ifndef MG_UART_H
 #define MG_UART_H
@@ -597,7 +722,7 @@ ${r.uarts.map((u) => `void MG_${u.instance}_Init(void);`).join('\n')}
 `;
 }
 
-function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean): string {
+function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean, freertos = false): string {
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
   const startup = f0StartupFile(r.device.id);
   return `cmake_minimum_required(VERSION 3.22)
@@ -608,17 +733,24 @@ set(SPL "${sdk}/Libraries/STM32F0xx_StdPeriph_Driver")
 set(CMSIS "${sdk}/Libraries/CMSIS")
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c")
 file(GLOB SPL_SOURCES CONFIGURE_DEPENDS "\${SPL}/src/*.c")
+${freertos ? `file(GLOB FREERTOS_SOURCES CONFIGURE_DEPENDS
+    "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/*.c"
+    "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/GCC/ARM_CM0/*.c"
+    "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/MemMang/heap_4.c"
+)` : ''}
 add_executable(\${PROJECT_NAME}
     \${CORE_SOURCES}
     \${CMSIS}/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c
     ${startup}
     \${SPL_SOURCES}
+    ${freertos ? '${FREERTOS_SOURCES}' : ''}
 )
 target_include_directories(\${PROJECT_NAME} PRIVATE
     Core/Inc
     \${CMSIS}/Include
     \${CMSIS}/Device/ST/STM32F0xx/Include
     \${SPL}/inc
+    ${freertos ? 'Middlewares/FreeRTOS/include Middlewares/FreeRTOS/portable/GCC/ARM_CM0' : ''}
 )
 target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER ${f0DeviceMacro(r.device.id)} HSE_VALUE=${r.clock.inputHz}UL)
 target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3 -ffunction-sections -fdata-sections)
@@ -671,7 +803,7 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 `;
 }
 
-function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSources: string[] = []): string {
+function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSources: string[] = [], freertos = false): string {
   const base = join(r.templatesRoot, 'project/mdk.base.uvprojx');
   if (!existsSync(base)) throw new GenerateError('F0 MDK 模板不存在');
   let xml = readFileSync(base, 'utf8');
@@ -689,8 +821,26 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
     `..\\${f0StartupFile(r.device.id)}`,
     ...spl,
   ];
+  const freertosPort = r.file.toolchain.id === 'mdk' ? 'RVDS\\ARM_CM0' : 'GCC\\ARM_CM0';
+  const freertosPortFiles = r.file.toolchain.id === 'mdk' ? ['port.c'] : ['port.c', 'portasm.c'];
+  const middlewareGroup = freertos
+    ? `<Group><GroupName>FreeRTOS</GroupName><Files>${[
+        '..\\Middlewares\\FreeRTOS\\tasks.c',
+        '..\\Middlewares\\FreeRTOS\\queue.c',
+        '..\\Middlewares\\FreeRTOS\\list.c',
+        '..\\Middlewares\\FreeRTOS\\timers.c',
+        '..\\Middlewares\\FreeRTOS\\event_groups.c',
+        '..\\Middlewares\\FreeRTOS\\stream_buffer.c',
+        ...freertosPortFiles.map((file) => `..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}\\${file}`),
+        '..\\Middlewares\\FreeRTOS\\portable\\MemMang\\heap_4.c',
+      ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
+    : '';
+  const includeDir = freertos
+    ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}`
+    : '';
   const groups = `<Groups>
         <Group><GroupName>Core</GroupName><Files>${files.map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>
+        ${middlewareGroup}
       </Groups>`;
   xml = xml.replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
     .replace(/<PackID>[\s\S]*?<\/PackID>/, '<PackID>Keil.STM32F0xx_DFP.1.0.1</PackID>')
@@ -701,7 +851,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
     .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>..\\build\\</ListingPath>')
     .replace(/<FlashDriverDll>[\s\S]*?<\/FlashDriverDll>/, '<FlashDriverDll></FlashDriverDll>')
     .replace(/<RegisterFile>[\s\S]*?<\/RegisterFile>/, '<RegisterFile>..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Include\\stm32f0xx.h</RegisterFile>')
-    .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, '<IncludePath>..\\Core\\Inc;..\\Drivers\\CMSIS\\Include;..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Include;..\\Drivers\\STM32F0xx_StdPeriph_Driver\\inc</IncludePath>')
+    .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>..\\Core\\Inc;..\\Drivers\\CMSIS\\Include;..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Include;..\\Drivers\\STM32F0xx_StdPeriph_Driver\\inc${includeDir}</IncludePath>`)
     .replace(/<Groups>[\s\S]*?<\/Groups>/, groups);
   return xml;
 }
@@ -1361,7 +1511,7 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[]): string {
+function renderInterrupts(irqs: F0Irq[], freertos = false): string {
   const handlers = irqs.map((entry) => `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
 }
@@ -1370,16 +1520,17 @@ function renderInterrupts(irqs: F0Irq[]): string {
 
 void NMI_Handler(void) {}
 void HardFault_Handler(void) { while (1) {} }
-void SVC_Handler(void) {}
+${freertos ? '' : `void SVC_Handler(void) {}
 void PendSV_Handler(void) {}
 void SysTick_Handler(void) {}
-${handlers}`;
+`}${handlers}`;
 }
 
 export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const linkerName = `${r.file.name || 'stm32f0'}_FLASH.ld`;
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
+  const freertos = Boolean(r.file.middleware?.freertos?.enabled);
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
   const calls = [
@@ -1387,11 +1538,13 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     ...r.uarts.map((u) => `MG_${u.instance}_Init`),
     ...peripheral.calls,
     'MG_NVIC_Init',
+    ...(freertos ? ['MG_FreeRTOS_Init', 'MG_FreeRTOS_Start'] : []),
   ];
   const includes = [
     ...(gpio.length > 0 ? ['mg_gpio.h'] : []),
     ...(uarts ? ['mg_uart.h'] : []),
     ...peripheral.includes,
+    ...(freertos ? ['mg_freertos.h'] : []),
   ];
   const pinDefines = r.pins
     .filter((pin) => Boolean(pin.label?.trim()))
@@ -1414,13 +1567,13 @@ ${pinDefines}
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs) },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos) },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c']) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : [])], freertos) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
-    { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },
+    { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos) },
   ];
   if (gpio.length > 0) {
     files.push(
@@ -1432,6 +1585,14 @@ ${pinDefines}
     files.push(
       { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: renderUartHeader(r) },
       { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: renderUart(r) },
+    );
+  }
+  if (freertos) {
+    const rtos = renderF0Freertos(r);
+    files.push(
+      { path: 'Core/Inc/mg_freertos.h', ownership: 'managed', content: rtos.header },
+      { path: 'Core/Src/mg_freertos.c', ownership: 'managed', content: rtos.source },
+      { path: 'Core/Inc/FreeRTOSConfig.h', ownership: 'generated', content: rtos.config },
     );
   }
   files.push(...peripheral.files);
