@@ -12,7 +12,7 @@
           "version": "0.1.0",
           "description": "STM32F0 标准外设库器件包，包含 111 个 F0 型号及 AF/IRQ/DMA 元数据",
           "devices": 111,
-          "size": "336 KB",
+          "size": "330 KB",
           "url": "bundled://st.stm32f0-0.1.0.zip"
         },
         {

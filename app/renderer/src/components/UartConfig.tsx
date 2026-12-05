@@ -713,7 +713,7 @@ export default function UartConfig({
             <div className="dma-settings" ref={settingsRef}>
               <div className="dma-settings-title">DMA Request Settings</div>
               <DmaRemapField row={selectedRow} family={family} busy={busy} onChange={(patch) => updateDma(selectedDma, patch)} />
-              {!family.startsWith('STM32F1') && (
+              {!family.startsWith('STM32F1') && !family.startsWith('STM32F0') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>
                   <input

@@ -1129,7 +1129,7 @@ export default function AdcPanel({
             <div className="dma-settings">
               <div className="dma-settings-title">DMA Request Settings</div>
               <DmaRemapField row={selectedDmaRow} family={family} busy={busy} enabled={enabled} onChange={(patch) => updateDma(selectedDmaRow.request, patch)} />
-              {!family?.startsWith('STM32F1') && (
+              {!family?.startsWith('STM32F1') && !family?.startsWith('STM32F0') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>
                   <input

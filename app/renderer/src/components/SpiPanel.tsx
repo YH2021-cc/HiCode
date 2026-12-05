@@ -644,7 +644,7 @@ export default function SpiPanel({
                   </div>
                 </div>
               )}
-              {!family?.startsWith('STM32F1') && (
+              {!family?.startsWith('STM32F1') && !family?.startsWith('STM32F0') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>
                   <input
