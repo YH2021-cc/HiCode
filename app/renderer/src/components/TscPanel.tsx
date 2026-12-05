@@ -26,6 +26,10 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const assigned = pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal ?? ''));
+  const nextChannelPin = pins.find(
+    (pin) => !pin.signal && pin.candidates.some((signal) => /^TSC_G\d+_IO\d+$/.test(signal)),
+  );
+  const nextChannelSignal = nextChannelPin?.candidates.find((signal) => /^TSC_G\d+_IO\d+$/.test(signal));
 
   useEffect(() => {
     if (!enabled || assigned.length > 0) return;
@@ -115,6 +119,21 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
 
           <div className="adc-group-title">Touch Channels</div>
           {assigned.length === 0 && <p className="hint">启用后自动分配 G1 IO1–IO4；也可在 GPIO 设置中手动分配。</p>}
+          <div className="watchdog-row">
+            <span className="uart-label">Add channel</span>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !nextChannelPin || !nextChannelSignal}
+              onClick={() =>
+                nextChannelPin &&
+                nextChannelSignal &&
+                void onAssignMany([{ pin: nextChannelPin.name, signal: nextChannelSignal }])
+              }
+            >
+              添加
+            </button>
+          </div>
           {assigned.map((pin) => (
             <div className="watchdog-row" key={pin.name}>
               <span className="uart-label">{pin.name}</span>
