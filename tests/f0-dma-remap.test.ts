@@ -27,9 +27,9 @@ describe('STM32F0 DMA remap', () => {
     project.toolchain = { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const generated = renderProject(resolved);
-    const dma = generated.find((file) => file.path === 'Core/Src/mg_spi_SPI1.c')?.content ?? '';
+    const dma = generated.find((file) => file.path === 'Core/Src/stl_spi_SPI1.c')?.content ?? '';
     expect(dma).toContain('DMA_RemapConfig(DMA1, DMA1_CH3_SPI1_TX)');
     expect(dma).toContain('DMA_Init(DMA1_Channel3');
-    expect(generated.some((file) => file.path === 'Core/Src/mg_dma.c')).toBe(false);
+    expect(generated.some((file) => file.path === 'Core/Src/stl_dma.c')).toBe(false);
   });
 });

@@ -66,7 +66,7 @@ export function renderUsbDescriptors(options: UsbDescriptorOptions): { header: s
     product: product.length,
     serial: serial.length,
   };
-  const header = `/* MGCODE generated USB HID descriptors: usb_desc.h */
+  const header = `/* HiCode generated USB HID descriptors: usb_desc.h */
 #ifndef __USB_DESC_H
 #define __USB_DESC_H
 
@@ -100,7 +100,7 @@ extern uint8_t Joystick_StringSerial[JOYSTICK_SIZ_STRING_SERIAL];
 
 #endif
 `;
-  const source = `/* MGCODE generated USB HID descriptors: usb_desc.c */
+  const source = `/* HiCode generated USB HID descriptors: usb_desc.c */
 #include "usb_lib.h"
 #include "usb_desc.h"
 

@@ -1,0 +1,13 @@
+/* HiCode generated file: Core/Src/stl_crc.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "stl_crc.h"
+
+void STL_CRC_Init(void)
+{
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_CRC, ENABLE);
+{% endif %}
+    CRC_ResetDR();
+}

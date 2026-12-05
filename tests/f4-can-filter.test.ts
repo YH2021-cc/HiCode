@@ -39,7 +39,7 @@ describe('STM32F4 CAN 标准帧过滤器', () => {
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
     const text =
-      renderProject(resolved).find((file) => file.path === 'Core/Src/mg_can.c')?.content ?? '';
+      renderProject(resolved).find((file) => file.path === 'Core/Src/stl_can.c')?.content ?? '';
     expect(text).toContain('CAN_FilterIdLow = (uint16_t)(0U & 0xFFFFU)');
     expect(text).toContain('CAN_FilterMaskIdLow = (uint16_t)(0U & 0xFFFFU)');
   });

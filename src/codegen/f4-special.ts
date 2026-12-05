@@ -38,11 +38,11 @@ export function renderF4Dma2d(r: ResolvedProject): string {
     : String(p.colorMode) === 'rgb565'
       ? 'DMA2D_RGB565'
       : 'DMA2D_ARGB8888';
-  return `/* MGCODE generated STM32F4 DMA2D initialization */
+  return `/* HiCode generated STM32F4 DMA2D initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_dma2d.h"
 
-void MG_DMA2D_Init(void)
+void STL_DMA2D_Init(void)
 {
     DMA2D_InitTypeDef init;
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2D, ENABLE);
@@ -120,11 +120,11 @@ export function renderF4Sai(r: ResolvedProject): string {
     RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_PLLI2S);`
     : `RCC_PLLI2SConfig(${autoN}U, ${autoR}U);
     RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_PLLI2S);`;
-  return `/* MGCODE generated STM32F4 SAI1 initialization */
+  return `/* HiCode generated STM32F4 SAI1 initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_sai.h"\n#include "stm32f4xx_dma.h"
 
-void MG_SAI1_Init(void)
+void STL_SAI1_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     SAI_InitTypeDef SAI_InitStructure;
@@ -198,11 +198,11 @@ export function renderF4Ltdc(r: ResolvedProject): string {
   const vbp = Number(p.vbp ?? 32);
   const vfp = Number(p.vfp ?? 13);
   const gpio = gpioSetup(r, 'LTDC_', 'GPIO_AF_LTDC');
-  return `/* MGCODE generated STM32F4 LTDC initialization */
+  return `/* HiCode generated STM32F4 LTDC initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_ltdc.h"
 
-void MG_LTDC_Init(void)
+void STL_LTDC_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     LTDC_InitTypeDef LTDC_InitStructure;

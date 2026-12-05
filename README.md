@@ -1,10 +1,10 @@
-# MGCode
+# HiCode
 
-多品牌 MCU 图形化配置与标准外设库代码生成工具。
+STM32CubeMX 的标准外设库版本：面向 STM32 的图形化配置与标准库代码生成工具。
 
 > **v1.0.1** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
 
-MGCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
+HiCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
 
 ---
 
@@ -36,7 +36,7 @@ MGCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与�
 - 生成 `Core/`, `Drivers/`, `startup_*.s`, `Project.uvprojx` 或 `CMakeLists.txt`
 - CMake + arm-none-eabi-gcc
 - MDK / ARMCC
-- 自动生成 `main.h`、`FreeRTOSConfig.h`、`mg_freertos.c/h`
+- 自动生成 `main.h`、`FreeRTOSConfig.h`、`stl_freertos.c/h`
 - 堆栈大小写入 MDK 启动文件
 - 重复生成保留 `USER CODE` 用户代码和用户文件
 - 生成目录按项目名创建，结构接近 CubeMX
@@ -74,22 +74,22 @@ npm run app
 
 ```bash
 # 校验工程
-npm run mg -- validate -p examples/blinky/blinky.mgproj
+npm run hicode -- validate -p examples/blinky/blinky.mgproj
 
 # 时钟求解
-npm run mg -- clock -p examples/blinky/blinky.mgproj
+npm run hicode -- clock -p examples/blinky/blinky.mgproj
 
 # 引脚分配
-npm run mg -- pin -p examples/blinky/blinky.mgproj
+npm run hicode -- pin -p examples/blinky/blinky.mgproj
 
 # 生成代码
-npm run mg -- gen -p examples/blinky/blinky.mgproj
+npm run hicode -- gen -p examples/blinky/blinky.mgproj
 
 # CMake 编译
-npm run mg -- build -p examples/blinky/blinky.mgproj
+npm run hicode -- build -p examples/blinky/blinky.mgproj
 
 # 烧录
-npm run mg -- flash -p examples/blinky/blinky.mgproj --build
+npm run hicode -- flash -p examples/blinky/blinky.mgproj --build
 ```
 
 ### 测试
@@ -110,7 +110,7 @@ npx tsc --noEmit
 - 厂商手册、CHM/PDF 文档
 - `node_modules/`、构建产物、生成工程、工作区
 
-`packs/` 目录只包含 MGCode 使用的芯片描述、引脚复用、时钟模型和代码模板，不包含 ST 固件库源码。
+`packs/` 目录只包含 HiCode 使用的芯片描述、引脚复用、时钟模型和代码模板，不包含 ST 固件库源码。
 
 生成工程时，固件包内容会被复制到项目的 `Drivers/` 下，因此生成工程是自包含的。
 
@@ -185,7 +185,7 @@ scripts/            构建、验证、导入与截图脚本
 第一阶段已提供 CMSIS-Pack 器件导入：
 
 ```bash
-npm run mg -- import-cmsis-pack \
+npm run hicode -- import-cmsis-pack \
   --pdsc path/to/Vendor.pdsc \
   --svd path/to/Vendor.svd \
   --pinmux path/to/Vendor.pinmux.json \
@@ -201,8 +201,8 @@ npm run mg -- import-cmsis-pack \
 - [STM32F0 支持状态](docs/f0-status.md)
 - [STM32F0 全量一致性审计](docs/f0-audit.md)
 - [厂商适配路线](docs/vendor-adaptation.md)
-- [设计说明书](docs/MGCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
-- [实施路线图](docs/MGCode-实施路线图.md)
+- [设计说明书](docs/HiCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
+- [实施路线图](docs/HiCode-实施路线图.md)
 - [烧录说明](docs/flashing.md)
 
 ## 版本

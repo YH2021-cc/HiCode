@@ -35,12 +35,12 @@ describe('STM32F4 Ethernet 代码生成', () => {
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
     const files = renderProject(resolved);
     const source = (path: string) => files.find((file) => file.path === path)?.content ?? '';
-    expect(source('Core/Src/mg_eth.c')).toContain('stm32f4x7_eth.h');
-    expect(source('Core/Src/mg_eth.c')).toContain('RCC_AHB1Periph_ETH_MAC');
-    expect(source('Core/Src/mg_eth.c')).toContain('GPIO_AF_ETH');
-    expect(source('Core/Src/mg_eth.c')).toContain('GPIO_Pin_11');
-    expect(source('Core/Src/mg_eth.c')).toContain('GPIO_Pin_0');
-    expect(source('Core/Src/mg_eth_irq.c')).toContain('ETH_DMAClearITPendingBit');
+    expect(source('Core/Src/stl_eth.c')).toContain('stm32f4x7_eth.h');
+    expect(source('Core/Src/stl_eth.c')).toContain('RCC_AHB1Periph_ETH_MAC');
+    expect(source('Core/Src/stl_eth.c')).toContain('GPIO_AF_ETH');
+    expect(source('Core/Src/stl_eth.c')).toContain('GPIO_Pin_11');
+    expect(source('Core/Src/stl_eth.c')).toContain('GPIO_Pin_0');
+    expect(source('Core/Src/stl_eth_irq.c')).toContain('ETH_DMAClearITPendingBit');
     expect(source('CMakeLists.txt')).toContain('STM32F4x7_ETH_Driver');
   });
 });

@@ -76,13 +76,13 @@ set(USB_SOURCES
 )
 {% endif %}
 {% else %}
-set(MGCODE_SDK "{{ sdkPath }}" CACHE PATH "STM32F1 Standard Peripheral Library root")
-set(SPL "${MGCODE_SDK}/Libraries/STM32F10x_StdPeriph_Driver")
-set(CMSIS "${MGCODE_SDK}/Libraries/CMSIS")
+set(HiCode_SDK "{{ sdkPath }}" CACHE PATH "STM32F1 Standard Peripheral Library root")
+set(SPL "${HiCode_SDK}/Libraries/STM32F10x_StdPeriph_Driver")
+set(CMSIS "${HiCode_SDK}/Libraries/CMSIS")
 set(STARTUP_FILE "${CMSIS}/Device/ST/STM32F10x/Source/Templates/gcc_ride7/{{ startupFile }}")
 {% endif %}
 
-set(MGCODE_SDK_SOURCES
+set(HiCode_SDK_SOURCES
     ${CMSIS}/Device/ST/STM32F10x/Source/Templates/system_stm32f10x.c
     ${STARTUP_FILE}
 {% for f in splSources %}    ${SPL}/src/{{ f }}
@@ -90,7 +90,7 @@ set(MGCODE_SDK_SOURCES
 
 add_executable(${PROJECT_NAME}
 {% for f in coreSources %}    {{ f }}
-{% endfor %}    ${MGCODE_SDK_SOURCES}
+{% endfor %}    ${HiCode_SDK_SOURCES}
 {% if usb %}    ${USB_SOURCES}
 {% endif %}
 {% if eth %}    ${ETH_SOURCES}
@@ -98,23 +98,23 @@ add_executable(${PROJECT_NAME}
 
 {% if structure != 'legacy' %}
 # 用户扩展目录：App 与 BSP 自动发现
-file(GLOB_RECURSE MG_APP_SOURCES CONFIGURE_DEPENDS
+file(GLOB_RECURSE STL_APP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/App/*.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/App/*.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/App/*.S"
 )
-file(GLOB MG_APP_INCLUDE_DIRS LIST_DIRECTORIES true
+file(GLOB STL_APP_INCLUDE_DIRS LIST_DIRECTORIES true
     "${CMAKE_CURRENT_SOURCE_DIR}/App/*/Inc"
 )
-file(GLOB_RECURSE MG_BSP_SOURCES CONFIGURE_DEPENDS
+file(GLOB_RECURSE STL_BSP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.S"
 )
-target_sources(${PROJECT_NAME} PRIVATE ${MG_APP_SOURCES} ${MG_BSP_SOURCES})
+target_sources(${PROJECT_NAME} PRIVATE ${STL_APP_SOURCES} ${STL_BSP_SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/App/Inc"
-    ${MG_APP_INCLUDE_DIRS}
+    ${STL_APP_INCLUDE_DIRS}
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP"
     "${CMAKE_CURRENT_SOURCE_DIR}/BSP/Board"
     "${CMAKE_CURRENT_SOURCE_DIR}/Interfaces"
@@ -123,7 +123,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 {% endif %}
 
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
-set_source_files_properties(${MGCODE_SDK_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(${HiCode_SDK_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     Core/Inc
@@ -162,36 +162,36 @@ target_link_options(${PROJECT_NAME} PRIVATE
 )
 
 {% if middleware.freertos %}
-set(MG_FREERTOS "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS")
-set(MG_FREERTOS_ROOT "${MG_FREERTOS}")
-if(EXISTS "${MG_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
-    set(MG_FREERTOS_ROOT "${MG_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
+set(STL_FREERTOS "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS")
+set(STL_FREERTOS_ROOT "${STL_FREERTOS}")
+if(EXISTS "${STL_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
+    set(STL_FREERTOS_ROOT "${STL_FREERTOS}/FreeRTOS/FreeRTOS-Kernel")
 endif()
-if(EXISTS "${MG_FREERTOS_ROOT}/tasks.c")
-    file(GLOB MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/*.c")
-    if(EXISTS "${MG_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}/port.c")
-        list(APPEND MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}/port.c")
+if(EXISTS "${STL_FREERTOS_ROOT}/tasks.c")
+    file(GLOB STL_FREERTOS_SOURCES "${STL_FREERTOS_ROOT}/*.c")
+    if(EXISTS "${STL_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}/port.c")
+        list(APPEND STL_FREERTOS_SOURCES "${STL_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}/port.c")
     endif()
 {% if freertosUsePackHeap %}
-    if(EXISTS "${MG_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
-        list(APPEND MG_FREERTOS_SOURCES "${MG_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
+    if(EXISTS "${STL_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
+        list(APPEND STL_FREERTOS_SOURCES "${STL_FREERTOS_ROOT}/portable/MemMang/{{ freertosHeap }}.c")
     endif()
 {% endif %}
-    target_sources(${PROJECT_NAME} PRIVATE ${MG_FREERTOS_SOURCES})
-    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/include" "${MG_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}" "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2")
+    target_sources(${PROJECT_NAME} PRIVATE ${STL_FREERTOS_SOURCES})
+    target_include_directories(${PROJECT_NAME} PRIVATE "${STL_FREERTOS_ROOT}/include" "${STL_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}" "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2")
 endif()
 {% if middleware.cmsisV2 %}
-if(EXISTS "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
-    target_sources(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
-    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_FREERTOS_ROOT}/CMSIS_RTOS_V2")
+if(EXISTS "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
+    target_sources(${PROJECT_NAME} PRIVATE "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")
+    target_include_directories(${PROJECT_NAME} PRIVATE "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2")
 endif()
 {% endif %}
 {% endif %}
 {% if middleware.lvgl %}
-set(MG_LVGL "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL")
-if(EXISTS "${MG_LVGL}/src")
-    file(GLOB_RECURSE MG_LVGL_SOURCES "${MG_LVGL}/src/*.c")
-    target_sources(${PROJECT_NAME} PRIVATE ${MG_LVGL_SOURCES})
-    target_include_directories(${PROJECT_NAME} PRIVATE "${MG_LVGL}")
+set(STL_LVGL "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL")
+if(EXISTS "${STL_LVGL}/src")
+    file(GLOB_RECURSE STL_LVGL_SOURCES "${STL_LVGL}/src/*.c")
+    target_sources(${PROJECT_NAME} PRIVATE ${STL_LVGL_SOURCES})
+    target_include_directories(${PROJECT_NAME} PRIVATE "${STL_LVGL}")
 endif()
 {% endif %}

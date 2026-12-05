@@ -23,7 +23,7 @@ describe('STM32F1 重映射生成', () => {
       project.pins = { PB6: { signal: 'USART1_TX' }, PB7: { signal: 'USART1_RX' } };
       project.peripherals = { USART1: { mode: 'Asynchronous', params: {} } };
     });
-    expect(files.get('Core/Src/mg_uart.c')).toContain(
+    expect(files.get('Core/Src/stl_uart.c')).toContain(
       'GPIO_PinRemapConfig(GPIO_Remap_USART1, ENABLE)',
     );
   });
@@ -40,7 +40,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = { TIM3: { mode: 'Enabled', params: {} } };
     });
-    expect(files.get('Core/Src/mg_tim.c')).toContain('GPIO_FullRemap_TIM3');
+    expect(files.get('Core/Src/stl_tim.c')).toContain('GPIO_FullRemap_TIM3');
   });
 
   it('F1 XL TIM9 PE5/PE6 使用 GPIO_Remap_TIM9', async () => {
@@ -53,7 +53,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = { TIM9: { mode: 'Enabled', params: {} } };
     });
-    expect(files.get('Core/Src/mg_tim.c')).toContain('GPIO_Remap_TIM9');
+    expect(files.get('Core/Src/stl_tim.c')).toContain('GPIO_Remap_TIM9');
   });
 
   it('F105 CAN2 PB5/PB6 使用 GPIO_Remap_CAN2', async () => {
@@ -66,7 +66,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = { CAN2: { mode: 'Enabled', params: {} } };
     });
-    expect(files.get('Core/Src/mg_can.c')).toContain('GPIO_Remap_CAN2');
+    expect(files.get('Core/Src/stl_can.c')).toContain('GPIO_Remap_CAN2');
   });
 
   it('F100 TIM15/TIM16/TIM17 重映射', async () => {
@@ -82,7 +82,7 @@ describe('STM32F1 重映射生成', () => {
         project.pins = pins;
         project.peripherals = { [id]: { mode: 'Enabled', params: {} } };
       });
-      expect(files.get('Core/Src/mg_tim.c')).toContain(macro);
+      expect(files.get('Core/Src/stl_tim.c')).toContain(macro);
     }
   });
 
@@ -100,7 +100,7 @@ describe('STM32F1 重映射生成', () => {
         project.pins = pins;
         project.peripherals = { [id]: { mode: 'Enabled', params: {} } };
       });
-      expect(files.get('Core/Src/mg_tim.c')).toContain(macro);
+      expect(files.get('Core/Src/stl_tim.c')).toContain(macro);
     }
     const files = await generate((project) => {
       project.device.id = 'st.stm32f1/STM32F100ZETx';
@@ -112,7 +112,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = { TIM12: { mode: 'Enabled', params: {} } };
     });
-    expect(files.get('Core/Src/mg_tim.c')).toContain('GPIO_Remap_TIM12');
+    expect(files.get('Core/Src/stl_tim.c')).toContain('GPIO_Remap_TIM12');
     const xlFiles = await generate((project) => {
       project.device.id = 'st.stm32f1/STM32F103ZGTx';
       project.device.package = 'LQFP144';
@@ -122,7 +122,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = { TIM12: { mode: 'Enabled', params: {} } };
     });
-    expect(xlFiles.get('Core/Src/mg_tim.c')).not.toContain('GPIO_Remap_TIM12');
+    expect(xlFiles.get('Core/Src/stl_tim.c')).not.toContain('GPIO_Remap_TIM12');
   });
 
   it('PA13/PA15 复用为 GPIO 时关闭 JTAG/SWD', async () => {
@@ -133,6 +133,6 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = {};
     });
-    expect(files.get('Core/Src/mg_gpio.c')).toContain('GPIO_Remap_SWJ_Disable');
+    expect(files.get('Core/Src/stl_gpio.c')).toContain('GPIO_Remap_SWJ_Disable');
   });
 });

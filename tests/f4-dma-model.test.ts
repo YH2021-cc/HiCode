@@ -47,7 +47,7 @@ describe('STM32F4 USART DMA 双缓冲模型', () => {
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
     const files = renderProject(resolved);
-    const text = files.find((file) => file.path === 'Core/Src/mg_uart.c')?.content ?? '';
+    const text = files.find((file) => file.path === 'Core/Src/stl_uart.c')?.content ?? '';
     expect(text).toContain('DMA_DoubleBufferModeConfig(DMA2_Stream7, (uint32_t)(0x20000200), DMA_Memory_0)');
     expect(text).toContain('DMA_DIR_MemoryToPeripheral');
     expect(text).toContain('USART_DMACmd(USART1, USART_DMAReq_Tx, ENABLE)');

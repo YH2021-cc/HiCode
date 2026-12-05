@@ -31,9 +31,9 @@ describe('STM32F4 USB OTG 代码生成', () => {
     expect(source('Core/Src/usb_bsp.c')).toContain('RCC_AHB2Periph_OTG_FS');
     expect(source('Core/Src/usb_bsp.c')).toContain('GPIO_AF_OTG1_FS');
     expect(source('Core/Src/usb_bsp.c')).toContain('OTG_FS_IRQn');
-    expect(source('Core/Src/mg_usb.c')).toContain('USBD_Init');
-    expect(source('Core/Src/mg_usb.c')).toContain('USB_OTG_FS_CORE_ID');
-    expect(source('Core/Src/mg_usb_irq.c')).toContain('USBD_OTG_ISR_Handler');
+    expect(source('Core/Src/stl_usb.c')).toContain('USBD_Init');
+    expect(source('Core/Src/stl_usb.c')).toContain('USB_OTG_FS_CORE_ID');
+    expect(source('Core/Src/stl_usb_irq.c')).toContain('USBD_OTG_ISR_Handler');
     expect(source('Core/Inc/usb_conf.h')).toContain('stm32f4xx.h');
     expect(source('CMakeLists.txt')).toContain('STM32_USB_OTG_Driver');
   });

@@ -47,7 +47,7 @@ describe('STM32F4 逐型号代码生成矩阵', () => {
         device.displayName,
       ).toEqual([]);
       const files = renderProject(resolved);
-      expect(files.some((item) => item.path === 'Core/Src/mg_uart.c'), device.displayName).toBe(true);
+      expect(files.some((item) => item.path === 'Core/Src/stl_uart.c'), device.displayName).toBe(true);
     }
   }, 120_000);
 });

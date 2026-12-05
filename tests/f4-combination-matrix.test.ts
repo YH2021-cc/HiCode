@@ -11,10 +11,10 @@ describe('STM32F4 非空外设组合矩阵', () => {
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     const specials = ['DCMI', 'DMA2D', 'SAI1', 'LTDC'] as const;
     const expected: Record<string, string> = {
-      DCMI: 'Core/Src/mg_dcmi.c',
-      DMA2D: 'Core/Src/mg_dma2d.c',
-      SAI1: 'Core/Src/mg_sai.c',
-      LTDC: 'Core/Src/mg_ltdc.c',
+      DCMI: 'Core/Src/stl_dcmi.c',
+      DMA2D: 'Core/Src/stl_dma2d.c',
+      SAI1: 'Core/Src/stl_sai.c',
+      LTDC: 'Core/Src/stl_ltdc.c',
     };
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
       const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
@@ -62,7 +62,7 @@ describe('STM32F4 非空外设组合矩阵', () => {
         device.displayName,
       ).toEqual([]);
       const files = renderProject(resolved);
-      expect(files.some((item) => item.path === 'Core/Src/mg_uart.c'), device.displayName).toBe(true);
+      expect(files.some((item) => item.path === 'Core/Src/stl_uart.c'), device.displayName).toBe(true);
       for (const name of enabled) {
         expect(files.some((item) => item.path === expected[name]), `${device.displayName} ${name}`).toBe(true);
       }

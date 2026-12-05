@@ -1,0 +1,26 @@
+/* HiCode generated file: Core/Inc/stl_rtc.h */
+#ifndef STL_RTC_H
+#define STL_RTC_H
+
+{% if family == 'STM32F1' %}
+#include "stm32f10x.h"
+/* RTC 初始化标记：写入备份寄存器 BKP_DR1。
+ * 读取到的值等于此标记，说明 RTC 已初始化且备份域未掉电，
+ * 复位后跳过 RTC 时钟/预分频/计数器重配，避免时间被清零。
+ * 需要强制重新初始化时，清除 BKP_DR1 或让备份域掉电。 */
+#define STL_RTC_INIT_MAGIC 0xAABBCCDDU
+{% else %}
+#include "stm32f4xx.h"
+{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void STL_RTC_Init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

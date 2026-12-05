@@ -26,18 +26,18 @@ describe('工程解析与代码生成', () => {
     expect(byPath.get('Core/Src/main.c')!.ownership).toBe('managed');
     expect(byPath.get('Core/Src/main.c')!.content).toContain('USER CODE BEGIN 3');
 
-    expect(byPath.has('Core/Src/mg_system_config.c')).toBe(true);
-    expect(byPath.has('Core/Src/mg_clock.c')).toBe(false);
-    expect(byPath.has('Core/Src/mg_nvic.c')).toBe(false);
-    expect(byPath.has('Core/Src/mg_dma.c')).toBe(false);
-    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_System_Init();');
-    expect(byPath.get('Core/Src/mg_system_config.c')!.content).toContain('NVIC_PriorityGroupConfig');
-    expect(byPath.get('Core/Src/mg_gpio.c')!.content).toContain('GPIO_Pin_10');
-    expect(byPath.get('Core/Src/mg_gpio.c')!.content).toContain('GPIOF');
-    expect(byPath.get('Core/Src/mg_uart.c')!.content).toContain('GPIO_AF_USART1');
-    expect(byPath.get('Core/Src/mg_uart.c')!.content).toContain('MG_UART1_Init');
-    expect(byPath.get('Core/Src/main.c')!.content).toContain('MG_UART1_Init();');
-    expect(byPath.get('Core/Src/mg_uart.c')!.content).toContain('USART_BaudRate            = 115200U');
+    expect(byPath.has('Core/Src/stl_system_config.c')).toBe(true);
+    expect(byPath.has('Core/Src/stl_clock.c')).toBe(false);
+    expect(byPath.has('Core/Src/stl_nvic.c')).toBe(false);
+    expect(byPath.has('Core/Src/stl_dma.c')).toBe(false);
+    expect(byPath.get('Core/Src/main.c')!.content).toContain('STL_System_Init();');
+    expect(byPath.get('Core/Src/stl_system_config.c')!.content).toContain('NVIC_PriorityGroupConfig');
+    expect(byPath.get('Core/Src/stl_gpio.c')!.content).toContain('GPIO_Pin_10');
+    expect(byPath.get('Core/Src/stl_gpio.c')!.content).toContain('GPIOF');
+    expect(byPath.get('Core/Src/stl_uart.c')!.content).toContain('GPIO_AF_USART1');
+    expect(byPath.get('Core/Src/stl_uart.c')!.content).toContain('STL_UART1_Init');
+    expect(byPath.get('Core/Src/main.c')!.content).toContain('STL_UART1_Init();');
+    expect(byPath.get('Core/Src/stl_uart.c')!.content).toContain('USART_BaudRate            = 115200U');
 
     const cmake = byPath.get('CMakeLists.txt')!.content;
     expect(cmake).toContain('stm32f4xx_usart.c');

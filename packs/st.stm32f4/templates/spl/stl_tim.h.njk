@@ -1,0 +1,19 @@
+/* HiCode generated file: Core/Inc/stl_tim.h */
+#ifndef STL_TIM_H
+#define STL_TIM_H
+
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+{%- for t in timers %}
+void STL_{{ t.instance }}_Init(void);
+{%- endfor %}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

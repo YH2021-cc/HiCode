@@ -10,10 +10,10 @@ describe('STM32F4 专用外设逐型号矩阵', () => {
     const base = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     const expected: Record<string, string> = {
-      DCMI: 'Core/Src/mg_dcmi.c',
-      DMA2D: 'Core/Src/mg_dma2d.c',
-      SAI1: 'Core/Src/mg_sai.c',
-      LTDC: 'Core/Src/mg_ltdc.c',
+      DCMI: 'Core/Src/stl_dcmi.c',
+      DMA2D: 'Core/Src/stl_dma2d.c',
+      SAI1: 'Core/Src/stl_sai.c',
+      LTDC: 'Core/Src/stl_ltdc.c',
     };
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
       const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {

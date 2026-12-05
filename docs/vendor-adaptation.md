@@ -1,6 +1,6 @@
 # 其他品牌自动适配路线
 
-MGCode 不再按品牌写 UI，也不按型号逐颗补代码。新品牌通过 **Vendor Adapter + Pack** 接入。
+HiCode 不再按品牌写 UI，也不按型号逐颗补代码。新品牌通过 **Vendor Adapter + Pack** 接入。
 
 ## 总体分层
 

@@ -1,0 +1,162 @@
+/* HiCode generated file: Core/Src/stl_sdio.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "stl_sdio.h"
+
+extern uint8_t STL_SDIO_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
+
+
+{% for s in sdios %}
+void STL_SDIO_Init(void)
+{
+    {{ nvic_init.init(nvicByInstance['SDIO']) }}
+    {{ dma_init.init(dmaClockByInstance['SDIO'], family) }}
+
+    SDIO_InitTypeDef sdio;
+{% if s.pins.length %}
+    GPIO_InitTypeDef gpio;
+{% for g in s.gpioGroups %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_PuPd = GPIO_PuPd_UP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+{% endif %}
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
+{% if family != 'STM32F1' %}
+{% for p in g.pins %}
+    GPIO_PinAFConfig(GPIO{{ g.port }}, {{ p.sourceMacro }}, GPIO_AF_SDIO);
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_SDIO, ENABLE);
+{% else %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SDIO, ENABLE);
+{% endif %}
+    SDIO_DeInit();
+    SDIO_SetPowerState(SDIO_PowerState_ON);
+    SDIO_StructInit(&sdio);
+    sdio.SDIO_ClockEdge = {% if s.params.clockEdge == 'falling' %}SDIO_ClockEdge_Falling{% else %}SDIO_ClockEdge_Rising{% endif %};
+    sdio.SDIO_ClockBypass = {% if s.params.clockBypass %}SDIO_ClockBypass_Enable{% else %}SDIO_ClockBypass_Disable{% endif %};
+    sdio.SDIO_ClockPowerSave = {% if s.params.clockPowerSave %}SDIO_ClockPowerSave_Enable{% else %}SDIO_ClockPowerSave_Disable{% endif %};
+    sdio.SDIO_BusWide = SDIO_BusWide_{% if s.params.busWidth == '1' %}1b{% elif s.params.busWidth == '8' %}8b{% else %}4b{% endif %};
+    sdio.SDIO_HardwareFlowControl = {% if s.params.flowControl %}SDIO_HardwareFlowControl_Enable{% else %}SDIO_HardwareFlowControl_Disable{% endif %};
+    sdio.SDIO_ClockDiv = {{ s.params.clockDiv or 0 }}U;
+    SDIO_Init(&sdio);
+{% if s.irqEnabled %}
+{% for src in s.irqSources %}
+    SDIO_ITConfig({{ src.source }}, ENABLE);
+{% endfor %}
+{% endif %}
+{% if s.dma.length %}
+    DMA_InitTypeDef dma;
+{% if family == 'STM32F1' %}
+{% else %}
+{% endif %}
+{% for row in s.dma %}
+    DMA_DeInit({{ row.stream|replace(' ', '_') }});
+    DMA_StructInit(&dma);
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&SDIO->FIFO;
+{% if family == 'STM32F1' %}
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_MemoryBaseAddr = (uint32_t)STL_SDIO_DMA_BUFFER;
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+{% else %}
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_Memory0BaseAddr = (uint32_t)STL_SDIO_DMA_BUFFER;
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
+{% endif %}
+    dma.DMA_BufferSize = 128U;
+    dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
+    dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Word;
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'byte' %}Byte{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Word{% endif %};
+    dma.DMA_Mode = DMA_Mode_Normal;
+    dma.DMA_Priority = {% if row.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif row.priority == 'high' %}DMA_Priority_High{% elif row.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
+{% if family == 'STM32F1' %}
+    dma.DMA_M2M = DMA_M2M_Disable;
+{% endif %}
+{% if family != 'STM32F1' %}
+    dma.DMA_Channel = DMA_Channel_4;
+{% endif %}
+    DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
+{% endfor %}
+    SDIO_DMACmd(ENABLE);
+{% endif %}
+}
+{% if s.irqEnabled %}
+void SDIO_IRQHandler(void)
+{
+{% for src in s.irqSources %}
+    if (SDIO_GetITStatus({{ src.source }}) != RESET) {
+        SDIO_ClearITPendingBit({{ src.source }});
+    }
+{% endfor %}
+}
+{% endif %}
+void STL_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait)
+{
+    SDIO_CmdInitTypeDef cmd;
+    SDIO_CmdStructInit(&cmd);
+    cmd.SDIO_Argument = argument;
+    cmd.SDIO_CmdIndex = cmdIndex;
+    cmd.SDIO_Response = response;
+    cmd.SDIO_Wait = wait;
+    cmd.SDIO_CPSM = SDIO_CPSM_Enable;
+    SDIO_SendCommand(&cmd);
+    while (SDIO_GetFlagStatus(SDIO_FLAG_CMDREND) == RESET &&
+           SDIO_GetFlagStatus(SDIO_FLAG_CCRCFAIL) == RESET) {
+    }
+    SDIO_ClearFlag(SDIO_FLAG_CMDREND | SDIO_FLAG_CCRCFAIL);
+}
+
+void STL_SDIO_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words)
+{
+    SDIO_DataInitTypeDef data;
+    SDIO_DataStructInit(&data);
+    data.SDIO_DataTimeOut = 0xFFFFFFFFU;
+    data.SDIO_DataLength = words * 4U;
+    data.SDIO_DataBlockSize = SDIO_DataBlockSize_512b;
+    data.SDIO_TransferDir = SDIO_TransferDir_ToSDIO;
+    data.SDIO_TransferMode = SDIO_TransferMode_Block;
+    data.SDIO_DPSM = SDIO_DPSM_Enable;
+    SDIO_DataConfig(&data);
+    STL_SDIO_SendCommand(17U, address, SDIO_Response_Short, SDIO_Wait_No);
+    while (SDIO_GetFlagStatus(SDIO_FLAG_DBCKEND) == RESET) {
+    }
+    for (uint32_t i = 0; i < words; ++i) {
+        buffer[i] = SDIO_ReadData();
+    }
+    SDIO_ClearFlag(SDIO_FLAG_DBCKEND);
+}
+
+void STL_SDIO_WriteBlock(uint32_t address, const uint32_t *buffer, uint32_t words)
+{
+    SDIO_DataInitTypeDef data;
+    SDIO_DataStructInit(&data);
+    data.SDIO_DataTimeOut = 0xFFFFFFFFU;
+    data.SDIO_DataLength = words * 4U;
+    data.SDIO_DataBlockSize = SDIO_DataBlockSize_512b;
+    data.SDIO_TransferDir = SDIO_TransferDir_ToCard;
+    data.SDIO_TransferMode = SDIO_TransferMode_Block;
+    data.SDIO_DPSM = SDIO_DPSM_Enable;
+    SDIO_DataConfig(&data);
+    STL_SDIO_SendCommand(24U, address, SDIO_Response_Short, SDIO_Wait_No);
+    for (uint32_t i = 0; i < words; ++i) {
+        SDIO_WriteData(buffer[i]);
+    }
+    while (SDIO_GetFlagStatus(SDIO_FLAG_DBCKEND) == RESET) {
+    }
+    SDIO_ClearFlag(SDIO_FLAG_DBCKEND);
+}
+{% endfor %}

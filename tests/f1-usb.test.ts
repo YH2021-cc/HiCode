@@ -19,10 +19,10 @@ describe('STM32F1 USB Device FS 代码生成', () => {
     };
     const files = renderProject(await resolveProject(project));
     const source = (path: string) => files.find((file) => file.path === path)?.content ?? '';
-    expect(source('Core/Src/mg_usb.c')).toContain('USB_Init');
-    expect(source('Core/Src/mg_usb.c')).toContain('GPIO_Pin_11 | GPIO_Pin_12');
-    expect(source('Core/Src/mg_usb.c')).toContain('USB_LP_CAN1_RX0_IRQn');
-    expect(source('Core/Src/mg_usb_irq.c')).toContain('USB_Istr');
+    expect(source('Core/Src/stl_usb.c')).toContain('USB_Init');
+    expect(source('Core/Src/stl_usb.c')).toContain('GPIO_Pin_11 | GPIO_Pin_12');
+    expect(source('Core/Src/stl_usb.c')).toContain('USB_LP_CAN1_RX0_IRQn');
+    expect(source('Core/Src/stl_usb_irq.c')).toContain('USB_Istr');
     expect(source('Core/Src/usb_desc.c')).toContain('0x34, 0x12');
     expect(source('Core/Src/usb_desc.c')).toContain('0x78, 0x56');
     expect(source('Core/Inc/usb_desc.h')).toContain('JOYSTICK_SIZ_STRING_PRODUCT             18');
@@ -69,6 +69,6 @@ describe('STM32F1 USB Device FS 代码生成', () => {
     project.device.id = 'st.stm32f1/STM32F100C8Tx';
     project.device.package = 'LQFP48';
     const files = renderProject(await resolveProject(project));
-    expect(files.some((file) => file.path === 'Core/Src/mg_usb.c')).toBe(false);
+    expect(files.some((file) => file.path === 'Core/Src/stl_usb.c')).toBe(false);
   });
 });

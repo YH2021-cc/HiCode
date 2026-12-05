@@ -1,6 +1,6 @@
 # 真机烧录指南（STM32F407ZGT6 / ST-Link）
 
-> 适用：`examples/blinky`、`examples/auto-pin`，以及任何用 MGCode 生成的 STM32F4 工程。
+> 适用：`examples/blinky`、`examples/auto-pin`，以及任何用 HiCode 生成的 STM32F4 工程。
 > STM32F0 工程：`STM32_Programmer_CLI` 自动识别；OpenOCD 使用 `target/stm32f0x.cfg`。
 > 烧录方式：SWD + ST-Link（STM32CubeProgrammer CLI / OpenOCD），CLI 与 GUI 均可。
 
@@ -164,7 +164,7 @@ openocd -s <scripts> -f interface/stlink.cfg -c "transport select swd" -f target
 
 ### 关于 HSE 晶振
 
-生成的 `MG_Clock_Init()` 固定等待 **HSE 8 MHz** 起振：
+生成的 `STL_Clock_Init()` 固定等待 **HSE 8 MHz** 起振：
 
 ```c
 RCC_HSEConfig(RCC_HSE_ON);

@@ -1,4 +1,4 @@
-/** MGCode 内核类型定义（S0 最小集） */
+/** HiCode 内核类型定义（S0 最小集） */
 
 export type Severity = 'error' | 'warning' | 'info';
 

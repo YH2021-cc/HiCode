@@ -1,0 +1,90 @@
+/* HiCode generated file: Core/Src/stl_system_config.c
+ * F1 clock: {{ clock.source }} {{ clock.inputHz }} Hz -> SYSCLK {{ clock.sysclk }} Hz
+ */
+#include "stm32f10x.h"
+#include "misc.h"
+#include "stl_system_config.h"
+
+void STL_System_Init(void)
+{
+    RCC_DeInit();
+{% if rcc.lsi %}
+    RCC_LSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
+    }
+{% endif %}
+{% if clock.source == 'HSI' %}
+    RCC_HSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {
+    }
+    RCC_PLLConfig(RCC_PLLSource_HSI_Div2, RCC_PLLMul_{{ clock.pllN }});
+{% else %}
+    RCC_HSEConfig({{ rcc.hseMacro }});
+    if (RCC_WaitForHSEStartUp() != SUCCESS) {
+        while (1) {
+        }
+    }
+{% if deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}
+    RCC_PREDIV1Config(RCC_PREDIV1_Source_HSE, {% if clock.xtpre == 2 %}RCC_PREDIV1_Div2{% else %}RCC_PREDIV1_Div1{% endif %});
+{% endif %}
+    RCC_PLLConfig({% if deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}RCC_PLLSource_PREDIV1{% elif clock.xtpre == 2 %}RCC_PLLSource_HSE_Div2{% else %}RCC_PLLSource_HSE_Div1{% endif %}, RCC_PLLMul_{% if clock.pllN == 6.5 %}6_5{% else %}{{ clock.pllN }}{% endif %});
+{% endif %}
+{% if rcc.lse %}
+    RCC_LSEConfig(RCC_LSE_ON);
+    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
+    }
+{% endif %}
+    RCC_PLLCmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
+    }
+
+{% if deviceDefine == 'STM32F10X_CL' and clock.source == 'HSE' and clock.pll3 and (clock.i2s2Source == 'pll3' or clock.i2s3Source == 'pll3') %}
+    RCC_PREDIV2Config(RCC_PREDIV2_Div{{ clock.pll3.prediv2 }});
+    RCC_PLL3Config(RCC_PLL3Mul_{{ clock.pll3.mul }});
+    RCC_PLL3Cmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLL3RDY) == RESET) {
+    }
+    RCC_I2S2CLKConfig({% if clock.i2s2Source == 'pll3' %}RCC_I2S2CLKSource_PLL3_VCO{% else %}RCC_I2S2CLKSource_SYSCLK{% endif %});
+    RCC_I2S3CLKConfig({% if clock.i2s3Source == 'pll3' %}RCC_I2S3CLKSource_PLL3_VCO{% else %}RCC_I2S3CLKSource_SYSCLK{% endif %});
+{% endif %}
+    RCC_HCLKConfig(RCC_SYSCLK_Div{{ clock.ahbDiv }});
+    RCC_PCLK1Config(RCC_HCLK_Div{{ clock.apb1Div }});
+    RCC_PCLK2Config(RCC_HCLK_Div{{ clock.apb2Div }});
+    RCC_ADCCLKConfig(RCC_PCLK2_Div{{ clock.adcDiv }});
+{% if usb %}
+{% if deviceDefine == 'STM32F10X_CL' %}
+    RCC_OTGFSCLKConfig(RCC_OTGFSCLKSource_PLLVCO_Div3);
+{% else %}
+    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);
+{% endif %}
+{% endif %}
+
+    FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});
+    FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_Enable);
+    RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
+    while (RCC_GetSYSCLKSource() != 0x08U) {
+    }
+    SystemCoreClockUpdate();
+{% if rcc.css %}
+    RCC_ClockSecuritySystemCmd(ENABLE);
+{% endif %}
+{% if rcc.mcoMacro %}
+    RCC_MCOConfig({{ rcc.mcoMacro }});
+{% endif %}
+
+    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_{{ nvic.group }});
+    SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
+{%- for c in nvic.core %}
+{%- if c.enabled and c.irq != 'NMI_IRQn' and c.irq != 'HardFault_IRQn' %}
+    NVIC_SetPriority({{ c.irq }}, (({{ c.preempt }}U << (4U - {{ nvic.group }}U)) | {{ c.sub }}U));
+{%- endif %}
+{%- endfor %}
+{% if sys.systick.enabled %}
+    SysTick_Config(SystemCoreClock / {{ sys.systick.freq }}U);
+{% if not sys.systick.interrupt %}
+    SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
+{% endif %}
+    NVIC_SetPriority(SysTick_IRQn, (({{ sys.systick.preempt }}U << (4U - {{ nvic.group }}U)) | {{ sys.systick.sub }}U));
+{% endif %}
+}
+

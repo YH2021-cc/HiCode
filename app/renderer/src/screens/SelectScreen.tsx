@@ -67,7 +67,7 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
       <header className="home-header">
         <div className="home-brand">
           <AppLogo size={40} />
-          <div><strong>MGCode</strong><span>MCU CONFIG STUDIO</span></div>
+          <div><strong>HiCode</strong><span>STM32 CUBEMX · STANDARD LIBRARY</span></div>
         </div>
       </header>
 

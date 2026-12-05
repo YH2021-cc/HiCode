@@ -49,7 +49,7 @@ const CMSIS_V2_FILES = [
 
 async function fetchGithubFile(repo: string, ref: string, filePath: string): Promise<Buffer> {
   const response = await net.fetch(`https://api.github.com/repos/${repo}/contents/${filePath}?ref=${ref}`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HiCode' },
   });
   if (!response.ok) throw new Error(`获取 ${filePath} 失败: HTTP ${response.status}`);
   const data = (await response.json()) as { content?: string };
@@ -154,7 +154,7 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
   try {
     const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HiCode' },
     });
     let data: {
       tag_name?: string;
@@ -165,7 +165,7 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
     };
     if (response.status === 404) {
       const listResponse = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MGCode' },
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HiCode' },
       });
       if (!listResponse.ok) {
         return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${listResponse.status}` };
@@ -218,7 +218,7 @@ async function installUpdate(assetUrl: string, version: string): Promise<UpdateI
     if (target.protocol !== 'https:' || !['github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com'].includes(target.hostname)) {
       return { ok: false, message: '更新包地址不合法' };
     }
-    const response = await net.fetch(assetUrl, { headers: { 'User-Agent': 'MGCode' } });
+    const response = await net.fetch(assetUrl, { headers: { 'User-Agent': 'HiCode' } });
     if (!response.ok) return { ok: false, message: `下载更新失败: HTTP ${response.status}` };
     const data = Buffer.from(await response.arrayBuffer());
     const safeVersion = version.replace(/[^0-9A-Za-z._-]/g, '_');
@@ -233,8 +233,8 @@ async function installUpdate(assetUrl: string, version: string): Promise<UpdateI
       `$dest = '${psQuote(updateRoot)}'`,
       'if (Test-Path $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }',
       'Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
-      "$exe = Get-ChildItem -LiteralPath $dest -Filter 'MGCode.exe' -Recurse | Select-Object -First 1",
-      "if (-not $exe) { throw '更新包中没有 MGCode.exe' }",
+      "$exe = Get-ChildItem -LiteralPath $dest -Filter 'HiCode.exe' -Recurse | Select-Object -First 1",
+      "if (-not $exe) { throw '更新包中没有 HiCode.exe' }",
       "$launcher = Join-Path $dest 'launch-update.cmd'",
       "@('@echo off', 'timeout /t 2 /nobreak >nul', ('start \"\" \"' + $exe.FullName + '\"')) | Set-Content -LiteralPath $launcher -Encoding ASCII",
       "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $launcher -WindowStyle Hidden",
@@ -861,7 +861,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: '0x0483',
         pid: '0x5710',
         manufacturer: 'STMicroelectronics',
-        product: 'MGCode HID Device',
+        product: 'HiCode HID Device',
         maxPower: 100,
         ...(cfg?.params ?? {}),
       },
@@ -872,7 +872,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: { type: 'string', default: '0x0483' },
         pid: { type: 'string', default: '0x5710' },
         manufacturer: { type: 'string', default: 'STMicroelectronics' },
-        product: { type: 'string', default: 'MGCode HID Device' },
+        product: { type: 'string', default: 'HiCode HID Device' },
         maxPower: { type: 'int', min: 0, max: 500, default: 100 },
       },
       pins: usbPins,
@@ -910,7 +910,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: '0x0483',
         pid: '0x5710',
         manufacturer: 'STMicroelectronics',
-        product: 'MGCode USB OTG Device',
+        product: 'HiCode USB OTG Device',
         maxPower: 100,
         ...(cfg?.params ?? {}),
       },
@@ -923,7 +923,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: { type: 'string', default: '0x0483' },
         pid: { type: 'string', default: '0x5710' },
         manufacturer: { type: 'string', default: 'STMicroelectronics' },
-        product: { type: 'string', default: 'MGCode USB OTG Device' },
+        product: { type: 'string', default: 'HiCode USB OTG Device' },
         maxPower: { type: 'int', min: 0, max: 500, default: 100 },
       },
       pins: otgPins,
@@ -968,7 +968,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: '0x0483',
         pid: '0x5711',
         manufacturer: 'STMicroelectronics',
-        product: 'MGCode USB HS Device',
+        product: 'HiCode USB HS Device',
         maxPower: 100,
         ...(cfg?.params ?? {}),
       },
@@ -981,7 +981,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         vid: { type: 'string', default: '0x0483' },
         pid: { type: 'string', default: '0x5711' },
         manufacturer: { type: 'string', default: 'STMicroelectronics' },
-        product: { type: 'string', default: 'MGCode USB HS Device' },
+        product: { type: 'string', default: 'HiCode USB HS Device' },
         maxPower: { type: 'int', min: 0, max: 500, default: 100 },
       },
       pins,
@@ -1228,7 +1228,7 @@ async function createWindow(): Promise<void> {
     frame: false,
     backgroundColor: '#eef3f8',
     autoHideMenuBar: true,
-    title: 'MGCode',
+    title: 'HiCode',
     icon: path.join(root, 'app', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

@@ -8,20 +8,20 @@ import { renderProject } from '../src/codegen/generate.js';
 const dir = join(repoRoot, 'packs', 'st.stm32f0', 'devices');
 const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
 const cases = [
-  { name: 'USART1', mode: 'Asynchronous', signals: ['USART1_TX', 'USART1_RX'], file: 'Core/Src/mg_uart.c' },
-  { name: 'SPI1', mode: 'Enabled', signals: ['SPI1_SCK', 'SPI1_MISO', 'SPI1_MOSI'], file: 'Core/Src/mg_spi_SPI1.c' },
-  { name: 'I2C1', mode: 'Enabled', signals: ['I2C1_SCL', 'I2C1_SDA'], file: 'Core/Src/mg_i2c_I2C1.c' },
-  { name: 'TIM3', mode: 'Enabled', signals: ['TIM3_CH1'], file: 'Core/Src/mg_tim_TIM3.c' },
-  { name: 'ADC', mode: 'Enabled', signals: ['ADC_IN1'], file: 'Core/Src/mg_adc_ADC.c' },
-  { name: 'DAC', mode: 'Enabled', signals: ['DAC_OUT1'], file: 'Core/Src/mg_dac.c' },
-  { name: 'DAC1', mode: 'Enabled', signals: ['DAC1_OUT1'], file: 'Core/Src/mg_dac.c' },
-  { name: 'CAN', mode: 'Enabled', signals: ['CAN_RX', 'CAN_TX'], file: 'Core/Src/mg_can_CAN.c' },
-  { name: 'I2S1', mode: 'Enabled', signals: ['I2S1_WS', 'I2S1_CK', 'I2S1_SD'], file: 'Core/Src/mg_i2s_I2S1.c' },
-  { name: 'I2S2', mode: 'Enabled', signals: ['I2S2_WS', 'I2S2_CK', 'I2S2_SD'], file: 'Core/Src/mg_i2s_I2S2.c' },
-  { name: 'COMP1', mode: 'Enabled', signals: ['COMP1_OUT', 'COMP1_INP'], file: 'Core/Src/mg_comp_COMP1.c' },
-  { name: 'COMP2', mode: 'Enabled', signals: ['COMP2_OUT', 'COMP2_INP'], file: 'Core/Src/mg_comp_COMP2.c' },
-  { name: 'HDMI_CEC', mode: 'Enabled', signals: ['CEC'], file: 'Core/Src/mg_cec.c' },
-  { name: 'TSC', mode: 'Enabled', signals: ['TSC_G1_IO1', 'TSC_G1_IO2', 'TSC_G1_IO3', 'TSC_G1_IO4'], file: 'Core/Src/mg_tsc.c' },
+  { name: 'USART1', mode: 'Asynchronous', signals: ['USART1_TX', 'USART1_RX'], file: 'Core/Src/stl_uart.c' },
+  { name: 'SPI1', mode: 'Enabled', signals: ['SPI1_SCK', 'SPI1_MISO', 'SPI1_MOSI'], file: 'Core/Src/stl_spi_SPI1.c' },
+  { name: 'I2C1', mode: 'Enabled', signals: ['I2C1_SCL', 'I2C1_SDA'], file: 'Core/Src/stl_i2c_I2C1.c' },
+  { name: 'TIM3', mode: 'Enabled', signals: ['TIM3_CH1'], file: 'Core/Src/stl_tim_TIM3.c' },
+  { name: 'ADC', mode: 'Enabled', signals: ['ADC_IN1'], file: 'Core/Src/stl_adc_ADC.c' },
+  { name: 'DAC', mode: 'Enabled', signals: ['DAC_OUT1'], file: 'Core/Src/stl_dac.c' },
+  { name: 'DAC1', mode: 'Enabled', signals: ['DAC1_OUT1'], file: 'Core/Src/stl_dac.c' },
+  { name: 'CAN', mode: 'Enabled', signals: ['CAN_RX', 'CAN_TX'], file: 'Core/Src/stl_can_CAN.c' },
+  { name: 'I2S1', mode: 'Enabled', signals: ['I2S1_WS', 'I2S1_CK', 'I2S1_SD'], file: 'Core/Src/stl_i2s_I2S1.c' },
+  { name: 'I2S2', mode: 'Enabled', signals: ['I2S2_WS', 'I2S2_CK', 'I2S2_SD'], file: 'Core/Src/stl_i2s_I2S2.c' },
+  { name: 'COMP1', mode: 'Enabled', signals: ['COMP1_OUT', 'COMP1_INP'], file: 'Core/Src/stl_comp_COMP1.c' },
+  { name: 'COMP2', mode: 'Enabled', signals: ['COMP2_OUT', 'COMP2_INP'], file: 'Core/Src/stl_comp_COMP2.c' },
+  { name: 'HDMI_CEC', mode: 'Enabled', signals: ['CEC'], file: 'Core/Src/stl_cec.c' },
+  { name: 'TSC', mode: 'Enabled', signals: ['TSC_G1_IO1', 'TSC_G1_IO2', 'TSC_G1_IO3', 'TSC_G1_IO4'], file: 'Core/Src/stl_tsc.c' },
 ];
 
 const API_BY_INSTANCE: Record<string, string> = {

@@ -295,7 +295,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   return (
     <div className="pm-screen">
       <aside className="pm-side">
-        <div className="pm-brand"><AppLogo size={30} /><b>MGCode</b></div>
+        <div className="pm-brand"><AppLogo size={30} /><b>HiCode</b></div>
         <div className="pm-device">
           <b>{state.project.deviceName}</b>
           <small>{state.project.family} · {state.project.packageName}</small>

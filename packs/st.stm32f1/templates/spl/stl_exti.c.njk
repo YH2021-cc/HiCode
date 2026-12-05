@@ -1,0 +1,44 @@
+/* HiCode generated file: Core/Src/stl_exti.c */
+#include "stm32f10x.h"
+#include "stl_exti.h"
+
+void STL_EXTI_Init(void)
+{
+    EXTI_InitTypeDef exti;
+    NVIC_InitTypeDef nvic;
+    GPIO_InitTypeDef gpio;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+{% for e in exti %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ e.port }}, ENABLE);
+    gpio.GPIO_Pin = {{ e.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIO{{ e.port }}, &gpio);
+{% endfor %}
+{% for e in exti %}
+    GPIO_EXTILineConfig(GPIO_PortSource{{ e.portName }}, {{ e.pinSource }});
+    exti.EXTI_Line = EXTI_Line{{ e.line }};
+    exti.EXTI_Mode = {{ e.mode }};
+    exti.EXTI_Trigger = {{ e.edge }};
+    exti.EXTI_LineCmd = ENABLE;
+    EXTI_Init(&exti);
+{% endfor %}
+{% for g in extiGroups %}
+    nvic.NVIC_IRQChannel = {{ g.irq }};
+    nvic.NVIC_IRQChannelPreemptionPriority = {{ g.lines[0].preempt }};
+    nvic.NVIC_IRQChannelSubPriority = {{ g.lines[0].sub }};
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);
+{% endfor %}
+}
+{% for g in extiGroups %}
+void {{ g.name }}_IRQHandler(void)
+{
+{% for e in g.lines %}
+    if (EXTI_GetITStatus(EXTI_Line{{ e.line }}) != RESET) {
+        EXTI_ClearITPendingBit(EXTI_Line{{ e.line }});
+    }
+{% endfor %}
+}
+{% endfor %}

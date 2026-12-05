@@ -314,7 +314,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
   const rows = (r.file.peripherals?.[instance]?.dma ?? []) as unknown as Array<Record<string, unknown>>;
   if (rows.length === 0) return source;
   const buffers = rows.map((row, index) =>
-    `static uint8_t MG_${instance}_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`,
+    `static uint8_t STL_${instance}_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`,
   ).join('\n');
   const inits = rows.map((row, index) => {
     const request = String(row.request ?? '');
@@ -325,7 +325,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
     return `${remap && !remap.endsWith('_DEFAULT') ? `    DMA_RemapConfig(DMA1, ${remap});\n` : ''}    DMA_DeInit(DMA1_Channel${channel});
     DMA_StructInit(&DMA_InitStructure);
     DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
-    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_${instance}_DMA_BUFFER_${index};
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)STL_${instance}_DMA_BUFFER_${index};
     DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
     DMA_InitStructure.DMA_BufferSize = ${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}U;
     DMA_InitStructure.DMA_PeripheralInc = ${row.periphInc ? 'DMA_PeripheralInc_Enable' : 'DMA_PeripheralInc_Disable'};
@@ -342,7 +342,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
   if (!result.includes('stm32f0xx_dma.h')) {
     result = result.replace('#include "stm32f0xx.h"', '#include "stm32f0xx.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_syscfg.h"');
   }
-  result = result.replace(/(void MG_[A-Za-z0-9_]+_Init\(void\)\n\{)/, `${buffers}\n$1`);
+  result = result.replace(/(void STL_[A-Za-z0-9_]+_Init\(void\)\n\{)/, `${buffers}\n$1`);
   return result.replace(/\n}\s*$/, `
     DMA_InitTypeDef DMA_InitStructure;
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
@@ -393,18 +393,18 @@ function dacAmplitude(value: unknown, wave: string): string {
 }
 
 function renderMain(r: ResolvedProject, calls: string[], includes: string[]): string {
-  return `/* MGCODE generated STM32F0 application */
+  return `/* HiCode generated STM32F0 application */
 #include "stm32f0xx.h"
 #include "main.h"
-#include "mg_system_config.h"
+#include "stl_system_config.h"
 ${includes.map((name) => `#include "${name}"\n`).join('')}/* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
-${calls.includes('MG_NVIC_Init') ? 'void MG_NVIC_Init(void);\n' : ''}
+${calls.includes('STL_NVIC_Init') ? 'void STL_NVIC_Init(void);\n' : ''}
 int main(void)
 {
     /* USER CODE BEGIN 1 */
     /* USER CODE END 1 */
-    MG_System_Init();
+    STL_System_Init();
 ${calls.map((name) => `    ${name}();\n`).join('')}
     while (1)
     {
@@ -440,13 +440,13 @@ function renderConfig(r: ResolvedProject): string {
     ? `    SysTick_Config(SystemCoreClock / ${Math.max(1, Number(r.file.sys.systick.freq ?? 1000))}U);\n    NVIC_SetPriority(SysTick_IRQn, ${Math.max(0, Math.min(3, Number(r.file.sys.systick.preempt ?? 0)))}U);\n`
     : '';
   const tail = `${r.file.rcc?.css ? '    RCC_ClockSecuritySystemCmd(ENABLE);\n' : ''}${mco !== 'none' ? `    RCC_MCOConfig(${mcoSource});\n` : ''}${systick}`;
-  return `/* MGCODE generated STM32F0 clock tree */
+  return `/* HiCode generated STM32F0 clock tree */
 #include "stm32f0xx.h"
 #include "stm32f0xx_misc.h"
 #include "stm32f0xx_flash.h"
-#include "mg_system_config.h"
+#include "stl_system_config.h"
 
-void MG_System_Init(void)
+void STL_System_Init(void)
 {
     RCC_DeInit();
 ${source === 'HSI' ? `    RCC_HSICmd(ENABLE);
@@ -487,9 +487,9 @@ function renderHsi48Config(r: ResolvedProject): string {
 #include "stm32f0xx_misc.h"
 #include "stm32f0xx_flash.h"
 #include "stm32f0xx_pwr.h"
-#include "mg_system_config.h"
+#include "stl_system_config.h"
 
-void MG_System_Init(void)
+void STL_System_Init(void)
 {
     RCC_DeInit();
     RCC_HSI48Cmd(ENABLE);
@@ -527,9 +527,9 @@ function renderGpio(r: ResolvedProject): string {
     GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${init}`;
   }).join('\n');
   return `#include "stm32f0xx.h"
-#include "mg_gpio.h"
+#include "stl_gpio.h"
 
-void MG_GPIO_Init(void)
+void STL_GPIO_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 ${ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
@@ -540,9 +540,9 @@ ${lines}
 }
 
 function renderGpioHeader(): string {
-  return `#ifndef MG_GPIO_H
-#define MG_GPIO_H
-void MG_GPIO_Init(void);
+  return `#ifndef STL_GPIO_H
+#define STL_GPIO_H
+void STL_GPIO_Init(void);
 #endif
 `;
 }
@@ -603,9 +603,9 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   const irqSources = (u.irqs ?? []).filter((entry) => entry.enabled && String(entry.source ?? '').startsWith('USART_IT_')).map((entry) => String(entry.source));
   const itMask = [...new Set(irqSources)].join(' | ');
   const source = `#include "stm32f0xx.h"
-#include "mg_uart.h"
+#include "stl_uart.h"
 
-void MG_${u.instance}_Init(void)
+void STL_${u.instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     USART_InitTypeDef USART_InitStructure;
@@ -674,48 +674,48 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
     const size = Math.max(1, Number(row['Queue Size'] ?? 8));
     const item = String(row['Item Size'] ?? 'uint8_t');
     const itemSize = item === 'uint32_t' ? 4 : item === 'uint16_t' ? 2 : 1;
-    objects.push(`static QueueHandle_t mg_queue_${index};`);
-    objectCreates.push(`    mg_queue_${index} = xQueueCreate(${size}U, ${itemSize}U);`);
+    objects.push(`static QueueHandle_t stl_queue_${index};`);
+    objectCreates.push(`    stl_queue_${index} = xQueueCreate(${size}U, ${itemSize}U);`);
   });
   const binaryRows = Array.isArray(freertos?.binarySemaphores) ? freertos.binarySemaphores : [];
   binaryRows.forEach((_, index) => {
-    objects.push(`static SemaphoreHandle_t mg_binary_${index};`);
-    objectCreates.push(`    mg_binary_${index} = xSemaphoreCreateBinary();`);
+    objects.push(`static SemaphoreHandle_t stl_binary_${index};`);
+    objectCreates.push(`    stl_binary_${index} = xSemaphoreCreateBinary();`);
   });
   const countingRows = Array.isArray(freertos?.countingSemaphores) ? freertos.countingSemaphores : [];
   countingRows.forEach((row, index) => {
-    objects.push(`static SemaphoreHandle_t mg_counting_${index};`);
-    objectCreates.push(`    mg_counting_${index} = xSemaphoreCreateCounting(${Math.max(1, Number(row['Max Count'] ?? 8))}U, ${Math.max(0, Number(row['Initial Count'] ?? 0))}U);`);
+    objects.push(`static SemaphoreHandle_t stl_counting_${index};`);
+    objectCreates.push(`    stl_counting_${index} = xSemaphoreCreateCounting(${Math.max(1, Number(row['Max Count'] ?? 8))}U, ${Math.max(0, Number(row['Initial Count'] ?? 0))}U);`);
   });
   const mutexRows = Array.isArray(freertos?.mutexes) ? freertos.mutexes : [];
   mutexRows.forEach((_, index) => {
-    objects.push(`static SemaphoreHandle_t mg_mutex_${index};`);
-    objectCreates.push(`    mg_mutex_${index} = xSemaphoreCreateMutex();`);
+    objects.push(`static SemaphoreHandle_t stl_mutex_${index};`);
+    objectCreates.push(`    stl_mutex_${index} = xSemaphoreCreateMutex();`);
   });
   const recursiveRows = Array.isArray(freertos?.recursiveMutexes) ? freertos.recursiveMutexes : [];
   recursiveRows.forEach((_, index) => {
-    objects.push(`static SemaphoreHandle_t mg_recursive_${index};`);
-    objectCreates.push(`    mg_recursive_${index} = xSemaphoreCreateRecursiveMutex();`);
+    objects.push(`static SemaphoreHandle_t stl_recursive_${index};`);
+    objectCreates.push(`    stl_recursive_${index} = xSemaphoreCreateRecursiveMutex();`);
   });
   const eventRows = Array.isArray(freertos?.events) ? freertos.events : [];
   eventRows.forEach((_, index) => {
-    objects.push(`static EventGroupHandle_t mg_event_${index};`);
-    objectCreates.push(`    mg_event_${index} = xEventGroupCreate();`);
+    objects.push(`static EventGroupHandle_t stl_event_${index};`);
+    objectCreates.push(`    stl_event_${index} = xEventGroupCreate();`);
   });
   const timerRows = Array.isArray(freertos?.timers) ? freertos.timers : [];
   timerRows.forEach((row, index) => {
-    objects.push(`static TimerHandle_t mg_timer_${index};`);
-    objectCreates.push(`    mg_timer_${index} = xTimerCreate("${String(row['Timer Name'] ?? `timer${index}`)}", pdMS_TO_TICKS(1000), pdTRUE, NULL, NULL);`);
+    objects.push(`static TimerHandle_t stl_timer_${index};`);
+    objectCreates.push(`    stl_timer_${index} = xTimerCreate("${String(row['Timer Name'] ?? `timer${index}`)}", pdMS_TO_TICKS(1000), pdTRUE, NULL, NULL);`);
   });
   const creates = [
     ...taskCode.map((task) => `    xTaskCreate(${task.entry}, "${task.name}", ${Math.max(64, task.stack / 4)}U, NULL, ${priorityValue(task.priority)}U, NULL);`),
     ...objectCreates,
   ].join('\n');
   return {
-    header: `#ifndef MG_FREERTOS_H
-#define MG_FREERTOS_H
-void MG_FreeRTOS_Init(void);
-void MG_FreeRTOS_Start(void);
+    header: `#ifndef STL_FREERTOS_H
+#define STL_FREERTOS_H
+void STL_FreeRTOS_Init(void);
+void STL_FreeRTOS_Start(void);
 #endif
 `,
     source: `#include "FreeRTOS.h"
@@ -724,7 +724,7 @@ void MG_FreeRTOS_Start(void);
 #include "semphr.h"
 #include "event_groups.h"
 #include "timers.h"
-#include "mg_freertos.h"
+#include "stl_freertos.h"
 
 ${objects.join('\n')}
 ${objects.length > 0 ? '' : ''}
@@ -737,12 +737,12 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
     for (;;) { }
 }
 
-void MG_FreeRTOS_Init(void)
+void STL_FreeRTOS_Init(void)
 {
 ${creates}
 }
 
-void MG_FreeRTOS_Start(void)
+void STL_FreeRTOS_Start(void)
 {
     vTaskStartScheduler();
 }
@@ -818,9 +818,9 @@ uint32_t OS_Tick_GetOverflow(void)
 }
 
 function renderUartHeader(r: ResolvedProject): string {
-  return `#ifndef MG_UART_H
-#define MG_UART_H
-${r.uarts.map((u) => `void MG_${u.instance}_Init(void);`).join('\n')}
+  return `#ifndef STL_UART_H
+#define STL_UART_H
+${r.uarts.map((u) => `void STL_${u.instance}_Init(void);`).join('\n')}
 #endif
 `;
 }
@@ -885,7 +885,7 @@ function renderLinker(r: ResolvedProject): string {
   const stackTop = (0x20000000 + r.device.memory.ram).toString(16).toUpperCase();
   const heap = Number.parseInt(r.file.toolchain.heapSize ?? '0x200', 16);
   const stack = Number.parseInt(r.file.toolchain.stackSize ?? '0x400', 16);
-  return `/* MGCODE generated STM32F0 linker script */
+  return `/* HiCode generated STM32F0 linker script */
 ENTRY(Reset_Handler)
 MEMORY
 {
@@ -934,9 +934,9 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
     : [];
   const files = [
     '..\\Core\\Src\\main.c',
-    '..\\Core\\Src\\mg_system_config.c',
-    ...(gpio ? ['..\\Core\\Src\\mg_gpio.c'] : []),
-    ...(uarts ? ['..\\Core\\Src\\mg_uart.c'] : []),
+    '..\\Core\\Src\\stl_system_config.c',
+    ...(gpio ? ['..\\Core\\Src\\stl_gpio.c'] : []),
+    ...(uarts ? ['..\\Core\\Src\\stl_uart.c'] : []),
     ...extraSources.map((path) => `..\\${path.replaceAll('/', '\\')}`),
     '..\\Drivers\\CMSIS\\Device\\ST\\STM32F0xx\\Source\\Templates\\system_stm32f0xx.c',
     `..\\${f0StartupFile(r.device.id)}`,
@@ -997,7 +997,7 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
   const includes: string[] = [];
   const add = (name: string, source: string, header: string, call: string) => {
     files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\nvoid ${call}(void);\n#endif\n` });
-    files.push({ path: `Core/Src/${name}.c`, ownership: 'generated', content: source.replace(/#include "mg_[^"]+\.h"/, `#include "${header}"`) });
+    files.push({ path: `Core/Src/${name}.c`, ownership: 'generated', content: source.replace(/#include "stl_[^"]+\.h"/, `#include "${header}"`) });
     includes.push(header);
     calls.push(call);
   };
@@ -1029,9 +1029,9 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
             : format === '32-32' ? 'I2S_DataFormat_32b'
               : 'I2S_DataFormat_16b';
       const source = `#include "stm32f0xx.h"
-#include "mg_i2s.h"
+#include "stl_i2s.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     I2S_InitTypeDef I2S_InitStructure;
@@ -1050,7 +1050,7 @@ ${gpio.lines}
     I2S_Cmd(${spi}, ENABLE);
 }
 `;
-      add(`mg_i2s_${instance}`, f0DmaSource(r, instance, source), `mg_i2s_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_i2s_${instance}`, f0DmaSource(r, instance, source), `stl_i2s_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^CAN\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1079,9 +1079,9 @@ ${gpio.lines}
       }).join('\n');
       const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_can.h"
-#include "mg_can.h"
+#include "stl_can.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     CAN_InitTypeDef CAN_InitStructure;
@@ -1105,7 +1105,7 @@ ${gpio.lines}
 ${filterCode}
 }
 `;
-      add(`mg_can_${instance}`, f0DmaSource(r, instance, source), `mg_can_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_can_${instance}`, f0DmaSource(r, instance, source), `stl_can_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^SPI\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const spi = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1138,9 +1138,9 @@ ${filterCode}
       const dmaMask = [dmaTx ? 'SPI_I2S_DMAReq_Tx' : '', dmaRx ? 'SPI_I2S_DMAReq_Rx' : ''].filter(Boolean).join(' | ');
       const dmaCode = dmaMask ? `    SPI_I2S_DMACmd(${instance}, ${dmaMask}, ENABLE);\n` : '';
       const source = `#include "stm32f0xx.h"
-#include "mg_spi.h"
+#include "stl_spi.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     SPI_InitTypeDef SPI_InitStructure;
@@ -1162,7 +1162,7 @@ ${spi.lines}
 ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}${dmaCode}    SPI_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_spi_${instance}`, f0DmaSource(r, instance, source), `mg_spi_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_spi_${instance}`, f0DmaSource(r, instance, source), `stl_spi_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1195,9 +1195,9 @@ ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_
         smbus && p.packetErrorCheck ? `    I2C_CalculatePEC(${instance}, ENABLE);` : '',
       ].filter(Boolean).join('\n');
       const source = `#include "stm32f0xx.h"
-#include "mg_i2c.h"
+#include "stl_i2c.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     I2C_InitTypeDef I2C_InitStructure;
@@ -1217,7 +1217,7 @@ ${gpio.lines}
 ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_i2c_${instance}`, f0DmaSource(r, instance, source), `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_i2c_${instance}`, f0DmaSource(r, instance, source), `stl_i2c_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^TIM\d+$/.test(instance)) {
       const p = cfg.params ?? {};
       const pins = pinsOf(r, instance);
@@ -1305,9 +1305,9 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
         ? `    TIM_ITConfig(${instance}, ${[...new Set(itSources)].join(' | ')}, ENABLE);\n`
         : '';
       const source = `#include "stm32f0xx.h"
-#include "mg_tim.h"
+#include "stl_tim.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
@@ -1330,7 +1330,7 @@ ${breakCode}
 ${dmaCode}    TIM_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_tim_${instance}`, f0DmaSource(r, instance, source), `mg_tim_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_tim_${instance}`, f0DmaSource(r, instance, source), `stl_tim_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^ADC\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const p = cfg.params ?? {};
@@ -1361,9 +1361,9 @@ ${String(p.watchdogMode ?? 'single') === 'single' ? `    ADC_AnalogWatchdogSingl
         : '';
       const gpio = gpioLines(pins, 'GPIO_Mode_AN');
       const source = `#include "stm32f0xx.h"
-#include "mg_adc.h"
+#include "stl_adc.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     ADC_InitTypeDef ADC_InitStructure;
@@ -1386,28 +1386,28 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? `    ADC_DMACmd(${adc}, ENABLE)
 ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConversion(${adc});` : ''}
 }
 `;
-      add(`mg_adc_${instance}`, f0DmaSource(r, instance, source), `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_adc_${instance}`, f0DmaSource(r, instance, source), `stl_adc_${instance}.h`, `STL_${instance}_Init`);
     } else if (instance === 'USB') {
       const source = `#include "stm32f0xx.h"
 #include "usbd_core.h"
 #include "usbd_desc.h"
 #include "usbd_usr.h"
 #include "usbd_hid_core.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_CORE_HANDLE USB_Device_dev;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USBD_Init(&USB_Device_dev, &USR_desc, &USBD_HID_cb, &USR_cb);
 }
 
-uint8_t MG_USB_SendReport(uint8_t *report, uint16_t length)
+uint8_t STL_USB_SendReport(uint8_t *report, uint16_t length)
 {
     return USBD_HID_SendReport(&USB_Device_dev, report, length);
 }
 `;
-      add('mg_usb', source, 'mg_usb.h', 'MG_USB_Init');
+      add('stl_usb', source, 'stl_usb.h', 'STL_USB_Init');
     } else if (instance === 'TSC' || instance === 'TOUCHSENSING') {
       const tscPins = instance === 'TOUCHSENSING'
         ? r.pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal))
@@ -1429,9 +1429,9 @@ uint8_t MG_USB_SendReport(uint8_t *report, uint16_t length)
       const pgpsc = Math.max(1, Math.min(8, Number(p.pgpsc ?? 1)));
       const mcv = Math.max(0, Math.min(7, Number(p.mcv ?? 0)));
       const source = `#include "stm32f0xx.h"
-#include "mg_tsc.h"
+#include "stl_tsc.h"
 
-void MG_TSC_Init(void)
+void STL_TSC_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 ${gpio.clocks}
@@ -1453,18 +1453,18 @@ ${gpio.lines}
         | (${pgpsc === 1 ? 0 : pgpsc - 1}U << 25);
 ${p.interrupt ? '    TSC->IER = (1U << 0);\n' : ''}}
 
-void MG_TSC_Start(void)
+void STL_TSC_Start(void)
 {
     TSC->CR |= (1U << 1);
 }
 
-uint32_t MG_TSC_Read(uint8_t group)
+uint32_t STL_TSC_Read(uint8_t group)
 {
     if (group >= 8U) return 0U;
     return TSC->IOGXCR[group];
 }
 `;
-      add('mg_tsc', source, 'mg_tsc.h', 'MG_TSC_Init');
+      add('stl_tsc', source, 'stl_tsc.h', 'STL_TSC_Init');
     } else if (instance === 'HDMI_CEC' || instance === 'CEC') {
       const cecPins = r.pins.filter((pin) => pin.signal === 'CEC');
       const gpio = gpioLines(cecPins, 'GPIO_Mode_AF');
@@ -1480,9 +1480,9 @@ uint32_t MG_TSC_Read(uint8_t group)
                       : 'CEC_SignalFreeTime_Standard';
       const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_cec.h"
-#include "mg_cec.h"
+#include "stl_cec.h"
 
-void MG_HDMI_CEC_Init(void)
+void STL_HDMI_CEC_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     CEC_InitTypeDef CEC_InitStructure;
@@ -1504,7 +1504,7 @@ ${gpio.lines}
 ${p.interrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}    CEC_Cmd(ENABLE);
 }
 `;
-      add('mg_cec', source, 'mg_cec.h', 'MG_HDMI_CEC_Init');
+      add('stl_cec', source, 'stl_cec.h', 'STL_HDMI_CEC_Init');
     } else if (/^COMP\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const outPins = pins.filter((pin) => pin.signal?.endsWith('_OUT'));
@@ -1541,9 +1541,9 @@ ${p.interrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}
       const selection = instance.endsWith('2') ? 'COMP_Selection_COMP2' : 'COMP_Selection_COMP1';
       const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_comp.h"
-#include "mg_comp_${instance}.h"
+#include "stl_comp_${instance}.h"
 
-void MG_${instance}_Init(void)
+void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     COMP_InitTypeDef COMP_InitStructure;
@@ -1561,7 +1561,7 @@ ${gpioOut.lines}${gpioIn.lines}
     COMP_Cmd(${selection}, ENABLE);
 }
 `;
-      add(`mg_comp_${instance}`, f0DmaSource(r, instance, source), `mg_comp_${instance}.h`, `MG_${instance}_Init`);
+      add(`stl_comp_${instance}`, f0DmaSource(r, instance, source), `stl_comp_${instance}.h`, `STL_${instance}_Init`);
     } else if (instance === 'DAC' || instance === 'DAC1') {
       const p = cfg.params ?? {};
       const dacPins = pinsOf(r, instance);
@@ -1588,9 +1588,9 @@ ${gpioOut.lines}${gpioIn.lines}
     DAC_Cmd(DAC_Channel_2, ENABLE);`
         : '';
       const source = `#include "stm32f0xx.h"
-#include "mg_dac.h"
+#include "stl_dac.h"
 
-void MG_DAC_Init(void)
+void STL_DAC_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 ${gpio.clocks}
@@ -1601,7 +1601,7 @@ ${out1}${out2}
 ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, ENABLE);\n' : ''}${p.out1Underrun ? '    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);\n' : ''}${has2 && p.out2Underrun ? '    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);\n' : ''}
 }
 `;
-      add('mg_dac', f0DmaSource(r, instance, source), 'mg_dac.h', 'MG_DAC_Init');
+      add('stl_dac', f0DmaSource(r, instance, source), 'stl_dac.h', 'STL_DAC_Init');
     }
   }
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
@@ -1620,8 +1620,8 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, 
     const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_syscfg.h"
 #include "stm32f0xx_exti.h"
-#include "mg_exti.h"
-void MG_EXTI_Init(void)
+#include "stl_exti.h"
+void STL_EXTI_Init(void)
 {
     EXTI_InitTypeDef EXTI_InitStructure;
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
@@ -1629,7 +1629,7 @@ void MG_EXTI_Init(void)
 ${lines}
 }
 `;
-    add('mg_exti', source, 'mg_exti.h', 'MG_EXTI_Init');
+    add('stl_exti', source, 'stl_exti.h', 'STL_EXTI_Init');
   }
   const rtc = r.file.peripherals?.RTC;
   if (rtc?.mode) {
@@ -1666,8 +1666,8 @@ ${p.wakeupInterrupt ? '    RTC_ITConfig(RTC_IT_WUT, ENABLE);\n' : ''}`
     const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_pwr.h"
 #include "stm32f0xx_rtc.h"
-#include "mg_rtc.h"
-void MG_RTC_Init(void)
+#include "stl_rtc.h"
+void STL_RTC_Init(void)
 {
     RTC_InitTypeDef RTC_InitStructure;
     RTC_TimeTypeDef RTC_TimeStructure;
@@ -1695,16 +1695,16 @@ void MG_RTC_Init(void)
 ${alarmCode}${wakeupCode}    RTC_WriteProtectionCmd(ENABLE);
 }
 `;
-    add('mg_rtc', source, 'mg_rtc.h', 'MG_RTC_Init');
+    add('stl_rtc', source, 'stl_rtc.h', 'STL_RTC_Init');
   }
   const iwdg = r.file.peripherals?.IWDG;
   if (iwdg?.mode) {
     const p = iwdg.params ?? {};
     const prescaler = [4, 8, 16, 32, 64, 128, 256].includes(Number(p.prescaler)) ? Number(p.prescaler) : 64;
-    add('mg_iwdg', `#include "stm32f0xx.h"
+    add('stl_iwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_iwdg.h"
-#include "mg_iwdg.h"
-void MG_IWDG_Init(void)
+#include "stl_iwdg.h"
+void STL_IWDG_Init(void)
 {
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
     IWDG_SetPrescaler(IWDG_Prescaler_${prescaler});
@@ -1712,35 +1712,35 @@ void MG_IWDG_Init(void)
     IWDG_ReloadCounter();
     IWDG_Enable();
 }
-`, 'mg_iwdg.h', 'MG_IWDG_Init');
+`, 'stl_iwdg.h', 'STL_IWDG_Init');
   }
   const wwdg = r.file.peripherals?.WWDG;
   if (wwdg?.mode) {
     const p = wwdg.params ?? {};
     const prescaler = [1, 2, 4, 8].includes(Number(p.prescaler)) ? Number(p.prescaler) : 1;
-    add('mg_wwdg', `#include "stm32f0xx.h"
+    add('stl_wwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_wwdg.h"
-#include "mg_wwdg.h"
-void MG_WWDG_Init(void)
+#include "stl_wwdg.h"
+void STL_WWDG_Init(void)
 {
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
     WWDG_SetPrescaler(WWDG_Prescaler_${prescaler});
     WWDG_SetWindowValue(${Math.max(64, Math.min(127, Number(p.window ?? 80)))}U);
 ${p.ewi ? '    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${Math.max(64, Math.min(127, Number(p.counter ?? 127)))}U);
 }
-`, 'mg_wwdg.h', 'MG_WWDG_Init');
+`, 'stl_wwdg.h', 'STL_WWDG_Init');
   }
   const crc = r.file.peripherals?.CRC;
   if (crc?.mode) {
-    add('mg_crc', `#include "stm32f0xx.h"
+    add('stl_crc', `#include "stm32f0xx.h"
 #include "stm32f0xx_crc.h"
-#include "mg_crc.h"
-void MG_CRC_Init(void)
+#include "stl_crc.h"
+void STL_CRC_Init(void)
 {
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
     CRC_ResetDR();
 }
-`, 'mg_crc.h', 'MG_CRC_Init');
+`, 'stl_crc.h', 'STL_CRC_Init');
   }
   return { files, calls, includes };
 }
@@ -1771,14 +1771,14 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
 }
 
 function renderNvic(irqs: F0Irq[]): string {
-  if (irqs.length === 0) return '#include "stm32f0xx.h"\n#include "mg_nvic.h"\nvoid MG_NVIC_Init(void) { }\n';
+  if (irqs.length === 0) return '#include "stm32f0xx.h"\n#include "stl_nvic.h"\nvoid STL_NVIC_Init(void) { }\n';
   const body = irqs.map((entry) => `    nvic.NVIC_IRQChannel = ${entry.irq};
     nvic.NVIC_IRQChannelPriority = ${entry.preempt}U;
     nvic.NVIC_IRQChannelCmd = ENABLE;
     NVIC_Init(&nvic);`).join('\n');
   return `#include "stm32f0xx.h"
-#include "mg_nvic.h"
-void MG_NVIC_Init(void)
+#include "stl_nvic.h"
+void STL_NVIC_Init(void)
 {
     NVIC_InitTypeDef nvic;
 ${body}
@@ -1828,7 +1828,7 @@ function f0BspPinMap(r: ResolvedProject): string {
       return [`#define ${macro}_Pin GPIO_Pin_${pin.index}`, `#define ${macro}_GPIO_Port GPIO${pin.port}`];
     })].join('\n'),
   ).join('\n\n');
-  return `/* MGCODE generated file: BSP/bsp_pin_map.h */
+  return `/* HiCode generated file: BSP/bsp_pin_map.h */
 #ifndef BSP_PIN_MAP_H
 #define BSP_PIN_MAP_H
 
@@ -1843,7 +1843,7 @@ ${sections || '/* No labeled pins. */'}
 function f0BspDelaySource(r: ResolvedProject): string {
   const delay = Boolean(r.file.sys?.systick?.delay);
   if (!delay) {
-    return `/* MGCODE generated file: BSP/bsp_delay.c */
+    return `/* HiCode generated file: BSP/bsp_delay.c */
 #include "stm32f0xx.h"
 #include "bsp_delay.h"
 
@@ -1859,7 +1859,7 @@ void BSP_DelayMs(uint32_t ms)
 }
 `;
   }
-  return `/* MGCODE generated file: BSP/bsp_delay.c */
+  return `/* HiCode generated file: BSP/bsp_delay.c */
 #include "stm32f0xx.h"
 #include "bsp_delay.h"
 
@@ -1899,17 +1899,17 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
   const calls = [
-    ...(gpio.length > 0 ? ['MG_GPIO_Init'] : []),
-    ...r.uarts.map((u) => `MG_${u.instance}_Init`),
+    ...(gpio.length > 0 ? ['STL_GPIO_Init'] : []),
+    ...r.uarts.map((u) => `STL_${u.instance}_Init`),
     ...peripheral.calls,
-    'MG_NVIC_Init',
-    ...(freertos ? ['MG_FreeRTOS_Init', 'MG_FreeRTOS_Start'] : []),
+    'STL_NVIC_Init',
+    ...(freertos ? ['STL_FreeRTOS_Init', 'STL_FreeRTOS_Start'] : []),
   ];
   const includes = [
-    ...(gpio.length > 0 ? ['mg_gpio.h'] : []),
-    ...(uarts ? ['mg_uart.h'] : []),
+    ...(gpio.length > 0 ? ['stl_gpio.h'] : []),
+    ...(uarts ? ['stl_uart.h'] : []),
     ...peripheral.includes,
-    ...(freertos ? ['mg_freertos.h'] : []),
+    ...(freertos ? ['stl_freertos.h'] : []),
   ];
   const pinDefines = r.pins
     .filter((pin) => Boolean(pin.label?.trim()))
@@ -1919,7 +1919,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     })
     .join('\n');
   const files: GeneratedFile[] = [
-    { path: 'Core/Inc/main.h', ownership: 'managed', content: `/* MGCODE generated STM32F0 main header */
+    { path: 'Core/Inc/main.h', ownership: 'managed', content: `/* HiCode generated STM32F0 main header */
 #ifndef MAIN_H
 #define MAIN_H
 #include "stm32f0xx.h"
@@ -1928,10 +1928,10 @@ ${structure === 'legacy' ? pinDefines : ''}
 /* USER CODE END Private defines */
 #endif
 ` },
-    { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: '/* MGCODE generated STM32F0 system header */\n#ifndef MG_SYSTEM_CONFIG_H\n#define MG_SYSTEM_CONFIG_H\nvoid MG_System_Init(void);\n#endif\n' },
+    { path: 'Core/Inc/stl_system_config.h', ownership: 'generated', content: '/* HiCode generated STM32F0 system header */\n#ifndef STL_SYSTEM_CONFIG_H\n#define STL_SYSTEM_CONFIG_H\nvoid STL_System_Init(void);\n#endif\n' },
     ...(structure === 'current'
       ? [
-          { path: 'BSP/Board/board.h', ownership: 'generated' as const, content: `/* MGCODE generated file: BSP/Board/board.h */
+          { path: 'BSP/Board/board.h', ownership: 'generated' as const, content: `/* HiCode generated file: BSP/Board/board.h */
 #ifndef BSP_BOARD_H
 #define BSP_BOARD_H
 #include "stm32f0xx.h"
@@ -1946,7 +1946,7 @@ void Board_Init(void);
 #endif
 #endif /* BSP_BOARD_H */
 ` },
-          { path: 'BSP/Board/board.c', ownership: 'generated' as const, content: `/* MGCODE generated file: BSP/Board/board.c */
+          { path: 'BSP/Board/board.c', ownership: 'generated' as const, content: `/* HiCode generated file: BSP/Board/board.c */
 #include "board.h"
 void Board_Init(void)
 {
@@ -1955,7 +1955,7 @@ void Board_Init(void)
 }
 ` },
           { path: 'BSP/bsp_pin_map.h', ownership: 'generated' as const, content: f0BspPinMap(r) },
-          { path: 'BSP/bsp_delay.h', ownership: 'generated' as const, content: `/* MGCODE generated file: BSP/bsp_delay.h */
+          { path: 'BSP/bsp_delay.h', ownership: 'generated' as const, content: `/* HiCode generated file: BSP/bsp_delay.h */
 #ifndef BSP_DELAY_H
 #define BSP_DELAY_H
 #include <stdint.h>
@@ -1976,33 +1976,33 @@ void BSP_DelayMs(uint32_t ms);
         ]
       : []),
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
-    { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
+    { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
-    { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
-    { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
+    { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
+    { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/stl_freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos, usb) },
   ];
   if (gpio.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_gpio.h', ownership: 'generated', content: renderGpioHeader() },
-      { path: 'Core/Src/mg_gpio.c', ownership: 'generated', content: renderGpio(r) },
+      { path: 'Core/Inc/stl_gpio.h', ownership: 'generated', content: renderGpioHeader() },
+      { path: 'Core/Src/stl_gpio.c', ownership: 'generated', content: renderGpio(r) },
     );
   }
   if (uarts) {
     files.push(
-      { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: renderUartHeader(r) },
-      { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: renderUart(r) },
+      { path: 'Core/Inc/stl_uart.h', ownership: 'generated', content: renderUartHeader(r) },
+      { path: 'Core/Src/stl_uart.c', ownership: 'generated', content: renderUart(r) },
     );
   }
   if (freertos) {
     const rtos = renderF0Freertos(r);
     files.push(
-      { path: 'Core/Inc/mg_freertos.h', ownership: 'managed', content: rtos.header },
-      { path: 'Core/Src/mg_freertos.c', ownership: 'managed', content: rtos.source },
+      { path: 'Core/Inc/stl_freertos.h', ownership: 'managed', content: rtos.header },
+      { path: 'Core/Src/stl_freertos.c', ownership: 'managed', content: rtos.source },
       { path: 'Core/Inc/FreeRTOSConfig.h', ownership: 'generated', content: rtos.config },
     );
   }

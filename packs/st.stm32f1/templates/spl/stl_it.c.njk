@@ -1,0 +1,13 @@
+/* HiCode generated file: Core/Src/stl_it.c */
+#include "stm32f10x.h"
+
+void SysTick_Handler(void)
+{
+}
+
+{%- for u in uarts %}
+
+void {{ u.instance }}_IRQHandler(void)
+{
+}
+{%- endfor %}

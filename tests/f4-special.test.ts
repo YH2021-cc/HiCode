@@ -29,14 +29,14 @@ describe('STM32F4 专用外设代码生成', () => {
       LTDC: { mode: 'Enabled', params: { width: 800, height: 480, layer2Enable: true, colorKeyEnable: true, clutEnable: true } },
     });
     const source = (path: string) => files.find((file) => file.path === path)?.content ?? '';
-    expect(source('Core/Src/mg_dma2d.c')).toContain('DMA2D_Init');
-    expect(source('Core/Src/mg_sai.c')).toContain('SAI_Init');
-    expect(source('Core/Src/mg_sai.c')).toContain('SAI_Mode_MasterTx');
-    expect(source('Core/Src/mg_ltdc.c')).toContain('LTDC_Init');
-    expect(source('Core/Src/mg_ltdc.c')).toContain('LTDC_LayerInit');
-    expect(source('Core/Src/mg_ltdc.c')).toContain('LTDC_CLUTInit');
-    expect(source('Core/Src/mg_ltdc.c')).toContain('LTDC_Layer2');
-    expect(source('Core/Src/mg_ltdc.c')).toContain('LTDC_ColorKeyingConfig');
+    expect(source('Core/Src/stl_dma2d.c')).toContain('DMA2D_Init');
+    expect(source('Core/Src/stl_sai.c')).toContain('SAI_Init');
+    expect(source('Core/Src/stl_sai.c')).toContain('SAI_Mode_MasterTx');
+    expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_Init');
+    expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_LayerInit');
+    expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_CLUTInit');
+    expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_Layer2');
+    expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_ColorKeyingConfig');
     expect(source('CMakeLists.txt')).toContain('stm32f4xx_dma2d.c');
     expect(source('CMakeLists.txt')).toContain('stm32f4xx_sai.c');
     expect(source('CMakeLists.txt')).toContain('stm32f4xx_ltdc.c');

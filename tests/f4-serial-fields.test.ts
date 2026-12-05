@@ -50,7 +50,7 @@ describe('STM32F4 SPI/I2C/USART 字段生成', () => {
     };
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
-    const text = source(renderProject(resolved), 'Core/Src/mg_spi.c');
+    const text = source(renderProject(resolved), 'Core/Src/stl_spi.c');
     expect(text).toContain('SPI_TIModeCmd(SPI1, ENABLE)');
     expect(text).toContain('SPI_SSOutputCmd(SPI1, ENABLE)');
     expect(text).toContain('SPI_CalculateCRC(SPI1, ENABLE)');
@@ -81,7 +81,7 @@ describe('STM32F4 SPI/I2C/USART 字段生成', () => {
     };
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
-    const text = source(renderProject(resolved), 'Core/Src/mg_i2c.c');
+    const text = source(renderProject(resolved), 'Core/Src/stl_i2c.c');
     expect(text).toContain('I2C_DualAddressCmd(I2C1, ENABLE)');
     expect(text).toContain('I2C_OwnAddress2Config(I2C1, 34U)');
     expect(text).toContain('I2C_GeneralCallCmd(I2C1, ENABLE)');
@@ -103,7 +103,7 @@ describe('STM32F4 SPI/I2C/USART 字段生成', () => {
     };
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
-    const text = source(renderProject(resolved), 'Core/Src/mg_uart.c');
+    const text = source(renderProject(resolved), 'Core/Src/stl_uart.c');
     expect(text).toContain('USART_OverSampling8Cmd(USART1, ENABLE)');
     expect(text).toContain('USART_OneBitMethodCmd(USART1, ENABLE)');
     expect(text).toContain('USART_WordLength_9b');

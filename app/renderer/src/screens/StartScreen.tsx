@@ -12,22 +12,22 @@ export default function StartScreen({ info, onBrowse, onBrand, onRecent }: Props
     <div className="screen start-screen">
       <header className="landing-header">
         <div className="brand-lg">
-          MG<span>Code</span>
+          Hi<span>Code</span>
         </div>
       </header>
 
       <main className="landing-body">
         <section className="hero">
-          <span className="eyebrow">多品牌 · 标准外设库 · 可视化配置</span>
+          <span className="eyebrow">STM32 · 标准外设库 · 可视化配置</span>
           <h1>
-            从选型到可编译工程
+            STM32CubeMX 的标准库版本
             <br />
-            几分钟完成
+            从选型到可编译工程
           </h1>
-          <p>选择品牌与芯片，配置引脚和时钟，一键生成自带固件库的完整工程。</p>
+          <p>面向 STM32，配置引脚和时钟，一键生成自带标准外设库的完整工程。</p>
           <div className="hero-actions">
             <button className="btn primary lg" onClick={onBrowse}>
-              选择 MCU
+              选择 STM32
             </button>
           </div>
 
@@ -58,7 +58,7 @@ export default function StartScreen({ info, onBrowse, onBrand, onRecent }: Props
               <div className="empty-small">
                 还没有项目
                 <br />
-                选择 MCU 开始创建
+                选择 STM32 开始创建
               </div>
             )}
             {info.recents.map((item) => (

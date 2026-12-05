@@ -7,7 +7,7 @@ import { extractUserRegions, mergeUserRegions } from '../src/codegen/writer.js';
 
 const previous = `int main(void)
 {
-    MG_Clock_Init();
+    STL_Clock_Init();
     /* mgcode:user:begin main-loop */
     while (1) { do_work(); }
     /* mgcode:user:end main-loop */
@@ -16,8 +16,8 @@ const previous = `int main(void)
 
 const next = `int main(void)
 {
-    MG_Clock_Init();
-    MG_GPIO_Init();
+    STL_Clock_Init();
+    STL_GPIO_Init();
     /* mgcode:user:begin main-loop */
     for (;;) { }
     /* mgcode:user:end main-loop */
@@ -32,7 +32,7 @@ describe('受管文件合并', () => {
 
   it('重新生成时保留用户代码', () => {
     const merged = mergeUserRegions(next, previous);
-    expect(merged).toContain('MG_GPIO_Init();'); // 生成器新增的调用
+    expect(merged).toContain('STL_GPIO_Init();'); // 生成器新增的调用
     expect(merged).toContain('while (1) { do_work(); }'); // 用户代码
     expect(merged).not.toContain('for (;;) { }'); // 模板默认内容被替换
   });
@@ -58,9 +58,9 @@ describe('实际重复生成', () => {
       const edited = (await readFile(main, 'utf8')).replace('/* USER CODE BEGIN 2 */', '/* USER CODE BEGIN 2 */\nuser_setup();');
       await writeFile(main, edited, 'utf8');
       await writeFile(join(root, 'Core', 'Src', 'user_app.c'), 'void user_app(void) {}\n', 'utf8');
-      await writeFiles(root, [{ path: 'Core/Src/main.c', ownership: 'managed', content: 'int main(void){\nMG_NewCall();\n/* USER CODE BEGIN 2 */\n/* USER CODE END 2 */\n}' }]);
+      await writeFiles(root, [{ path: 'Core/Src/main.c', ownership: 'managed', content: 'int main(void){\nSTL_NewCall();\n/* USER CODE BEGIN 2 */\n/* USER CODE END 2 */\n}' }]);
       const regenerated = await readFile(main, 'utf8');
-      expect(regenerated).toContain('MG_NewCall();');
+      expect(regenerated).toContain('STL_NewCall();');
       expect(regenerated).toContain('user_setup();');
       expect(await readFile(join(root, 'Core', 'Src', 'user_app.c'), 'utf8')).toContain('user_app');
     } finally {

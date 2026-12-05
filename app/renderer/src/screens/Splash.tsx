@@ -5,15 +5,15 @@ export default function Splash() {
         className="splash-icon"
         viewBox="0 0 120 120"
         role="img"
-        aria-label="MGCode"
+        aria-label="HiCode"
       >
         <defs>
-          <linearGradient id="mg-chip" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="hicode-chip" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#2563eb" />
             <stop offset="0.55" stopColor="#3b82f6" />
             <stop offset="1" stopColor="#06b6d4" />
           </linearGradient>
-          <linearGradient id="mg-core" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="hicode-core" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
             <stop offset="1" stopColor="#ffffff" stopOpacity="0.04" />
           </linearGradient>
@@ -24,8 +24,8 @@ export default function Splash() {
           <path d="M26 42H14M26 52H14M26 68H14M26 78H14" />
           <path d="M94 42H106M94 52H106M94 68H106M94 78H106" />
         </g>
-        <rect x="26" y="26" width="68" height="68" rx="18" fill="url(#mg-chip)" />
-        <rect x="33" y="33" width="54" height="54" rx="13" fill="url(#mg-core)" />
+        <rect x="26" y="26" width="68" height="68" rx="18" fill="url(#hicode-chip)" />
+        <rect x="33" y="33" width="54" height="54" rx="13" fill="url(#hicode-core)" />
         <rect
           x="33"
           y="33"
@@ -37,13 +37,12 @@ export default function Splash() {
           strokeOpacity="0.32"
         />
         <path
-          d="M49 51l-9 9 9 9M71 51l9 9-9 9M65 43l-10 34"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M45 45h8v11h14V45h8v30h-8V63H53v12h-8z"
+          fill="#ffffff"
+          fillOpacity="0.95"
         />
+        <circle cx="83" cy="47" r="4" fill="#ffffff" fillOpacity="0.95" />
+        <rect x="79" y="55" width="8" height="20" rx="4" fill="#ffffff" fillOpacity="0.95" />
         <circle cx="36" cy="36" r="2.4" fill="#ffffff" fillOpacity="0.85" />
         <circle cx="84" cy="84" r="2.4" fill="#ffffff" fillOpacity="0.55" />
       </svg>

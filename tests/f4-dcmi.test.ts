@@ -31,12 +31,12 @@ describe('STM32F4 DCMI 代码生成', () => {
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
     const files = renderProject(resolved);
     const source = (path: string) => files.find((file) => file.path === path)?.content ?? '';
-    expect(source('Core/Src/mg_dcmi.c')).toContain('stm32f4xx_dcmi.h');
-    expect(source('Core/Src/mg_dcmi.c')).toContain('GPIO_AF_DCMI');
-    expect(source('Core/Src/mg_dcmi.c')).toContain('RCC_AHB2Periph_DCMI');
-    expect(source('Core/Src/mg_dcmi.c')).toContain('DCMI_IRQHandler');
-    expect(source('Core/Src/mg_dcmi.c')).toContain('DMA2_Stream1_IRQHandler');
-    expect(source('Core/Src/mg_dcmi.c')).toContain('DMA_DoubleBufferModeConfig');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('stm32f4xx_dcmi.h');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('GPIO_AF_DCMI');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('RCC_AHB2Periph_DCMI');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('DCMI_IRQHandler');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('DMA2_Stream1_IRQHandler');
+    expect(source('Core/Src/stl_dcmi.c')).toContain('DMA_DoubleBufferModeConfig');
     expect(source('CMakeLists.txt')).toContain('stm32f4xx_dcmi.c');
   });
 });

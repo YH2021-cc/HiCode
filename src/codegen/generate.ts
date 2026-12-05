@@ -220,7 +220,7 @@ export interface PortGroup {
 
 export interface UartModel {
   instance: string;
-  /** 函数名前缀：USART1 -> UART1，遵循 MG_<模块><实例>_<动作> 规范 */
+  /** 函数名前缀：USART1 -> UART1，遵循 STL_<模块><实例>_<动作> 规范 */
   funcPrefix: string;
   bus: string;
   rccFunction: string;
@@ -471,7 +471,7 @@ export function buildModel(r: ResolvedProject): CodegenModel {
         index: p.index,
         pinMacro: `GPIO_Pin_${p.index}`,
         label,
-        macro: `MG_${sanitizeMacro(label ?? p.name)}`,
+        macro: `STL_${sanitizeMacro(label ?? p.name)}`,
         initHigh: p.initHigh === true,
         initLevel: p.initHigh === true ? 'Bit_SET' : 'Bit_RESET',
         otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
@@ -1406,36 +1406,36 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
 
   const coreSources = [
     'Core/Src/main.c',
-    'Core/Src/mg_system_config.c',
-    ...(structure === 'legacy' && r.file.sys?.systick?.delay ? ['Core/Src/mg_delay.c'] : []),
+    'Core/Src/stl_system_config.c',
+    ...(structure === 'legacy' && r.file.sys?.systick?.delay ? ['Core/Src/stl_delay.c'] : []),
     ...(structure === 'current' && r.file.toolchain.id === 'mdk' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : []),
-    ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
+    ...(gpio.length > 0 ? ['Core/Src/stl_gpio.c'] : []),
   ];
-  if (exti.length > 0) coreSources.push('Core/Src/mg_exti.c');
-  if (uarts.length > 0) coreSources.push('Core/Src/mg_uart.c');
-  if (timers.length > 0) coreSources.push('Core/Src/mg_tim.c');
-  if (adcs.length > 0) coreSources.push('Core/Src/mg_adc.c');
-  if (dacs.length > 0) coreSources.push('Core/Src/mg_dac.c');
-  if (spis.length > 0) coreSources.push('Core/Src/mg_spi.c');
-  if (i2cs.length > 0) coreSources.push('Core/Src/mg_i2c.c');
-  if (cans.length > 0) coreSources.push('Core/Src/mg_can.c');
-  if (sdios.length > 0) coreSources.push('Core/Src/mg_sdio.c');
-  if (rtc) coreSources.push('Core/Src/mg_rtc.c');
-  if (wdg) coreSources.push('Core/Src/mg_wdg.c');
-  if (crc) coreSources.push('Core/Src/mg_crc.c');
-  if (fsmcs.length > 0) coreSources.push('Core/Src/mg_fsmc.c');
+  if (exti.length > 0) coreSources.push('Core/Src/stl_exti.c');
+  if (uarts.length > 0) coreSources.push('Core/Src/stl_uart.c');
+  if (timers.length > 0) coreSources.push('Core/Src/stl_tim.c');
+  if (adcs.length > 0) coreSources.push('Core/Src/stl_adc.c');
+  if (dacs.length > 0) coreSources.push('Core/Src/stl_dac.c');
+  if (spis.length > 0) coreSources.push('Core/Src/stl_spi.c');
+  if (i2cs.length > 0) coreSources.push('Core/Src/stl_i2c.c');
+  if (cans.length > 0) coreSources.push('Core/Src/stl_can.c');
+  if (sdios.length > 0) coreSources.push('Core/Src/stl_sdio.c');
+  if (rtc) coreSources.push('Core/Src/stl_rtc.c');
+  if (wdg) coreSources.push('Core/Src/stl_wdg.c');
+  if (crc) coreSources.push('Core/Src/stl_crc.c');
+  if (fsmcs.length > 0) coreSources.push('Core/Src/stl_fsmc.c');
   coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : isF0Device ? 'Core/Src/stm32f0xx_it.c' : 'Core/Src/stm32f4xx_it.c');
-  if (r.file.peripherals?.ETH?.mode) coreSources.push('Core/Src/mg_eth.c', 'Core/Src/mg_eth_irq.c');
-  if (r.file.peripherals?.DCMI?.mode) coreSources.push('Core/Src/mg_dcmi.c');
-  if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/mg_dma2d.c');
-  if (r.file.peripherals?.SAI1?.mode) coreSources.push('Core/Src/mg_sai.c');
-  if (r.file.peripherals?.LTDC?.mode) coreSources.push('Core/Src/mg_ltdc.c');
-  if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/mg_freertos.c');
+  if (r.file.peripherals?.ETH?.mode) coreSources.push('Core/Src/stl_eth.c', 'Core/Src/stl_eth_irq.c');
+  if (r.file.peripherals?.DCMI?.mode) coreSources.push('Core/Src/stl_dcmi.c');
+  if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/stl_dma2d.c');
+  if (r.file.peripherals?.SAI1?.mode) coreSources.push('Core/Src/stl_sai.c');
+  if (r.file.peripherals?.LTDC?.mode) coreSources.push('Core/Src/stl_ltdc.c');
+  if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/stl_freertos.c');
   if (r.file.peripherals?.USB?.mode) {
-    coreSources.push('Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
+    coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
   }
   if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
-    coreSources.push('Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Src/usb_bsp.c');
+    coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_bsp.c');
     const role = (r.file.peripherals.USB_OTG_FS ?? r.file.peripherals.USB_OTG_HS)?.params?.usbRole;
     if (role === 'host') {
       coreSources.push('Core/Src/usbh_usr.c');
@@ -1445,7 +1445,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     }
   }
 
-  if (r.file.middleware?.freertos?.enabled && r.file.middleware.freertos.cmsisV2) coreSources.push('Core/Src/mg_os_tick.c');
+  if (r.file.middleware?.freertos?.enabled && r.file.middleware.freertos.cmsisV2) coreSources.push('Core/Src/stl_os_tick.c');
 
   const splSources = isF1Device
     ? [
@@ -2059,9 +2059,9 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osEventFlagsAttr_t attr = { .name = ${JSON.stringify(String(row['Event flags Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osEventFlagsNew(&attr);\n    }\n`].join(''));
   });
 
-  const header = `/* MGCODE generated file: Core/Inc/mg_freertos.h */
-#ifndef MG_FREERTOS_H
-#define MG_FREERTOS_H
+  const header = `/* HiCode generated file: Core/Inc/stl_freertos.h */
+#ifndef STL_FREERTOS_H
+#define STL_FREERTOS_H
 
 #include "cmsis_os2.h"
 
@@ -2069,8 +2069,8 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
 extern "C" {
 #endif
 
-void MG_FreeRTOS_Init(void);
-void MG_FreeRTOS_Start(void);
+void STL_FreeRTOS_Init(void);
+void STL_FreeRTOS_Start(void);
 
 ${handles.join('\n')}
 
@@ -2080,21 +2080,21 @@ ${handles.join('\n')}
 
 #endif
 `;
-  const weakSection = weak.length > 0 ? `\n#if defined(__GNUC__)\n#define MG_WEAK __attribute__((weak))\n#else\n#define MG_WEAK __weak\n#endif\n\n${weak.map((body) => `MG_WEAK ${body}`).join('\n\n')}\n` : '';
-  const source = `/* MGCODE generated file: Core/Src/mg_freertos.c */
-#include "mg_freertos.h"
+  const weakSection = weak.length > 0 ? `\n#if defined(__GNUC__)\n#define STL_WEAK __attribute__((weak))\n#else\n#define STL_WEAK __weak\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
+  const source = `/* HiCode generated file: Core/Src/stl_freertos.c */
+#include "stl_freertos.h"
 
 ${defines.join('\n')}
 
 ${[...prototypes].join('\n')}
 
-void MG_FreeRTOS_Init(void)
+void STL_FreeRTOS_Init(void)
 {
     osKernelInitialize();
 
 ${creates.join('')}}
 
-void MG_FreeRTOS_Start(void)
+void STL_FreeRTOS_Start(void)
 {
     osKernelStart();
 }
@@ -2152,13 +2152,13 @@ void DMA2_Stream${streamNo}_IRQHandler(void)
 }
 `
     : '';
-  return `/* MGCODE generated STM32F4 DCMI initialization */
+  return `/* HiCode generated STM32F4 DCMI initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_dcmi.h"
 #include "stm32f4xx_dma.h"
-#include "mg_dcmi.h"
+#include "stl_dcmi.h"
 
-void MG_DCMI_Init(void)
+void STL_DCMI_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     DCMI_InitTypeDef DCMI_InitStructure;
@@ -2269,12 +2269,12 @@ function renderF4Eth(r: ResolvedProject): { source: string; irq: string } {
   const reset = params.phyReset && resetMatch
     ? `\n    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO${resetMatch[1]}, ENABLE);\n    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${resetMatch[2]};\n    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_OUT;\n    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;\n    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;\n    GPIO_Init(GPIO${resetMatch[1]}, &GPIO_InitStructure);\n    GPIO_ResetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});\n    for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}\n    GPIO_SetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});`
     : '';
-  const source = `/* MGCODE generated STM32F4 Ethernet initialization */
+  const source = `/* HiCode generated STM32F4 Ethernet initialization */
 #include "stm32f4xx.h"
 #include "stm32f4x7_eth.h"
-#include "mg_eth.h"
+#include "stl_eth.h"
 
-void MG_ETH_Init(void)
+void STL_ETH_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     ETH_InitTypeDef ETH_InitStructure;
@@ -2305,7 +2305,7 @@ ${reset}
 `;
   return {
     source,
-    irq: `/* MGCODE generated STM32F4 Ethernet interrupt handler */
+    irq: `/* HiCode generated STM32F4 Ethernet interrupt handler */
 #include "stm32f4xx.h"
 #include "stm32f4x7_eth.h"
 
@@ -2340,7 +2340,7 @@ function renderBspPinMap(model: CodegenModel): string {
       `#define ${pin.macro}_GPIO_Port ${pin.portName}`,
     ])].join('\n'),
   ).join('\n\n');
-  return `/* MGCODE generated file: BSP/bsp_pin_map.h */
+  return `/* HiCode generated file: BSP/bsp_pin_map.h */
 #ifndef BSP_PIN_MAP_H
 #define BSP_PIN_MAP_H
 
@@ -2353,7 +2353,7 @@ ${sections || '/* No labeled pins. */'}
 }
 
 function renderBoardHeader(model: CodegenModel): string {
-  return `/* MGCODE generated file: BSP/Board/board.h */
+  return `/* HiCode generated file: BSP/Board/board.h */
 #ifndef BSP_BOARD_H
 #define BSP_BOARD_H
 
@@ -2376,7 +2376,7 @@ void Board_Init(void);
 }
 
 function renderBoardSource(): string {
-  return `/* MGCODE generated file: BSP/Board/board.c */
+  return `/* HiCode generated file: BSP/Board/board.c */
 #include "board.h"
 
 void Board_Init(void)
@@ -2388,7 +2388,7 @@ void Board_Init(void)
 }
 
 function renderBspDelayHeader(): string {
-  return `/* MGCODE generated file: BSP/bsp_delay.h */
+  return `/* HiCode generated file: BSP/bsp_delay.h */
 #ifndef BSP_DELAY_H
 #define BSP_DELAY_H
 
@@ -2411,7 +2411,7 @@ void BSP_DelayMs(uint32_t ms);
 
 function renderBspDelaySource(model: CodegenModel): string {
   if (!model.sys.systick.delay) {
-    return `/* MGCODE generated file: BSP/bsp_delay.c */
+    return `/* HiCode generated file: BSP/bsp_delay.c */
 #include "${deviceHeaderFor(model)}"
 #include "bsp_delay.h"
 
@@ -2427,7 +2427,7 @@ void BSP_DelayMs(uint32_t ms)
 }
 `;
   }
-  return `/* MGCODE generated file: BSP/bsp_delay.c */
+  return `/* HiCode generated file: BSP/bsp_delay.c */
 #include "${deviceHeaderFor(model)}"
 #include "bsp_delay.h"
 
@@ -2465,7 +2465,7 @@ void BSP_DelayMs(uint32_t ms)
 function renderMainHeader(model: CodegenModel): string {
   const device = model.family === 'STM32F1' ? 'stm32f10x.h' : 'stm32f4xx.h';
   return [
-    '/* MGCODE managed file: Core/Inc/main.h */',
+    '/* HiCode managed file: Core/Inc/main.h */',
     '#ifndef __MAIN_H',
     '#define __MAIN_H',
     '',
@@ -2528,7 +2528,7 @@ function renderMainHeader(model: CodegenModel): string {
 }
 
 function addCubeUserSections(file: GeneratedFile): GeneratedFile {
-  if (!/^Core\/(Src|Inc)\/mg_[^/]+\.(c|h)$/.test(file.path)) return file;
+  if (!/^Core\/(Src|Inc)\/stl_[^/]+\.(c|h)$/.test(file.path)) return file;
   if (file.content.includes('USER CODE BEGIN Includes')) return file;
   const isHeader = file.path.endsWith('.h');
   const lines = file.content.split('\n');
@@ -2537,7 +2537,7 @@ function addCubeUserSections(file: GeneratedFile): GeneratedFile {
     const insertAt = guard >= 0 ? guard + 1 : Math.min(1, lines.length);
     const blocks = ['', '/* USER CODE BEGIN Includes */', '/* USER CODE END Includes */', ''];
     lines.splice(insertAt, 0, ...blocks);
-    const prototype = lines.findIndex((line) => /^void\s+MG_[A-Za-z0-9_]+_Init\s*\(/.test(line));
+    const prototype = lines.findIndex((line) => /^void\s+STL_[A-Za-z0-9_]+_Init\s*\(/.test(line));
     if (prototype >= 0) {
       lines.splice(prototype, 0, '/* USER CODE BEGIN Prototypes */', '/* USER CODE END Prototypes */', '');
     }
@@ -2600,11 +2600,11 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
   const files: GeneratedFile[] = [];
 
   files.push(
-    { path: 'Core/Inc/mg_config.h', ownership: 'generated', content: render('common/mg_config.h.njk') },
+    { path: 'Core/Inc/stl_config.h', ownership: 'generated', content: render('common/stl_config.h.njk') },
     { path: 'Core/Inc/main.h', ownership: 'managed', content: renderMainHeader(model) },
     { path: 'Core/Src/main.c', ownership: 'managed', content: render('common/main.c.njk') },
-    { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: render('spl/mg_system_config.h.njk') },
-    { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: render('spl/mg_system_config.c.njk') },
+    { path: 'Core/Inc/stl_system_config.h', ownership: 'generated', content: render('spl/stl_system_config.h.njk') },
+    { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: render('spl/stl_system_config.c.njk') },
     ...(model.structure === 'current'
       ? [
           { path: 'BSP/Board/board.h', ownership: 'generated' as const, content: renderBoardHeader(model) },
@@ -2620,25 +2620,25 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
     ...(model.structure === 'legacy' && model.sys.systick.delay
       ? [
           {
-            path: 'Core/Inc/mg_delay.h',
+            path: 'Core/Inc/stl_delay.h',
             ownership: 'generated' as const,
-            content: '/* MGCODE generated file: Core/Inc/mg_delay.h */\n#ifndef MG_DELAY_H\n#define MG_DELAY_H\n\n#include <stdint.h>\n\nvoid MG_DelayUs(uint32_t us);\nvoid MG_DelayMs(uint32_t ms);\n\n#endif\n',
+            content: '/* HiCode generated file: Core/Inc/stl_delay.h */\n#ifndef STL_DELAY_H\n#define STL_DELAY_H\n\n#include <stdint.h>\n\nvoid STL_DelayUs(uint32_t us);\nvoid STL_DelayMs(uint32_t ms);\n\n#endif\n',
           },
           {
-            path: 'Core/Src/mg_delay.c',
+            path: 'Core/Src/stl_delay.c',
             ownership: 'generated' as const,
-            content: `/* MGCODE generated file: Core/Src/mg_delay.c */
+            content: `/* HiCode generated file: Core/Src/stl_delay.c */
 #include "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
-#include "mg_delay.h"
+#include "stl_delay.h"
 
-static uint32_t mg_delay_ticks_per_us(void)
+static uint32_t stl_delay_ticks_per_us(void)
 {
     return SystemCoreClock / 1000000U;
 }
 
-void MG_DelayUs(uint32_t us)
+void STL_DelayUs(uint32_t us)
 {
-    uint32_t ticks = us * mg_delay_ticks_per_us();
+    uint32_t ticks = us * stl_delay_ticks_per_us();
     uint32_t last;
     uint32_t elapsed = 0U;
 
@@ -2655,23 +2655,23 @@ void MG_DelayUs(uint32_t us)
     }
 }
 
-void MG_DelayMs(uint32_t ms)
+void STL_DelayMs(uint32_t ms)
 {
-    while (ms-- > 0U) MG_DelayUs(1000U);
+    while (ms-- > 0U) STL_DelayUs(1000U);
 }
 `,
           },
         ]
       : []),
     ...(model.gpio.length > 0
-      ? [{ path: 'Core/Inc/mg_gpio.h', ownership: 'generated' as const, content: render('spl/mg_gpio.h.njk') }]
+      ? [{ path: 'Core/Inc/stl_gpio.h', ownership: 'generated' as const, content: render('spl/stl_gpio.h.njk') }]
       : []),
     ...(model.exti.length > 0 ? [
-      { path: 'Core/Inc/mg_exti.h' as const, ownership: 'generated' as const, content: render('spl/mg_exti.h.njk') },
-      { path: 'Core/Src/mg_exti.c' as const, ownership: 'generated' as const, content: render('spl/mg_exti.c.njk') },
+      { path: 'Core/Inc/stl_exti.h' as const, ownership: 'generated' as const, content: render('spl/stl_exti.h.njk') },
+      { path: 'Core/Src/stl_exti.c' as const, ownership: 'generated' as const, content: render('spl/stl_exti.c.njk') },
     ] : []),
     ...(model.gpio.length > 0
-      ? [{ path: 'Core/Src/mg_gpio.c', ownership: 'generated' as const, content: render('spl/mg_gpio.c.njk') }]
+      ? [{ path: 'Core/Src/stl_gpio.c', ownership: 'generated' as const, content: render('spl/stl_gpio.c.njk') }]
       : []),
     {
       path:
@@ -2714,85 +2714,85 @@ void MG_DelayMs(uint32_t ms)
 
   if (model.uarts.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_uart.h', ownership: 'generated', content: render('spl/mg_uart.h.njk') },
-      { path: 'Core/Src/mg_uart.c', ownership: 'generated', content: render('spl/mg_uart.c.njk') },
+      { path: 'Core/Inc/stl_uart.h', ownership: 'generated', content: render('spl/stl_uart.h.njk') },
+      { path: 'Core/Src/stl_uart.c', ownership: 'generated', content: render('spl/stl_uart.c.njk') },
     );
   }
 
   if (model.timers.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_tim.h', ownership: 'generated', content: render('spl/mg_tim.h.njk') },
-      { path: 'Core/Src/mg_tim.c', ownership: 'generated', content: render('spl/mg_tim.c.njk') },
+      { path: 'Core/Inc/stl_tim.h', ownership: 'generated', content: render('spl/stl_tim.h.njk') },
+      { path: 'Core/Src/stl_tim.c', ownership: 'generated', content: render('spl/stl_tim.c.njk') },
     );
   }
 
   if (model.adcs.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_adc.h', ownership: 'generated', content: render('spl/mg_adc.h.njk') },
-      { path: 'Core/Src/mg_adc.c', ownership: 'generated', content: render('spl/mg_adc.c.njk') },
+      { path: 'Core/Inc/stl_adc.h', ownership: 'generated', content: render('spl/stl_adc.h.njk') },
+      { path: 'Core/Src/stl_adc.c', ownership: 'generated', content: render('spl/stl_adc.c.njk') },
     );
   }
 
   if (model.dacs.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_dac.h', ownership: 'generated', content: render('spl/mg_dac.h.njk') },
-      { path: 'Core/Src/mg_dac.c', ownership: 'generated', content: render('spl/mg_dac.c.njk') },
+      { path: 'Core/Inc/stl_dac.h', ownership: 'generated', content: render('spl/stl_dac.h.njk') },
+      { path: 'Core/Src/stl_dac.c', ownership: 'generated', content: render('spl/stl_dac.c.njk') },
     );
   }
 
   if (model.spis.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_spi.h', ownership: 'generated', content: render('spl/mg_spi.h.njk') },
-      { path: 'Core/Src/mg_spi.c', ownership: 'generated', content: render('spl/mg_spi.c.njk') },
+      { path: 'Core/Inc/stl_spi.h', ownership: 'generated', content: render('spl/stl_spi.h.njk') },
+      { path: 'Core/Src/stl_spi.c', ownership: 'generated', content: render('spl/stl_spi.c.njk') },
     );
   }
 
   if (model.i2cs.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_i2c.h', ownership: 'generated', content: render('spl/mg_i2c.h.njk') },
-      { path: 'Core/Src/mg_i2c.c', ownership: 'generated', content: render('spl/mg_i2c.c.njk') },
+      { path: 'Core/Inc/stl_i2c.h', ownership: 'generated', content: render('spl/stl_i2c.h.njk') },
+      { path: 'Core/Src/stl_i2c.c', ownership: 'generated', content: render('spl/stl_i2c.c.njk') },
     );
   }
 
   if (model.cans.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_can.h', ownership: 'generated', content: render('spl/mg_can.h.njk') },
-      { path: 'Core/Src/mg_can.c', ownership: 'generated', content: render('spl/mg_can.c.njk') },
+      { path: 'Core/Inc/stl_can.h', ownership: 'generated', content: render('spl/stl_can.h.njk') },
+      { path: 'Core/Src/stl_can.c', ownership: 'generated', content: render('spl/stl_can.c.njk') },
     );
   }
 
   if (model.sdios.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_sdio.h', ownership: 'generated', content: render('spl/mg_sdio.h.njk') },
-      { path: 'Core/Src/mg_sdio.c', ownership: 'generated', content: render('spl/mg_sdio.c.njk') },
+      { path: 'Core/Inc/stl_sdio.h', ownership: 'generated', content: render('spl/stl_sdio.h.njk') },
+      { path: 'Core/Src/stl_sdio.c', ownership: 'generated', content: render('spl/stl_sdio.c.njk') },
     );
   }
 
   if (model.rtc) {
     files.push(
-      { path: 'Core/Inc/mg_rtc.h', ownership: 'generated', content: render('spl/mg_rtc.h.njk') },
-      { path: 'Core/Src/mg_rtc.c', ownership: 'generated', content: render('spl/mg_rtc.c.njk') },
+      { path: 'Core/Inc/stl_rtc.h', ownership: 'generated', content: render('spl/stl_rtc.h.njk') },
+      { path: 'Core/Src/stl_rtc.c', ownership: 'generated', content: render('spl/stl_rtc.c.njk') },
     );
   }
 
   if (model.fsmcs.length > 0) {
     files.push(
-      { path: 'Core/Inc/mg_fsmc.h', ownership: 'generated', content: render('spl/mg_fsmc.h.njk') },
-      { path: 'Core/Src/mg_fsmc.c', ownership: 'generated', content: render('spl/mg_fsmc.c.njk') },
+      { path: 'Core/Inc/stl_fsmc.h', ownership: 'generated', content: render('spl/stl_fsmc.h.njk') },
+      { path: 'Core/Src/stl_fsmc.c', ownership: 'generated', content: render('spl/stl_fsmc.c.njk') },
     );
   }
 
   if (model.wdg) {
     files.push(
-      { path: 'Core/Inc/mg_wdg.h', ownership: 'generated', content: render('spl/mg_wdg.h.njk') },
-      { path: 'Core/Src/mg_wdg.c', ownership: 'generated', content: render('spl/mg_wdg.c.njk') },
+      { path: 'Core/Inc/stl_wdg.h', ownership: 'generated', content: render('spl/stl_wdg.h.njk') },
+      { path: 'Core/Src/stl_wdg.c', ownership: 'generated', content: render('spl/stl_wdg.c.njk') },
     );
   }
 
   if (model.crc) {
     files.push(
-      { path: 'Core/Inc/mg_crc.h', ownership: 'generated', content: render('spl/mg_crc.h.njk') },
-      { path: 'Core/Src/mg_crc.c', ownership: 'generated', content: render('spl/mg_crc.c.njk') },
+      { path: 'Core/Inc/stl_crc.h', ownership: 'generated', content: render('spl/stl_crc.h.njk') },
+      { path: 'Core/Src/stl_crc.c', ownership: 'generated', content: render('spl/stl_crc.c.njk') },
     );
   }
 
@@ -2821,12 +2821,12 @@ void MG_DelayMs(uint32_t ms)
   if (freertos?.enabled) {
     const generated = renderFreeRtos(r);
     files.push(
-      { path: 'Core/Inc/mg_freertos.h', ownership: 'managed', content: generated.header },
-      { path: 'Core/Src/mg_freertos.c', ownership: 'managed', content: generated.source },
+      { path: 'Core/Inc/stl_freertos.h', ownership: 'managed', content: generated.header },
+      { path: 'Core/Src/stl_freertos.c', ownership: 'managed', content: generated.source },
       {
-        path: 'Core/Src/mg_os_tick.c',
+        path: 'Core/Src/stl_os_tick.c',
         ownership: 'generated',
-        content: `/* MGCODE generated file: Core/Src/mg_os_tick.c */\n#include \"${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}\"\n#include \"os_tick.h\"\n\nuint32_t OS_Tick_GetInterval(void)\n{\n    return SysTick->LOAD + 1U;\n}\n\nuint32_t OS_Tick_GetCount(void)\n{\n    return SysTick->VAL;\n}\n\nuint32_t OS_Tick_GetOverflow(void)\n{\n    return (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U;\n}\n`,
+        content: `/* HiCode generated file: Core/Src/stl_os_tick.c */\n#include \"${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}\"\n#include \"os_tick.h\"\n\nuint32_t OS_Tick_GetInterval(void)\n{\n    return SysTick->LOAD + 1U;\n}\n\nuint32_t OS_Tick_GetCount(void)\n{\n    return SysTick->VAL;\n}\n\nuint32_t OS_Tick_GetOverflow(void)\n{\n    return (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U;\n}\n`,
       },
 
     );
@@ -2836,7 +2836,7 @@ void MG_DelayMs(uint32_t ms)
     files.push({
       path: 'Core/Inc/FreeRTOSConfig.h',
       ownership: 'generated',
-      content: `/* MGCODE generated file: Core/Inc/FreeRTOSConfig.h */
+      content: `/* HiCode generated file: Core/Inc/FreeRTOSConfig.h */
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 #define CMSIS_device_header "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
@@ -2920,7 +2920,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
     files.push({
       path: 'Core/Inc/lv_conf.h',
       ownership: 'generated',
-      content: `/* MGCODE generated file: Core/Inc/lv_conf.h */
+      content: `/* HiCode generated file: Core/Inc/lv_conf.h */
 #ifndef LV_CONF_H
 #define LV_CONF_H
 
@@ -2961,20 +2961,20 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
       return '';
     });
   }
-  const systemSource = files.find((file) => file.path === 'Core/Src/mg_system_config.c');
-  const systemHeader = files.find((file) => file.path === 'Core/Inc/mg_system_config.h');
+  const systemSource = files.find((file) => file.path === 'Core/Src/stl_system_config.c');
+  const systemHeader = files.find((file) => file.path === 'Core/Inc/stl_system_config.h');
   if (systemSource && systemHeader) {
     const body = [...clockCalls].sort().map((call) => `    ${call}`).join('\n');
-    systemSource.content += `\nvoid MG_Clock_Init(void)\n{\n${body}\n}\n`;
+    systemSource.content += `\nvoid STL_Clock_Init(void)\n{\n${body}\n}\n`;
     systemHeader.content = systemHeader.content.replace(
-      'void MG_System_Init(void);',
-      'void MG_System_Init(void);\nvoid MG_Clock_Init(void);',
+      'void STL_System_Init(void);',
+      'void STL_System_Init(void);\nvoid STL_Clock_Init(void);',
     );
     const main = files.find((file) => file.path === 'Core/Src/main.c');
-    if (main && main.content.includes('MG_System_Init();')) {
+    if (main && main.content.includes('STL_System_Init();')) {
       main.content = main.content.replace(
-        'MG_System_Init();',
-        'MG_System_Init();\n    MG_Clock_Init();',
+        'STL_System_Init();',
+        'STL_System_Init();\n    STL_Clock_Init();',
       );
     }
   }
@@ -2985,7 +2985,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
     const usb = model.usb;
     const role = String(usb.params.usbRole ?? 'device');
     const host = role === 'host';
-    const usbConf = `/* MGCODE generated STM32F4 USB OTG configuration */
+    const usbConf = `/* HiCode generated STM32F4 USB OTG configuration */
 #ifndef __USB_CONF__H__
 #define __USB_CONF__H__
 
@@ -3017,7 +3017,7 @@ ${host ? '#define USE_HOST_MODE' : '#define USE_DEVICE_MODE'}
 
 #endif
 `;
-    const bsp = `/* MGCODE generated STM32F4 USB OTG board support */
+    const bsp = `/* HiCode generated STM32F4 USB OTG board support */
 #include "stm32f4xx.h"
 #include "usb_bsp.h"
 #include "usb_core.h"
@@ -3073,28 +3073,28 @@ void USB_OTG_BSP_uDelay(const uint32_t usec)
 }
 void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U); }
 `;
-    const init = host ? `/* MGCODE generated STM32F4 USB host initialization */
+    const init = host ? `/* HiCode generated STM32F4 USB host initialization */
 #include "stm32f4xx.h"
 #include "usbh_core.h"
 #include "usbh_hid_core.h"
 #include "usbh_usr.h"
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 USBH_HOST USB_Host;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USB_OTG_BSP_Init(&USB_OTG_Core_dev);
     USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
 }
 
-void MG_USB_Process(void)
+void STL_USB_Process(void)
 {
     USBH_Process(&USB_OTG_Core_dev, &USB_Host);
 }
-` : `/* MGCODE generated STM32F4 USB device initialization */
+` : `/* HiCode generated STM32F4 USB device initialization */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usbd_core.h"
@@ -3102,21 +3102,21 @@ void MG_USB_Process(void)
 #include "usbd_desc.h"
 #include "usbd_usr.h"
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_OTG_CORE_HANDLE USB_OTG_dev;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USB_OTG_BSP_Init(&USB_OTG_dev);
     USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
 }
 `;
-    const irq = host ? `/* MGCODE generated STM32F4 USB host interrupt handler */
+    const irq = host ? `/* HiCode generated STM32F4 USB host interrupt handler */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usb_hcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 
@@ -3124,12 +3124,12 @@ void OTG_FS_IRQHandler(void)
 {
     USBH_OTG_ISR_Handler(&USB_OTG_Core_dev);
 }
-` : `/* MGCODE generated STM32F4 USB device interrupt handler */
+` : `/* HiCode generated STM32F4 USB device interrupt handler */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usbd_core.h"
 #include "usb_dcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 extern USB_OTG_CORE_HANDLE USB_OTG_dev;
 
@@ -3140,49 +3140,49 @@ void OTG_FS_IRQHandler(void)
 `;
     files.push(
       { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
-      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* MGCODE generated LCD log stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
+      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* HiCode generated LCD log stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
       { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
-      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: init },
-      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: irq },
-      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: host
-        ? '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\nvoid MG_USB_Process(void);\n\n#endif\n'
-        : '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: init },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: irq },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: host
+        ? '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\nvoid STL_USB_Process(void);\n\n#endif\n'
+        : '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
     );
     if (host) {
       files.push(
         { path: 'Core/Inc/usbh_conf.h', ownership: 'generated', content: renderUsbStatic('usbh_conf.h', r.templatesRoot, 'usb_host') },
         { path: 'Core/Inc/usbh_usr.h', ownership: 'generated', content: renderUsbStatic('usbh_usr.h', r.templatesRoot, 'usb_host') },
         { path: 'Core/Inc/usbh_usr_lcd.h', ownership: 'generated', content: renderUsbStatic('usbh_usr_lcd.h', r.templatesRoot, 'usb_host') },
-        { path: 'Core/Src/usbh_usr.c', ownership: 'generated', content: `/* MGCODE generated USB host callbacks */
+        { path: 'Core/Src/usbh_usr.c', ownership: 'generated', content: `/* HiCode generated USB host callbacks */
 #include "usbh_usr.h"
 
-static void MG_HOST_Init(void) {}
-static void MG_HOST_DeInit(void) {}
-static void MG_HOST_Attached(void) {}
-static void MG_HOST_Reset(void) {}
-static void MG_HOST_Disconnected(void) {}
-static void MG_HOST_OverCurrent(void) {}
-static void MG_HOST_Speed(uint8_t speed) { (void)speed; }
-static void MG_HOST_Desc(void *desc) { (void)desc; }
-static void MG_HOST_Address(void) {}
-static void MG_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
+static void STL_HOST_Init(void) {}
+static void STL_HOST_DeInit(void) {}
+static void STL_HOST_Attached(void) {}
+static void STL_HOST_Reset(void) {}
+static void STL_HOST_Disconnected(void) {}
+static void STL_HOST_OverCurrent(void) {}
+static void STL_HOST_Speed(uint8_t speed) { (void)speed; }
+static void STL_HOST_Desc(void *desc) { (void)desc; }
+static void STL_HOST_Address(void) {}
+static void STL_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
 {
     (void)cfg; (void)itf; (void)ep;
 }
-static void MG_HOST_Manufacturer(void *value) { (void)value; }
-static void MG_HOST_Product(void *value) { (void)value; }
-static void MG_HOST_Serial(void *value) { (void)value; }
-static void MG_HOST_EnumDone(void) {}
-static USBH_USR_Status MG_HOST_Input(void) { return USBH_USR_NO_RESP; }
-static int MG_HOST_App(void) { return 0; }
-static void MG_HOST_NotSupported(void) {}
-static void MG_HOST_Error(void) {}
+static void STL_HOST_Manufacturer(void *value) { (void)value; }
+static void STL_HOST_Product(void *value) { (void)value; }
+static void STL_HOST_Serial(void *value) { (void)value; }
+static void STL_HOST_EnumDone(void) {}
+static USBH_USR_Status STL_HOST_Input(void) { return USBH_USR_NO_RESP; }
+static int STL_HOST_App(void) { return 0; }
+static void STL_HOST_NotSupported(void) {}
+static void STL_HOST_Error(void) {}
 
 USBH_Usr_cb_TypeDef USR_Callbacks = {
-    MG_HOST_Init, MG_HOST_DeInit, MG_HOST_Attached, MG_HOST_Reset, MG_HOST_Disconnected,
-    MG_HOST_OverCurrent, MG_HOST_Speed, MG_HOST_Desc, MG_HOST_Address, MG_HOST_Config,
-    MG_HOST_Manufacturer, MG_HOST_Product, MG_HOST_Serial, MG_HOST_EnumDone,
-    MG_HOST_Input, MG_HOST_App, MG_HOST_NotSupported, MG_HOST_Error,
+    STL_HOST_Init, STL_HOST_DeInit, STL_HOST_Attached, STL_HOST_Reset, STL_HOST_Disconnected,
+    STL_HOST_OverCurrent, STL_HOST_Speed, STL_HOST_Desc, STL_HOST_Address, STL_HOST_Config,
+    STL_HOST_Manufacturer, STL_HOST_Product, STL_HOST_Serial, STL_HOST_EnumDone,
+    STL_HOST_Input, STL_HOST_App, STL_HOST_NotSupported, STL_HOST_Error,
 };
 ` },
       );
@@ -3191,28 +3191,28 @@ USBH_Usr_cb_TypeDef USR_Callbacks = {
         .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
         .replace(/#define USBD_PID\s+.*/, `#define USBD_PID                     ${String(usb.params.pid ?? '0x5710')}`)
         .replace(/#define USBD_MANUFACTURER_STRING\s+.*/, `#define USBD_MANUFACTURER_STRING      "${String(usb.params.manufacturer ?? 'STMicroelectronics')}"`)
-        .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING             "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`)
-        .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING             "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`);
+        .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING             "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`)
+        .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING             "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`);
       files.push(
         { path: 'Core/Inc/usbd_conf.h', ownership: 'generated', content: renderUsbStatic('usbd_conf.h', r.templatesRoot, 'usb_otg') },
         { path: 'Core/Inc/usbd_desc.h', ownership: 'generated', content: renderUsbStatic('usbd_desc.h', r.templatesRoot, 'usb_otg') },
         { path: 'Core/Src/usbd_desc.c', ownership: 'generated', content: desc },
-        { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: `/* MGCODE generated USB device callbacks */
+        { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: `/* HiCode generated USB device callbacks */
 #include "usbd_usr.h"
-static void MG_USBD_Init(void) {}
-static void MG_USBD_Reset(uint8_t speed) { (void)speed; }
-static void MG_USBD_Configured(void) {}
-static void MG_USBD_Suspended(void) {}
-static void MG_USBD_Resumed(void) {}
-static void MG_USBD_Connected(void) {}
-static void MG_USBD_Disconnected(void) {}
-USBD_Usr_cb_TypeDef USR_cb = { MG_USBD_Init, MG_USBD_Reset, MG_USBD_Configured, MG_USBD_Suspended, MG_USBD_Resumed, MG_USBD_Connected, MG_USBD_Disconnected };
+static void STL_USBD_Init(void) {}
+static void STL_USBD_Reset(uint8_t speed) { (void)speed; }
+static void STL_USBD_Configured(void) {}
+static void STL_USBD_Suspended(void) {}
+static void STL_USBD_Resumed(void) {}
+static void STL_USBD_Connected(void) {}
+static void STL_USBD_Disconnected(void) {}
+USBD_Usr_cb_TypeDef USR_cb = { STL_USBD_Init, STL_USBD_Reset, STL_USBD_Configured, STL_USBD_Suspended, STL_USBD_Resumed, STL_USBD_Connected, STL_USBD_Disconnected };
 ` },
       );
     }
   } else if (model.usb && model.usb.instance === 'USB_OTG_FS' && (model.usb.params.usbRole === 'host' || model.usb.params.usbRole === 'otg')) {
     const usb = model.usb;
-    const usbConf = `/* MGCODE generated USB host configuration */
+    const usbConf = `/* HiCode generated USB host configuration */
 #ifndef __USB_CONF__H__
 #define __USB_CONF__H__
 
@@ -3240,7 +3240,7 @@ USBD_Usr_cb_TypeDef USR_cb = { MG_USBD_Init, MG_USBD_Reset, MG_USBD_Configured, 
 
 #endif
 `;
-    const bsp = `/* MGCODE generated USB host board support */
+    const bsp = `/* HiCode generated USB host board support */
 #include "stm32f10x.h"
 #include "usb_bsp.h"
 
@@ -3304,79 +3304,79 @@ void USB_OTG_BSP_mDelay(const uint32_t msec)
 void USB_OTG_BSP_Suspend(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
 void USB_OTG_BSP_Resume(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
 `;
-    const usr = `/* MGCODE generated USB host callbacks */
+    const usr = `/* HiCode generated USB host callbacks */
 #include "usbh_usr.h"
 
-static void MG_HOST_Init(void) {}
-static void MG_HOST_DeInit(void) {}
-static void MG_HOST_Attached(void) {}
-static void MG_HOST_Reset(void) {}
-static void MG_HOST_Disconnected(void) {}
-static void MG_HOST_OverCurrent(void) {}
-static void MG_HOST_Speed(uint8_t speed) { (void)speed; }
-static void MG_HOST_DeviceDesc(void *desc) { (void)desc; }
-static void MG_HOST_Address(void) {}
-static void MG_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
+static void STL_HOST_Init(void) {}
+static void STL_HOST_DeInit(void) {}
+static void STL_HOST_Attached(void) {}
+static void STL_HOST_Reset(void) {}
+static void STL_HOST_Disconnected(void) {}
+static void STL_HOST_OverCurrent(void) {}
+static void STL_HOST_Speed(uint8_t speed) { (void)speed; }
+static void STL_HOST_DeviceDesc(void *desc) { (void)desc; }
+static void STL_HOST_Address(void) {}
+static void STL_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
 {
     (void)cfg; (void)itf; (void)ep;
 }
-static void MG_HOST_Manufacturer(void *value) { (void)value; }
-static void MG_HOST_Product(void *value) { (void)value; }
-static void MG_HOST_Serial(void *value) { (void)value; }
-static void MG_HOST_EnumDone(void) {}
-static USBH_USR_Status MG_HOST_Input(void) { return USBH_USR_NO_RESP; }
-static int MG_HOST_App(void) { return 0; }
-static void MG_HOST_NotSupported(void) {}
-static void MG_HOST_Error(void) {}
+static void STL_HOST_Manufacturer(void *value) { (void)value; }
+static void STL_HOST_Product(void *value) { (void)value; }
+static void STL_HOST_Serial(void *value) { (void)value; }
+static void STL_HOST_EnumDone(void) {}
+static USBH_USR_Status STL_HOST_Input(void) { return USBH_USR_NO_RESP; }
+static int STL_HOST_App(void) { return 0; }
+static void STL_HOST_NotSupported(void) {}
+static void STL_HOST_Error(void) {}
 
 USBH_Usr_cb_TypeDef USR_Callbacks = {
-    MG_HOST_Init,
-    MG_HOST_DeInit,
-    MG_HOST_Attached,
-    MG_HOST_Reset,
-    MG_HOST_Disconnected,
-    MG_HOST_OverCurrent,
-    MG_HOST_Speed,
-    MG_HOST_DeviceDesc,
-    MG_HOST_Address,
-    MG_HOST_Config,
-    MG_HOST_Manufacturer,
-    MG_HOST_Product,
-    MG_HOST_Serial,
-    MG_HOST_EnumDone,
-    MG_HOST_Input,
-    MG_HOST_App,
-    MG_HOST_NotSupported,
-    MG_HOST_Error,
+    STL_HOST_Init,
+    STL_HOST_DeInit,
+    STL_HOST_Attached,
+    STL_HOST_Reset,
+    STL_HOST_Disconnected,
+    STL_HOST_OverCurrent,
+    STL_HOST_Speed,
+    STL_HOST_DeviceDesc,
+    STL_HOST_Address,
+    STL_HOST_Config,
+    STL_HOST_Manufacturer,
+    STL_HOST_Product,
+    STL_HOST_Serial,
+    STL_HOST_EnumDone,
+    STL_HOST_Input,
+    STL_HOST_App,
+    STL_HOST_NotSupported,
+    STL_HOST_Error,
 };
 `;
-    const init = `/* MGCODE generated USB host initialization */
+    const init = `/* HiCode generated USB host initialization */
 #include "stm32f10x.h"
 #include "usb_core.h"
 #include "usbh_core.h"
 #include "usbh_hid_core.h"
 #include "usbh_usr.h"
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 USBH_HOST USB_Host;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USB_OTG_BSP_Init(&USB_OTG_Core_dev);
     USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
 }
 
-void MG_USB_Process(void)
+void STL_USB_Process(void)
 {
     USBH_Process(&USB_OTG_Core_dev, &USB_Host);
 }
 `;
-    const irq = `/* MGCODE generated USB host interrupt handler */
+    const irq = `/* HiCode generated USB host interrupt handler */
 #include "usb_core.h"
 #include "usb_hcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 
@@ -3395,12 +3395,12 @@ void OTG_FS_WKUP_IRQHandler(void)
       { path: 'Core/Inc/usbh_conf.h', ownership: 'generated', content: renderUsbStatic('usbh_conf.h', r.templatesRoot, 'usb_host') },
       { path: 'Core/Inc/usbh_usr.h', ownership: 'generated', content: renderUsbStatic('usbh_usr.h', r.templatesRoot, 'usb_host') },
       { path: 'Core/Inc/usbh_usr_lcd.h', ownership: 'generated', content: renderUsbStatic('usbh_usr_lcd.h', r.templatesRoot, 'usb_host') },
-      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* MGCODE generated LCD log stubs */\n#ifndef __LCD_LOG_H\n#define __LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(value) ((void)(value))\n#define LCD_LOG_SetFooter(value) ((void)(value))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#define LED1 0\n#define STM_EVAL_LEDInit(...) ((void)0)\n#define STM_EVAL_LEDOn(...) ((void)0)\n#define STM_EVAL_LEDOff(...) ((void)0)\n#define STM_EVAL_LEDToggle(...) ((void)0)\n#endif\n' },
+      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* HiCode generated LCD log stubs */\n#ifndef __LCD_LOG_H\n#define __LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(value) ((void)(value))\n#define LCD_LOG_SetFooter(value) ((void)(value))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#define LED1 0\n#define STM_EVAL_LEDInit(...) ((void)0)\n#define STM_EVAL_LEDOn(...) ((void)0)\n#define STM_EVAL_LEDOff(...) ((void)0)\n#define STM_EVAL_LEDToggle(...) ((void)0)\n#endif\n' },
       { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
       { path: 'Core/Src/usbh_usr.c', ownership: 'generated', content: usr },
-      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\nvoid MG_USB_Init(void);\nvoid MG_USB_Process(void);\n#endif\n' },
-      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: init },
-      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: irq },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\nvoid STL_USB_Init(void);\nvoid STL_USB_Process(void);\n#endif\n' },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: init },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: irq },
     );
   }
 
@@ -3410,9 +3410,9 @@ void OTG_FS_WKUP_IRQHandler(void)
       .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
       .replace(/#define USBD_PID\s+.*/, `#define USBD_PID                     ${String(usb.params.pid ?? '0x5710')}`)
       .replace(/#define USBD_MANUFACTURER_STRING\s+.*/, `#define USBD_MANUFACTURER_STRING      "${String(usb.params.manufacturer ?? 'STMicroelectronics')}"`)
-      .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING        "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`)
-      .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING        "${String(usb.params.product ?? 'MGCode USB OTG Device')}"`);
-    const usbConf = `/* MGCODE generated USB OTG configuration */
+      .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING        "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`)
+      .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING        "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`);
+    const usbConf = `/* HiCode generated USB OTG configuration */
 #ifndef __USB_CONF__H__
 #define __USB_CONF__H__
 
@@ -3447,7 +3447,7 @@ void OTG_FS_WKUP_IRQHandler(void)
 
 #endif
 `;
-    const bsp = `/* MGCODE generated USB OTG board support */
+    const bsp = `/* HiCode generated USB OTG board support */
 #include "stm32f10x.h"
 #include "usb_bsp.h"
 
@@ -3503,28 +3503,28 @@ void USB_OTG_BSP_mDelay(const uint32_t msec)
     USB_OTG_BSP_uDelay(msec * 1000U);
 }
 `;
-    const init = `/* MGCODE generated USB OTG initialization */
+    const init = `/* HiCode generated USB OTG initialization */
 #include "stm32f10x.h"
 #include "usb_core.h"
 #include "usbd_core.h"
 #include "usbd_hid_core.h"
 #include "usbd_desc.h"
 #include "usbd_usr.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_OTG_CORE_HANDLE USB_OTG_dev;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
 }
 `;
-    const irq = `/* MGCODE generated USB OTG interrupt handler */
+    const irq = `/* HiCode generated USB OTG interrupt handler */
 #include "usb_core.h"
 #include "usbd_core.h"
 #include "usb_bsp.h"
 #include "usb_dcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 extern USB_OTG_CORE_HANDLE USB_OTG_dev;
 
@@ -3535,20 +3535,20 @@ void OTG_FS_IRQHandler(void)
 `;
     files.push(
       { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
-      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* MGCODE generated LCD log stubs */\n#ifndef __LCD_LOG_H\n#define __LCD_LOG_H\n\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(value) ((void)(value))\n#define LCD_LOG_SetFooter(value) ((void)(value))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#define LED1 0\n#define STM_EVAL_LEDInit(...) ((void)0)\n#define STM_EVAL_LEDOn(...) ((void)0)\n#define STM_EVAL_LEDOff(...) ((void)0)\n#define STM_EVAL_LEDToggle(...) ((void)0)\n\n#endif\n' },
+      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* HiCode generated LCD log stubs */\n#ifndef __LCD_LOG_H\n#define __LCD_LOG_H\n\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(value) ((void)(value))\n#define LCD_LOG_SetFooter(value) ((void)(value))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#define LED1 0\n#define STM_EVAL_LEDInit(...) ((void)0)\n#define STM_EVAL_LEDOn(...) ((void)0)\n#define STM_EVAL_LEDOff(...) ((void)0)\n#define STM_EVAL_LEDToggle(...) ((void)0)\n\n#endif\n' },
       { path: 'Core/Inc/usbd_conf.h', ownership: 'generated', content: renderUsbStatic('usbd_conf.h', r.templatesRoot, 'usb_otg') },
       { path: 'Core/Inc/usbd_desc.h', ownership: 'generated', content: renderUsbStatic('usbd_desc.h', r.templatesRoot, 'usb_otg') },
       { path: 'Core/Src/usbd_desc.c', ownership: 'generated', content: desc },
-      { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: '/* MGCODE generated USB device user callbacks */\n#include "usbd_usr.h"\n\nstatic void MG_USBD_Init(void) {}\nstatic void MG_USBD_Reset(uint8_t speed) { (void)speed; }\nstatic void MG_USBD_Configured(void) {}\nstatic void MG_USBD_Suspended(void) {}\nstatic void MG_USBD_Resumed(void) {}\nstatic void MG_USBD_Connected(void) {}\nstatic void MG_USBD_Disconnected(void) {}\n\nUSBD_Usr_cb_TypeDef USR_cb = {\n    MG_USBD_Init,\n    MG_USBD_Reset,\n    MG_USBD_Configured,\n    MG_USBD_Suspended,\n    MG_USBD_Resumed,\n    MG_USBD_Connected,\n    MG_USBD_Disconnected,\n};\n' },
+      { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: '/* HiCode generated USB device user callbacks */\n#include "usbd_usr.h"\n\nstatic void STL_USBD_Init(void) {}\nstatic void STL_USBD_Reset(uint8_t speed) { (void)speed; }\nstatic void STL_USBD_Configured(void) {}\nstatic void STL_USBD_Suspended(void) {}\nstatic void STL_USBD_Resumed(void) {}\nstatic void STL_USBD_Connected(void) {}\nstatic void STL_USBD_Disconnected(void) {}\n\nUSBD_Usr_cb_TypeDef USR_cb = {\n    STL_USBD_Init,\n    STL_USBD_Reset,\n    STL_USBD_Configured,\n    STL_USBD_Suspended,\n    STL_USBD_Resumed,\n    STL_USBD_Connected,\n    STL_USBD_Disconnected,\n};\n' },
       { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
-      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: init },
-      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: irq },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: init },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: irq },
     );
   }
 
   if (r.device.family.startsWith('STM32F1') && model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole === 'otg') {
-    const bsp = `/* MGCODE generated USB OTG dual-role board support */
+    const bsp = `/* HiCode generated USB OTG dual-role board support */
 #include "stm32f10x.h"
 #include "usb_bsp.h"
 
@@ -3606,7 +3606,7 @@ void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U);
 void USB_OTG_BSP_Suspend(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
 void USB_OTG_BSP_Resume(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
 `;
-    const init = `/* MGCODE generated USB OTG dual-role initialization */
+    const init = `/* HiCode generated USB OTG dual-role initialization */
 #include "stm32f10x.h"
 #include "usb_core.h"
 #include "usbd_core.h"
@@ -3618,29 +3618,29 @@ void USB_OTG_BSP_Resume(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
 extern USBD_Class_cb_TypeDef USBD_HID_cb;
 extern USBH_Class_cb_TypeDef HID_cb;
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 USB_OTG_CORE_HANDLE USB_OTG_dev;
 USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 USBH_HOST USB_Host;
-uint8_t MG_USB_HostMode;
+uint8_t STL_USB_HostMode;
 
-void MG_USB_Init(void)
+void STL_USB_Init(void)
 {
     USB_OTG_BSP_Init(&USB_OTG_dev);
-    MG_USB_HostMode = (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_10) == Bit_RESET) ? 1U : 0U;
-    if (MG_USB_HostMode) {
+    STL_USB_HostMode = (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_10) == Bit_RESET) ? 1U : 0U;
+    if (STL_USB_HostMode) {
         USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
     } else {
         USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
     }
 }
 
-void MG_USB_Process(void)
+void STL_USB_Process(void)
 {
     uint8_t host_mode = (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_10) == Bit_RESET) ? 1U : 0U;
-    if (host_mode != MG_USB_HostMode) {
-        MG_USB_HostMode = host_mode;
+    if (host_mode != STL_USB_HostMode) {
+        STL_USB_HostMode = host_mode;
         if (host_mode) {
             USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
         } else {
@@ -3648,24 +3648,24 @@ void MG_USB_Process(void)
         }
         return;
     }
-    if (MG_USB_HostMode) {
+    if (STL_USB_HostMode) {
         USBH_Process(&USB_OTG_Core_dev, &USB_Host);
     }
 }
 `;
-    const irq = `/* MGCODE generated USB OTG dual-role interrupt handler */
+    const irq = `/* HiCode generated USB OTG dual-role interrupt handler */
 #include "usb_core.h"
 #include "usb_dcd_int.h"
 #include "usb_hcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 
 extern USB_OTG_CORE_HANDLE USB_OTG_dev;
 extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
-extern uint8_t MG_USB_HostMode;
+extern uint8_t STL_USB_HostMode;
 
 void OTG_FS_IRQHandler(void)
 {
-    if (MG_USB_HostMode) {
+    if (STL_USB_HostMode) {
         USBH_OTG_ISR_Handler(&USB_OTG_Core_dev);
     } else {
         USBD_OTG_ISR_Handler(&USB_OTG_dev);
@@ -3677,49 +3677,49 @@ void OTG_FS_WKUP_IRQHandler(void)
     EXTI_ClearITPendingBit(EXTI_Line18);
 }
 `;
-    const header = '/* MGCODE generated USB OTG dual-role header */\n#ifndef MG_USB_H\n#define MG_USB_H\nvoid MG_USB_Init(void);\nvoid MG_USB_Process(void);\n#endif\n';
-    const paths = new Set(['Core/Src/usb_bsp.c', 'Core/Src/mg_usb.c', 'Core/Src/mg_usb_irq.c', 'Core/Inc/mg_usb.h']);
+    const header = '/* HiCode generated USB OTG dual-role header */\n#ifndef STL_USB_H\n#define STL_USB_H\nvoid STL_USB_Init(void);\nvoid STL_USB_Process(void);\n#endif\n';
+    const paths = new Set(['Core/Src/usb_bsp.c', 'Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Inc/stl_usb.h']);
     for (let index = files.length - 1; index >= 0; index -= 1) if (paths.has(files[index]!.path)) files.splice(index, 1);
     files.push(
       { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
-      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: header },
-      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: init },
-      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: irq },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: header },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: init },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: irq },
     );
   }
 
   if (r.file.peripherals?.DMA2D?.mode) {
     files.push(
-      { path: 'Core/Inc/mg_dma2d.h', ownership: 'generated', content: '/* MGCODE generated DMA2D header */\n#ifndef MG_DMA2D_H\n#define MG_DMA2D_H\n\nvoid MG_DMA2D_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_dma2d.c', ownership: 'generated', content: renderF4Dma2d(r) },
+      { path: 'Core/Inc/stl_dma2d.h', ownership: 'generated', content: '/* HiCode generated DMA2D header */\n#ifndef STL_DMA2D_H\n#define STL_DMA2D_H\n\nvoid STL_DMA2D_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_dma2d.c', ownership: 'generated', content: renderF4Dma2d(r) },
     );
   }
   if (r.file.peripherals?.SAI1?.mode) {
     files.push(
-      { path: 'Core/Inc/mg_sai.h', ownership: 'generated', content: '/* MGCODE generated SAI header */\n#ifndef MG_SAI_H\n#define MG_SAI_H\n\nvoid MG_SAI1_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_sai.c', ownership: 'generated', content: renderF4Sai(r) },
+      { path: 'Core/Inc/stl_sai.h', ownership: 'generated', content: '/* HiCode generated SAI header */\n#ifndef STL_SAI_H\n#define STL_SAI_H\n\nvoid STL_SAI1_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_sai.c', ownership: 'generated', content: renderF4Sai(r) },
     );
   }
   if (r.file.peripherals?.LTDC?.mode) {
     files.push(
-      { path: 'Core/Inc/mg_ltdc.h', ownership: 'generated', content: '/* MGCODE generated LTDC header */\n#ifndef MG_LTDC_H\n#define MG_LTDC_H\n\nvoid MG_LTDC_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_ltdc.c', ownership: 'generated', content: renderF4Ltdc(r) },
+      { path: 'Core/Inc/stl_ltdc.h', ownership: 'generated', content: '/* HiCode generated LTDC header */\n#ifndef STL_LTDC_H\n#define STL_LTDC_H\n\nvoid STL_LTDC_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_ltdc.c', ownership: 'generated', content: renderF4Ltdc(r) },
     );
   }
 
   if (r.file.peripherals?.DCMI?.mode) {
     files.push(
-      { path: 'Core/Inc/mg_dcmi.h', ownership: 'generated', content: '/* MGCODE generated DCMI header */\n#ifndef MG_DCMI_H\n#define MG_DCMI_H\n\nvoid MG_DCMI_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_dcmi.c', ownership: 'generated', content: renderF4Dcmi(r) },
+      { path: 'Core/Inc/stl_dcmi.h', ownership: 'generated', content: '/* HiCode generated DCMI header */\n#ifndef STL_DCMI_H\n#define STL_DCMI_H\n\nvoid STL_DCMI_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_dcmi.c', ownership: 'generated', content: renderF4Dcmi(r) },
     );
   }
 
   if (model.eth && !r.device.family.startsWith('STM32F1')) {
     const eth = renderF4Eth(r);
     files.push(
-      { path: 'Core/Inc/mg_eth.h', ownership: 'generated', content: '/* MGCODE generated Ethernet header */\n#ifndef MG_ETH_H\n#define MG_ETH_H\n\nvoid MG_ETH_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_eth.c', ownership: 'generated', content: eth.source },
-      { path: 'Core/Src/mg_eth_irq.c', ownership: 'generated', content: eth.irq },
+      { path: 'Core/Inc/stl_eth.h', ownership: 'generated', content: '/* HiCode generated Ethernet header */\n#ifndef STL_ETH_H\n#define STL_ETH_H\n\nvoid STL_ETH_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_eth.c', ownership: 'generated', content: eth.source },
+      { path: 'Core/Src/stl_eth_irq.c', ownership: 'generated', content: eth.irq },
     );
   } else if (model.eth) {
     const p = model.eth.params;
@@ -3743,12 +3743,12 @@ void OTG_FS_WKUP_IRQHandler(void)
     GPIO_SetBits(${resetPort}, GPIO_Pin_${resetPinNumber});
     for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}
 `;
-    const source = `/* MGCODE generated Ethernet initialization */
+    const source = `/* HiCode generated Ethernet initialization */
 #include "stm32f10x.h"
 #include "stm32_eth.h"
-#include "mg_eth.h"
+#include "stl_eth.h"
 
-void MG_ETH_Init(void)
+void STL_ETH_Init(void)
 {
     GPIO_InitTypeDef gpio;
     ETH_InitTypeDef eth;
@@ -3793,9 +3793,9 @@ ${resetCode}
 }
 `;
     files.push(
-      { path: 'Core/Inc/mg_eth.h', ownership: 'generated', content: '/* MGCODE generated Ethernet header */\n#ifndef MG_ETH_H\n#define MG_ETH_H\nvoid MG_ETH_Init(void);\n#endif\n' },
-      { path: 'Core/Src/mg_eth.c', ownership: 'generated', content: source },
-      { path: 'Core/Src/mg_eth_irq.c', ownership: 'generated', content: '/* MGCODE generated Ethernet interrupt handler */\n#include "stm32f10x.h"\n#include "stm32_eth.h"\n\nvoid ETH_IRQHandler(void)\n{\n    ETH_DMAClearITPendingBit(ETH_DMA_IT_R | ETH_DMA_IT_T);\n}\n' },
+      { path: 'Core/Inc/stl_eth.h', ownership: 'generated', content: '/* HiCode generated Ethernet header */\n#ifndef STL_ETH_H\n#define STL_ETH_H\nvoid STL_ETH_Init(void);\n#endif\n' },
+      { path: 'Core/Src/stl_eth.c', ownership: 'generated', content: source },
+      { path: 'Core/Src/stl_eth_irq.c', ownership: 'generated', content: '/* HiCode generated Ethernet interrupt handler */\n#include "stm32f10x.h"\n#include "stm32_eth.h"\n\nvoid ETH_IRQHandler(void)\n{\n    ETH_DMAClearITPendingBit(ETH_DMA_IT_R | ETH_DMA_IT_T);\n}\n' },
     );
   }
 
@@ -3806,20 +3806,20 @@ ${resetCode}
       vid: String(usb.params.vid ?? '0x0483'),
       pid: String(usb.params.pid ?? '0x5710'),
       manufacturer: String(usb.params.manufacturer ?? 'STMicroelectronics'),
-      product: String(usb.params.product ?? 'MGCode HID Device'),
+      product: String(usb.params.product ?? 'HiCode HID Device'),
       serial: '000000000001',
       maxPower: Number(usb.params.maxPower ?? 100),
     };
     const descriptors = renderUsbDescriptors(options);
     const usbInit = isOtg
-      ? '/* MGCODE generated USB OTG initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "mg_usb.h"\n\nvoid MG_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = OTG_FS_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n'
-      : '/* MGCODE generated USB initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "mg_usb.h"\n\nvoid MG_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = USB_LP_CAN1_RX0_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USB_HP_CAN1_TX_IRQn;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USBWakeUp_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n';
+      ? '/* HiCode generated USB OTG initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "stl_usb.h"\n\nvoid STL_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = OTG_FS_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n'
+      : '/* HiCode generated USB initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "stl_usb.h"\n\nvoid STL_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = USB_LP_CAN1_RX0_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USB_HP_CAN1_TX_IRQn;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USBWakeUp_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n';
     const usbIrq = isOtg
-      ? '/* MGCODE generated USB OTG interrupt handler */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid OTG_FS_IRQHandler(void)\n{\n    (void)STM32_PCD_OTG_ISR_Handler();\n}\n\nvoid OTG_FS_WKUP_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n'
-      : '/* MGCODE generated USB interrupt handlers */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid USB_LP_CAN1_RX0_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USB_HP_CAN1_TX_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USBWakeUp_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n';
+      ? '/* HiCode generated USB OTG interrupt handler */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid OTG_FS_IRQHandler(void)\n{\n    (void)STM32_PCD_OTG_ISR_Handler();\n}\n\nvoid OTG_FS_WKUP_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n'
+      : '/* HiCode generated USB interrupt handlers */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid USB_LP_CAN1_RX0_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USB_HP_CAN1_TX_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USBWakeUp_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n';
     const hwConfig = isOtg
-      ? '/* MGCODE generated USB OTG hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n'
-      : '/* MGCODE generated USB hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USB, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n';
+      ? '/* HiCode generated USB OTG hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n'
+      : '/* HiCode generated USB hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USB, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n';
     files.push(
       { path: 'Core/Inc/usb_desc.h', ownership: 'generated', content: descriptors.header },
       { path: 'Core/Src/usb_desc.c', ownership: 'generated', content: descriptors.source },
@@ -3830,11 +3830,11 @@ ${resetCode}
       { path: 'Core/Src/usb_istr.c', ownership: 'generated', content: renderUsbStatic('usb_istr.c', r.templatesRoot) },
       { path: 'Core/Inc/usb_pwr.h', ownership: 'generated', content: renderUsbStatic('usb_pwr.h', r.templatesRoot) },
       { path: 'Core/Src/usb_pwr.c', ownership: 'generated', content: renderUsbStatic('usb_pwr.c', r.templatesRoot) },
-      { path: 'Core/Inc/hw_config.h', ownership: 'generated', content: '/* MGCODE generated USB hardware configuration */\n#ifndef __HW_CONFIG_H\n#define __HW_CONFIG_H\n\n#include "stm32f10x.h"\n\nvoid Set_System(void);\nvoid Set_USBClock(void);\nvoid Enter_LowPowerMode(void);\nvoid Leave_LowPowerMode(void);\nvoid USB_Cable_Config(FunctionalState NewState);\nvoid Get_SerialNum(void);\n\n#endif\n' },
+      { path: 'Core/Inc/hw_config.h', ownership: 'generated', content: '/* HiCode generated USB hardware configuration */\n#ifndef __HW_CONFIG_H\n#define __HW_CONFIG_H\n\n#include "stm32f10x.h"\n\nvoid Set_System(void);\nvoid Set_USBClock(void);\nvoid Enter_LowPowerMode(void);\nvoid Leave_LowPowerMode(void);\nvoid USB_Cable_Config(FunctionalState NewState);\nvoid Get_SerialNum(void);\n\n#endif\n' },
       { path: 'Core/Src/hw_config.c', ownership: 'generated', content: hwConfig },
-      { path: 'Core/Inc/mg_usb.h', ownership: 'generated', content: '/* MGCODE generated USB initialization */\n#ifndef MG_USB_H\n#define MG_USB_H\n\nvoid MG_USB_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/mg_usb.c', ownership: 'generated', content: usbInit },
-      { path: 'Core/Src/mg_usb_irq.c', ownership: 'generated', content: usbIrq },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: usbInit },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: usbIrq },
     );
   }
 

@@ -78,8 +78,8 @@ export function mergeUserRegions(next: string, previous: string): string {
 
 
 function stripGeneratedInterrupts(text: string): string {
-  let out = text.replace(/(?:MG_WEAK\s+)?void\s+MG_EXTI_Line\d+_Callback\s*\(void\)\s*;\s*\n/g, '');
-  const pattern = /(?:MG_WEAK\s+)?void\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{/g;
+  let out = text.replace(/(?:STL_WEAK\s+)?void\s+STL_EXTI_Line\d+_Callback\s*\(void\)\s*;\s*\n/g, '');
+  const pattern = /(?:STL_WEAK\s+)?void\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{/g;
   let result = '';
   let cursor = 0;
   for (;;) {
@@ -87,7 +87,7 @@ function stripGeneratedInterrupts(text: string): string {
     const match = pattern.exec(out);
     if (!match) { result += out.slice(cursor); break; }
     const name = match[1]!;
-    const shouldRemove = /^MG_EXTI_Line\d+_Callback$/.test(name);
+    const shouldRemove = /^STL_EXTI_Line\d+_Callback$/.test(name);
     if (!shouldRemove) { result += out.slice(cursor, match.index + match[0].length); cursor = match.index + match[0].length; continue; }
     const braceStart = match.index + match[0].length - 1;
     let depth = 0;
@@ -143,7 +143,7 @@ export function formatGeneratedC(input: string): string {
   let pendingBlank = false;
   for (const line of normalized) {
     const trimmed = line.trim();
-    if (!target && /^void\s+MG_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(trimmed)) {
+    if (!target && /^void\s+STL_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(trimmed)) {
       target = true;
       output.push(line);
       continue;
@@ -181,7 +181,7 @@ function reorderInitBodies(text: string): string {
   const result: string[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const header = lines[i]!.trim();
-    if (!/^void\s+MG_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(header)) {
+    if (!/^void\s+STL_[A-Za-z0-9_]*_Init\s*\([^;]*\)\s*$/.test(header)) {
       result.push(lines[i]!);
       continue;
     }
@@ -424,15 +424,18 @@ export async function writeFiles(
 
   if (!opts.check) {
     const keep = new Set(files.map((file) => file.path.replaceAll('\\', '/')));
-    for (const rel of ['Core/Src/mg_clock.c', 'Core/Inc/mg_clock.h', 'Core/Src/mg_nvic.c', 'Core/Inc/mg_nvic.h', 'Core/Src/mg_dma.c', 'Core/Inc/mg_dma.h']) {
+    for (const rel of [
+      'Core/Src/stl_clock.c', 'Core/Inc/stl_clock.h', 'Core/Src/stl_nvic.c', 'Core/Inc/stl_nvic.h', 'Core/Src/stl_dma.c', 'Core/Inc/stl_dma.h',
+      'Core/Src/mg_clock.c', 'Core/Inc/mg_clock.h', 'Core/Src/mg_nvic.c', 'Core/Inc/mg_nvic.h', 'Core/Src/mg_dma.c', 'Core/Inc/mg_dma.h',
+    ]) {
       if (keep.has(rel)) continue;
       await rm(join(root, rel), { force: true }).catch(() => undefined);
       delete manifest.files[rel];
     }
   }
 
-  if (!opts.check && !files.some((file) => file.path === 'Core/Src/mg_gpio.c')) {
-    for (const rel of ['Core/Src/mg_gpio.c', 'Core/Inc/mg_gpio.h']) {
+  if (!opts.check && !files.some((file) => file.path === 'Core/Src/stl_gpio.c')) {
+    for (const rel of ['Core/Src/stl_gpio.c', 'Core/Inc/stl_gpio.h', 'Core/Src/mg_gpio.c', 'Core/Inc/mg_gpio.h']) {
       await rm(join(root, rel), { force: true }).catch(() => undefined);
       delete manifest.files[rel];
     }

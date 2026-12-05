@@ -25,7 +25,7 @@ describe('STM32F0 ADC 模拟看门狗', () => {
     project.sdk = { adapter: 'st-spl-f0', path: 'packages/st.spl.f0', mode: 'copy' };
     project.toolchain = { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
-    const content = renderProject(resolved).find((file) => file.path === 'Core/Src/mg_adc_ADC.c')?.content ?? '';
+    const content = renderProject(resolved).find((file) => file.path === 'Core/Src/stl_adc_ADC.c')?.content ?? '';
     expect(content).toContain('ADC_AnalogWatchdogThresholdsConfig(ADC1, 4000, 100)');
     expect(content).toContain('ADC_AnalogWatchdogSingleChannelConfig(ADC1, ADC_AnalogWatchdog_Channel_1)');
     expect(content).toContain('ADC_AnalogWatchdogCmd(ADC1, ENABLE)');

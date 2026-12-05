@@ -29,10 +29,10 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
       };
       project.peripherals = { SDIO: { mode: 'SD 4 bits Wide bus', params: {} } };
     });
-    const source = files.get('Core/Src/mg_sdio.c') ?? '';
+    const source = files.get('Core/Src/stl_sdio.c') ?? '';
     expect(source).toContain('SDIO_Init');
     expect(source).toContain('sdio.SDIO_BusWide = SDIO_BusWide_4b');
-    const clocks = files.get('Core/Src/mg_system_config.c') ?? '';
+    const clocks = files.get('Core/Src/stl_system_config.c') ?? '';
     expect(clocks).toContain('RCC_APB2Periph_GPIOC');
     expect(clocks).toContain('RCC_APB2Periph_GPIOD');
   });
@@ -53,10 +53,10 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    const source = files.get('Core/Src/mg_spi.c') ?? '';
-    expect(source).toContain('void MG_I2S2_Init');
+    const source = files.get('Core/Src/stl_spi.c') ?? '';
+    expect(source).toContain('void STL_I2S2_Init');
     expect(source).toContain('I2S_Mode_MasterTx');
-    expect(files.get('Core/Inc/mg_spi.h')).toContain('MG_I2S2_Init');
+    expect(files.get('Core/Inc/stl_spi.h')).toContain('STL_I2S2_Init');
   });
 
   it('F1 I2S 用户常量与 DMA 中断生成', async () => {
@@ -81,8 +81,8 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    expect(files.get('Core/Inc/mg_spi.h')).toContain('#define I2S_BUFFER_SIZE 64');
-    const source = files.get('Core/Src/mg_spi.c') ?? '';
+    expect(files.get('Core/Inc/stl_spi.h')).toContain('#define I2S_BUFFER_SIZE 64');
+    const source = files.get('Core/Src/stl_spi.c') ?? '';
     expect(source).toContain('nvic.NVIC_IRQChannel = SPI2_IRQn');
     expect(source).toContain('nvic.NVIC_IRQChannel = DMA1_Channel5_IRQn');
     expect(source).toContain('SPI_I2S_DMAReq_Tx');
@@ -109,7 +109,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    const source = files.get('Core/Src/mg_spi.c') ?? '';
+    const source = files.get('Core/Src/stl_spi.c') ?? '';
     expect(source).toContain('I2S_Mode_MasterRx');
     expect(source).toContain('SPI_I2S_DMAReq_Rx');
     expect(source).not.toContain('SPI_I2S_DMAReq_Tx');
@@ -126,7 +126,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         I2C1: { mode: 'Enabled', params: { dualAddress: true, ownAddress2: 0x22 } },
       };
     });
-    const source = files.get('Core/Src/mg_i2c.c') ?? '';
+    const source = files.get('Core/Src/stl_i2c.c') ?? '';
     expect(source).toContain('I2C_DualAddressCmd(I2C1, ENABLE)');
     expect(source).toContain('I2C_OwnAddress2Config(I2C1, 34U)');
   });
@@ -149,7 +149,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    const source = files.get('Core/Src/mg_i2c.c') ?? '';
+    const source = files.get('Core/Src/stl_i2c.c') ?? '';
     expect(source).toContain('I2C_Mode_SMBusDevice');
     expect(source).toContain('I2C_SMBusAlertConfig(I2C1, I2C_SMBusAlert_Low)');
     expect(source).toContain('I2C_TransmitPEC(I2C1, ENABLE)');
@@ -175,7 +175,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    const source = files.get('Core/Src/mg_spi.c') ?? '';
+    const source = files.get('Core/Src/stl_spi.c') ?? '';
     expect(source).toContain('I2S_Mode_MasterTx');
     expect(source).toContain('I2S_Standard_Phillips');
     expect(source).toContain('I2S_Init(SPI2, &i2s)');
@@ -196,8 +196,8 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    expect(spi.get('Core/Src/mg_spi.c')).toContain('DMA_PeripheralDataSize_HalfWord');
-    expect(spi.get('Core/Src/mg_spi.c')).toContain('DMA_MemoryDataSize_HalfWord');
+    expect(spi.get('Core/Src/stl_spi.c')).toContain('DMA_PeripheralDataSize_HalfWord');
+    expect(spi.get('Core/Src/stl_spi.c')).toContain('DMA_MemoryDataSize_HalfWord');
 
     const i2c = await generate((project) => {
       project.pins = {
@@ -212,8 +212,8 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    expect(i2c.get('Core/Src/mg_i2c.c')).toContain('DMA_PeripheralDataSize_Byte');
-    expect(i2c.get('Core/Src/mg_i2c.c')).toContain('DMA_MemoryDataSize_Byte');
+    expect(i2c.get('Core/Src/stl_i2c.c')).toContain('DMA_PeripheralDataSize_Byte');
+    expect(i2c.get('Core/Src/stl_i2c.c')).toContain('DMA_MemoryDataSize_Byte');
   });
 
   it('F1 DMA 模板包含内存缓冲区声明', async () => {
@@ -230,10 +230,10 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         I2C1: { mode: 'Enabled', params: {}, dma: [{ request: 'I2C1_TX', stream: 'DMA1 Channel6', direction: 'm2p' }] },
       };
     });
-    const spi = files.get('Core/Src/mg_spi.c') ?? '';
-    const i2c = files.get('Core/Src/mg_i2c.c') ?? '';
-    expect(spi).toContain('extern uint8_t MG_SPI1_DMA_BUFFER[]');
-    expect(i2c).toContain('extern uint8_t MG_I2C1_DMA_BUFFER[]');
+    const spi = files.get('Core/Src/stl_spi.c') ?? '';
+    const i2c = files.get('Core/Src/stl_i2c.c') ?? '';
+    expect(spi).toContain('extern uint8_t STL_SPI1_DMA_BUFFER[]');
+    expect(i2c).toContain('extern uint8_t STL_I2C1_DMA_BUFFER[]');
     expect(spi).not.toContain('static uint8_t');
     expect(i2c).not.toContain('static uint8_t');
   });
@@ -250,7 +250,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         TIM3: { mode: 'Enabled', params: {}, dma: [{ request: 'TIM3_CH3', stream: 'DMA1 Channel2', direction: 'p2m' }] },
       };
     });
-    const source = files.get('Core/Src/mg_tim.c') ?? '';
+    const source = files.get('Core/Src/stl_tim.c') ?? '';
     expect(source).not.toContain('TIM_OC1Init');
     expect(source).not.toContain('TIM_OC2Init');
   });
@@ -273,10 +273,10 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
         },
       };
     });
-    const source = files.get('Core/Src/mg_fsmc.c') ?? '';
+    const source = files.get('Core/Src/stl_fsmc.c') ?? '';
     expect(source).toContain('FSMC_NORSRAMInit');
     expect(source).toContain('FSMC_NORSRAMCmd(FSMC_Bank1_NORSRAM1, ENABLE)');
-    const clocks = files.get('Core/Src/mg_system_config.c') ?? '';
+    const clocks = files.get('Core/Src/stl_system_config.c') ?? '';
     expect(clocks).toContain('RCC_AHBPeriph_FSMC');
     expect(source).toContain('FSMC_DataAddressMux_Disable');
   });

@@ -28,7 +28,7 @@ describe('STM32F0 FreeRTOS 生成', () => {
     };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const files = renderProject(resolved);
-    const source = files.find((file) => file.path === 'Core/Src/mg_freertos.c')?.content ?? '';
+    const source = files.find((file) => file.path === 'Core/Src/stl_freertos.c')?.content ?? '';
     expect(source).toContain('xTaskCreate');
     expect(source).toContain('xQueueCreate');
     expect(source).toContain('xTimerCreate');

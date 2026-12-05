@@ -53,7 +53,7 @@ GND   → GND
 2. USART1 PA9/PA10 115200 8N1 启动后发送：
 
 ```text
-MGCode STM32F103ZET6 OK
+HiCode STM32F103ZET6 OK
 ```
 
 ## 当前状态
@@ -98,7 +98,7 @@ Application started.
 串口 COM6 / 115200 8N1 实际收到：
 
 ```text
-MGCode STM32F103ZET6 OK
+HiCode STM32F103ZET6 OK
 ```
 
 PB0 通过 ST-LINK HOTPLUG 读取 GPIOB_ODR：

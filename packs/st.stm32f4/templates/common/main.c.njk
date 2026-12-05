@@ -1,55 +1,55 @@
-/* MGCODE managed file: Core/Src/main.c */
+/* HiCode managed file: Core/Src/main.c */
 
 /* USER CODE BEGIN Header */
 /* USER CODE END Header */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "mg_system_config.h"
+#include "stl_system_config.h"
 {%- if gpio.length %}
-#include "mg_gpio.h"
+#include "stl_gpio.h"
 {%- endif %}
 {%- if exti.length %}
-#include "mg_exti.h"
+#include "stl_exti.h"
 {%- endif %}
 {%- if uarts.length %}
-#include "mg_uart.h"
+#include "stl_uart.h"
 {%- endif %}
 {%- if timers.length %}
-#include "mg_tim.h"
+#include "stl_tim.h"
 {%- endif %}
 {%- if adcs.length %}
-#include "mg_adc.h"
+#include "stl_adc.h"
 {%- endif %}
 {%- if dacs.length %}
-#include "mg_dac.h"
+#include "stl_dac.h"
 {%- endif %}
 {%- if spis.length %}
-#include "mg_spi.h"
+#include "stl_spi.h"
 {%- endif %}
 {%- if i2cs.length %}
-#include "mg_i2c.h"
+#include "stl_i2c.h"
 {%- endif %}
 {%- if cans.length %}
-#include "mg_can.h"
+#include "stl_can.h"
 {%- endif %}
 {%- if sdios.length %}
-#include "mg_sdio.h"
+#include "stl_sdio.h"
 {%- endif %}
 {%- if rtc %}
-#include "mg_rtc.h"
+#include "stl_rtc.h"
 {%- endif %}
 {%- if fsmcs.length %}
-#include "mg_fsmc.h"
+#include "stl_fsmc.h"
 {%- endif %}
 {%- if wdg %}
-#include "mg_wdg.h"
+#include "stl_wdg.h"
 {%- endif %}
 {%- if crc %}
-#include "mg_crc.h"
+#include "stl_crc.h"
 {%- endif %}
 {%- if middleware.freertos %}
-#include "mg_freertos.h"
+#include "stl_freertos.h"
 {%- endif %}
 
 /* Private includes ----------------------------------------------------------*/
@@ -93,58 +93,58 @@ int main(void)
     /* USER CODE END 1 */
 
     /* Configure the system clock and NVIC priority grouping */
-    MG_System_Init();
+    STL_System_Init();
 
     /* Initialize all configured peripherals */
 {%- if gpio.length %}
-    MG_GPIO_Init();
+    STL_GPIO_Init();
 {%- endif %}
 {%- if exti.length %}
-    MG_EXTI_Init();
+    STL_EXTI_Init();
 {%- endif %}
 {%- for u in uarts %}
-    MG_{{ u.funcPrefix }}_Init();
+    STL_{{ u.funcPrefix }}_Init();
 {%- endfor %}
 {%- for t in timers %}
-    MG_{{ t.instance }}_Init();
+    STL_{{ t.instance }}_Init();
 {%- endfor %}
 {%- for a in adcs %}
-    MG_{{ a.instance }}_Init();
+    STL_{{ a.instance }}_Init();
 {%- endfor %}
 {%- for d in dacs %}
-    MG_DAC_Init();
+    STL_DAC_Init();
 {%- endfor %}
 {%- for s in spis %}
-    MG_{{ s.instance }}_Init();
+    STL_{{ s.instance }}_Init();
 {%- endfor %}
 {%- for i in i2cs %}
-    MG_{{ i.instance }}_Init();
+    STL_{{ i.instance }}_Init();
 {%- endfor %}
 {%- for c in cans %}
-    MG_{{ c.instance }}_Init();
+    STL_{{ c.instance }}_Init();
 {%- endfor %}
 {%- if sdios.length %}
-    MG_SDIO_Init();
+    STL_SDIO_Init();
 {%- endif %}
 {%- if rtc %}
-    MG_RTC_Init();
+    STL_RTC_Init();
 {%- endif %}
 {%- for f in fsmcs %}
-    MG_{{ f.id }}_Init();
+    STL_{{ f.id }}_Init();
 {%- endfor %}
 {%- if wdg %}
-    MG_WDG_Init();
+    STL_WDG_Init();
 {%- endif %}
 {%- if crc %}
-    MG_CRC_Init();
+    STL_CRC_Init();
 {%- endif %}
 
     /* USER CODE BEGIN 2 */
     /* USER CODE END 2 */
 
 {% if middleware.freertos %}
-    MG_FreeRTOS_Init();
-    MG_FreeRTOS_Start();
+    STL_FreeRTOS_Init();
+    STL_FreeRTOS_Start();
 {% endif %}
 
     /* Infinite loop */

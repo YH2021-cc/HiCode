@@ -1,0 +1,181 @@
+/* HiCode generated file: Core/Src/stl_fsmc.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "stl_fsmc.h"
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
+{% if fsmcs.length %}
+static void STL_FSMC_GPIO_Init(void)
+{
+    GPIO_InitTypeDef gpio;
+{% for g in fsmcs[0].gpioGroups %}
+{% if family == 'STM32F1' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+{% else %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
+    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_PuPd = GPIO_PuPd_UP;
+    gpio.GPIO_Speed = GPIO_Speed_100MHz;
+{% endif %}
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
+{% if family != 'STM32F1' %}
+{% for p in g.pins %}
+    GPIO_PinAFConfig(GPIO{{ p.port }}, {{ p.sourceMacro }}, GPIO_AF_FSMC);
+{% endfor %}
+{% endif %}
+{% endfor %}
+}
+{% endif %}
+
+{% for f in fsmcs %}
+{% if f.kind == 'nor' %}
+void STL_{{ f.id }}_Init(void)
+{
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
+    STL_FSMC_GPIO_Init();
+    FSMC_NORSRAMInitTypeDef init;
+    FSMC_NORSRAMTimingInitTypeDef timing;
+{% set rAddr = f.params.addressSetup or 15 %}
+{% set rHold = f.params.addressHold or 0 %}
+{% set rData = f.params.dataSetup or 255 %}
+{% set rTurn = f.params.busTurnAround or 15 %}
+{% set rClk = f.params.clkDivision or 2 %}
+{% set rLat = f.params.dataLatency or 2 %}
+{% set rMode = f.params.readAccessMode or 'A' %}
+{% set wAddr = f.params.writeAddressSetup or rAddr %}
+{% set wHold = f.params.writeAddressHold or rHold %}
+{% set wData = f.params.writeDataSetup or rData %}
+{% set wTurn = f.params.writeBusTurnAround or rTurn %}
+{% set wClk = f.params.writeClkDivision or rClk %}
+{% set wLat = f.params.writeDataLatency or rLat %}
+{% set wMode = f.params.writeAccessMode or rMode %}
+{% set sameTiming = rAddr == wAddr and rHold == wHold and rData == wData and rTurn == wTurn and rClk == wClk and rLat == wLat and rMode == wMode %}
+{% if not sameTiming %}    FSMC_NORSRAMTimingInitTypeDef writeTiming;
+{% endif %}    init.FSMC_ReadWriteTimingStruct = &timing;
+    init.FSMC_WriteTimingStruct = {% if sameTiming %}&timing{% else %}&writeTiming{% endif %};
+
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_FSMC, ENABLE);
+{% else %}
+    RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FSMC, ENABLE);
+{% endif %}
+
+    FSMC_NORSRAMStructInit(&init);
+    timing.FSMC_AddressSetupTime = {{ f.params.addressSetup or 15 }}U;
+    timing.FSMC_AddressHoldTime = {{ f.params.addressHold or 0 }}U;
+    timing.FSMC_DataSetupTime = {{ f.params.dataSetup or 255 }}U;
+    timing.FSMC_BusTurnAroundDuration = {{ f.params.busTurnAround or 15 }}U;
+    timing.FSMC_CLKDivision = {{ f.params.clkDivision or 2 }}U;
+    timing.FSMC_DataLatency = {{ f.params.dataLatency or 2 }}U;
+    timing.FSMC_AccessMode = FSMC_AccessMode_A;
+
+{% if not sameTiming %}
+    writeTiming.FSMC_AddressSetupTime = {{ wAddr }}U;
+    writeTiming.FSMC_AddressHoldTime = {{ wHold }}U;
+    writeTiming.FSMC_DataSetupTime = {{ wData }}U;
+    writeTiming.FSMC_BusTurnAroundDuration = {{ wTurn }}U;
+    writeTiming.FSMC_CLKDivision = {{ wClk }}U;
+    writeTiming.FSMC_DataLatency = {{ wLat }}U;
+    writeTiming.FSMC_AccessMode = FSMC_AccessMode_{{ wMode }};
+{% endif %}
+
+    init.FSMC_Bank = {{ f.bankMacro }};
+    init.FSMC_DataAddressMux = {% if f.params.dataAddressMux %}FSMC_DataAddressMux_Enable{% else %}FSMC_DataAddressMux_Disable{% endif %};
+    init.FSMC_MemoryType = {% if f.params.memoryType == 'nor' %}FSMC_MemoryType_NOR{% elif f.params.memoryType == 'psram' %}FSMC_MemoryType_PSRAM{% else %}FSMC_MemoryType_SRAM{% endif %};
+    init.FSMC_MemoryDataWidth = {% if f.params.dataWidth == '8' %}FSMC_MemoryDataWidth_8b{% else %}FSMC_MemoryDataWidth_16b{% endif %};
+    init.FSMC_BurstAccessMode = {% if f.params.clockMode == 'burstRead' or f.params.clockMode == 'burstWrite' or f.params.clockMode == 'burstReadWrite' %}FSMC_BurstAccessMode_Enable{% else %}FSMC_BurstAccessMode_Disable{% endif %};
+    init.FSMC_WaitSignalPolarity = {% if f.params.waitPolarity == 'high' %}FSMC_WaitSignalPolarity_High{% else %}FSMC_WaitSignalPolarity_Low{% endif %};
+    init.FSMC_WrapMode = {% if f.params.wrapMode %}FSMC_WrapMode_Enable{% else %}FSMC_WrapMode_Disable{% endif %};
+    init.FSMC_WaitSignalActive = {% if f.params.waitActive == 'during' %}FSMC_WaitSignalActive_DuringWaitState{% else %}FSMC_WaitSignalActive_BeforeWaitState{% endif %};
+    init.FSMC_WriteOperation = {% if f.params.writeOperation == false %}FSMC_WriteOperation_Disable{% else %}FSMC_WriteOperation_Enable{% endif %};
+    init.FSMC_WaitSignal = {% if f.params.waitMode == 'sync' or f.params.waitMode == 'asyncSync' %}FSMC_WaitSignal_Enable{% else %}FSMC_WaitSignal_Disable{% endif %};
+    init.FSMC_ExtendedMode = {% if f.params.extendedMode %}FSMC_ExtendedMode_Enable{% else %}FSMC_ExtendedMode_Disable{% endif %};
+    init.FSMC_WriteBurst = {% if f.params.clockMode == 'burstWrite' or f.params.clockMode == 'burstReadWrite' %}FSMC_WriteBurst_Enable{% else %}FSMC_WriteBurst_Disable{% endif %};
+{% if family != 'STM32F1' %}
+    init.FSMC_AsynchronousWait = {% if f.params.waitMode == 'async' or f.params.waitMode == 'asyncSync' %}FSMC_AsynchronousWait_Enable{% else %}FSMC_AsynchronousWait_Disable{% endif %};
+{% endif %}
+    init.FSMC_ReadWriteTimingStruct = &timing;
+    init.FSMC_WriteTimingStruct = {% if sameTiming %}&timing{% else %}&writeTiming{% endif %};
+    FSMC_NORSRAMInit(&init);
+    FSMC_NORSRAMCmd({{ f.bankMacro }}, ENABLE);
+}
+{% elif f.kind == 'nand' %}
+void STL_{{ f.id }}_Init(void)
+{
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
+    STL_FSMC_GPIO_Init();
+    FSMC_NANDInitTypeDef nand;
+    FSMC_NAND_PCCARDTimingInitTypeDef common;
+    FSMC_NAND_PCCARDTimingInitTypeDef attr;
+
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_FSMC, ENABLE);
+{% else %}
+    RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FSMC, ENABLE);
+{% endif %}
+    FSMC_NANDStructInit(&nand);
+    common.FSMC_SetupTime = {{ f.params.commonSetup or 1 }}U;
+    common.FSMC_WaitSetupTime = {{ f.params.commonData or 1 }}U;
+    common.FSMC_HoldSetupTime = {{ f.params.commonHold or 1 }}U;
+    common.FSMC_HiZSetupTime = {{ f.params.commonData or 1 }}U;
+    attr.FSMC_SetupTime = {{ f.params.attrSetup or 1 }}U;
+    attr.FSMC_WaitSetupTime = {{ f.params.attrData or 1 }}U;
+    attr.FSMC_HoldSetupTime = {{ f.params.attrHold or 1 }}U;
+    attr.FSMC_HiZSetupTime = {{ f.params.attrData or 1 }}U;
+    nand.FSMC_Bank = {{ f.bankMacro }};
+    nand.FSMC_Waitfeature = {% if f.params.waitFeature %}FSMC_Waitfeature_Enable{% else %}FSMC_Waitfeature_Disable{% endif %};
+    nand.FSMC_MemoryDataWidth = {% if f.params.dataWidth == '16' %}FSMC_MemoryDataWidth_16b{% else %}FSMC_MemoryDataWidth_8b{% endif %};
+    nand.FSMC_ECC = {% if f.params.ecc %}FSMC_ECC_Enable{% else %}FSMC_ECC_Disable{% endif %};
+    nand.FSMC_ECCPageSize = FSMC_ECCPageSize_{{ f.params.eccPage or 256 }}Bytes;
+    nand.FSMC_TCLRSetupTime = {{ f.params.tclr or 1 }}U;
+    nand.FSMC_TARSetupTime = {{ f.params.tar or 1 }}U;
+    nand.FSMC_CommonSpaceTimingStruct = &common;
+    nand.FSMC_AttributeSpaceTimingStruct = &attr;
+    FSMC_NANDInit(&nand);
+    FSMC_NANDCmd({{ f.bankMacro }}, ENABLE);
+}
+{% else %}
+void STL_{{ f.id }}_Init(void)
+{
+    {{ nvic_init.init(nvicByInstance[f.id]) }}
+    {{ dma_init.init(dmaClockByInstance[f.id], family) }}
+    STL_FSMC_GPIO_Init();
+    FSMC_PCCARDInitTypeDef card;
+    FSMC_NAND_PCCARDTimingInitTypeDef common;
+    FSMC_NAND_PCCARDTimingInitTypeDef attr;
+    FSMC_NAND_PCCARDTimingInitTypeDef io;
+
+{% if family == 'STM32F1' %}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_FSMC, ENABLE);
+{% else %}
+    RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FSMC, ENABLE);
+{% endif %}
+    FSMC_PCCARDStructInit(&card);
+    common.FSMC_SetupTime = {{ f.params.commonSetup or 1 }}U;
+    common.FSMC_WaitSetupTime = {{ f.params.commonData or 1 }}U;
+    common.FSMC_HoldSetupTime = {{ f.params.commonHold or 1 }}U;
+    common.FSMC_HiZSetupTime = {{ f.params.commonData or 1 }}U;
+    attr.FSMC_SetupTime = {{ f.params.attrSetup or 1 }}U;
+    attr.FSMC_WaitSetupTime = {{ f.params.attrData or 1 }}U;
+    attr.FSMC_HoldSetupTime = {{ f.params.attrHold or 1 }}U;
+    attr.FSMC_HiZSetupTime = {{ f.params.attrData or 1 }}U;
+    io.FSMC_SetupTime = {{ f.params.ioSetup or 1 }}U;
+    io.FSMC_WaitSetupTime = {{ f.params.ioData or 1 }}U;
+    io.FSMC_HoldSetupTime = {{ f.params.ioHold or 1 }}U;
+    io.FSMC_HiZSetupTime = {{ f.params.ioData or 1 }}U;
+    card.FSMC_Waitfeature = {% if f.params.waitFeature %}FSMC_Waitfeature_Enable{% else %}FSMC_Waitfeature_Disable{% endif %};
+    card.FSMC_TCLRSetupTime = {{ f.params.tclr or 1 }}U;
+    card.FSMC_TARSetupTime = {{ f.params.tar or 1 }}U;
+    card.FSMC_CommonSpaceTimingStruct = &common;
+    card.FSMC_AttributeSpaceTimingStruct = &attr;
+    card.FSMC_IOSpaceTimingStruct = &io;
+    FSMC_PCCARDInit(&card);
+    FSMC_PCCARDCmd(ENABLE);
+}
+{% endif %}
+{% endfor %}

@@ -1,0 +1,123 @@
+/* HiCode generated file: Core/Src/stl_spi.c */
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+#include "stl_spi.h"
+{% import "common/dma_f4.njk" as dma_f4 %}
+{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% import "common/peripheral_dma.njk" as dma_init %}
+
+
+{% for s in spis %}
+void STL_{{ s.instance }}_Init(void)
+{
+    {{ nvic_init.init(nvicByInstance[s.instance]) }}
+    {{ dma_init.init(dmaClockByInstance[s.instance], family) }}
+
+    SPI_InitTypeDef spi;
+{% if s.dma.length %}
+    DMA_InitTypeDef dma;
+{% endif %}
+{% if family == 'STM32F1' %}
+    GPIO_InitTypeDef gpio;
+{% for port in s.ports %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ port }}, ENABLE);
+{% endfor %}
+{% for p in s.pins %}
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = {% if p.signal and p.signal|replace(s.instance ~ '_', '') == 'MISO' %}GPIO_Mode_IN_FLOATING{% else %}GPIO_Mode_AF_PP{% endif %};
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init({{ p.portName }}, &gpio);
+{% endfor %}
+{% else %}
+    GPIO_InitTypeDef gpio;
+{% for port in s.ports %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ port }}, ENABLE);
+{% endfor %}
+{% for p in s.pins %}
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_OType = {{ p.otypeMacro }};
+    gpio.GPIO_Speed = {{ p.speedMacro }};
+    gpio.GPIO_PuPd = {{ p.pullMacro }};
+    GPIO_Init({{ p.portName }}, &gpio);
+    GPIO_PinAFConfig({{ p.portName }}, {{ p.sourceMacro }}, {{ p.afMacro }});
+{% endfor %}
+{% endif %}
+{% if s.instance == 'SPI1' or s.instance == 'SPI4' or s.instance == 'SPI5' or s.instance == 'SPI6' %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_{{ s.instance }}, ENABLE);
+{% else %}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ s.instance }}, ENABLE);
+{% endif %}
+{% if family != 'STM32F1' %}
+    SPI_DeInit({{ s.instance }});
+{% endif %}
+    SPI_StructInit(&spi);
+    spi.SPI_Direction = {% if s.params.direction == 'rx' %}SPI_Direction_1Line_RX{% elif s.params.direction == 'tx' %}SPI_Direction_1Line_TX{% else %}SPI_Direction_2Lines_FullDuplex{% endif %};
+    spi.SPI_Mode = {% if s.params.mode == 'slave' %}SPI_Mode_Slave{% else %}SPI_Mode_Master{% endif %};
+    spi.SPI_DataSize = {% if s.params.dataSize == '16' %}SPI_DataSize_16b{% else %}SPI_DataSize_8b{% endif %};
+    spi.SPI_CPOL = {% if s.params.cpol == 'high' %}SPI_CPOL_High{% else %}SPI_CPOL_Low{% endif %};
+    spi.SPI_CPHA = {% if s.params.cpha == '2edge' %}SPI_CPHA_2Edge{% else %}SPI_CPHA_1Edge{% endif %};
+    spi.SPI_NSS = {% if s.params.nss == 'hardware' %}SPI_NSS_Hard{% else %}SPI_NSS_Soft{% endif %};
+    spi.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_{{ s.params.prescaler or 2 }};
+    spi.SPI_FirstBit = {% if s.params.firstBit == 'lsb' %}SPI_FirstBit_LSB{% else %}SPI_FirstBit_MSB{% endif %};
+    spi.SPI_CRCPolynomial = {{ s.params.crcPolynomial or 7 }}U;
+    SPI_Init({{ s.instance }}, &spi);
+{% if s.params.tiMode %}
+    SPI_TIModeCmd({{ s.instance }}, ENABLE);
+{% endif %}
+{% if s.params.ssOutput %}
+    SPI_SSOutputCmd({{ s.instance }}, ENABLE);
+{% endif %}
+{% if s.params.crc %}
+    SPI_CalculateCRC({{ s.instance }}, ENABLE);
+{% endif %}
+{% if s.irqEnabled %}
+{% for src in s.irqSources %}
+    SPI_I2S_ITConfig({{ s.instance }}, {{ src.source }}, ENABLE);
+{% endfor %}
+{% endif %}
+    SPI_Cmd({{ s.instance }}, ENABLE);
+{% if s.dma.length %}
+{% for row in s.dma %}
+    DMA_DeInit({{ row.stream|replace(' ', '_') }});
+    DMA_StructInit(&dma);
+{% if family == 'STM32F1' %}
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
+{% else %}
+    dma.DMA_Channel = DMA_Channel_{{ row.channel or (3 if s.instance == 'SPI1' else 0) }};
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
+    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
+{% endif %}
+    dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
+    dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
+    dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'word' %}Word{% elif row.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if row.memDataWidth == 'word' %}Word{% elif row.memDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};
+    dma.DMA_Mode = {% if row.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
+    dma.DMA_Priority = {% if row.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif row.priority == 'high' %}DMA_Priority_High{% elif row.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
+{% if family == 'STM32F1' %}
+    dma.DMA_M2M = DMA_M2M_Disable;
+{% else %}
+    {{ dma_f4.fifo(row, '        ') }}
+{% endif %}
+    DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+    {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '    ') }}
+    DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
+    SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
+{% endfor %}
+{% endif %}
+}
+{% if s.irqEnabled %}
+void {{ s.instance }}_IRQHandler(void)
+{
+    if (SPI_I2S_GetITStatus({{ s.instance }}, SPI_I2S_IT_RXNE) != RESET) {
+        (void)SPI_I2S_ReceiveData({{ s.instance }});
+    }
+}
+{% endif %}
+{% endfor %}

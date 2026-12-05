@@ -26,7 +26,7 @@ export function renderF4UsbHs(r: ResolvedProject): { path: string; content: stri
   const params = usb.params ?? {};
   const host = String(params.usbRole ?? 'device') === 'host';
   const g = gpio(r);
-  const conf = `/* MGCODE generated STM32F4 USB OTG HS configuration */
+  const conf = `/* HiCode generated STM32F4 USB OTG HS configuration */
 #ifndef __USB_CONF__H__
 #define __USB_CONF__H__
 
@@ -52,7 +52,7 @@ ${host ? '#define USE_HOST_MODE' : '#define USE_DEVICE_MODE'}
 
 #endif
 `;
-  const bsp = `/* MGCODE generated STM32F4 USB OTG HS board support */
+  const bsp = `/* HiCode generated STM32F4 USB OTG HS board support */
 #include "stm32f4xx.h"
 #include "usb_bsp.h"
 #include "usb_core.h"
@@ -76,19 +76,19 @@ void USB_OTG_BSP_uDelay(const uint32_t usec) { volatile uint32_t count = usec * 
 void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U); }
 `;
   const init = host
-    ? `/* MGCODE generated STM32F4 USB OTG HS host initialization */
+    ? `/* HiCode generated STM32F4 USB OTG HS host initialization */
 #include "stm32f4xx.h"
 #include "usbh_core.h"
 #include "usbh_hid_core.h"
 #include "usbh_usr.h"
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 USBH_HOST USB_Host;
-void MG_USB_Init(void) { USB_OTG_BSP_Init(&USB_OTG_Core_dev); USBH_Init(&USB_OTG_Core_dev, USB_OTG_HS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks); }
-void MG_USB_Process(void) { USBH_Process(&USB_OTG_Core_dev, &USB_Host); }
+void STL_USB_Init(void) { USB_OTG_BSP_Init(&USB_OTG_Core_dev); USBH_Init(&USB_OTG_Core_dev, USB_OTG_HS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks); }
+void STL_USB_Process(void) { USBH_Process(&USB_OTG_Core_dev, &USB_Host); }
 `
-    : `/* MGCODE generated STM32F4 USB OTG HS device initialization */
+    : `/* HiCode generated STM32F4 USB OTG HS device initialization */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usbd_core.h"
@@ -96,44 +96,44 @@ void MG_USB_Process(void) { USBH_Process(&USB_OTG_Core_dev, &USB_Host); }
 #include "usbd_desc.h"
 #include "usbd_usr.h"
 #include "usb_bsp.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 USB_OTG_CORE_HANDLE USB_OTG_dev;
-void MG_USB_Init(void) { USB_OTG_BSP_Init(&USB_OTG_dev); USBD_Init(&USB_OTG_dev, USB_OTG_HS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb); }
+void STL_USB_Init(void) { USB_OTG_BSP_Init(&USB_OTG_dev); USBD_Init(&USB_OTG_dev, USB_OTG_HS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb); }
 `;
   const irq = host
-    ? `/* MGCODE generated STM32F4 USB OTG HS host interrupt */
+    ? `/* HiCode generated STM32F4 USB OTG HS host interrupt */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usb_hcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 void OTG_HS_IRQHandler(void) { USBH_OTG_ISR_Handler(&USB_OTG_Core_dev); }
 `
-    : `/* MGCODE generated STM32F4 USB OTG HS device interrupt */
+    : `/* HiCode generated STM32F4 USB OTG HS device interrupt */
 #include "stm32f4xx.h"
 #include "usb_core.h"
 #include "usbd_core.h"
 #include "usb_dcd_int.h"
-#include "mg_usb.h"
+#include "stl_usb.h"
 extern USB_OTG_CORE_HANDLE USB_OTG_dev;
 void OTG_HS_IRQHandler(void) { USBD_OTG_ISR_Handler(&USB_OTG_dev); }
 `;
   const result = [
     { path: 'Core/Inc/usb_conf.h', content: conf },
-    { path: 'Core/Inc/lcd_log.h', content: '/* MGCODE generated LCD stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
+    { path: 'Core/Inc/lcd_log.h', content: '/* HiCode generated LCD stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
     { path: 'Core/Src/usb_bsp.c', content: bsp },
-    { path: 'Core/Src/mg_usb.c', content: init },
-    { path: 'Core/Src/mg_usb_irq.c', content: irq },
-    { path: 'Core/Inc/mg_usb.h', content: host
-      ? '/* MGCODE generated USB header */\n#ifndef MG_USB_H\n#define MG_USB_H\nvoid MG_USB_Init(void);\nvoid MG_USB_Process(void);\n#endif\n'
-      : '/* MGCODE generated USB header */\n#ifndef MG_USB_H\n#define MG_USB_H\nvoid MG_USB_Init(void);\n#endif\n' },
+    { path: 'Core/Src/stl_usb.c', content: init },
+    { path: 'Core/Src/stl_usb_irq.c', content: irq },
+    { path: 'Core/Inc/stl_usb.h', content: host
+      ? '/* HiCode generated USB header */\n#ifndef STL_USB_H\n#define STL_USB_H\nvoid STL_USB_Init(void);\nvoid STL_USB_Process(void);\n#endif\n'
+      : '/* HiCode generated USB header */\n#ifndef STL_USB_H\n#define STL_USB_H\nvoid STL_USB_Init(void);\n#endif\n' },
   ];
   if (host) {
     result.push(
       { path: 'Core/Inc/usbh_conf.h', content: renderUsbStatic('usbh_conf.h', r.templatesRoot, 'usb_host') },
       { path: 'Core/Inc/usbh_usr.h', content: renderUsbStatic('usbh_usr.h', r.templatesRoot, 'usb_host') },
       { path: 'Core/Inc/usbh_usr_lcd.h', content: renderUsbStatic('usbh_usr_lcd.h', r.templatesRoot, 'usb_host') },
-      { path: 'Core/Src/usbh_usr.c', content: `/* MGCODE generated USB host callbacks */
+      { path: 'Core/Src/usbh_usr.c', content: `/* HiCode generated USB host callbacks */
 #include "usbh_usr.h"
 static void HI(void) {}
 static void HD(void) {}
@@ -164,7 +164,7 @@ USBH_Usr_cb_TypeDef USR_Callbacks = { HI, HD, HA, HR, HX, HC, HS, HDe, HAd, HCfg
       { path: 'Core/Inc/usbd_conf.h', content: renderUsbStatic('usbd_conf.h', r.templatesRoot, 'usb_otg') },
       { path: 'Core/Inc/usbd_desc.h', content: renderUsbStatic('usbd_desc.h', r.templatesRoot, 'usb_otg') },
       { path: 'Core/Src/usbd_desc.c', content: `#include "usb_conf.h"\n${desc}` },
-      { path: 'Core/Src/usbd_usr.c', content: '/* MGCODE generated USB callbacks */\n#include "usbd_usr.h"\nstatic void I(void) {}\nstatic void R(uint8_t s) { (void)s; }\nstatic void C(void) {}\nstatic void S(void) {}\nstatic void Re(void) {}\nstatic void Co(void) {}\nstatic void D(void) {}\nUSBD_Usr_cb_TypeDef USR_cb = { I, R, C, S, Re, Co, D };\n' },
+      { path: 'Core/Src/usbd_usr.c', content: '/* HiCode generated USB callbacks */\n#include "usbd_usr.h"\nstatic void I(void) {}\nstatic void R(uint8_t s) { (void)s; }\nstatic void C(void) {}\nstatic void S(void) {}\nstatic void Re(void) {}\nstatic void Co(void) {}\nstatic void D(void) {}\nUSBD_Usr_cb_TypeDef USR_cb = { I, R, C, S, Re, Co, D };\n' },
     );
   }
   return result;

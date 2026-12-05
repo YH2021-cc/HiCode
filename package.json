@@ -1,8 +1,8 @@
 {
-  "name": "mgcode",
+  "name": "hicode",
   "version": "1.0.0",
   "private": true,
-  "description": "Multi-vendor MCU standard-library graphical configuration and code generation tool",
+  "description": "HiCode — STM32CubeMX-style standard peripheral library configuration and code generation tool",
   "type": "module",
   "main": "app/dist-electron/main.cjs",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "tsx src/cli.ts",
-    "mg": "tsx src/cli.ts",
+    "hicode": "tsx src/cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

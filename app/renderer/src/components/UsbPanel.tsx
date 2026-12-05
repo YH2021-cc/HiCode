@@ -36,7 +36,7 @@ const DEFAULTS: Record<string, unknown> = {
   vid: '0x0483',
   pid: '0x5710',
   manufacturer: 'STMicroelectronics',
-  product: 'MGCode HID Device',
+  product: 'HiCode HID Device',
   maxPower: 100,
 };
 

@@ -28,7 +28,7 @@ describe('STM32F0 全型号 USART1 生成矩阵', () => {
         const errors = resolved.diagnostics.filter((item) => item.severity === 'error');
         if (errors.length) { failures.push(`${file}: ${errors.map((item) => item.code).join(',')}`); continue; }
         const generated = renderProject(resolved);
-        if (!generated.some((item) => item.path === 'Core/Src/mg_uart.c')) failures.push(`${file}: no uart`);
+        if (!generated.some((item) => item.path === 'Core/Src/stl_uart.c')) failures.push(`${file}: no uart`);
       } catch (error) { failures.push(`${file}: ${error instanceof Error ? error.message : String(error)}`); }
     }
     expect(files).toHaveLength(111);

@@ -15,6 +15,6 @@ describe('STM32F0 DAC 触发源', () => {
     project.toolchain = { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const generated = renderProject(resolved);
-    expect(generated.find((file) => file.path === 'Core/Src/mg_dac.c')?.content).toContain('DAC_Trigger_T15_TRGO');
+    expect(generated.find((file) => file.path === 'Core/Src/stl_dac.c')?.content).toContain('DAC_Trigger_T15_TRGO');
   });
 });

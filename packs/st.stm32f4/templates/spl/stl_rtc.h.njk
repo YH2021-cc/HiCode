@@ -1,0 +1,17 @@
+/* HiCode generated file: Core/Inc/stl_rtc.h */
+#ifndef STL_RTC_H
+#define STL_RTC_H
+
+{% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void STL_RTC_Init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

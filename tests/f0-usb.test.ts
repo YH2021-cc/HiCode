@@ -23,8 +23,8 @@ describe('STM32F0 USB HID 生成', () => {
     project.toolchain = { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const files = renderProject(resolved);
-    expect(files.find((file) => file.path === 'Core/Src/mg_usb.c')?.content).toContain('USBD_Init');
-    expect(files.find((file) => file.path === 'Core/Src/mg_usb.c')?.content).toContain('USBD_HID_SendReport');
+    expect(files.find((file) => file.path === 'Core/Src/stl_usb.c')?.content).toContain('USBD_Init');
+    expect(files.find((file) => file.path === 'Core/Src/stl_usb.c')?.content).toContain('USBD_HID_SendReport');
     expect(files.find((file) => file.path === 'Core/Src/stm32f0xx_it.c')?.content).toContain('USB_Istr()');
     const vendor = f0VendorFiles(resolved).map((file) => file.path);
     expect(vendor).toContain('Drivers/STM32_USB_Device_Driver/src/usb_core.c');
