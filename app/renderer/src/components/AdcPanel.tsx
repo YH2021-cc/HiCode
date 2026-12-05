@@ -298,6 +298,7 @@ export default function AdcPanel({
     !availablePeripherals || availablePeripherals.includes(name);
   const f1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
+  const legacyDma = f1 || isF0;
   const hasAdc2 = timerAvailable('ADC2');
   const hasAdc3 = timerAvailable('ADC3');
   const f4AdcModes = ADC_MODES_F4.filter((mode) => mode.value === 'independent' || (mode.value.startsWith('dual') ? hasAdc2 : hasAdc2 && hasAdc3));
@@ -1050,11 +1051,11 @@ export default function AdcPanel({
 
       {tab === 'dma' && (
         <>
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -1075,7 +1076,7 @@ export default function AdcPanel({
                   disabled={busy || !enabled}
                   onChange={(stream) => updateDma(row.request, { stream })}
                 />
-                {!family?.startsWith('STM32F1') && (
+                {!legacyDma && (
                   <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
                 )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>

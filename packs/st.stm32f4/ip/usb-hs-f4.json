@@ -14,7 +14,7 @@
         "vid": { "type": "string", "default": "0x0483" },
         "pid": { "type": "string", "default": "0x5711" },
         "manufacturer": { "type": "string", "default": "STMicroelectronics" },
-        "product": { "type": "string", "default": "MGCode USB HS Device" },
+        "product": { "type": "string", "default": "HiCode USB HS Device" },
         "maxPower": { "type": "uint32", "default": 100, "min": 0, "max": 500 }
       }
     },

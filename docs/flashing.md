@@ -41,7 +41,7 @@
 
 ```bash
 # 编译 + 烧录 + 校验 + 复位运行
-npm run mg -- flash -p examples/blinky/blinky.mgproj --build
+npm run hicode -- flash -p examples/blinky/blinky.mgproj --build
 ```
 
 `flash` 会依次执行：
@@ -53,7 +53,7 @@ npm run mg -- flash -p examples/blinky/blinky.mgproj --build
 只检测烧录器（不烧录）：
 
 ```bash
-npm run mg -- flash -p examples/blinky/blinky.mgproj --probe
+npm run hicode -- flash -p examples/blinky/blinky.mgproj --probe
 ```
 
 常见选项：

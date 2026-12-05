@@ -33,7 +33,7 @@ src/vendor/import.ts        器件包写出
 命令：
 
 ```bash
-npm run mg -- import-cmsis-pack \
+npm run hicode -- import-cmsis-pack \
   --pdsc path/to/Vendor.pdsc \
   --pack-id vendor.family \
   --name "Vendor Family" \
@@ -82,7 +82,7 @@ packs/vendor.family/
 完整命令：
 
 ```bash
-npm run mg -- import-cmsis-pack \
+npm run hicode -- import-cmsis-pack \
   --pdsc Vendor.pdsc \
   --svd Vendor.svd \
   --pinmux Vendor.pinmux.json \
@@ -162,7 +162,7 @@ SDK adapter：4
 新增通用验收命令：
 
 ```bash
-npm run mg -- vendor-audit --pack packs/vendor.family
+npm run hicode -- vendor-audit --pack packs/vendor.family
 ```
 
 它会检查：

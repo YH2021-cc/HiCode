@@ -232,10 +232,8 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
     });
     const spi = files.get('Core/Src/stl_spi.c') ?? '';
     const i2c = files.get('Core/Src/stl_i2c.c') ?? '';
-    expect(spi).toContain('extern uint8_t STL_SPI1_DMA_BUFFER[]');
-    expect(i2c).toContain('extern uint8_t STL_I2C1_DMA_BUFFER[]');
-    expect(spi).not.toContain('static uint8_t');
-    expect(i2c).not.toContain('static uint8_t');
+    expect(spi).toContain('static uint8_t STL_SPI1_DMA_BUFFER[64]');
+    expect(i2c).toContain('static uint8_t STL_I2C1_DMA_BUFFER[64]');
   });
 
   it('定时器通道全部 disable 时不生成 OC 初始化', async () => {

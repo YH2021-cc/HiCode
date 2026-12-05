@@ -3,7 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../..
 import Dropdown from './Dropdown';
 import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
-import { requestSpec } from '../../../shared/dma';
+import { requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaRemapField from './DmaRemapField';
 
 interface Props {
@@ -272,13 +272,17 @@ export default function UartConfig({
       : '';
 
   const familyKey = family.startsWith('STM32F4') ? 'STM32F4' : family;
+  const legacyDma = family.startsWith('STM32F1') || family.startsWith('STM32F0');
   const streamMap = DMA_STREAMS[familyKey] ?? {};
-  const instanceRequests = Object.keys(streamMap).filter((request) =>
-    request.startsWith(`${peripheral.instance}_`),
-  );
+  const dmaSpecs = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers);
+  const instanceRequests = [...new Set([
+    ...Object.keys(streamMap).filter((request) => request.startsWith(`${peripheral.instance}_`)),
+    ...dmaSpecs.map((spec) => spec.request),
+  ])];
   const usedDma = new Set(peripheral.dma.map((row) => row.request));
   const nextDma = instanceRequests.find((request) => !usedDma.has(request));
-  const streamOptions = (request: string) => streamMap[request] ?? [];
+  const streamOptions = (request: string) =>
+    dmaSpecs.find((spec) => spec.request === request)?.streams ?? streamMap[request] ?? [];
   const directionFor = (request: string) => (request.endsWith('_RX') ? 'p2m' : 'm2p');
   const selectedRow = peripheral.dma[selectedDma];
   const dmaCaps =
@@ -621,11 +625,11 @@ export default function UartConfig({
 
       {tab === 'dma' && (
         <div className="uart-pane">
-          <div className={`dma-table ${family.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -651,7 +655,7 @@ export default function UartConfig({
                       updateDma(index, { stream: value, direction: directionFor(row.request) })
                     }
                   />
-                  {!family.startsWith('STM32F1') && (
+                  {!legacyDma && (
                     <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
                   )}
                   <span className="dma-cell">

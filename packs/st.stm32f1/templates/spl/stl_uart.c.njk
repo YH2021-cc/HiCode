@@ -2,7 +2,7 @@
 #include "stm32f10x.h"
 #include "stl_uart.h"
 
-{% for u in uarts %}{% if u.dma.length %}extern uint8_t STL_{{ u.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% for u in uarts %}{% if u.dma.length %}static uint8_t STL_{{ u.instance }}_DMA_BUFFER[64]; /* HiCode internal DMA buffer */
 {% endif %}{% endfor %}{% if uarts.length %}
 #include <stdio.h>
 {% endif %}

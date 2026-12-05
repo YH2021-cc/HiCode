@@ -195,10 +195,21 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   }, [section, state, previewNonce]);
 
   const toolchainView: ToolchainView = state.project.toolchain === 'mdk' ? 'mdk' : 'cmake';
-  const family = state.project.family.startsWith('STM32F1') ? 'F1' : 'F4';
+  const family = state.project.family.startsWith('STM32F1') ? 'F1' : state.project.family.startsWith('STM32F0') ? 'F0' : 'F4';
+  const familyName = family === 'F1' ? 'STM32F10x' : family === 'F0' ? 'STM32F0xx' : 'STM32F4xx';
+  const driverName = family === 'F1' ? 'STM32F10x_StdPeriph_Driver' : family === 'F0' ? 'STM32F0xx_StdPeriph_Driver' : 'STM32F4xx_StdPeriph_Driver';
+  const deviceHeader = family === 'F1' ? 'stm32f10x.h' : family === 'F0' ? 'stm32f0xx.h' : 'stm32f4xx.h';
+  const systemHeader = family === 'F1' ? 'system_stm32f10x.h' : family === 'F0' ? 'system_stm32f0xx.h' : 'system_stm32f4xx.h';
+  const gpioHeader = family === 'F1' ? 'stm32f10x_gpio.h' : family === 'F0' ? 'stm32f0xx_gpio.h' : 'stm32f4xx_gpio.h';
+  const rccHeader = family === 'F1' ? 'stm32f10x_rcc.h' : family === 'F0' ? 'stm32f0xx_rcc.h' : 'stm32f4xx_rcc.h';
+  const gpioSource = family === 'F1' ? 'stm32f10x_gpio.c' : family === 'F0' ? 'stm32f0xx_gpio.c' : 'stm32f4xx_gpio.c';
+  const rccSource = family === 'F1' ? 'stm32f10x_rcc.c' : family === 'F0' ? 'stm32f0xx_rcc.c' : 'stm32f4xx_rcc.c';
+  const coreHeader = family === 'F1' ? 'core_cm3.h' : family === 'F0' ? 'core_cm0.h' : 'core_cm4.h';
   const library = family === 'F1'
     ? 'STM32F1 StdPeriph V3.6.1'
-    : 'STM32F4 StdPeriph V1.9.0';
+    : family === 'F0'
+      ? 'STM32F0 StdPeriph V1.6.0'
+      : 'STM32F4 StdPeriph V1.9.0';
   const copyMode = state.project.sdkMode === 'reference'
     ? 'reference'
     : state.project.sdkCopyAll ? 'all' : 'necessary';
@@ -206,8 +217,6 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const hasMiddleware = Boolean(state.project.middlewareConfig.freertos.enabled || state.project.middlewareConfig.lvgl.enabled);
 
   const previewPaths = useMemo(() => {
-    const familyName = family === 'F1' ? 'STM32F10x' : 'STM32F4xx';
-    const driverName = family === 'F1' ? 'STM32F10x_StdPeriph_Driver' : 'STM32F4xx_StdPeriph_Driver';
     const sourcePaths = previewFiles !== null ? previewFiles : state.files.map((file) => file.path);
     const rawFiles = sourcePaths
       .map((file) => file.replaceAll('\\', '/'))
@@ -230,13 +239,13 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
       'Drivers/CMSIS/Include/',
       `Drivers/${driverName}/inc/`,
       `Drivers/${driverName}/src/`,
-      `Drivers/CMSIS/Include/${family === 'F1' ? 'core_cm3.h' : 'core_cm4.h'}`,
-      `Drivers/CMSIS/Device/ST/${familyName}/Include/${family === 'F1' ? 'stm32f10x.h' : 'stm32f4xx.h'}`,
-      `Drivers/CMSIS/Device/ST/${familyName}/Include/${family === 'F1' ? 'system_stm32f10x.h' : 'system_stm32f4xx.h'}`,
-      `Drivers/${driverName}/inc/${family === 'F1' ? 'stm32f10x_gpio.h' : 'stm32f4xx_gpio.h'}`,
-      `Drivers/${driverName}/inc/${family === 'F1' ? 'stm32f10x_rcc.h' : 'stm32f4xx_rcc.h'}`,
-      `Drivers/${driverName}/src/${family === 'F1' ? 'stm32f10x_gpio.c' : 'stm32f4xx_gpio.c'}`,
-      `Drivers/${driverName}/src/${family === 'F1' ? 'stm32f10x_rcc.c' : 'stm32f4xx_rcc.c'}`,
+      `Drivers/CMSIS/Include/${coreHeader}`,
+      `Drivers/CMSIS/Device/ST/${familyName}/Include/${deviceHeader}`,
+      `Drivers/CMSIS/Device/ST/${familyName}/Include/${systemHeader}`,
+      `Drivers/${driverName}/inc/${gpioHeader}`,
+      `Drivers/${driverName}/inc/${rccHeader}`,
+      `Drivers/${driverName}/src/${gpioSource}`,
+      `Drivers/${driverName}/src/${rccSource}`,
       `Drivers/${driverName}/src/misc.c`,
     ];
     if (toolchainView === 'cmake') {
@@ -244,7 +253,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     } else {
       canonical.push('MDK-ARM/', 'MDK-ARM/Project.uvprojx', 'MDK-ARM/Project.uvoptx', 'build/');
     }
-    const startup = files.find((file) => /startup_.*\.s$/.test(file)) ?? (family === 'F1' ? 'Core/Startup/startup_stm32f10x_md.s' : 'Core/Startup/startup_stm32f40_41xxx.s');
+    const startup = files.find((file) => /startup_.*\.s$/.test(file))
+      ?? (family === 'F1' ? 'Core/Startup/startup_stm32f10x_md.s' : family === 'F0' ? 'Core/Startup/startup_stm32f0xx.s' : 'Core/Startup/startup_stm32f40_41xxx.s');
     canonical.push(startup);
     if (structureMode === 'current') {
       canonical.push('App/', 'BSP/', 'BSP/Board/', 'Interfaces/', 'Components/', 'Middlewares/');
@@ -264,8 +274,6 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
 
   useEffect(() => {
     if (expanded.size > 0) return;
-    const familyName = family === 'F1' ? 'STM32F10x' : 'STM32F4xx';
-    const driverName = family === 'F1' ? 'STM32F10x_StdPeriph_Driver' : 'STM32F4xx_StdPeriph_Driver';
     setExpanded(new Set([
       'Core', 'Core/Inc', 'Core/Src', 'Core/Startup',
       'Drivers', 'Drivers/CMSIS', 'Drivers/CMSIS/Device', 'Drivers/CMSIS/Device/ST', `Drivers/CMSIS/Device/ST/${familyName}`,
@@ -369,7 +377,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
                 onChange={(value) => onUpdate({ rtosMode: value as 'none' | 'freertos' | 'cmsis-rtos-v2' })}
               />
             </div>
-            <p className="hint">标准库由器件包提供。F1 芯片显示 STM32F1xx，F4 芯片显示 STM32F4xx。RTOS 需先在包管理器下载 FreeRTOS LTS；CMSIS-RTOS 仅在 FreeRTOS 封装模式下可用。</p>
+            <p className="hint">标准库由器件包提供。F0 芯片显示 STM32F0xx，F1 芯片显示 STM32F1xx，F4 芯片显示 STM32F4xx。RTOS 需先在包管理器下载 FreeRTOS LTS；CMSIS-RTOS 仅在 FreeRTOS 封装模式下可用。</p>
           </section>
         )}
 

@@ -1,8 +1,8 @@
-﻿/* HiCode generated file: Core/Src/stl_adc.c */
+/* HiCode generated file: Core/Src/stl_adc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_adc.h"
 
-{% for a in adcs %}{% if a.dma.length %}extern uint8_t STL_{{ a.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
+{% for a in adcs %}{% if a.dma.length %}static uint8_t STL_{{ a.instance }}_DMA_BUFFER[64]; /* HiCode internal DMA buffer */
 {% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 

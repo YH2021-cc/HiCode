@@ -34,7 +34,7 @@ const SPEEDS_F1 = [
 ];
 
 const speedOptions = (family: string) =>
-  family.startsWith('STM32F1') ? SPEEDS_F1 : SPEEDS_F4;
+  family.startsWith('STM32F1') || family.startsWith('STM32F0') ? SPEEDS_F1 : SPEEDS_F4;
 
 const PULLS = [
   { value: 'none', label: 'No pull-up and no pull-down' },
@@ -48,9 +48,11 @@ const GROUPS = [
   { value: 'all', label: 'Show All' },
 ];
 
-const speedLabel = (value: string | undefined, family: string) =>
-  speedOptions(family).find((speed) => speed.value === (value ?? 'veryhigh'))?.label ??
-  speedOptions(family)[speedOptions(family).length - 1]!.label;
+const speedLabel = (value: string | undefined, family: string) => {
+  const fallback = family.startsWith('STM32F1') || family.startsWith('STM32F0') ? 'high' : 'veryhigh';
+  return speedOptions(family).find((speed) => speed.value === (value ?? fallback))?.label ??
+    speedOptions(family)[speedOptions(family).length - 1]!.label;
+};
 
 const pullLabel = (value?: string) =>
   PULLS.find((pull) => pull.value === (value ?? 'none'))?.label ??
@@ -276,7 +278,7 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
                 <span className="uart-label">Maximum output speed</span>
                 <div className="uart-control">
                   <Dropdown
-                    value={selected.speed ?? 'veryhigh'}
+                    value={selected.speed ?? (family.startsWith('STM32F1') || family.startsWith('STM32F0') ? 'high' : 'veryhigh')}
                     options={speedOptions(family)}
                     context="gpio-speed"
                     onChange={(value) =>

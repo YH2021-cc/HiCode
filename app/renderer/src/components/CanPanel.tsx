@@ -86,10 +86,11 @@ export default function CanPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isF1 = Boolean(family?.startsWith('STM32F1'));
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const legacyCan = isF1 && peripheral.instance === 'CAN';
   const can2 = peripheral.instance === 'CAN2';
   const filterBankMin = can2 ? 14 : 0;
-  const filterBankMax = isF1 ? (can2 ? 27 : 13) : 27;
+  const filterBankMax = isF1 || isF0 ? (can2 ? 27 : 13) : 27;
   const canBase = peripheral.instance === 'CAN' ? 'CAN1' : peripheral.instance;
   const canIrqName = (kind: 'TX' | 'RX0' | 'RX1' | 'SCE') => {
     if (!legacyCan) return `${canBase}_${kind}_IRQn`;
@@ -203,7 +204,9 @@ export default function CanPanel({
     pin.signal?.startsWith(`${peripheral.instance}_`),
   );
 
-  const defaultIrqs: NvicEntry[] = [
+  const defaultIrqs: NvicEntry[] = isF0 && peripheral.instance === 'CAN'
+    ? [{ name: 'CAN interrupt', irq: 'CEC_CAN_IRQn', enabled: false, preempt: 0, sub: 0 }]
+    : [
     {
       name: `${peripheral.instance} TX interrupt`,
       irq: canIrqName('TX'),

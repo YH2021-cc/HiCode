@@ -2,8 +2,8 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_dac.h"
 
-extern uint8_t STL_DAC1_DMA_BUFFER[]; /* user-defined DMA buffer */
-extern uint8_t STL_DAC2_DMA_BUFFER[]; /* user-defined DMA buffer */
+static uint8_t STL_DAC1_DMA_BUFFER[64]; /* HiCode internal DMA buffer */
+static uint8_t STL_DAC2_DMA_BUFFER[64]; /* HiCode internal DMA buffer */
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
