@@ -1591,8 +1591,8 @@
     {
       "instance": "COMP1",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1",
+      "base": "0x4001001C",
+      "bus": "APB2",
       "irq": [
         "ADC1_COMP_IRQn"
       ]
@@ -1600,8 +1600,8 @@
     {
       "instance": "COMP2",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1",
+      "base": "0x4001001C",
+      "bus": "APB2",
       "irq": [
         "ADC1_COMP_IRQn"
       ]
@@ -1609,7 +1609,7 @@
     {
       "instance": "CRC",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40023000",
       "bus": "AHB1"
     },
     {
@@ -1713,8 +1713,8 @@
     {
       "instance": "I2S1",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1",
+      "base": "0x40013000",
+      "bus": "APB2",
       "irq": [
         "SPI1_IRQn"
       ]
@@ -1722,7 +1722,7 @@
     {
       "instance": "I2S2",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40003800",
       "bus": "APB1",
       "irq": [
         "SPI2_IRQn"
@@ -1737,7 +1737,7 @@
     {
       "instance": "IWDG",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40003000",
       "bus": "APB1"
     },
     {
@@ -1753,7 +1753,7 @@
     {
       "instance": "RTC",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40002800",
       "bus": "APB1",
       "irq": [
         "RTC_IRQn"
@@ -2256,7 +2256,7 @@
     {
       "instance": "USART5",
       "ip": "uart-f1",
-      "base": "0x0",
+      "base": "0x40005000",
       "bus": "APB1",
       "irq": [
         "USART3_6_IRQn",
@@ -2317,7 +2317,7 @@
     {
       "instance": "USART6",
       "ip": "uart-f1",
-      "base": "0x0",
+      "base": "0x40011400",
       "bus": "APB1",
       "irq": [
         "USART3_6_IRQn",
@@ -2378,7 +2378,7 @@
     {
       "instance": "USART7",
       "ip": "uart-f1",
-      "base": "0x0",
+      "base": "0x40011800",
       "bus": "APB1",
       "irq": [
         "USART3_8_IRQn"
@@ -2438,7 +2438,7 @@
     {
       "instance": "USART8",
       "ip": "uart-f1",
-      "base": "0x0",
+      "base": "0x40011C00",
       "bus": "APB1",
       "irq": [
         "USART3_8_IRQn"
@@ -2498,7 +2498,7 @@
     {
       "instance": "WWDG",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40002C00",
       "bus": "APB1",
       "irq": [
         "WWDG_IRQn"
@@ -2513,7 +2513,7 @@
     {
       "instance": "DMA",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40020000",
       "bus": "AHB1",
       "irq": [
         "DMA1_Channel1_IRQn",
@@ -2527,7 +2527,7 @@
     {
       "instance": "NVIC",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0xE000E100",
       "bus": "AHB1"
     }
   ],
