@@ -1350,8 +1350,10 @@ uint8_t MG_USB_SendReport(uint8_t *report, uint16_t length)
 }
 `;
       add('mg_usb', source, 'mg_usb.h', 'MG_USB_Init');
-    } else if (instance === 'TSC') {
-      const tscPins = pinsOf(r, instance);
+    } else if (instance === 'TSC' || instance === 'TOUCHSENSING') {
+      const tscPins = instance === 'TOUCHSENSING'
+        ? r.pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal))
+        : pinsOf(r, instance);
       const gpio = gpioLines(tscPins, 'GPIO_Mode_AF');
       const p = cfg.params ?? {};
       const channels = tscPins

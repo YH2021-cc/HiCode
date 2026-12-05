@@ -34,7 +34,6 @@
 ## 明确未支持
 
 - **USB 类**：当前只生成 HID；CDC/MSC/DFU 等类尚未接入面板。
-- **TOUCHSENSING 别名**：部分器件包用 `TOUCHSENSING` 表示 TSC，目前统一按 `TSC` 实例处理。
 
 ## 验证
 
