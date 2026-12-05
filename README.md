@@ -194,7 +194,7 @@ npm run mg -- import-cmsis-pack \
   --out packs/vendor.family
 ```
 
-自动生成器件包、器件目录和基础元数据。GD32F10x 已完成真实 Pack/SVD/pinmux 导入，并通过 CMake + arm-none-eabi-gcc 最小工程编译；更多厂商后端按阶段补齐，详见 [厂商适配路线](docs/vendor-adaptation.md)。
+自动生成器件包、器件目录和基础元数据；更多厂商后端按阶段补齐，详见 [厂商适配路线](docs/vendor-adaptation.md)。
 
 ## 相关文档
 

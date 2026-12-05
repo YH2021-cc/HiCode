@@ -25,13 +25,6 @@
           "url": "bundled://st.stm32f4-0.1.0.zip"
         }
       ]
-    },
-    {
-      "id": "gd",
-      "name": "GigaDevice",
-      "packs": [],
-      "status": "unsupported",
-      "note": "暂不支持"
     }
   ]
 }

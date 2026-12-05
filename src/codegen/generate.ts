@@ -6,9 +6,7 @@ import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../cor
 import { resolveVendorAdapter } from '../vendor/registry.js';
 import { getCodegenBackend } from './backends.js';
 import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
-import './gd32.js';
 import './f0.js';
-import './gd32f4.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
 import { renderF4UsbHs } from './f4-usb-hs.js';
 

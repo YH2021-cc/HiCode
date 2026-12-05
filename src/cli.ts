@@ -80,7 +80,7 @@ program
   .command('import-cmsis-pack')
   .description('从 CMSIS-Pack .pdsc 导入器件包（第一阶段：器件目录）')
   .requiredOption('--pdsc <file>', 'CMSIS-Pack .pdsc 文件')
-  .requiredOption('--pack-id <id>', '目标包 ID，例如 gd.gd32f1')
+  .requiredOption('--pack-id <id>', '目标包 ID，例如 vendor.family')
   .requiredOption('--out <dir>', '输出器件包目录')
   .option('--name <name>', '包显示名称')
   .option('--sdk-adapter <id>', '厂商 SDK 适配器 ID', 'generic')

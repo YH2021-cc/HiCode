@@ -65,7 +65,6 @@ const workspaceRoot = process.env.MGCODE_WORKSPACE
 
 const BRANDS: BrandInfo[] = [
   { id: 'st', name: 'STMicroelectronics', subtitle: 'STM32 全系列', color: '#0ea5e9', available: true },
-  { id: 'gd', name: 'GigaDevice', subtitle: '暂不支持', color: '#22c55e', available: false },
 ];
 
 interface ProjectContext {
@@ -365,9 +364,6 @@ async function appInfo(): Promise<AppInfo> {
 }
 
 async function defaultSdkPath(family = 'STM32F4', adapter = ''): Promise<string> {
-  if (adapter.startsWith('gd32')) {
-    return path.join(root, 'packages', family.includes('F4') ? 'gd32.spl.f4' : 'gd32.spl.f1');
-  }
   const adapterSuffix = adapter.endsWith('f1') ? 'F1' : adapter.endsWith('f4') ? 'F4' : '';
   const suffix = adapterSuffix || (family.includes('F1') ? 'F1' : family.includes('F0') ? 'F0' : 'F4');
   const env = process.env[`MGCODE_SDK_${suffix}`];

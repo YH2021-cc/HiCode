@@ -48,36 +48,6 @@ const PACKAGE_CODES: Record<string, { name: string; pinCount: number }> = {
   B: { name: 'LQFP208', pinCount: 208 },
 };
 
-function gd32ExtraMux(pinName: string): string | undefined {
-  if (pinName === 'PA4') return 'DAC0_OUT0';
-  if (pinName === 'PA5') return 'DAC0_OUT1';
-  return undefined;
-}
-
-function normalizeKvSignal(signal: string): string {
-  return signal
-    .replace(/USART([1-9])/g, (_, n) => `USART${Number(n) - 1}`)
-    .replace(/SPI([1-9])/g, (_, n) => `SPI${Number(n) - 1}`)
-    .replace(/I2C([1-9])/g, (_, n) => `I2C${Number(n) - 1}`)
-    .replace(/ADC[0-9]+_IN(\d+)/g, 'ADC012_IN$1')
-    .replace(/TIM([1-9])_CH([1-4])/g, (_, n, ch) => `TIMER${Number(n) - 1}_CH${Number(ch) - 1}`)
-    .replace(/TIM([1-9])/g, (_, n) => `TIMER${Number(n) - 1}`);
-}
-
-function officialRam(name: string, fallback: number): number {
-  const upper = name.toUpperCase();
-  if (/^GD32F4(05|07)/.test(upper)) return 196_608;
-  return fallback;
-}
-
-function officialMaxClock(name: string, fallback: number): number {
-  const upper = name.toUpperCase();
-  if (/^GD32F4(03|05|07)/.test(upper)) return 168_000_000;
-  if (/^GD32F4(25|27|50)/.test(upper)) return 200_000_000;
-  if (/^GD32F470/.test(upper)) return 240_000_000;
-  return fallback;
-}
-
 export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDevice[] {
   const devices: ImportedDevice[] = [];
   for (const match of xml.matchAll(/<device\b([^>]*)>([\s\S]*?)<\/device>/g)) {
@@ -127,11 +97,11 @@ export function parseCmsisPdsc(xml: string, source = 'package.pdsc'): ImportedDe
       vendor: attr(attrs, 'Dvendor') ?? attr(familyAttrs, 'Dvendor') ?? 'Unknown',
       core: {
         arch: core,
-        maxClockHz: officialMaxClock(name, clock > 0 ? clock : 1),
+        maxClockHz: clock > 0 ? clock : 1,
         fpu: core === 'cortex-m4' || core === 'cortex-m7' ? true : false,
         nvicPrioBits: 4,
       },
-      memory: { flash: Math.max(1, flash), ram: officialRam(name, Math.max(1, ram)) },
+      memory: { flash: Math.max(1, flash), ram: Math.max(1, ram) },
       packages,
       source,
     });
@@ -173,9 +143,7 @@ export function toPackDraft(devices: ImportedDevice[], options: ImportOptions): 
     const packages = device.packages.map((pkg) => ({
       name: pkg.name,
       pinCount: pkg.pinCount,
-      pins: (pinPackages?.[pkg.name] ?? []).map((pin) => normalizePin(options.packId.includes('gd32f10x')
-        ? { ...pin, mux: [...(pin.mux ?? []).map((entry) => ({ ...entry, signal: normalizeKvSignal(entry.signal) })), ...(gd32ExtraMux(pin.name) && !(pin.mux ?? []).some((entry) => normalizeKvSignal(entry.signal) === gd32ExtraMux(pin.name)) ? [{ signal: gd32ExtraMux(pin.name)!, af: 'ANALOG' }] : [])] }
-        : pin)),
+      pins: (pinPackages?.[pkg.name] ?? []).map((pin) => normalizePin(pin)),
     }));
     return ({
     schema: 'mgcode.device/v1',
