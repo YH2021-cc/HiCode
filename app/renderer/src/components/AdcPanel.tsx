@@ -870,6 +870,8 @@ export default function AdcPanel({
           )}
 
           </div>
+          {!isF0 && (
+            <>
           <div className="adc-group-title">WatchDog</div>
           <div className="watchdog-row">
             <span className="uart-label">Enable Analog WatchDog Mode</span>
@@ -936,6 +938,8 @@ export default function AdcPanel({
                   />
                 </div>
               </div>
+            </>
+          )}
             </>
           )}
         </div>

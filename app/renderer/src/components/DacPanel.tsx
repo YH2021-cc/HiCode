@@ -144,6 +144,9 @@ export default function DacPanel({
   const isF0 = Boolean(family?.startsWith('STM32F0'));
   const legacyDma = Boolean(family?.startsWith('STM32F1') || family?.startsWith('STM32F0'));
   const dacPrefix = peripheral.instance === 'DAC1' ? 'DAC1' : 'DAC';
+  const hasOut2 = pins.some(
+    (pin) => pin.signal === `${dacPrefix}_OUT2` || pin.candidates.includes(`${dacPrefix}_OUT2`),
+  );
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const useExternalTrigger = !isF0 && Boolean(params.externalTrigger);
   const setUnderrun = (key: string, checked: boolean) => {
@@ -435,6 +438,7 @@ export default function DacPanel({
               />
             </div>
           </div>
+          {hasOut2 && (
           <div className="watchdog-row">
             <span className="uart-label">OUT2 Configuration</span>
             <div className="uart-control">
@@ -446,6 +450,7 @@ export default function DacPanel({
               />
             </div>
           </div>
+          )}
           {f100High && (
             <div className="watchdog-row">
               <span className="uart-label">TIM6/TIM7/DAC DMA Remap</span>
@@ -537,7 +542,7 @@ export default function DacPanel({
             </>
           )}
 
-          {out2 && (
+          {hasOut2 && out2 && (
             <>
               <div className="adc-group-title">DAC Out2 Settings</div>
               <div className="watchdog-row">
