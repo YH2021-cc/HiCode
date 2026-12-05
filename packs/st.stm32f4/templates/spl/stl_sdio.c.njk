@@ -7,7 +7,7 @@
 
 
 {% for s in sdios %}
-{% if s.dma.length %}static uint8_t STL_SDIO_DMA_BUFFER[512];
+{% if s.dma.length %}extern uint8_t STL_SDIO_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% endif %}
 void STL_SDIO_Init(void)
 {

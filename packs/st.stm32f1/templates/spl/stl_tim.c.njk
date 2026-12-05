@@ -5,7 +5,7 @@
 {% endif %}{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_tim.h"
 
-{% for t in timers %}{% if t.dma.length %}static uint8_t STL_{{ t.instance }}_DMA_BUFFER[64]; /* HiCode internal DMA buffer */
+{% for t in timers %}{% if t.dma.length %}extern uint8_t STL_{{ t.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 

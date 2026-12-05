@@ -6,6 +6,7 @@ import { resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 import { planSdkFiles } from '../src/codegen/sdk.js';
 import { writeFiles } from '../src/codegen/writer.js';
+import { injectTestDmaBuffers } from './test-dma-buffers.js';
 
 import type { ProjectFile } from '../src/core/types.js';
 
@@ -321,6 +322,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     },
     codegen: { outputDir: 'out', generateProject: true, structure: process.env.STRUCTURE === 'current' ? 'current' : 'legacy' },
   };
+  let cleanupTestDma: (() => Promise<void>) | null = null;
   try {
     await mkdir(dir, { recursive: true });
     await writeFile(projectFile, JSON.stringify(project, null, 2));
@@ -332,6 +334,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       deviceId: resolved.device.id,
       vendor,
     });
+    cleanupTestDma = await injectTestDmaBuffers(outDir);
     const logPath = path.join(dir, 'uv4.log');
     const code = await new Promise<number>((resolve) => {
       execFile(
@@ -355,6 +358,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       reason: error instanceof Error ? error.message : String(error),
     });
   } finally {
+    await cleanupTestDma?.();
     if (!process.env.F1_KEEP) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
   if (process.env.F1_LIMIT && failures.length + built >= Number(process.env.F1_LIMIT)) break;

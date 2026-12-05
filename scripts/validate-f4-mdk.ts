@@ -6,6 +6,7 @@ import { resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 import { planSdkFiles } from '../src/codegen/sdk.js';
 import { writeFiles } from '../src/codegen/writer.js';
+import { injectTestDmaBuffers } from './test-dma-buffers.js';
 import type { ProjectFile } from '../src/core/types.js';
 
 const root = process.cwd();
@@ -46,6 +47,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     },
     codegen: { outputDir: 'out', generateProject: true, structure: process.env.STRUCTURE === 'current' ? 'current' : 'legacy' },
   };
+  let cleanupTestDma: (() => Promise<void>) | null = null;
   try {
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, `${project.name}.mgproj`), JSON.stringify(project, null, 2));
@@ -53,6 +55,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     const outDir = path.join(dir, 'out');
     const vendor = await planSdkFiles(resolved);
     await writeFiles(outDir, renderProject(resolved), { generatorVersion: '0.1.0', deviceId: resolved.device.id, vendor });
+    cleanupTestDma = await injectTestDmaBuffers(outDir);
     const logPath = path.join(dir, 'uv4.log');
     const code = await new Promise<number>((resolve) => {
       execFile('F:\\KEIL\\UV4\\UV4.exe', ['-b', path.join(outDir, 'MDK-ARM', 'Project.uvprojx'), '-j0', '-o', logPath], { env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' } }, (error) => resolve(error ? Number((error as NodeJS.ErrnoException).code ?? 1) : 0));
@@ -68,6 +71,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   } catch (error) {
     failures.push({ device: device.id, reason: error instanceof Error ? error.message : String(error) });
   } finally {
+    await cleanupTestDma?.();
     if (!process.env.F4_KEEP) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
   if (process.env.F4_LIMIT && failures.length + built >= Number(process.env.F4_LIMIT)) break;

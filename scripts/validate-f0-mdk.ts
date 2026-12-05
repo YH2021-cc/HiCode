@@ -7,6 +7,7 @@ import { resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 import { planSdkFiles } from '../src/codegen/sdk.js';
 import { writeFiles } from '../src/codegen/writer.js';
+import { injectTestDmaBuffers } from './test-dma-buffers.js';
 
 import type { ProjectFile } from '../src/core/types.js';
 
@@ -310,6 +311,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     codegen: { outputDir: 'out', generateProject: true, structure: process.env.F0_STRUCTURE === 'current' ? 'current' : 'legacy' },
   } as ProjectFile;
 
+  let cleanupTestDma: (() => Promise<void>) | null = null;
   try {
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, `${project.name}.mgproj`), JSON.stringify(project, null, 2));
@@ -321,6 +323,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       deviceId: resolved.device.id,
       vendor,
     });
+    cleanupTestDma = await injectTestDmaBuffers(outDir);
     if (process.env.F0_FREERTOS === '1') {
       await cp(
         path.join(root, 'packages/middleware/freertos-202406-05-cmsis-v2'),
@@ -365,6 +368,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   } catch (error) {
     failures.push({ device: device.id, reason: error instanceof Error ? error.message : String(error) });
   } finally {
+    await cleanupTestDma?.();
     if (!process.env.F0_KEEP) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

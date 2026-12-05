@@ -8,7 +8,7 @@
 
 
 {% for a in adcs %}
-{% if a.dma.length %}static uint8_t STL_{{ a.instance }}_DMA_BUFFER[512];
+{% if a.dma.length %}extern uint8_t STL_{{ a.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% endif %}
 void STL_{{ a.instance }}_Init(void)
 {

@@ -4,8 +4,8 @@
 {% import "common/dma_f4.njk" as dma_f4 %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
-static uint8_t STL_DAC1_DMA_BUFFER[512];
-static uint8_t STL_DAC2_DMA_BUFFER[512];
+extern uint8_t STL_DAC1_DMA_BUFFER[]; /* user-defined DMA buffer */
+extern uint8_t STL_DAC2_DMA_BUFFER[]; /* user-defined DMA buffer */
 
 
 {% for d in dacs %}

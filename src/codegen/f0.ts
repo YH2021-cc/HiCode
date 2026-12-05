@@ -314,7 +314,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
   const rows = (r.file.peripherals?.[instance]?.dma ?? []) as unknown as Array<Record<string, unknown>>;
   if (rows.length === 0) return source;
   const buffers = rows.map((row, index) =>
-    `static uint8_t STL_${instance}_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`,
+    `extern uint8_t STL_${instance}_DMA_BUFFER_${index}[]; /* user-defined DMA buffer */`,
   ).join('\n');
   const inits = rows.map((row, index) => {
     const request = String(row.request ?? '');
