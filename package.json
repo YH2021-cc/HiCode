@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "HiCode — STM32CubeMX-style standard peripheral library configuration and code generation tool",
+  "license": "MIT",
   "type": "module",
   "main": "app/dist-electron/main.cjs",
   "engines": {

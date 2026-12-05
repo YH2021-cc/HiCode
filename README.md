@@ -1,8 +1,10 @@
+> ⚠️ **重要声明：本项目全部内容没有经过测试。** 不保证功能正确、生成代码可靠、时序/电气行为安全；请勿直接用于量产、医疗、安全或其他高风险场景，使用风险自负。
+
 # HiCode
 
 STM32CubeMX 的标准外设库版本：面向 STM32 的图形化配置与标准库代码生成工具。
 
-> **v1.0.1** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
+> **v1.0.0** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
 
 HiCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
 
@@ -204,6 +206,10 @@ npm run hicode -- import-cmsis-pack \
 - [设计说明书](docs/HiCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
 - [实施路线图](docs/HiCode-实施路线图.md)
 - [烧录说明](docs/flashing.md)
+
+## 许可证
+
+本项目使用 **MIT License**，详见 [LICENSE](LICENSE)。
 
 ## 版本
 
