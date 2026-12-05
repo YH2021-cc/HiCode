@@ -83,6 +83,7 @@ CMake: { total: 111, built: 111, failed: 0 }
 - 111/111 型号 MDK 编译
 - 111/111 型号 CMake 编译
 - F072/F042 的 USB HID、F072 的 FreeRTOS/TSC/COMP/CEC 单独编译
+- F072 的 HSI48 时钟源工程 MDK 和 CMake 均编译通过
 
 ## UI 审计
 
