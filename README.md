@@ -198,6 +198,7 @@ npm run mg -- import-cmsis-pack \
 
 ## 相关文档
 
+- [STM32F0 支持状态](docs/f0-status.md)
 - [厂商适配路线](docs/vendor-adaptation.md)
 - [设计说明书](docs/MGCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
 - [实施路线图](docs/MGCode-实施路线图.md)
