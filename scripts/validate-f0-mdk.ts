@@ -257,6 +257,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
               enabled: true,
               cmsisV2: true,
               tasks: [{ 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask' }],
+              queues: [{ 'Queue Name': 'queue0', 'Queue Size': '8', 'Item Size': 'uint8_t' }],
+              timers: [{ 'Timer Name': 'timer0', Callback: 'TimerCallback', Type: 'one-shot' }],
+              binarySemaphores: [{ 'Semaphore Name': 'binary0' }],
+              countingSemaphores: [{ 'Semaphore Name': 'counting0', 'Max Count': '8', 'Initial Count': '0' }],
+              mutexes: [{ 'Mutex Name': 'mutex0' }],
+              recursiveMutexes: [{ 'Mutex Name': 'recursive0' }],
+              events: [{ 'Event flags Name': 'event0' }],
             },
           },
         }

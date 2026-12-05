@@ -605,6 +605,16 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
     const priority = String(task.Priority ?? 'osPriorityNormal');
     return { entry, name, stack, priority };
   });
+  const priorityValue = (value: string): number => {
+    if (value === 'osPriorityRealtime') return 6;
+    if (value === 'osPriorityHigh') return 5;
+    if (value === 'osPriorityAboveNormal') return 4;
+    if (value === 'osPriorityNormal') return 3;
+    if (value === 'osPriorityBelowNormal') return 2;
+    if (value === 'osPriorityLow') return 1;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? Math.max(0, Math.min(6, numeric)) : 3;
+  };
   const functions = taskCode.map((task) => `static void ${task.entry}(void *argument)
 {
     (void)argument;
@@ -613,7 +623,50 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }`).join('\n');
-  const creates = taskCode.map((task) => `    xTaskCreate(${task.entry}, "${task.name}", ${Math.max(64, task.stack / 4)}U, NULL, 2U, NULL);`).join('\n');
+  const objects: string[] = [];
+  const objectCreates: string[] = [];
+  const queueRows = Array.isArray(freertos?.queues) ? freertos.queues : [];
+  queueRows.forEach((row, index) => {
+    const size = Math.max(1, Number(row['Queue Size'] ?? 8));
+    const item = String(row['Item Size'] ?? 'uint8_t');
+    const itemSize = item === 'uint32_t' ? 4 : item === 'uint16_t' ? 2 : 1;
+    objects.push(`static QueueHandle_t mg_queue_${index};`);
+    objectCreates.push(`    mg_queue_${index} = xQueueCreate(${size}U, ${itemSize}U);`);
+  });
+  const binaryRows = Array.isArray(freertos?.binarySemaphores) ? freertos.binarySemaphores : [];
+  binaryRows.forEach((_, index) => {
+    objects.push(`static SemaphoreHandle_t mg_binary_${index};`);
+    objectCreates.push(`    mg_binary_${index} = xSemaphoreCreateBinary();`);
+  });
+  const countingRows = Array.isArray(freertos?.countingSemaphores) ? freertos.countingSemaphores : [];
+  countingRows.forEach((row, index) => {
+    objects.push(`static SemaphoreHandle_t mg_counting_${index};`);
+    objectCreates.push(`    mg_counting_${index} = xSemaphoreCreateCounting(${Math.max(1, Number(row['Max Count'] ?? 8))}U, ${Math.max(0, Number(row['Initial Count'] ?? 0))}U);`);
+  });
+  const mutexRows = Array.isArray(freertos?.mutexes) ? freertos.mutexes : [];
+  mutexRows.forEach((_, index) => {
+    objects.push(`static SemaphoreHandle_t mg_mutex_${index};`);
+    objectCreates.push(`    mg_mutex_${index} = xSemaphoreCreateMutex();`);
+  });
+  const recursiveRows = Array.isArray(freertos?.recursiveMutexes) ? freertos.recursiveMutexes : [];
+  recursiveRows.forEach((_, index) => {
+    objects.push(`static SemaphoreHandle_t mg_recursive_${index};`);
+    objectCreates.push(`    mg_recursive_${index} = xSemaphoreCreateRecursiveMutex();`);
+  });
+  const eventRows = Array.isArray(freertos?.events) ? freertos.events : [];
+  eventRows.forEach((_, index) => {
+    objects.push(`static EventGroupHandle_t mg_event_${index};`);
+    objectCreates.push(`    mg_event_${index} = xEventGroupCreate();`);
+  });
+  const timerRows = Array.isArray(freertos?.timers) ? freertos.timers : [];
+  timerRows.forEach((row, index) => {
+    objects.push(`static TimerHandle_t mg_timer_${index};`);
+    objectCreates.push(`    mg_timer_${index} = xTimerCreate("${String(row['Timer Name'] ?? `timer${index}`)}", pdMS_TO_TICKS(1000), pdTRUE, NULL, NULL);`);
+  });
+  const creates = [
+    ...taskCode.map((task) => `    xTaskCreate(${task.entry}, "${task.name}", ${Math.max(64, task.stack / 4)}U, NULL, ${priorityValue(task.priority)}U, NULL);`),
+    ...objectCreates,
+  ].join('\n');
   return {
     header: `#ifndef MG_FREERTOS_H
 #define MG_FREERTOS_H
@@ -623,8 +676,14 @@ void MG_FreeRTOS_Start(void);
 `,
     source: `#include "FreeRTOS.h"
 #include "task.h"
+#include "queue.h"
+#include "semphr.h"
+#include "event_groups.h"
+#include "timers.h"
 #include "mg_freertos.h"
 
+${objects.join('\n')}
+${objects.length > 0 ? '' : ''}
 ${functions}
 
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
@@ -668,10 +727,10 @@ void MG_FreeRTOS_Start(void)
 #define configUSE_16_BIT_TICKS                  0
 #define configENABLE_MPU                        0
 #define configUSE_TICKLESS_IDLE                 0
-#define configUSE_MUTEXES                       ${freertos?.useMutexes ? 1 : 0}
-#define configUSE_RECURSIVE_MUTEXES              ${freertos?.useRecursiveMutexes ? 1 : 0}
-#define configUSE_COUNTING_SEMAPHORES            ${freertos?.useCountingSemaphores ? 1 : 0}
-#define configUSE_TIMERS                        ${freertos?.useTimers ? 1 : 0}
+#define configUSE_MUTEXES                       ${freertos?.useMutexes || mutexRows.length > 0 ? 1 : 0}
+#define configUSE_RECURSIVE_MUTEXES              ${freertos?.useRecursiveMutexes || recursiveRows.length > 0 ? 1 : 0}
+#define configUSE_COUNTING_SEMAPHORES            ${freertos?.useCountingSemaphores || countingRows.length > 0 ? 1 : 0}
+#define configUSE_TIMERS                        ${freertos?.useTimers || timerRows.length > 0 ? 1 : 0}
 #define configTIMER_TASK_PRIORITY               2
 #define configTIMER_QUEUE_LENGTH                10
 #define configTIMER_TASK_STACK_DEPTH            256
