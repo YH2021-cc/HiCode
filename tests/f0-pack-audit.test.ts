@@ -28,6 +28,11 @@ describe('STM32F0 器件包一致性', () => {
       const instances = (device.peripherals ?? []).map((peripheral: any) => peripheral.instance);
       expect(instances, `${name} duplicate TSC alias`).not.toContain('TOUCHSENSING');
       expect(new Set(instances).size, `${name} duplicate instances`).toBe(instances.length);
+      for (const peripheral of device.peripherals ?? []) {
+        if (['SYS', 'IRTIM'].includes(peripheral.instance)) continue;
+        expect(peripheral.base, `${name} ${peripheral.instance} base`).toMatch(/^0x[0-9A-F]+$/i);
+        expect(peripheral.base, `${name} ${peripheral.instance} zero base`).not.toBe('0x0');
+      }
     }
   });
 });
