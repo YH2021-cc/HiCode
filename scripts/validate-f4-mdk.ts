@@ -44,7 +44,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         nvic: { enabled: true, preempt: 0, sub: 0 },
       },
     },
-    codegen: { outputDir: 'out', generateProject: true },
+    codegen: { outputDir: 'out', generateProject: true, structure: process.env.STRUCTURE === 'current' ? 'current' : 'legacy' },
   };
   try {
     await mkdir(dir, { recursive: true });
@@ -55,7 +55,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     await writeFiles(outDir, renderProject(resolved), { generatorVersion: '0.1.0', deviceId: resolved.device.id, vendor });
     const logPath = path.join(dir, 'uv4.log');
     const code = await new Promise<number>((resolve) => {
-      execFile('F:\\KEIL\\UV4\\UV4.exe', ['-b', path.join(outDir, 'Project.uvprojx'), '-j0', '-o', logPath], { env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' } }, (error) => resolve(error ? Number((error as NodeJS.ErrnoException).code ?? 1) : 0));
+      execFile('F:\\KEIL\\UV4\\UV4.exe', ['-b', path.join(outDir, 'MDK-ARM', 'Project.uvprojx'), '-j0', '-o', logPath], { env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' } }, (error) => resolve(error ? Number((error as NodeJS.ErrnoException).code ?? 1) : 0));
     });
     let log = '';
     try { log = await readFile(logPath, 'utf8'); } catch {}

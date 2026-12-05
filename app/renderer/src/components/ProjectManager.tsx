@@ -159,7 +159,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [previewError, setPreviewError] = useState('');
   const [previewNonce, setPreviewNonce] = useState(0);
   const [selectedFile, setSelectedFile] = useState('Core/Src/main.c');
-  const structureMode = state.project.structure ?? 'current';
+  const structureMode = state.project.structure ?? 'legacy';
   const setStructureMode = (mode: 'legacy' | 'current') => { void onUpdate({ structure: mode }); };
 
   useEffect(() => {
@@ -247,7 +247,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     const startup = files.find((file) => /startup_.*\.s$/.test(file)) ?? (family === 'F1' ? 'Core/Startup/startup_stm32f10x_md.s' : 'Core/Startup/startup_stm32f40_41xxx.s');
     canonical.push(startup);
     if (structureMode === 'current') {
-      canonical.push('App/', 'BSP/', 'Middlewares/');
+      canonical.push('App/', 'BSP/', 'BSP/Board/', 'Interfaces/', 'Components/', 'Middlewares/');
     } else if (hasMiddleware) {
       canonical.push('Middlewares/');
     }

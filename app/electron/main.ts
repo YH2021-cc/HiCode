@@ -1131,7 +1131,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
           memKB: project.middleware?.lvgl?.memKB ?? 48,
         },
       },
-      structure: project.codegen?.structure ?? 'current',
+      structure: project.codegen?.structure ?? 'legacy',
       codegenFlags: {
         peripheralPair: project.codegen?.peripheralPair ?? true,
         backupGenerated: project.codegen?.backupGenerated ?? false,

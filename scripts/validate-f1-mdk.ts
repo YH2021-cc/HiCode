@@ -319,7 +319,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         ? { CRC: { mode: 'Enabled', params: {} } }
         : {}),
     },
-    codegen: { outputDir: 'out', generateProject: true },
+    codegen: { outputDir: 'out', generateProject: true, structure: process.env.STRUCTURE === 'current' ? 'current' : 'legacy' },
   };
   try {
     await mkdir(dir, { recursive: true });
@@ -336,7 +336,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     const code = await new Promise<number>((resolve) => {
       execFile(
         'F:\\KEIL\\UV4\\UV4.exe',
-        ['-b', path.join(outDir, 'Project.uvprojx'), '-j0', '-o', logPath],
+        ['-b', path.join(outDir, 'MDK-ARM', 'Project.uvprojx'), '-j0', '-o', logPath],
         { env: { ...process.env, __COMPAT_LAYER: 'RunAsInvoker' } },
         (error) => resolve(error ? Number((error as NodeJS.ErrnoException).code ?? 1) : 0),
       );

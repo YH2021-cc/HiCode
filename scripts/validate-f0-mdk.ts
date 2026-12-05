@@ -307,7 +307,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
           },
         }
       : {}),
-    codegen: { outputDir: 'out', generateProject: true },
+    codegen: { outputDir: 'out', generateProject: true, structure: process.env.F0_STRUCTURE === 'current' ? 'current' : 'legacy' },
   } as ProjectFile;
 
   try {
