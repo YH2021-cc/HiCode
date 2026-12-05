@@ -165,6 +165,7 @@ export default function TimerPanel({
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
   const f1Family = Boolean(family?.startsWith('STM32F1'));
+  const legacyDma = f1Family || family?.startsWith('STM32F0') === true;
   const isF0 = Boolean(family?.startsWith('STM32F0'));
   const f100 = f1Family && Boolean(chip?.startsWith('STM32F100'));
   const f1Xl = f1Family && !f100 && Number(flashKB) > 512 && !/^STM32F10[57]/.test(chip ?? '');
@@ -1152,11 +1153,11 @@ export default function TimerPanel({
 
       {tab === 'dma' && dmaCapable && (
         <div className="uart-pane">
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -1165,7 +1166,7 @@ export default function TimerPanel({
               <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
                 <span className="dma-cell">{row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
-                {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
+                {!legacyDma && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
                 <Dropdown
                   size="sm"

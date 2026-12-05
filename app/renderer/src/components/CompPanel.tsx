@@ -69,7 +69,7 @@ export default function CompPanel({
   void pins;
   void onAssignMany;
 
-  const outputPin = pins.find((pin) => pin.candidates.includes(`${peripheral.instance}_OUT`));
+  const outputPin = pins.find((pin) => pin.signal === `${peripheral.instance}_OUT`);
   return (
     <div className="adc-config">
       <div className="adc-enable-row">

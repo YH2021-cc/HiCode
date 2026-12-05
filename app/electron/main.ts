@@ -665,6 +665,13 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     const isF0 = resolved.device.family.startsWith('STM32F0');
     if (isF1 && /^USB/.test(dev.instance)) continue;
     if (isF0 && ['IRTIM'].includes(dev.instance)) continue;
+    if (
+      isF0 &&
+      dev.instance === 'TOUCHSENSING' &&
+      resolved.device.peripherals.some((peripheral) => peripheral.instance === 'TSC')
+    ) {
+      continue;
+    }
     const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
       if (!isF1) return row;
       const spec = requestsForInstance(dev.instance, 'STM32F1').find(
@@ -1327,6 +1334,44 @@ async function createWindow(): Promise<void> {
               card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
               await sleep(1500);
             }
+            return;
+          }
+          if ('${flow}' === 'f0-clock') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F072CBTx');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1500);
+            }
+            document.querySelectorAll('.config-tab')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(800);
+            return;
+          }
+          if ('${flow}' === 'f0-panel') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F072CBTx');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1500);
+            }
+            const panel = ${JSON.stringify(process.env.MGCODE_UI_PANEL ?? 'USB')};
+            const filter = document.querySelector('.pinout-pane-search input');
+            if (filter) {
+              setter.call(filter, panel);
+              filter.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(500);
+            }
+            const item = [...document.querySelectorAll('.tree-item')].find((el) =>
+              el.textContent.trim().startsWith(panel),
+            );
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(700);
             return;
           }
           if ('${flow}' === 'f107-clock') {

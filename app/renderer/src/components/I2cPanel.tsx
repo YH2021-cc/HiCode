@@ -98,6 +98,7 @@ export default function I2cPanel({
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
+  const legacyDma = isF1 || isF0;
   const modeValue = String(params.mode ?? 'i2c') === 'smbus-device'
     ? 'smbus-two-wire'
     : String(params.mode ?? 'i2c') === 'smbus-host'
@@ -505,11 +506,11 @@ export default function I2cPanel({
 
       {tab === 'dma' && (
         <>
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -534,7 +535,7 @@ export default function I2cPanel({
                   disabled={busy || !enabled}
                   onChange={(stream) => updateDma(row.request, { stream })}
                 />
-                {!family?.startsWith('STM32F1') && (
+                {!legacyDma && (
                   <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
                 )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
@@ -662,7 +663,7 @@ export default function I2cPanel({
                   />
                 </div>
               </div>
-              {!family?.startsWith('STM32F1') && (
+              {!legacyDma && (
                 <>
               <div className="dma-settings-row">
                 <span>Use Fifo</span>

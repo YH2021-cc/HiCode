@@ -124,7 +124,8 @@ export default function SpiPanel({
   const isI2s = String(params.spiMode).startsWith('i2s');
   const i2sPrefix = `I2S${peripheral.instance.slice(-1)}`;
   const signalPrefix = isI2s ? i2sPrefix : peripheral.instance;
-  const fixedDmaWidth = family?.startsWith('STM32F1')
+  const legacyDma = family?.startsWith('STM32F1') || family?.startsWith('STM32F0');
+  const fixedDmaWidth = legacyDma
     ? (String(params.dataSize) === '16' ? 'halfword' : 'byte')
     : undefined;
   const setValue = (key: string, value: unknown) =>
@@ -543,11 +544,11 @@ export default function SpiPanel({
 
       {tab === 'dma' && (
         <>
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -572,7 +573,7 @@ export default function SpiPanel({
                   disabled={busy || !enabled}
                   onChange={(stream) => updateDma(row.request, { stream })}
                 />
-                {!family?.startsWith('STM32F1') && (
+                {!legacyDma && (
                   <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
                 )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
@@ -700,7 +701,7 @@ export default function SpiPanel({
                   />
                 </div>
               </div>
-              {!family?.startsWith('STM32F1') && (
+              {!legacyDma && (
                 <>
               <div className="dma-settings-row">
                 <span>Use Fifo</span>

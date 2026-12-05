@@ -484,33 +484,31 @@ export default function AdcPanel({
 
       {tab === 'params' && (
         <div className="adc-params">
-          <div className="adc-group-title">ADC_Common_Settings</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Mode</span>
-            <Dropdown
-              value={String(params.commonMode)}
-              options={
-                isF0
-                  ? [{ value: 'independent', label: 'Independent mode' }]
-                  : family?.startsWith('STM32F1')
-                  ? ADC_MODES_F1
-                  : f4AdcModes
-              }
-              disabled={!enabled}
-              onChange={(value) => setValue('commonMode', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Clock Prescaler</span>
-            <Dropdown
-              value={String(params.clockPrescaler)}
-              options={CLOCK_PRESCALERS}
-              disabled={!enabled}
-              onChange={(value) => setValue('clockPrescaler', value)}
-            />
-          </div>
+          {!isF0 && (
+            <>
+              <div className="adc-group-title">ADC_Common_Settings</div>
+              <div className="watchdog-row">
+                <span className="uart-label">Mode</span>
+                <Dropdown
+                  value={String(params.commonMode)}
+                  options={family?.startsWith('STM32F1') ? ADC_MODES_F1 : f4AdcModes}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('commonMode', value)}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Clock Prescaler</span>
+                <Dropdown
+                  value={String(params.clockPrescaler)}
+                  options={CLOCK_PRESCALERS}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('clockPrescaler', value)}
+                />
+              </div>
+            </>
+          )}
 
-          {!family?.startsWith('STM32F1') && (
+          {!family?.startsWith('STM32F1') && !isF0 && (
             <>
               <div className="watchdog-row">
                 <span className="uart-label">DMA Access Mode</span>
@@ -559,17 +557,32 @@ export default function AdcPanel({
               onChange={(value) => setValue('dataAlign', value)}
             />
           </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Scan Conversion Mode</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.scan)}
+          {isF0 ? (
+            <div className="watchdog-row">
+              <span className="uart-label">Scan Direction</span>
+              <Dropdown
+                value={String(params.scanDirection ?? 'upward')}
+                options={[
+                  { value: 'upward', label: 'Upward' },
+                  { value: 'backward', label: 'Backward' },
+                ]}
                 disabled={!enabled}
-                onChange={(event) => setValue('scan', event.target.checked)}
+                onChange={(value) => setValue('scanDirection', value)}
               />
             </div>
-          </div>
+          ) : (
+            <div className="watchdog-row">
+              <span className="uart-label">Scan Conversion Mode</span>
+              <div className="uart-control">
+                <input
+                  type="checkbox"
+                  checked={Boolean(params.scan)}
+                  disabled={!enabled}
+                  onChange={(event) => setValue('scan', event.target.checked)}
+                />
+              </div>
+            </div>
+          )}
           <div className="watchdog-row">
             <span className="uart-label">Continuous Conversion Mode</span>
             <div className="uart-control">
@@ -581,6 +594,8 @@ export default function AdcPanel({
               />
             </div>
           </div>
+          {!isF0 && (
+            <>
           <div className="watchdog-row">
             <span className="uart-label">Discontinuous Conversion Mode</span>
             <div className="uart-control">
@@ -608,7 +623,9 @@ export default function AdcPanel({
               </div>
             </div>
           )}
-          {!family?.startsWith('STM32F1') && (
+            </>
+          )}
+          {!family?.startsWith('STM32F1') && !isF0 && (
             <>
           <div className="watchdog-row">
             <span className="uart-label">DMA Continuous Requests</span>
@@ -634,6 +651,7 @@ export default function AdcPanel({
           )}
 
           <div className="adc-group-title">ADC_Regular_ConversionMode</div>
+          {!isF0 && (
           <div className="watchdog-row">
             <span className="uart-label">Number Of Conversion</span>
             <div className="uart-control">
@@ -654,6 +672,7 @@ export default function AdcPanel({
               />
             </div>
           </div>
+          )}
           <div className="watchdog-row">
             <span className="uart-label">External Trigger Conversion Source</span>
             <Dropdown

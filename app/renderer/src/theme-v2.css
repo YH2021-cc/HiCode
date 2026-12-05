@@ -519,6 +519,7 @@ button, .tree-item, .home-device, .home-recent-large { -webkit-user-drag:none; }
 .clock-v2-main { flex:1; min-height:0; display:grid; grid-template-columns:292px minmax(0,1fr) 308px; gap:12px; }
 .clock-v2-left,.clock-v2-tree,.clock-v2-right { border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow-soft); min-height:0; overflow:hidden; }
 .clock-v2-left,.clock-v2-right { display:flex; flex-direction:column; }
+.clock-v2-left { overflow-y:auto; }
 .clock-v2-pane-head { height:42px; flex:0 0 42px; padding:0 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
 .clock-v2-pane-head strong { font-size:12px; font-weight:800; }
 .clock-v2-pane-head span { color:var(--muted); font-size:9px; }

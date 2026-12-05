@@ -148,12 +148,44 @@ export default function ClockConfig({ state, onRcc, onClock, onHse }: Props) {
 
           <div className="clock-v2-group"><div className="clock-v2-title">Bus Prescalers</div>
             <label className="clock-v2-field"><span>AHB</span><Dropdown value={String(o.ahbDiv ?? clock.ahbDiv)} options={numOptions(ahbOptions)} onChange={(value) => set({ ahbDiv: Number(value) })} /></label>
-            <label className="clock-v2-field"><span>XT PRE</span><Dropdown value={String(xtpre)} options={[{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
+            <label className="clock-v2-field"><span>XT PRE</span><Dropdown value={String(xtpre)} options={isF0 ? [{ value: '1', label: '/ 1' }] : [{ value: '1', label: '/ 1' }, { value: '2', label: '/ 2' }]} onChange={(value) => set({ xtpre: Number(value) as 1 | 2 })} /></label>
             <label className="clock-v2-field"><span>APB1</span><Dropdown value={String(o.apb1Div ?? clock.apb1Div)} options={numOptions(apb1Options)} onChange={(value) => set({ apb1Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>APB2</span><Dropdown value={String(o.apb2Div ?? clock.apb2Div)} options={numOptions(apb2Options)} onChange={(value) => set({ apb2Div: Number(value) })} /></label>
             <label className="clock-v2-field"><span>ADC</span><Dropdown value={String(o.adcDiv ?? defaultAdcDiv)} options={(isF0 ? [2, 4] : [2, 4, 6, 8]).map((value) => ({ value: String(value), label: '/ ' + value }))} onChange={(value) => set({ adcDiv: Number(value) as 2 | 4 | 6 | 8 })} /></label>
             {hasUsb && isF0 && <label className="clock-v2-field"><span>USB source</span><Dropdown value={usbSource} options={hasHsi48 ? [{ value: 'hsi48', label: 'HSI48' }, { value: 'pll', label: 'PLL' }] : [{ value: 'pll', label: 'PLL' }]} onChange={(value) => set({ usbSource: value as 'hsi48' | 'pll' })} /></label>}
             {hasUsb && !isF0 && <label className="clock-v2-field"><span>USB</span><Dropdown value={String(o.usbDiv ?? clock.usbDiv ?? 1.5)} options={[{ value: '1', label: '/ 1' }, { value: '1.5', label: '/ 1.5' }]} onChange={(value) => set({ usbDiv: Number(value) as 1 | 1.5 })} /></label>}
+          </div>
+
+          <div className="clock-v2-group">
+            <div className="clock-v2-title">RCC Options</div>
+            <label className="clock-v2-field">
+              <span>Clock Security (CSS)</span>
+              <input type="checkbox" checked={Boolean(state.rcc.css)} onChange={(event) => void onRcc({ css: event.target.checked })} />
+            </label>
+            <label className="clock-v2-field">
+              <span>MCO output</span>
+              <Dropdown
+                value={state.rcc.mco}
+                options={[
+                  { value: 'none', label: 'Disabled' },
+                  { value: 'lse', label: 'LSE' },
+                  { value: 'hsi', label: 'HSI' },
+                  { value: 'hse', label: 'HSE' },
+                  { value: 'pll', label: 'PLL' },
+                ]}
+                onChange={(value) => void onRcc({ mco: value as RccConfig['mco'] })}
+              />
+            </label>
+            {!isF0 && state.rcc.mco !== 'none' && (
+              <label className="clock-v2-field">
+                <span>MCO divider</span>
+                <Dropdown
+                  value={String(state.rcc.mcoDiv ?? 1)}
+                  options={[1, 2, 4, 8, 16, 32, 64, 128].map((value) => ({ value: String(value), label: `/ ${value}` }))}
+                  onChange={(value) => void onRcc({ mcoDiv: Number(value) })}
+                />
+              </label>
+            )}
           </div>
           <div className="clock-v2-left-foot"><span>约束检查</span><b className={ok ? 'ok' : 'bad'}>{ok ? '● 全部通过' : '● 存在超限'}</b></div>
         </aside>

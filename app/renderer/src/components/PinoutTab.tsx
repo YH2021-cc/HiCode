@@ -462,7 +462,7 @@ export default function PinoutTab({
     }));
 
     const connectivity = categorized(
-      /^(USART|UART|SPI|I2C|FMPI2C|CAN|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SPDIFRX)\d*$/,
+      /^(USART|UART|SPI|I2C|FMPI2C|CAN|CEC|HDMI_CEC|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SPDIFRX)\d*$/,
       'Connectivity',
     );
     const multimedia = categorized(/^(I2S\d+|SAI\d+|DCMI)$/, 'Multimedia');

@@ -33,10 +33,11 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
   const useFifo = row.useFifo ?? DMA_DEFAULTS.useFifo;
   const burstOptions = bursts ?? BURSTS;
   const isF1 = family?.startsWith('STM32F1') === true;
+  const legacyDma = isF1 || family?.startsWith('STM32F0') === true;
   return (
     <div className="dma-settings">
       <div className="dma-settings-title">DMA Request Settings</div>
-      {!isF1 && !hideBuffers && (
+      {!legacyDma && !hideBuffers && (
         <div className="dma-settings-row">
           <span>Buffer Size</span>
           <input
@@ -106,7 +107,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
         <label className="dma-check"><span>HT</span><input type="checkbox" checked={row.irqHt ?? false} disabled={busy} onChange={(e) => onChange({ irqHt: e.target.checked })} /></label>
         <label className="dma-check"><span>TE</span><input type="checkbox" checked={row.irqTe ?? false} disabled={busy} onChange={(e) => onChange({ irqTe: e.target.checked })} /></label>
       </div>}
-      {!isF1 && (
+      {!legacyDma && (
         <>
           <div className="dma-settings-row">
             <span>Use Fifo</span>

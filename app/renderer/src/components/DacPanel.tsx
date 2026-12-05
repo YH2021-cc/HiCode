@@ -142,6 +142,7 @@ export default function DacPanel({
 
   const enabled = config?.mode === 'Enabled';
   const isF0 = Boolean(family?.startsWith('STM32F0'));
+  const legacyDma = Boolean(family?.startsWith('STM32F1') || family?.startsWith('STM32F0'));
   const dacPrefix = peripheral.instance === 'DAC1' ? 'DAC1' : 'DAC';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const useExternalTrigger = !isF0 && Boolean(params.externalTrigger);
@@ -668,11 +669,11 @@ export default function DacPanel({
 
       {tab === 'dma' && (
         <>
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
+          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
             <div className="dma-head dma-head-row">
               <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
+              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
+              {!legacyDma && <span>Channel</span>}
               <span>Direction</span>
               <span>Priority</span>
               <span />
@@ -690,7 +691,7 @@ export default function DacPanel({
                   disabled
                   onChange={() => {}}
                 />
-                {!family?.startsWith('STM32F1') && (
+                {!legacyDma && (
                   <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
                 )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
@@ -822,6 +823,8 @@ export default function DacPanel({
                   />
                 </div>
               </div>
+              {!legacyDma && (
+                <>
               <div className="dma-settings-row">
                 <span>Use Fifo</span>
                 <input
@@ -882,6 +885,8 @@ export default function DacPanel({
                   />
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
         </>
