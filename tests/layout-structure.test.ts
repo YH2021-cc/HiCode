@@ -10,7 +10,7 @@ describe('项目结构 2（current）', () => {
     project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
     project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
     project.pins = {
-      PA5: { signal: 'GPIO_Output', label: 'LED' },
+      PA5: { signal: 'GPIO_Output', label: 'LED_PIN' },
       PA6: { signal: 'GPIO_Input', label: 'BUTTON' },
       PA7: { signal: 'GPIO_Analog', label: 'SENSE' },
     };
@@ -20,19 +20,19 @@ describe('项目结构 2（current）', () => {
     project.codegen = { ...(project.codegen ?? {}), outputDir: 'out', generateProject: true, structure: 'current' };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const files = renderProject(resolved);
-    for (const path of ['BSP/Board/board.h', 'BSP/Board/board.c', 'BSP/Board/bsp_pin_map.h', 'BSP/Board/bsp_delay.h', 'BSP/Board/bsp_delay.c', 'Interfaces/.gitkeep', 'Components/.gitkeep']) {
+    for (const path of ['BSP/Board/board.h', 'BSP/Board/board.c', 'BSP/bsp_pin_map.h', 'BSP/bsp_delay.h', 'BSP/bsp_delay.c', 'Interfaces/.gitkeep', 'Components/.gitkeep']) {
       expect(files.some((file) => file.path === path), path).toBe(true);
     }
     const main = files.find((file) => file.path === 'Core/Inc/main.h')?.content ?? '';
-    const pinMap = files.find((file) => file.path === 'BSP/Board/bsp_pin_map.h')?.content ?? '';
+    const pinMap = files.find((file) => file.path === 'BSP/bsp_pin_map.h')?.content ?? '';
     expect(main).not.toContain('LED_Pin');
     expect(pinMap).toContain('LED_Pin');
     expect(pinMap).toContain('LED_GPIO_Port');
-    expect(pinMap).toContain('GPIO output pins');
-    expect(pinMap).toContain('GPIO input pins');
-    expect(pinMap).toContain('Analog pins');
+    expect(pinMap).toContain('/* LED */');
+    expect(pinMap).toContain('/* BUTTON */');
+    expect(pinMap).toContain('/* SENSE */');
     expect(pinMap).toContain('BSP_PIN_MAP_H');
-    expect(files.find((file) => file.path === 'BSP/Board/bsp_delay.h')?.content).toContain('BSP_DELAY_H');
+    expect(files.find((file) => file.path === 'BSP/bsp_delay.h')?.content).toContain('BSP_DELAY_H');
   });
 
   it('结构 1 为默认，main.h 保留标签', async () => {

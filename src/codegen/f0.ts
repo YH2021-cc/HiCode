@@ -795,7 +795,10 @@ set(SPL "${sdk}/Libraries/STM32F0xx_StdPeriph_Driver")
 set(CMSIS "${sdk}/Libraries/CMSIS")
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c")
 file(GLOB SPL_SOURCES CONFIGURE_DEPENDS "\${SPL}/src/*.c")
-${structure === 'current' ? `file(GLOB BSP_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/BSP/Board/*.c")` : ''}
+${structure === 'current' ? `file(GLOB BSP_SOURCES CONFIGURE_DEPENDS
+    "\${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.c"
+    "\${CMAKE_CURRENT_SOURCE_DIR}/BSP/Board/*.c"
+)` : ''}
 ${freertos ? `file(GLOB FREERTOS_SOURCES CONFIGURE_DEPENDS
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/*.c"
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/GCC/ARM_CM0/*.c"
@@ -821,7 +824,7 @@ add_executable(\${PROJECT_NAME}
 )
 target_include_directories(\${PROJECT_NAME} PRIVATE
     Core/Inc
-    ${structure === 'current' ? 'BSP/Board Interfaces Components App/Inc' : ''}
+    ${structure === 'current' ? 'BSP BSP/Board Interfaces Components App/Inc' : ''}
     \${CMSIS}/Include
     \${CMSIS}/Device/ST/STM32F0xx/Include
     \${SPL}/inc
@@ -911,7 +914,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
         '..\\Middlewares\\FreeRTOS\\portable\\MemMang\\heap_4.c',
       ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
     : '';
-  const includeDir = `${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}${(r.file.codegen?.structure ?? 'legacy') === 'current' ? ';..\\BSP\\Board;..\\Interfaces;..\\Components;..\\App\\Inc' : ''}`;
+  const includeDir = `${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}${(r.file.codegen?.structure ?? 'legacy') === 'current' ? ';..\\BSP;..\\BSP\\Board;..\\Interfaces;..\\Components;..\\App\\Inc' : ''}`;
   const usbGroup = usb
     ? `<Group><GroupName>USB</GroupName><Files>${[
         '..\\Drivers\\STM32_USB_Device_Driver\\src\\usb_core.c',
@@ -1806,27 +1809,31 @@ void SysTick_Handler(void) {}
 `}${handlers}`;
 }
 
+function pinObjectGroup(label: string): string {
+  const stripped = label.trim().replace(/_(PIN|GPIO_PORT|PORT|TX|RX|SCL|SDA|MOSI|MISO|SCK|CS|NSS|IN|OUT|EN|ENABLE)$/i, '').trim();
+  return stripped || label.trim();
+}
+
 function f0BspPinMap(r: ResolvedProject): string {
   const used = new Set<string>();
-  const groups = [
-    { mode: 'gpio-out', title: 'GPIO output pins' },
-    { mode: 'gpio-in', title: 'GPIO input pins' },
-    { mode: 'af', title: 'Alternate-function pins' },
-    { mode: 'analog', title: 'Analog pins' },
-  ] as const;
-  const sections = groups.map(({ mode, title }) => {
-    const pins = r.pins.filter((pin) => pin.label?.trim() && pin.mode === mode);
-    if (pins.length === 0) return '';
-    return [`/* ${title} */`, ...pins.flatMap((pin) => {
-      const base = sanitizeMacro(pin.label!.trim()) || 'PIN';
+  const groups = new Map<string, ResolvedProject['pins']>();
+  for (const pin of r.pins.filter((entry) => entry.label?.trim())) {
+    const group = pinObjectGroup(pin.label!);
+    const entries = groups.get(group) ?? [];
+    entries.push(pin);
+    groups.set(group, entries);
+  }
+  const sections = [...groups.entries()].map(([title, pins]) =>
+    [`/* ${title} */`, ...pins.flatMap((pin) => {
+      const base = sanitizeMacro(pin.label!.trim().replace(/_PIN$/i, '')) || 'PIN';
       let macro = /^[0-9]/.test(base) ? `_${base}` : base;
       let suffix = 2;
       while (used.has(macro)) macro = `${base}_${suffix++}`;
       used.add(macro);
       return [`#define ${macro}_Pin GPIO_Pin_${pin.index}`, `#define ${macro}_GPIO_Port GPIO${pin.port}`];
-    })].join('\n');
-  }).filter(Boolean).join('\n\n');
-  return `/* MGCODE generated file: BSP/Board/bsp_pin_map.h */
+    })].join('\n'),
+  ).join('\n\n');
+  return `/* MGCODE generated file: BSP/bsp_pin_map.h */
 #ifndef BSP_PIN_MAP_H
 #define BSP_PIN_MAP_H
 
@@ -1841,7 +1848,7 @@ ${sections || '/* No labeled pins. */'}
 function f0BspDelaySource(r: ResolvedProject): string {
   const delay = Boolean(r.file.sys?.systick?.delay);
   if (!delay) {
-    return `/* MGCODE generated file: BSP/Board/bsp_delay.c */
+    return `/* MGCODE generated file: BSP/bsp_delay.c */
 #include "stm32f0xx.h"
 #include "bsp_delay.h"
 
@@ -1857,7 +1864,7 @@ void BSP_DelayMs(uint32_t ms)
 }
 `;
   }
-  return `/* MGCODE generated file: BSP/Board/bsp_delay.c */
+  return `/* MGCODE generated file: BSP/bsp_delay.c */
 #include "stm32f0xx.h"
 #include "bsp_delay.h"
 
@@ -1912,7 +1919,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const pinDefines = r.pins
     .filter((pin) => Boolean(pin.label?.trim()))
     .map((pin) => {
-      const macro = sanitizeMacro(pin.label!.trim()) || 'PIN';
+      const macro = sanitizeMacro(pin.label!.trim().replace(/_PIN$/i, '')) || 'PIN';
       return `#define ${macro}_Pin GPIO_Pin_${pin.index}\n#define ${macro}_GPIO_Port GPIO${pin.port}`;
     })
     .join('\n');
@@ -1952,8 +1959,8 @@ void Board_Init(void)
     /* USER CODE END Board_Init */
 }
 ` },
-          { path: 'BSP/Board/bsp_pin_map.h', ownership: 'generated' as const, content: f0BspPinMap(r) },
-          { path: 'BSP/Board/bsp_delay.h', ownership: 'generated' as const, content: `/* MGCODE generated file: BSP/Board/bsp_delay.h */
+          { path: 'BSP/bsp_pin_map.h', ownership: 'generated' as const, content: f0BspPinMap(r) },
+          { path: 'BSP/bsp_delay.h', ownership: 'generated' as const, content: `/* MGCODE generated file: BSP/bsp_delay.h */
 #ifndef BSP_DELAY_H
 #define BSP_DELAY_H
 #include <stdint.h>
@@ -1967,7 +1974,7 @@ void BSP_DelayMs(uint32_t ms);
 #endif
 #endif /* BSP_DELAY_H */
 ` },
-          { path: 'BSP/Board/bsp_delay.c', ownership: 'generated' as const, content: f0BspDelaySource(r) },
+          { path: 'BSP/bsp_delay.c', ownership: 'generated' as const, content: f0BspDelaySource(r) },
           { path: 'App/.gitkeep', ownership: 'generated' as const, content: '' },
           { path: 'Interfaces/.gitkeep', ownership: 'generated' as const, content: '' },
           { path: 'Components/.gitkeep', ownership: 'generated' as const, content: '' },
@@ -1979,7 +1986,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/Board/bsp_delay.c'] : [])], freertos, usb) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos, usb) },

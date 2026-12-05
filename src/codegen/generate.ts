@@ -1410,7 +1410,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     'Core/Src/main.c',
     'Core/Src/mg_system_config.c',
     ...(structure === 'legacy' && r.file.sys?.systick?.delay ? ['Core/Src/mg_delay.c'] : []),
-    ...(structure === 'current' && r.file.toolchain.id === 'mdk' ? ['BSP/Board/board.c', 'BSP/Board/bsp_delay.c'] : []),
+    ...(structure === 'current' && r.file.toolchain.id === 'mdk' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : []),
     ...(gpio.length > 0 ? ['Core/Src/mg_gpio.c'] : []),
   ];
   if (exti.length > 0) coreSources.push('Core/Src/mg_exti.c');
@@ -1596,7 +1596,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   const pinLabels = r.pins
     .filter((pin) => Boolean(pin.label?.trim()))
     .map((pin) => {
-      const base = sanitizeMacro(pin.label!.trim()) || 'PIN';
+      const base = sanitizeMacro(pin.label!.trim().replace(/_PIN$/i, '')) || 'PIN';
       let macro = /^[0-9]/.test(base) ? '_' + base : base;
       let suffix = 2;
       while (usedPinMacros.has(macro)) macro = `${base}_${suffix++}`;
@@ -1901,7 +1901,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
     ...(model.middleware.lvgl ? ['.\\Middlewares\\LVGL'] : []),
     ...(model.structure === 'current'
-      ? ['.\\App\\Inc', '.\\BSP\\Board', '.\\Interfaces', '.\\Components']
+      ? ['.\\App\\Inc', '.\\BSP', '.\\BSP\\Board', '.\\Interfaces', '.\\Components']
       : []),
   ].join(';').replaceAll('.\\', '..\\');
   const ram = `0x${(model.linker.ramK * 1024).toString(16).toUpperCase()}`;
@@ -2323,22 +2323,26 @@ function deviceHeaderFor(model: CodegenModel): string {
   return model.family === 'STM32F1' ? 'stm32f10x.h' : model.family === 'STM32F0' ? 'stm32f0xx.h' : 'stm32f4xx.h';
 }
 
+function pinObjectGroup(label: string): string {
+  const stripped = label.trim().replace(/_(PIN|GPIO_PORT|PORT|TX|RX|SCL|SDA|MOSI|MISO|SCK|CS|NSS|IN|OUT|EN|ENABLE)$/i, '').trim();
+  return stripped || label.trim();
+}
+
 function renderBspPinMap(model: CodegenModel): string {
-  const groups: { mode: string; title: string }[] = [
-    { mode: 'gpio-out', title: 'GPIO output pins' },
-    { mode: 'gpio-in', title: 'GPIO input pins' },
-    { mode: 'af', title: 'Alternate-function pins' },
-    { mode: 'analog', title: 'Analog pins' },
-  ];
-  const sections = groups.map(({ mode, title }) => {
-    const pins = model.pinLabels.filter((pin) => pin.mode === mode);
-    if (pins.length === 0) return '';
-    return [`/* ${title} */`, ...pins.flatMap((pin) => [
+  const groups = new Map<string, CodegenModel['pinLabels']>();
+  for (const pin of model.pinLabels) {
+    const group = pinObjectGroup(pin.label);
+    const entries = groups.get(group) ?? [];
+    entries.push(pin);
+    groups.set(group, entries);
+  }
+  const sections = [...groups.entries()].map(([title, pins]) =>
+    [`/* ${title} */`, ...pins.flatMap((pin) => [
       `#define ${pin.macro}_Pin ${pin.pinMacro}`,
       `#define ${pin.macro}_GPIO_Port ${pin.portName}`,
-    ])].join('\n');
-  }).filter(Boolean).join('\n\n');
-  return `/* MGCODE generated file: BSP/Board/bsp_pin_map.h */
+    ])].join('\n'),
+  ).join('\n\n');
+  return `/* MGCODE generated file: BSP/bsp_pin_map.h */
 #ifndef BSP_PIN_MAP_H
 #define BSP_PIN_MAP_H
 
@@ -2386,7 +2390,7 @@ void Board_Init(void)
 }
 
 function renderBspDelayHeader(): string {
-  return `/* MGCODE generated file: BSP/Board/bsp_delay.h */
+  return `/* MGCODE generated file: BSP/bsp_delay.h */
 #ifndef BSP_DELAY_H
 #define BSP_DELAY_H
 
@@ -2409,7 +2413,7 @@ void BSP_DelayMs(uint32_t ms);
 
 function renderBspDelaySource(model: CodegenModel): string {
   if (!model.sys.systick.delay) {
-    return `/* MGCODE generated file: BSP/Board/bsp_delay.c */
+    return `/* MGCODE generated file: BSP/bsp_delay.c */
 #include "${deviceHeaderFor(model)}"
 #include "bsp_delay.h"
 
@@ -2425,7 +2429,7 @@ void BSP_DelayMs(uint32_t ms)
 }
 `;
   }
-  return `/* MGCODE generated file: BSP/Board/bsp_delay.c */
+  return `/* MGCODE generated file: BSP/bsp_delay.c */
 #include "${deviceHeaderFor(model)}"
 #include "bsp_delay.h"
 
@@ -2607,9 +2611,9 @@ export function renderProject(r: ResolvedProject): GeneratedFile[] {
       ? [
           { path: 'BSP/Board/board.h', ownership: 'generated' as const, content: renderBoardHeader(model) },
           { path: 'BSP/Board/board.c', ownership: 'generated' as const, content: renderBoardSource() },
-          { path: 'BSP/Board/bsp_pin_map.h', ownership: 'generated' as const, content: renderBspPinMap(model) },
-          { path: 'BSP/Board/bsp_delay.h', ownership: 'generated' as const, content: renderBspDelayHeader() },
-          { path: 'BSP/Board/bsp_delay.c', ownership: 'generated' as const, content: renderBspDelaySource(model) },
+          { path: 'BSP/bsp_pin_map.h', ownership: 'generated' as const, content: renderBspPinMap(model) },
+          { path: 'BSP/bsp_delay.h', ownership: 'generated' as const, content: renderBspDelayHeader() },
+          { path: 'BSP/bsp_delay.c', ownership: 'generated' as const, content: renderBspDelaySource(model) },
           { path: 'App/.gitkeep', ownership: 'generated' as const, content: '' },
           { path: 'Interfaces/.gitkeep', ownership: 'generated' as const, content: '' },
           { path: 'Components/.gitkeep', ownership: 'generated' as const, content: '' },
