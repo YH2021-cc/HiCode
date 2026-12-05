@@ -59,6 +59,17 @@ const TRIGGERS_F1 = [
   { value: 't15trgo', label: 'Timer 15 TRGO' },
 ];
 
+const TRIGGERS_F0 = [
+  { value: 'none', label: 'None' },
+  { value: 't2trgo', label: 'Timer 2 TRGO' },
+  { value: 't3trgo', label: 'Timer 3 TRGO' },
+  { value: 't6trgo', label: 'Timer 6 TRGO' },
+  { value: 't7trgo', label: 'Timer 7 TRGO' },
+  { value: 't15trgo', label: 'Timer 15 TRGO' },
+  { value: 'exti9', label: 'EXTI Line 9' },
+  { value: 'software', label: 'Software trigger' },
+];
+
 const WAVES = [
   { value: 'none', label: 'Disable' },
   { value: 'noise', label: 'Noise Wave' },
@@ -161,9 +172,8 @@ export default function DacPanel({
   };
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
-  const triggerOptions = (family?.startsWith('STM32F1') ? TRIGGERS_F1 : TRIGGERS).filter(
+  const triggerOptions = (isF0 ? TRIGGERS_F0 : family?.startsWith('STM32F1') ? TRIGGERS_F1 : TRIGGERS).filter(
     (option) => {
-      if (isF0 && option.value === 'exti9') return false;
       const match = /^t(\d+)/.exec(option.value);
       if (!match) return true;
       return !availablePeripherals || availablePeripherals.includes(`TIM${match[1]}`);

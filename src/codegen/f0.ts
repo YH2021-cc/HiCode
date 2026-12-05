@@ -317,6 +317,7 @@ function dacTrigger(value: unknown): string {
     t3trgo: 'DAC_Trigger_T3_TRGO',
     t6trgo: 'DAC_Trigger_T6_TRGO',
     t7trgo: 'DAC_Trigger_T7_TRGO',
+    t15trgo: 'DAC_Trigger_T15_TRGO',
     exti9: 'DAC_Trigger_Ext_IT9',
     software: 'DAC_Trigger_Software',
     none: 'DAC_Trigger_None',
