@@ -13,7 +13,7 @@
     "nvicPrioBits": 2
   },
   "memory": {
-    "flash": 32768,
+    "flash": 16384,
     "ram": 4096
   },
   "voltage": {

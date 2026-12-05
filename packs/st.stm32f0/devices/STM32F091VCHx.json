@@ -1051,7 +1051,7 @@
             },
             {
               "signal": "USART7_DE",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART7_RTS",
@@ -1107,7 +1107,7 @@
             },
             {
               "signal": "USART7_DE",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART7_RTS",
@@ -1187,7 +1187,7 @@
             },
             {
               "signal": "USART8_DE",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART8_RTS",
@@ -1503,7 +1503,7 @@
             },
             {
               "signal": "USART6_DE",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART6_RTS",
@@ -2575,12 +2575,6 @@
       "irq": [
         "TIM17_IRQn"
       ]
-    },
-    {
-      "instance": "TOUCHSENSING",
-      "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
     },
     {
       "instance": "TSC",

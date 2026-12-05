@@ -1,4 +1,4 @@
-﻿import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
+import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
 
 export interface ClockSolveOptions {
   hseHz?: number;
@@ -266,16 +266,23 @@ function solveF0Clock(
     const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
     const hclk = sysclk / ahbDiv;
     const apb1Div = Math.max(1, Math.trunc(overrides?.apb1Div ?? 1));
-    const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? 1));
+    // STM32F0 has no APB2 prescaler: PCLK2 is always HCLK.
+    const apb2Div = 1;
+    const pclk2 = hclk;
+    const adcDiv = pclk2 / 2 <= 14_000_000 ? 2 : 4;
+    const adcHz = pclk2 / adcDiv;
+    const adcDiagnostics = adcHz > 14_000_000
+      ? [{ severity: 'error' as const, code: 'CLOCK_ADC_OVER_MAX', message: `ADC ${formatHz(adcHz)} 超过 F0 最大 14 MHz` }]
+      : [];
     return {
       solution: {
         source: 'HSI48', inputHz: 48_000_000, pll: { m: 1, n: 1, p: 1, q: 1 },
         vcoInHz: 48_000_000, vcoOutHz: sysclk, sysclk, hclk,
-        pclk1: hclk / apb1Div, pclk2: hclk / apb2Div,
-        usbHz: 48_000_000, usbSource: 'hsi48', adcHz: hclk / 4, rtcHz: spec.sources.some((item) => item.id === 'LSE') ? 32_768 : 40_000,
-        adcDiv: 4, ahbDiv, apb1Div, apb2Div, flashLatency: hclk <= 24_000_000 ? 0 : 1,
+        pclk1: hclk / apb1Div, pclk2,
+        usbHz: 48_000_000, usbSource: 'hsi48', adcHz, rtcHz: spec.sources.some((item) => item.id === 'LSE') ? 32_768 : 40_000,
+        adcDiv, ahbDiv, apb1Div, apb2Div, flashLatency: hclk <= 24_000_000 ? 0 : 1,
       },
-      diagnostics: [],
+      diagnostics: adcDiagnostics,
     };
   }
   let multiplier = 2;
@@ -293,16 +300,18 @@ function solveF0Clock(
   const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
   const hclk = sysclk / ahbDiv;
   const apb1Div = Math.max(1, Math.trunc(overrides?.apb1Div ?? (hclk > maxApb1 ? 2 : 1)));
-  const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? (hclk > maxApb2 ? 2 : 1)));
+  // STM32F0 has no APB2 prescaler: PCLK2 is always HCLK.
+  const apb2Div = 1;
   const pclk1 = hclk / apb1Div;
-  const pclk2 = hclk / apb2Div;
-  const adcDiv = hclk / 4 <= 14_000_000 ? 4 : 2;
-  const adcHz = hclk / adcDiv;
+  const pclk2 = hclk;
+  const adcDiv = pclk2 / 2 <= 14_000_000 ? 2 : 4;
+  const adcHz = pclk2 / adcDiv;
   const rtcHz = spec.sources.some((item) => item.id === 'LSE') ? 32_768 : 40_000;
   const flashLatency = hclk <= 24_000_000 ? 0 : 1;
   if (sysclk > maxSysclk) diagnostics.push({ severity: 'error', code: 'CLOCK_OVER_MAX', message: `SYSCLK ${formatHz(sysclk)} 超过 F0 最大 ${formatHz(maxSysclk)}` });
   if (pclk1 > maxApb1) diagnostics.push({ severity: 'error', code: 'CLOCK_APB1_OVER_MAX', message: `APB1 ${formatHz(pclk1)} 超过最大 ${formatHz(maxApb1)}` });
   if (pclk2 > maxApb2) diagnostics.push({ severity: 'error', code: 'CLOCK_APB2_OVER_MAX', message: `APB2 ${formatHz(pclk2)} 超过最大 ${formatHz(maxApb2)}` });
+  if (adcHz > 14_000_000) diagnostics.push({ severity: 'error', code: 'CLOCK_ADC_OVER_MAX', message: `ADC ${formatHz(adcHz)} 超过 F0 最大 14 MHz` });
   if (sysclk !== target) diagnostics.push({ severity: 'warning', code: 'CLOCK_APPROXIMATED', message: `F0 PLL 无法精确达到 ${formatHz(target)}，使用 ${formatHz(sysclk)}` });
   return {
     solution: {

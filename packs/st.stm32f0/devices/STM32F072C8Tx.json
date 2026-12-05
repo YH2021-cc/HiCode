@@ -13,7 +13,7 @@
     "nvicPrioBits": 2
   },
   "memory": {
-    "flash": 131072,
+    "flash": 65536,
     "ram": 16384
   },
   "voltage": {
@@ -1685,12 +1685,6 @@
           "priority": "low"
         }
       ]
-    },
-    {
-      "instance": "TOUCHSENSING",
-      "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
     },
     {
       "instance": "TSC",

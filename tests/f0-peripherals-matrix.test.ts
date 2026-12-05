@@ -22,8 +22,24 @@ const cases = [
   { name: 'COMP2', mode: 'Enabled', signals: ['COMP2_OUT', 'COMP2_INP'], file: 'Core/Src/mg_comp_COMP2.c' },
   { name: 'HDMI_CEC', mode: 'Enabled', signals: ['CEC'], file: 'Core/Src/mg_cec.c' },
   { name: 'TSC', mode: 'Enabled', signals: ['TSC_G1_IO1', 'TSC_G1_IO2', 'TSC_G1_IO3', 'TSC_G1_IO4'], file: 'Core/Src/mg_tsc.c' },
-  { name: 'TOUCHSENSING', mode: 'Enabled', signals: ['TSC_G1_IO1', 'TSC_G1_IO2'], file: 'Core/Src/mg_tsc.c' },
 ];
+
+const API_BY_INSTANCE: Record<string, string> = {
+  USART1: 'USART_Init',
+  SPI1: 'SPI_Init',
+  I2C1: 'I2C_Init',
+  TIM3: 'TIM_TimeBaseInit',
+  ADC: 'ADC_Init',
+  DAC: 'DAC_Init',
+  DAC1: 'DAC_Init',
+  CAN: 'CAN_Init',
+  I2S1: 'I2S_Init',
+  I2S2: 'I2S_Init',
+  COMP1: 'COMP_Init',
+  COMP2: 'COMP_Init',
+  HDMI_CEC: 'CEC_Init',
+  TSC: 'TSC->CR',
+};
 
 describe('STM32F0 全型号外设矩阵', () => {
   it('每个型号按实际可用外设生成对应文件', async () => {
@@ -57,7 +73,12 @@ describe('STM32F0 全型号外设矩阵', () => {
           const errors = resolved.diagnostics.filter((item) => item.severity === 'error');
           if (errors.length) { failures.push(`${file} ${test.name}: ${errors.map((item) => item.code).join(',')}`); continue; }
           const generated = renderProject(resolved);
-          if (!generated.some((item) => item.path === test.file)) failures.push(`${file} ${test.name}: missing ${test.file}`);
+          const generatedFile = generated.find((item) => item.path === test.file);
+          if (!generatedFile) failures.push(`${file} ${test.name}: missing ${test.file}`);
+          const api = API_BY_INSTANCE[test.name];
+          if (generatedFile && api && !generatedFile.content.includes(api)) {
+            failures.push(`${file} ${test.name}: missing SPL API ${api}`);
+          }
         } catch (error) {
           failures.push(`${file} ${test.name}: ${error instanceof Error ? error.message : String(error)}`);
         }

@@ -1049,12 +1049,6 @@
       ]
     },
     {
-      "instance": "TOUCHSENSING",
-      "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
-    },
-    {
       "instance": "TSC",
       "ip": "spl-f0",
       "base": "0x40024000",

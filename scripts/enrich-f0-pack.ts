@@ -50,6 +50,14 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function flashCapacityKB(deviceName: string): number | null {
+  // STM32F0 part numbering: the character before the package suffix selects
+  // flash density (4=16 KB, 6=32 KB, 8=64 KB, B=128 KB, C=256 KB).
+  const match = /^STM32F\d{3}[A-Z]([0-9A-Z])(?:T|U|H|Y|P)x$/.exec(deviceName);
+  if (!match) return null;
+  return ({ '4': 16, '6': 32, '8': 64, B: 128, C: 256 } as Record<string, number>)[match[1]!] ?? null;
+}
+
 function mcuNameRegex(stem: string): RegExp {
   let output = '^';
   let index = 0;
@@ -116,6 +124,10 @@ async function main(): Promise<void> {
       gpio: attrs(gpio).Version ?? '',
       dma: attrs(dma).Version ?? '',
       nvic: attrs(nvic).Version ?? '',
+      flashKB: Number(/<Flash>(\d+)<\/Flash>/.exec(xml)?.[1] ?? NaN),
+      ramKB: Number(/<Ram>(\d+)<\/Ram>/.exec(xml)?.[1] ?? NaN),
+      ioNb: Number(/<IONb>(\d+)<\/IONb>/.exec(xml)?.[1] ?? NaN),
+      ipInstances: [...xml.matchAll(/<IP\b[^>]*InstanceName="([^"]+)"/g)].map((match) => match[1]!),
     };
     mcuByName.set(name.replace(/\.xml$/, ''), entry);
     mcuPatterns.push({ pattern: mcuNameRegex(name.replace(/\.xml$/, '')), entry });
@@ -238,6 +250,19 @@ async function main(): Promise<void> {
   let dmaUpdated = 0;
   const missingSignals = new Map<string, number>();
   const missingDetails: string[] = [];
+  const audit = process.env.F0_AUDIT === '1';
+  const auditDetails: string[] = [];
+  let afMismatch = 0;
+  let irqMismatch = 0;
+  let dmaMismatch = 0;
+  let baseMismatch = 0;
+  let busMismatch = 0;
+  let coreMismatch = 0;
+  let memoryMismatch = 0;
+  let flashMismatch = 0;
+  let pinCountMismatch = 0;
+  let peripheralCountMismatch = 0;
+  let clockMaxMismatch = 0;
 
   for (const name of devices) {
     const deviceFile = path.join(packDir, 'devices', name);
@@ -247,6 +272,54 @@ async function main(): Promise<void> {
     if (!mcu) {
       unmatched.push(display);
       continue;
+    }
+    const mcuXml = await readFile(mcu.file, 'utf8');
+    const xmlFlashValues = [...mcuXml.matchAll(/<Flash>(\d+)<\/Flash>/g)].map((match) => Number(match[1]));
+    const xmlRamValues = [...mcuXml.matchAll(/<Ram>(\d+)<\/Ram>/g)].map((match) => Number(match[1]));
+    const expectedFlashKB = flashCapacityKB(display);
+    if (expectedFlashKB !== null) {
+      if (!xmlFlashValues.includes(expectedFlashKB)) {
+        flashMismatch += 1;
+        auditDetails.push(`FLASH ${display}: part code=${expectedFlashKB}KB not in CubeMX list ${xmlFlashValues.join('/')}`);
+      } else if (Number(device.memory?.flash) !== expectedFlashKB * 1024) {
+        flashMismatch += 1;
+        auditDetails.push(`FLASH ${display}: pack=${device.memory?.flash} part code=${expectedFlashKB * 1024}`);
+        device.memory = { ...(device.memory ?? {}), flash: expectedFlashKB * 1024 };
+      }
+    }
+    if (xmlRamValues.length > 0 && !xmlRamValues.includes(Math.round(Number(device.memory?.ram) / 1024))) {
+      memoryMismatch += 1;
+      auditDetails.push(`RAM ${display}: pack=${device.memory?.ram} cube list=${xmlRamValues.join('/')}KB`);
+    }
+    if (audit) {
+      const cubePinCount = [...mcuXml.matchAll(/<Pin\s+Name="/g)].length;
+      const packPinCount = Number((device.packages ?? [])[0]?.pinCount ?? 0);
+      if (cubePinCount > 0 && packPinCount !== cubePinCount) {
+        pinCountMismatch += 1;
+        auditDetails.push(`PINS ${display}: pack=${packPinCount} cube=${cubePinCount}`);
+      }
+      const cubeMaxClock = Number(/<Frequency>(\d+)<\/Frequency>/.exec(mcuXml)?.[1] ?? NaN) * 1_000_000;
+      if (Number.isFinite(cubeMaxClock) && Number(device.core?.maxClockHz) !== cubeMaxClock) {
+        clockMaxMismatch += 1;
+        auditDetails.push(`MAXCLOCK ${display}: pack=${device.core?.maxClockHz} cube=${cubeMaxClock}`);
+      }
+      const cubeInstances = Array.isArray((mcu as any).ipInstances) ? (mcu as any).ipInstances : [];
+      if (cubeInstances.length > 0) {
+        const ignored = new Set(['GPIO', 'DMA', 'NVIC', 'SYS', 'RCC', 'IRTIM', 'I2S1', 'I2S2', 'FATFS', 'FREERTOS', 'USB_DEVICE']);
+        const actual = (device.peripherals ?? [])
+          .map((peripheral: Json) => String(peripheral.instance))
+          .map((name: string) => (name === 'TOUCHSENSING' ? 'TSC' : name))
+          .filter((name: string) => !ignored.has(name));
+        const expected = cubeInstances
+          .filter((name: string) => !ignored.has(name))
+          .map((name: string) => (name === 'TOUCHSENSING' ? 'TSC' : name));
+        const actualSet = [...new Set(actual)].sort().join(',');
+        const expectedSet = [...new Set(expected)].sort().join(',');
+        if (actualSet !== expectedSet) {
+          peripheralCountMismatch += 1;
+          auditDetails.push(`PERIPH ${display}: pack=${actualSet} cube=${expectedSet}`);
+        }
+      }
     }
     const gpioFamily = mcu.gpio.replace(/_gpio_.*$/, '');
     const dmaFamily = mcu.dma.replace(/_dma_.*$/, '');
@@ -268,9 +341,17 @@ async function main(): Promise<void> {
             af = signals.get(signal.replace('I2C2_', 'I2C1_'));
           }
           if (!af && /^P[Ff][67]$/.test(normalizePin(String(pin.name))) && signal.startsWith('I2C')) af = '1';
+          // CubeMX GPIO mode XML omits these signals in some F0 family files; values are
+          // from STM32F051/F091 datasheet AF tables (TSC_G3_IO1=AF0, USARTx_DE=AF2).
+          if (!af && signal === 'TSC_G3_IO1') af = '0';
+          if (!af && ['USART6_DE', 'USART7_DE', 'USART8_DE'].includes(signal)) af = '2';
           if (!af && (signal.startsWith('USB_') || signal.startsWith('SYS_') || signal.startsWith('RTC_'))) af = '';
           if (!af && (signal.startsWith('COMP') || signal.startsWith('RCC_OSC'))) af = 'ANALOG';
           if (af !== undefined) {
+            if (audit && String(mux.af ?? '') !== String(af)) {
+              afMismatch += 1;
+              if (auditDetails.length < 200) auditDetails.push(`AF ${display} ${pin.name} ${signal}: pack=${mux.af} db=${af}`);
+            }
             mux.af = af;
             afUpdated += 1;
           } else if (mux.af === 'AF') {
@@ -289,6 +370,14 @@ async function main(): Promise<void> {
       const owner = instance.startsWith('DAC') ? instance : instance.startsWith('ADC') ? 'ADC' : instance;
       const irqs = nvic.get(owner) ?? nvic.get(instance) ?? [];
       if (irqs.length > 0) {
+        if (audit) {
+          const expected = [...new Set(irqs)].sort().join(',');
+          const actual = [...new Set(peripheral.irq ?? [])].sort().join(',');
+          if (expected !== actual) {
+            irqMismatch += 1;
+            if (auditDetails.length < 200) auditDetails.push(`IRQ ${display} ${instance}: pack=${actual} db=${expected}`);
+          }
+        }
         peripheral.irq = [...new Set([...(peripheral.irq ?? []), ...irqs])];
         irqUpdated += 1;
       }
@@ -297,19 +386,50 @@ async function main(): Promise<void> {
         return requestOwner === instance || (requestOwner === 'DAC1' && instance.startsWith('DAC')) || (requestOwner === 'ADC' && instance.startsWith('ADC'));
       });
       if (requests.length > 0) {
-        peripheral.dma = requests.map(([request, spec]) => ({
+        const rows = requests.map(([request, spec]) => ({
           request,
           stream: `DMA1 Channel${spec.channel}`,
           channel: spec.channel,
           direction: spec.direction,
           priority: 'low',
         }));
+        if (audit) {
+          const expected = rows.map((row) => `${row.request}:${row.channel}:${row.direction}`).sort().join(',');
+          const actual = (peripheral.dma ?? []).map((row: Json) => `${row.request}:${row.channel}:${row.direction}`).sort().join(',');
+          if (expected !== actual) {
+            dmaMismatch += 1;
+            if (auditDetails.length < 200) auditDetails.push(`DMA ${display} ${instance}: pack=${actual} db=${expected}`);
+          }
+        }
+        peripheral.dma = rows;
         dmaUpdated += 1;
       }
-      if (baseMap[instance]) peripheral.base = baseMap[instance]!;
-      if (busMap[instance]) peripheral.bus = busMap[instance]!;
+      if (baseMap[instance]) {
+        if (audit && peripheral.base !== baseMap[instance]) {
+          baseMismatch += 1;
+          if (auditDetails.length < 200) auditDetails.push(`BASE ${display} ${instance}: pack=${peripheral.base} db=${baseMap[instance]}`);
+        }
+        peripheral.base = baseMap[instance]!;
+      }
+      if (busMap[instance]) {
+        if (audit && peripheral.bus !== busMap[instance]) {
+          busMismatch += 1;
+          if (auditDetails.length < 200) auditDetails.push(`BUS ${display} ${instance}: pack=${peripheral.bus} db=${busMap[instance]}`);
+        }
+        peripheral.bus = busMap[instance]!;
+      }
     }
 
+    const peripheralNames = new Set((device.peripherals ?? []).map((peripheral: Json) => String(peripheral.instance)));
+    if (peripheralNames.has('TSC') && peripheralNames.has('TOUCHSENSING')) {
+      device.peripherals = (device.peripherals ?? []).filter(
+        (peripheral: Json) => String(peripheral.instance) !== 'TOUCHSENSING',
+      );
+    }
+    if (audit && Number(device.core?.nvicPrioBits) !== 2) {
+      coreMismatch += 1;
+      if (auditDetails.length < 200) auditDetails.push(`CORE ${display}: nvicPrioBits=${device.core?.nvicPrioBits}`);
+    }
     device.core = { ...(device.core ?? {}), nvicPrioBits: 2 };
     if (apply) await writeFile(deviceFile, `${JSON.stringify(device, null, 2)}\n`, 'utf8');
   }
@@ -324,6 +444,7 @@ async function main(): Promise<void> {
     families: { gpio: [...gpioFiles.keys()], dma: [...dmaFiles.keys()], nvic: [...nvicFiles.keys()] },
     missingSignals: [...missingSignals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40),
     missingDetails: missingDetails.slice(0, 60),
+    audit: { afMismatch, irqMismatch, dmaMismatch, baseMismatch, busMismatch, coreMismatch, flashMismatch, memoryMismatch, pinCountMismatch, peripheralCountMismatch, clockMaxMismatch, details: auditDetails.slice(0, 160) },
     applied: apply,
   }, null, 2));
 }

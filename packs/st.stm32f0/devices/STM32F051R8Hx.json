@@ -1159,7 +1159,7 @@
             },
             {
               "signal": "TSC_G3_IO1",
-              "af": "AF"
+              "af": "0"
             }
           ]
         },
@@ -1575,12 +1575,6 @@
           "priority": "low"
         }
       ]
-    },
-    {
-      "instance": "TOUCHSENSING",
-      "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
     },
     {
       "instance": "TSC",

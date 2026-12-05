@@ -452,14 +452,14 @@ void MG_System_Init(void)
     RCC_DeInit();
     RCC_HSI48Cmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_HSI48RDY) == RESET) { }
+    FLASH_SetLatency(FLASH_Latency_${r.clock.flashLatency});
+    FLASH_PrefetchBufferCmd(ENABLE);
     RCC_HCLKConfig(RCC_SYSCLK_Div${r.clock.ahbDiv});
     RCC_PCLKConfig(RCC_HCLK_Div${r.clock.apb1Div});
     RCC_ADCCLKConfig(RCC_ADCCLK_PCLK_Div${adcDiv});
     RCC_USBCLKConfig(RCC_USBCLK_HSI48);
     RCC_SYSCLKConfig(RCC_SYSCLKSource_HSI48);
     while (RCC_GetSYSCLKSource() != 0x04U) { }
-    FLASH_SetLatency(FLASH_Latency_${r.clock.flashLatency});
-    FLASH_PrefetchBufferCmd(ENABLE);
 ${lse ? '    RCC_LSEConfig(RCC_LSE_ON);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) { }\n' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) { }\n'}    RCC_RTCCLKConfig(${lse ? 'RCC_RTCCLKSource_LSE' : 'RCC_RTCCLKSource_LSI'});
     RCC_RTCCLKCmd(ENABLE);
     SystemCoreClockUpdate();
