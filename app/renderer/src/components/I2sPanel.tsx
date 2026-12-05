@@ -177,7 +177,7 @@ export default function I2sPanel({
 
   const i2sPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
   const irqs = peripheral.irqs ?? [];
-  const dmaRequests = requestsForInstance(peripheral.instance.replace('I2S', 'SPI'), 'STM32F1').filter(
+  const dmaRequests = requestsForInstance(peripheral.instance.replace('I2S', 'SPI'), family ?? 'STM32F1').filter(
     (spec) => spec.streams.some((stream) => peripheral.dmaControllers.some((controller) => stream.startsWith(controller))),
   );
   const isReceive = String(params.i2sMode).includes('-rx-');

@@ -1518,13 +1518,17 @@ async function createWindow(): Promise<void> {
             await sleep(900);
           };
           if ('${flow}' === 'f4-clock') {
-            const recent = [...document.querySelectorAll('button')].find((el) =>
-              (el.textContent || '').toLowerCase().includes('stm32f407zgt6'),
-            );
-            recent?.click();
-            await sleep(1200);
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F407ZGTx');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(800);
+              document.querySelector('.home-device')?.click();
+              await sleep(1500);
+            }
             document.querySelectorAll('.config-tab')[1]?.click();
-            await sleep(500);
+            await sleep(800);
             return;
           }
           if ('${flow}' === 'generate-progress') {

@@ -47,6 +47,8 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
     ? 'STM32F1'
     : state.project.family;
   const isF1 = family.startsWith('STM32F1');
+  const isF0 = family.startsWith('STM32F0');
+  const legacyDma = isF1 || isF0;
   const chipName = state.project.deviceName;
   const capacityCode = /^STM32F10[0-9][A-Z]([0-9A-Z])/.exec(chipName)?.[1] ?? '';
   const capacityKb: Record<string, number> = {
@@ -61,7 +63,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
     G: 1024,
   };
   const hasDma2 =
-    !isF1 ||
+    !legacyDma ||
     /^STM32F10[57]/.test(chipName) ||
     (capacityKb[capacityCode] ?? 0) >= 256;
   const [controller, setController] = useState('DMA1');
@@ -159,7 +161,7 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
     const options = (spec?.streams ?? [item.row.stream])
       .filter((stream) => !otherUsed.has(stream))
       .map((stream) => ({ value: stream, label: stream }));
-    if (!options.some((option) => option.value === item.row.stream) && !isF1) {
+    if (!options.some((option) => option.value === item.row.stream) && !legacyDma) {
       options.unshift({ value: item.row.stream, label: item.row.stream });
     }
     return options;
@@ -172,12 +174,12 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
   const conflictingStreams = [...streamCounts.entries()]
     .filter(([, count]) => count > 1)
     .map(([stream]) => stream);
-  const invalidDma2 = isF1 && !hasDma2 && rows.some((item) => item.row.stream.startsWith('DMA2'));
+  const invalidDma2 = legacyDma && !hasDma2 && rows.some((item) => item.row.stream.startsWith('DMA2'));
 
   return (
     <div className="dma-config">
       <div className="dma-tabs">
-        {(isF1
+        {(legacyDma
           ? ['DMA1', ...(hasDma2 ? ['DMA2'] : [])]
           : ['DMA1', 'DMA2', 'MemToMem']
         ).map((tab) => (
@@ -223,10 +225,10 @@ export default function DmaConfig({ state, busy, onConfig }: Props) {
         </div>
       )}
 
-      <div className={`dma-table ${isF1 ? 'dma-f1' : 'dma-f4'}`}>
+      <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
         <div className="dma-head dma-head-row">
           <span>DMA Request</span>
-          <span>{isF1 ? 'Channel' : 'Stream'}</span>
+          <span>{legacyDma ? 'Channel' : 'Stream'}</span>
           <span>Direction</span>
           <span>Priority</span>
           <span />

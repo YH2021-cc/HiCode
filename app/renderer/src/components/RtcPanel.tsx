@@ -355,7 +355,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
             value={String(params.clockSource)}
             options={[
               { value: 'lse', label: 'LSE · 32.768 kHz' },
-              { value: 'lsi', label: 'LSI · 32 kHz' },
+              { value: 'lsi', label: `LSI · ${isF0 ? '40' : '32'} kHz` },
               ...(!isF0 ? [{ value: 'hse', label: 'HSE' }] : []),
             ]}
             disabled={!enabled}
@@ -685,10 +685,10 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
 
       {!isF1 && (
         <div className="rtc-summary">
-          <div><small>CLOCK</small><b>{String(params.clockSource).toUpperCase()}</b><span>{params.clockSource === 'lse' ? '32.768 kHz' : params.clockSource === 'lsi' ? '32 kHz' : 'HSE'}</span></div>
+          <div><small>CLOCK</small><b>{String(params.clockSource).toUpperCase()}</b><span>{params.clockSource === 'lse' ? '32.768 kHz' : params.clockSource === 'lsi' ? (isF0 ? '40 kHz' : '32 kHz') : 'HSE'}</span></div>
           <div><small>TIME</small><b>{String(params.timeHour).padStart(2, '0')}:{String(params.timeMinute).padStart(2, '0')}:{String(params.timeSecond).padStart(2, '0')}</b><span>{params.hourFormat === '12' ? '12-hour' : '24-hour'}</span></div>
           <div><small>DATE</small><b>20{String(params.dateYear).padStart(2, '0')}-{String(params.dateMonth).padStart(2, '0')}-{String(params.dateDay).padStart(2, '0')}</b><span>weekday {String(params.dateWeekDay)}</span></div>
-          <div><small>ALARMS</small><b>{[params.alarmAEnable, params.alarmBEnable].filter(Boolean).length} active</b><span>Wakeup {params.wakeupEnable ? 'ON' : 'OFF'}</span></div>
+          <div><small>ALARMS</small><b>{[params.alarmAEnable, ...(isF0 ? [] : [params.alarmBEnable])].filter(Boolean).length} active</b><span>Wakeup {params.wakeupEnable ? 'ON' : 'OFF'}</span></div>
         </div>
       )}
 

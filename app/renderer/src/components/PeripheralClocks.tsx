@@ -16,9 +16,9 @@ interface Row {
 
 const isTimer = (name: string) => /^TIM\d+$/.test(name);
 
-function busOf(name: string, isF1: boolean): Bus {
+function busOf(name: string, isF1: boolean, isF0: boolean): Bus {
   if (/^GPIO|^DMA|^CRC|^RNG|^HASH|^CRYP|^FSMC|^ETH|^DCMI|^SDIO|^USB|^GPIO/.test(name)) {
-    if (isF1) return 'AHB';
+    if (isF1 || isF0) return 'AHB';
     if (/^GPIO|^DMA|^CRC|^RNG|^HASH|^CRYP|^FSMC/.test(name)) return 'AHB1';
     return 'AHB2';
   }
@@ -26,15 +26,15 @@ function busOf(name: string, isF1: boolean): Bus {
   return 'APB1';
 }
 
-function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
+function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
   const clock = state.clock;
   const name = peripheral.instance;
-  if (/^RTC$/.test(name)) return { source: state.rcc.lse ? 'LSE' : 'LSI', divider: '/ 1', hz: state.rcc.lse ? 32_768 : (isF1 ? 40_000 : 32_000) };
-  if (/^IWDG$|^WWDG$/.test(name)) return { source: 'LSI', divider: '/ 1', hz: isF1 ? 40_000 : 32_000 };
-  if (/^USB/.test(name)) return { source: 'PLLQ', divider: '/ 1', hz: clock.usbHz ?? 0 };
+  if (/^RTC$/.test(name)) return { source: state.rcc.lse ? 'LSE' : 'LSI', divider: '/ 1', hz: state.rcc.lse ? 32_768 : (isF1 || isF0 ? 40_000 : 32_000) };
+  if (/^IWDG$|^WWDG$/.test(name)) return { source: 'LSI', divider: '/ 1', hz: isF1 || isF0 ? 40_000 : 32_000 };
+  if (/^USB/.test(name)) return { source: isF0 ? 'HSI48 / PLL' : 'PLLQ', divider: '/ 1', hz: clock.usbHz ?? 0 };
   if (/^ADC/.test(name)) return { source: 'PCLK2', divider: `/ ${Number(state.clockOverrides.adcDiv ?? (isF1 ? 6 : 4))}`, hz: clock.pclk2 / Number(state.clockOverrides.adcDiv ?? (isF1 ? 6 : 4)) };
   if (/^DAC$/.test(name)) return { source: 'PCLK1', divider: '/ 1', hz: clock.pclk1 };
-  const bus = busOf(name, isF1);
+  const bus = busOf(name, isF1, isF0);
   if (bus === 'APB1') {
     const timer = isTimer(name);
     return { source: timer ? 'PCLK1 × 2' : 'PCLK1', divider: '/ 1', hz: timer && clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1 };
@@ -46,7 +46,7 @@ function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean): Omi
   return { source: 'HCLK', divider: '/ 1', hz: clock.hclk };
 }
 
-function gateOf(name: string, bus: Bus, isF1: boolean): string {
+function gateOf(name: string, bus: Bus, isF1: boolean, isF0: boolean): string {
   const suffix = name.match(/\d+$/)?.[0] ?? '';
   const base = name.replace(/\d+$/, '');
   if (isF1) {
@@ -54,6 +54,11 @@ function gateOf(name: string, bus: Bus, isF1: boolean): string {
     if (bus === 'AHB') return `RCC_AHBENR_${base}${suffix}EN`;
     if (bus === 'APB2') return `RCC_APB2ENR_${base}${suffix}EN`;
     return `RCC_APB1ENR_${base}${suffix}EN`;
+  }
+  if (isF0) {
+    if (bus === 'AHB') return `RCC_AHBPeriph_${name}`;
+    if (bus === 'APB2') return `RCC_APB2Periph_${name}`;
+    return `RCC_APB1Periph_${name}`;
   }
   if (bus === 'APB1') return `RCC_APB1ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
   if (bus === 'APB2') return `RCC_APB2ENR_${name.replace(/\d+$/, '')}${name.match(/\d+$/)?.[0] ?? ''}EN`;
@@ -67,17 +72,18 @@ export default function PeripheralClocks({ state }: { state: GuiState }) {
   const [query, setQuery] = useState('');
   const [onlyEnabled, setOnlyEnabled] = useState(true);
   const isF1 = state.project.family.startsWith('STM32F1');
+  const isF0 = state.project.family.startsWith('STM32F0');
   const rows = useMemo(() => {
     return state.peripherals
       .filter((peripheral) => !onlyEnabled || peripheral.active)
       .map((peripheral) => {
-        const bus = busOf(peripheral.instance, isF1);
-        const clock = clockOf(peripheral, state, isF1);
-        return { ...clock, name: peripheral.instance, bus, gate: gateOf(peripheral.instance, bus, isF1), state: peripheral.active ? (clock.hz > 0 ? 'OK' : '—') : 'OFF' };
+        const bus = busOf(peripheral.instance, isF1, isF0);
+        const clock = clockOf(peripheral, state, isF1, isF0);
+        return { ...clock, name: peripheral.instance, bus, gate: gateOf(peripheral.instance, bus, isF1, isF0), state: peripheral.active ? (clock.hz > 0 ? 'OK' : '—') : 'OFF' };
       })
       .filter((row) => !query || `${row.name} ${row.bus} ${row.source} ${row.gate}`.toLowerCase().includes(query.toLowerCase()))
       .sort((a, b) => BUS_ORDER.indexOf(a.bus) - BUS_ORDER.indexOf(b.bus) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  }, [state.peripherals, state.clock, state.rcc.lse, state.clockOverrides.adcDiv, onlyEnabled, query, isF1]);
+  }, [state.peripherals, state.clock, state.rcc.lse, state.clockOverrides.adcDiv, onlyEnabled, query, isF1, isF0]);
 
   const groups = BUS_ORDER.map((bus) => ({ bus, rows: rows.filter((row) => row.bus === bus) })).filter((group) => group.rows.length > 0);
 
