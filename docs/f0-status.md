@@ -48,4 +48,4 @@ $env:F0_TOOLCHAIN='cmake'; npx tsx scripts/validate-f0-mdk.ts
 npm test
 ```
 
-目前已记录：111/111 型号 MDK 编译通过；F072 的 MDK/CMake 与 FreeRTOS 工程编译通过。
+目前已记录：111/111 型号 MDK 编译通过；111/111 型号 CMake 编译通过；F072/F042 的 USB HID 工程 MDK 编译通过；F072 的 USB HID CMake、FreeRTOS、TSC、COMP、CEC 工程编译通过。
