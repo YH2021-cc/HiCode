@@ -186,7 +186,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   if (dac && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === dacSignal)) && addPins([dacSignal])) {
     peripherals[dac] = {
       mode: 'Enabled',
-      params: { out1: true, out1Buffer: true, out1Trigger: 'none', out1Wave: 'none' },
+      params: { out1: true, out1Buffer: true, out1Trigger: 't15trgo', out1Wave: 'none' },
     } as any;
   }
 
