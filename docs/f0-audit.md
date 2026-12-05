@@ -37,6 +37,13 @@ audit:
   clockMaxMismatch: 0
 ```
 
+111 型号编译结果：
+
+```text
+MDK:   { total: 111, built: 111, failed: 0 }
+CMake: { total: 111, built: 111, failed: 0 }
+```
+
 覆盖内容：
 
 - 每个封装的引脚数和引脚定义

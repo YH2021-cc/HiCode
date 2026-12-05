@@ -40,4 +40,33 @@ describe('STM32F0 全型号时钟', () => {
       ).toEqual([]);
     }
   });
+
+  it('HSI/HSI48 源也满足 F0 时钟约束', async () => {
+    const base = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    for (const [source, pattern] of [
+      ['HSI', /^STM32F0/],
+      ['HSI48', /^STM32F0(71|72|78|91|98)/],
+    ] as const) {
+      const file = readdirSync(join(repoRoot, 'packs', 'st.stm32f0', 'devices')).find((name) => pattern.test(name));
+      expect(file, source).toBeTruthy();
+      const device = JSON.parse(readFileSync(join(repoRoot, 'packs', 'st.stm32f0', 'devices', file!), 'utf8')) as any;
+      const project = structuredClone(base);
+      project.device = {
+        id: `st.stm32f0/${file!.replace(/\.json$/, '')}`,
+        package: device.packages[0]!.name,
+        pack: 'st.stm32f0@0.1.0',
+      };
+      project.pins = {};
+      project.peripherals = {};
+      project.clocks = {
+        sources: { HSE: { enabled: true, freq: 8_000_000 } },
+        targets: { SYSCLK: 48_000_000 },
+        overrides: { source },
+      };
+      const resolved = await resolveProject(project, { packsRoot: join(repoRoot, 'packs') });
+      expect(resolved.clock.sysclk, `${device.displayName} ${source}`).toBe(48_000_000);
+      expect(resolved.clock.adcHz, `${device.displayName} ${source}`).toBeLessThanOrEqual(14_000_000);
+      expect(resolved.clock.apb2Div, `${device.displayName} ${source}`).toBe(1);
+    }
+  });
 });
