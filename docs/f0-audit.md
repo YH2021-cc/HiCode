@@ -80,6 +80,7 @@ CMake: { total: 111, built: 111, failed: 0 }
 
 - 111/111 型号使用自身 USART1 引脚生成
 - 外设矩阵覆盖 ADC/DAC/CAN/I2S/COMP/CEC/TSC/SPI/I2C/TIM/USART
+- ADC 模拟看门狗（阈值、单通道/全规则通道）已生成并编译
 - 111/111 型号 MDK 编译
 - 111/111 型号 CMake 编译
 - F072/F042 的 USB HID、F072 的 FreeRTOS/TSC/COMP/CEC 单独编译
