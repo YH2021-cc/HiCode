@@ -1361,17 +1361,25 @@ async function createWindow(): Promise<void> {
               await sleep(1500);
             }
             const panel = ${JSON.stringify(process.env.MGCODE_UI_PANEL ?? 'USB')};
+            const [panelName, panelTab] = panel.split(':');
             const filter = document.querySelector('.pinout-pane-search input');
             if (filter) {
-              setter.call(filter, panel);
+              setter.call(filter, panelName);
               filter.dispatchEvent(new Event('input', { bubbles: true }));
               await sleep(500);
             }
             const item = [...document.querySelectorAll('.tree-item')].find((el) =>
-              el.textContent.trim().startsWith(panel),
+              el.textContent.trim().startsWith(panelName),
             );
             item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await sleep(700);
+            if (panelTab) {
+              const tab = [...document.querySelectorAll('.uart-tabs button')].find((el) =>
+                el.textContent.includes(panelTab === 'dma' ? 'DMA Settings' : panelTab),
+              );
+              tab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(500);
+            }
             return;
           }
           if ('${flow}' === 'f107-clock') {

@@ -1,3 +1,5 @@
+import { F0_REQUESTS } from './dma-f0.generated.js';
+
 export type DmaDirection = 'p2m' | 'm2p';
 
 export interface DmaRequestSpec {
@@ -303,9 +305,7 @@ const REQUESTS: DmaRequestSpec[] = [
 export const DMA_REQUEST_SPECS = REQUESTS;
 
 export const requestSpec = (request: string, family = 'STM32F4') =>
-  (family.startsWith('STM32F1') ? F1_REQUESTS : REQUESTS).find(
-    (item) => item.request === request,
-  );
+  requestsForFamily(family).find((item) => item.request === request);
 
 /** STM32F1 的 DMA 是通道模型，不是 F4 的 Stream 模型。 */
 export const F1_REQUESTS: DmaRequestSpec[] = [
@@ -389,12 +389,15 @@ export const F1_TIM67_REMAP_REQUESTS: DmaRequestSpec[] = [
   { request: 'TIM7_UP', instance: 'TIM7', direction: 'p2m', channel: 4, streams: ['DMA1 Channel4'] },
 ];
 
+const requestsForFamily = (family: string) =>
+  family.startsWith('STM32F0') ? F0_REQUESTS : family.startsWith('STM32F1') ? F1_REQUESTS : REQUESTS;
+
 export const requestsForInstance = (
   instance: string,
   family = 'STM32F4',
   controllers?: string[],
 ) =>
-  (family.startsWith('STM32F1') ? F1_REQUESTS : REQUESTS).filter(
+  requestsForFamily(family).filter(
     (item) =>
       item.instance === instance &&
       (!controllers || controllers.some((controller) => item.streams.some((stream) => stream.startsWith(controller)))),
