@@ -112,6 +112,23 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
             />
             <span>End of acquisition interrupt</span>
           </label>
+
+          <div className="adc-group-title">Touch Channels</div>
+          {assigned.length === 0 && <p className="hint">启用后自动分配 G1 IO1–IO4；也可在 GPIO 设置中手动分配。</p>}
+          {assigned.map((pin) => (
+            <div className="watchdog-row" key={pin.name}>
+              <span className="uart-label">{pin.name}</span>
+              <span className="hint">{pin.signal}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={busy}
+                onClick={() => void onAssignMany([{ pin: pin.name, signal: null }])}
+              >
+                移除
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>
