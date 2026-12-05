@@ -7,6 +7,8 @@
 
 
 {% for s in sdios %}
+{% if s.dma.length %}static uint8_t STL_SDIO_DMA_BUFFER[512];
+{% endif %}
 void STL_SDIO_Init(void)
 {
     {{ nvic_init.init(nvicByInstance['SDIO']) }}
@@ -67,11 +69,11 @@ void STL_SDIO_Init(void)
     dma.DMA_PeripheralBaseAddr = (uint32_t)&SDIO->FIFO;
 {% if family == 'STM32F1' %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or 'STL_SDIO_DMA_BUFFER' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or 'STL_SDIO_DMA_BUFFER' }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = {{ row.bufferSize or 128 }}U;

@@ -1,4 +1,4 @@
-﻿/* HiCode generated file: Core/Src/stl_adc.c */
+/* HiCode generated file: Core/Src/stl_adc.c */
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_adc.h"
 {% import "common/dma_f4.njk" as dma_f4 %}
@@ -8,6 +8,8 @@
 
 
 {% for a in adcs %}
+{% if a.dma.length %}static uint8_t STL_{{ a.instance }}_DMA_BUFFER[512];
+{% endif %}
 void STL_{{ a.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[a.instance]) }}
@@ -117,13 +119,13 @@ void STL_{{ a.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ a.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_{% if d.channel %}{{ d.channel }}{% elif a.instance == 'ADC3' %}2{% elif a.instance == 'ADC2' %}1{% else %}0{% endif %};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or '0x20000000' }});
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ a.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
     dma.DMA_BufferSize = {{ d.bufferSize or 16 }}U;

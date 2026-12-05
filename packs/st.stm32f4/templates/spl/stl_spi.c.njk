@@ -7,6 +7,8 @@
 
 
 {% for s in spis %}
+{% if s.dma.length %}static uint8_t STL_{{ s.instance }}_DMA_BUFFER[512];
+{% endif %}
 void STL_{{ s.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[s.instance]) }}
@@ -84,13 +86,13 @@ void STL_{{ s.instance }}_Init(void)
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer or ('STL_' ~ s.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
 {% else %}
     dma.DMA_Channel = DMA_Channel_{{ row.channel or (3 if s.instance == 'SPI1' else 0) }};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ s.instance }}->DR;
     /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or '0x20000000' }});
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer or ('STL_' ~ s.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = {% if row.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
 {% endif %}
     dma.DMA_BufferSize = {{ row.bufferSize or 16 }}U;
