@@ -18,6 +18,8 @@ const cases = [
   { name: 'CAN', mode: 'Enabled', signals: ['CAN_RX', 'CAN_TX'], file: 'Core/Src/mg_can_CAN.c' },
   { name: 'I2S1', mode: 'Enabled', signals: ['I2S1_WS', 'I2S1_CK', 'I2S1_SD'], file: 'Core/Src/mg_i2s_I2S1.c' },
   { name: 'I2S2', mode: 'Enabled', signals: ['I2S2_WS', 'I2S2_CK', 'I2S2_SD'], file: 'Core/Src/mg_i2s_I2S2.c' },
+  { name: 'COMP1', mode: 'Enabled', signals: ['COMP1_OUT', 'COMP1_INP'], file: 'Core/Src/mg_comp_COMP1.c' },
+  { name: 'COMP2', mode: 'Enabled', signals: ['COMP2_OUT', 'COMP2_INP'], file: 'Core/Src/mg_comp_COMP2.c' },
 ];
 
 describe('STM32F0 全型号外设矩阵', () => {

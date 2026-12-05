@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   DmaRow,
@@ -17,6 +17,7 @@ import NvicConfig from './NvicConfig';
 import AnalogPanel from './AnalogPanel';
 import AdcPanel from './AdcPanel';
 import DacPanel from './DacPanel';
+import CompPanel from './CompPanel';
 import RtcPanel from './RtcPanel';
 import TimerPanel, { timerInfo } from './TimerPanel';
 import I2cPanel from './I2cPanel';
@@ -467,7 +468,7 @@ export default function PinoutTab({
 
     return [
       { name: 'System Core', items: system },
-      { name: 'Analog', items: categorized(/^(ADC|DAC)\d*$/, 'Analog') },
+      { name: 'Analog', items: categorized(/^(ADC|DAC|COMP)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
       {
         name: 'Connectivity',
@@ -774,6 +775,18 @@ export default function PinoutTab({
                     busy={busy}
                     onPeripheral={onPeripheral}
                     onConfig={onConfig}
+                    onAssignMany={onAssignMany}
+                    onPinConfig={onPinConfig}
+                    onLabel={onLabel}
+                  />
+                ) : selectedPeripheral.kind === 'comp' ? (
+                  <CompPanel
+                    peripheral={selectedPeripheral}
+                    config={state.objectConfigs[selectedPeripheral.instance]}
+                    pins={state.pins}
+                    family={family}
+                    busy={busy}
+                    onPeripheral={onPeripheral}
                     onAssignMany={onAssignMany}
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}

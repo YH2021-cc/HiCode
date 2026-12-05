@@ -218,6 +218,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     } as any;
   }
 
+  if (have('COMP1') && addPins(['COMP1_OUT', 'COMP1_INP'])) {
+    peripherals.COMP1 = {
+      mode: 'Enabled',
+      params: { inverting: 'io', output: 'none', polarity: 'notinverted', hysteresis: 'medium', speed: 'medium' },
+    } as any;
+  }
+
   if (have('RTC')) peripherals.RTC = { mode: 'Enabled', params: { clockSource: 'lsi', prescaler: 32767 } } as any;
   if (have('IWDG')) peripherals.IWDG = { mode: 'Enabled', params: { prescaler: '4', reload: 4095 } } as any;
   if (have('WWDG')) peripherals.WWDG = { mode: 'Enabled', params: { prescaler: '1', window: 80, counter: 127 } } as any;

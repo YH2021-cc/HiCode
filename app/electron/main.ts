@@ -614,6 +614,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
                         ? 'spi'
                         : inferred === 'I2S'
                         ? 'i2s'
+                      : inferred === 'COMP'
+                        ? 'comp'
                       : inferred.startsWith('CAN')
                           ? 'can'
                           : inferred === 'ETH'
@@ -656,7 +658,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     const isF1 = resolved.device.family.startsWith('STM32F1');
     const isF0 = resolved.device.family.startsWith('STM32F0');
     if (isF1 && /^USB/.test(dev.instance)) continue;
-    if (isF0 && ['USB', 'COMP1', 'COMP2', 'TSC', 'TOUCHSENSING', 'HDMI_CEC', 'IRTIM'].includes(dev.instance)) continue;
+    if (isF0 && ['USB', 'TSC', 'TOUCHSENSING', 'HDMI_CEC', 'IRTIM'].includes(dev.instance)) continue;
     const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
       if (!isF1) return row;
       const spec = requestsForInstance(dev.instance, 'STM32F1').find(

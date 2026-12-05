@@ -1303,6 +1303,63 @@ ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConvers
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+    } else if (/^COMP\d*$/.test(instance)) {
+      const pins = pinsOf(r, instance);
+      const outPins = pins.filter((pin) => pin.signal?.endsWith('_OUT'));
+      const inPins = pins.filter((pin) => !pin.signal?.endsWith('_OUT'));
+      const gpioOut = gpioLines(outPins, 'GPIO_Mode_AF');
+      const gpioIn = gpioLines(inPins, 'GPIO_Mode_AN');
+      const p = cfg.params ?? {};
+      const inverting =
+        p.inverting === '1_2vref' ? 'COMP_InvertingInput_1_2VREFINT'
+          : p.inverting === '3_4vref' ? 'COMP_InvertingInput_3_4VREFINT'
+            : p.inverting === 'vref' ? 'COMP_InvertingInput_VREFINT'
+              : p.inverting === 'dac1' ? 'COMP_InvertingInput_DAC1'
+                : p.inverting === 'dac2' ? 'COMP_InvertingInput_DAC2'
+                  : p.inverting === 'io' ? 'COMP_InvertingInput_IO'
+                    : 'COMP_InvertingInput_1_4VREFINT';
+      const output =
+        p.output === 'tim1bkin' ? 'COMP_Output_TIM1BKIN'
+          : p.output === 'tim1ic1' ? 'COMP_Output_TIM1IC1'
+            : p.output === 'tim1ocrefclr' ? 'COMP_Output_TIM1OCREFCLR'
+              : p.output === 'tim2ic4' ? 'COMP_Output_TIM2IC4'
+                : p.output === 'tim2ocrefclr' ? 'COMP_Output_TIM2OCREFCLR'
+                  : p.output === 'tim3ic1' ? 'COMP_Output_TIM3IC1'
+                    : p.output === 'tim3ocrefclr' ? 'COMP_Output_TIM3OCREFCLR'
+                      : 'COMP_Output_None';
+      const hysteresis =
+        p.hysteresis === 'low' ? 'COMP_Hysteresis_Low'
+          : p.hysteresis === 'medium' ? 'COMP_Hysteresis_Medium'
+            : p.hysteresis === 'high' ? 'COMP_Hysteresis_High'
+              : 'COMP_Hysteresis_No';
+      const speed =
+        p.speed === 'low' ? 'COMP_Mode_LowPower'
+          : p.speed === 'high' ? 'COMP_Mode_HighSpeed'
+            : 'COMP_Mode_MediumSpeed';
+      const selection = instance.endsWith('2') ? 'COMP_Selection_COMP2' : 'COMP_Selection_COMP1';
+      const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_comp.h"
+#include "mg_comp_${instance}.h"
+
+void MG_${instance}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    COMP_InitTypeDef COMP_InitStructure;
+${gpioOut.clocks}${gpioIn.clocks}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpioOut.lines}${gpioIn.lines}
+    COMP_StructInit(&COMP_InitStructure);
+    COMP_InitStructure.COMP_InvertingInput = ${inverting};
+    COMP_InitStructure.COMP_Output = ${output};
+    COMP_InitStructure.COMP_OutputPol = ${p.polarity === 'inverted' ? 'COMP_OutputPol_Inverted' : 'COMP_OutputPol_NonInverted'};
+    COMP_InitStructure.COMP_Hysteresis = ${hysteresis};
+    COMP_InitStructure.COMP_Mode = ${speed};
+    COMP_Init(${selection}, &COMP_InitStructure);
+    COMP_Cmd(${selection}, ENABLE);
+}
+`;
+      add(`mg_comp_${instance}`, source, `mg_comp_${instance}.h`, `MG_${instance}_Init`);
     } else if (instance === 'DAC' || instance === 'DAC1') {
       const p = cfg.params ?? {};
       const dacPins = pinsOf(r, instance);
