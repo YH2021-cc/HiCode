@@ -1213,7 +1213,7 @@ export default function AdcPanel({
                 </div>
               </div>
 
-              {!family?.startsWith('STM32F1') && (
+              {!legacyDma && (
                 <>
                   <div className="dma-settings-row">
                     <span>Use Fifo</span>
