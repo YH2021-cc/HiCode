@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin } from '../../../shared/types';
 import { DMA_DEFAULTS, F1_DAC_REMAP_REQUESTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import { requestSpec } from '../../../shared/dma';
+import DmaRemapField from './DmaRemapField';
 import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
@@ -759,6 +760,7 @@ export default function DacPanel({
           {selectedDmaRow && (
             <div className="dma-settings">
               <div className="dma-settings-title">DMA Request Settings</div>
+              <DmaRemapField row={selectedDmaRow} family={family} busy={busy} enabled={enabled} onChange={(patch) => updateDma(selectedDmaRow.request, patch)} />
               {!family?.startsWith('STM32F1') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>

@@ -62,7 +62,7 @@ export interface DevicePeripheral {
   base: string;
   bus: 'AHB1' | 'AHB2' | 'APB1' | 'APB2';
   irq?: string[];
-  dma?: { request: string; stream: string; channel?: number; direction: string; priority: string }[];
+  dma?: { request: string; stream: string; channel?: number; remap?: string; direction: string; priority: string }[];
   clockGate?: string;
   signals?: string[];
   excludeModes?: string[];
@@ -179,6 +179,7 @@ export interface DmaConfig {
   request: string;
   stream: string;
   channel?: number;
+  remap?: string;
   direction: string;
   priority: string;
   mode?: string;

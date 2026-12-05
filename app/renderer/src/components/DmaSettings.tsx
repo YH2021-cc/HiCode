@@ -36,7 +36,8 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
   const isF1 = family?.startsWith('STM32F1') === true;
   const isF0 = family?.startsWith('STM32F0') === true;
   const legacyDma = isF1 || isF0;
-  const remapOptions = isF0 ? F0_DMA_REMAP[String(row.channel ?? 1)] ?? [] : [];
+  const rowChannel = row.channel ?? Number(/Channel\s*(\d+)/.exec(String(row.stream ?? ''))?.[1] ?? 1);
+  const remapOptions = isF0 ? F0_DMA_REMAP[String(rowChannel)] ?? [] : [];
   const defaultRemap = remapOptions.find((option) => option.value.endsWith(`_${row.request}`))?.value
     ?? remapOptions[0]?.value
     ?? '';

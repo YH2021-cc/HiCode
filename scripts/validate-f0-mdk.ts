@@ -223,7 +223,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     } as any;
   }
 
-  if (have('USB') && addPins(['USB_DM', 'USB_DP'])) {
+  if (process.env.F0_USB === '1' && have('USB') && addPins(['USB_DM', 'USB_DP'])) {
     peripherals.USB = {
       mode: 'Enabled',
       params: { usbClass: 'hid', vid: '0x0483', pid: '0x5710', manufacturer: 'MGCode', product: 'MGCode HID', maxPower: 100 },

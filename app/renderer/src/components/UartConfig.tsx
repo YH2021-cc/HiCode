@@ -4,6 +4,7 @@ import Dropdown from './Dropdown';
 import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 import { requestSpec } from '../../../shared/dma';
+import DmaRemapField from './DmaRemapField';
 
 interface Props {
   peripheral: GuiPeripheral;
@@ -711,6 +712,7 @@ export default function UartConfig({
           {selectedRow && (
             <div className="dma-settings" ref={settingsRef}>
               <div className="dma-settings-title">DMA Request Settings</div>
+              <DmaRemapField row={selectedRow} family={family} busy={busy} onChange={(patch) => updateDma(selectedDma, patch)} />
               {!family.startsWith('STM32F1') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>

@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
 import { requestSpec } from '../../../shared/dma';
+import { F0_DMA_REMAP } from '../../../shared/dma-f0-remap.generated';
 import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
@@ -208,6 +209,14 @@ export default function SpiPanel({
       setSelectedDma(peripheral.dma[0]!.request);
     }
   }, [peripheral.dma.length, selectedDmaRow]);
+
+  const dmaChannel = selectedDmaRow
+    ? selectedDmaRow.channel ?? Number(/Channel\s*(\d+)/.exec(String(selectedDmaRow.stream ?? ''))?.[1] ?? 1)
+    : 1;
+  const remapOptions = family?.startsWith('STM32F0') ? F0_DMA_REMAP[String(dmaChannel)] ?? [] : [];
+  const defaultRemap = remapOptions.find((option) => option.value.endsWith(`_${selectedDmaRow?.request ?? ''}`))?.value
+    ?? remapOptions[0]?.value
+    ?? '';
 
   const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
     (spec) => !peripheral.dma.some((row) => row.request === spec.request),
@@ -622,6 +631,19 @@ export default function SpiPanel({
           {selectedDmaRow && (
             <div className="dma-settings">
               <div className="dma-settings-title">DMA Request Settings</div>
+              {family?.startsWith('STM32F0') && remapOptions.length > 0 && (
+                <div className="dma-settings-row">
+                  <span>Remap</span>
+                  <div className="dma-span2">
+                    <Dropdown
+                      value={selectedDmaRow.remap ?? defaultRemap}
+                      options={remapOptions}
+                      disabled={busy || !enabled}
+                      onChange={(remap) => updateDma(selectedDmaRow.request, { remap })}
+                    />
+                  </div>
+                </div>
+              )}
               {!family?.startsWith('STM32F1') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>

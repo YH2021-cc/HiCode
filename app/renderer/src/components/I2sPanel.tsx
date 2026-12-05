@@ -3,6 +3,7 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import Dropdown from './Dropdown';
 import { DMA_DEFAULTS, DMA_PRIORITIES, requestsForInstance } from '../../../shared/dma';
 import GpioSettingsTable from './GpioSettingsTable';
+import DmaRemapField from './DmaRemapField';
 
 interface Props {
   peripheral: GuiPeripheral;
@@ -523,6 +524,7 @@ export default function I2sPanel({
           {selectedDmaRow && (
             <div className="dma-settings">
               <div className="dma-settings-title">DMA Request Settings</div>
+              <DmaRemapField row={selectedDmaRow} family={family} busy={busy} enabled={enabled} onChange={updateDmaRow} />
               <div className="dma-settings-row">
                 <span>Mode</span>
                 <div className="dma-span2">
