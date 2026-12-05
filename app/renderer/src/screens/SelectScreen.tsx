@@ -75,8 +75,8 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
         <section className="home-intro">
           <div>
             <div className="home-eyebrow"><i />标准外设库 · 工程化配置</div>
-            <h1>选择芯片，开始配置</h1>
-            <p>搜索全部芯片型号，或从当前品牌的常用型号开始。</p>
+            <h1>STM32CubeMX 的标准库版本</h1>
+            <p>选择 STM32 芯片，配置引脚与外设，生成可直接编译的标准外设库工程。</p>
           </div>
           <div className="home-metrics">
             <div><strong>{configurableDevices.length}</strong><span>可配置芯片</span></div>
