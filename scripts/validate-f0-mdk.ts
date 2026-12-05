@@ -218,6 +218,16 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     } as any;
   }
 
+  if (
+    have('TSC') &&
+    addPins(['TSC_G1_IO1', 'TSC_G1_IO2', 'TSC_G1_IO3', 'TSC_G1_IO4'])
+  ) {
+    peripherals.TSC = {
+      mode: 'Enabled',
+      params: { ctph: 8, ctpl: 8, ssd: 0, pgpsc: 1, mcv: 0, interrupt: true },
+    } as any;
+  }
+
   if (have('HDMI_CEC') && addPins(['CEC'])) {
     peripherals.HDMI_CEC = {
       mode: 'Enabled',

@@ -1303,6 +1303,61 @@ ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConvers
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+    } else if (instance === 'TSC') {
+      const tscPins = pinsOf(r, instance);
+      const gpio = gpioLines(tscPins, 'GPIO_Mode_AF');
+      const p = cfg.params ?? {};
+      const channels = tscPins
+        .map((pin) => /TSC_G(\d+)_IO(\d+)/.exec(pin.signal))
+        .filter((match): match is RegExpExecArray => Boolean(match))
+        .map((match) => ({
+          group: Number(match[1]),
+          channel: (Number(match[1]) - 1) * 4 + (Number(match[2]) - 1),
+        }));
+      const groupMask = channels.reduce((mask, item) => mask | (1 << (item.group - 1)), 0);
+      const channelMask = channels.reduce((mask, item) => mask | (1 << item.channel), 0);
+      const ctph = Math.max(2, Math.min(16, Number(p.ctph ?? 8)));
+      const ctpl = Math.max(2, Math.min(16, Number(p.ctpl ?? 8)));
+      const ssd = Math.max(0, Math.min(127, Number(p.ssd ?? 0)));
+      const pgpsc = Math.max(1, Math.min(8, Number(p.pgpsc ?? 1)));
+      const mcv = Math.max(0, Math.min(7, Number(p.mcv ?? 0)));
+      const source = `#include "stm32f0xx.h"
+#include "mg_tsc.h"
+
+void MG_TSC_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+${gpio.clocks}
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_TS, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+    TSC->CR = 0U;
+    TSC->IER = 0U;
+    TSC->IOHCR = 0U;
+    TSC->IOASCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
+    TSC->IOSCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
+    TSC->IOCCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
+    TSC->IOGCSR = 0x${(groupMask >>> 0).toString(16).toUpperCase()}U;
+    TSC->CR = (1U << 0) | (1U << 8)
+        | ((${ctph}U - 1U) << 9)
+        | ((${ctpl}U - 1U) << 13)
+        | (${mcv}U << 5)
+        | (${ssd}U << 17)
+        | (${pgpsc === 1 ? 0 : pgpsc - 1}U << 25);
+${p.interrupt ? '    TSC->IER = (1U << 0);\n' : ''}}
+
+void MG_TSC_Start(void)
+{
+    TSC->CR |= (1U << 1);
+}
+
+uint32_t MG_TSC_Read(uint8_t group)
+{
+    if (group >= 8U) return 0U;
+    return TSC->IOGXCR[group];
+}
+`;
+      add('mg_tsc', source, 'mg_tsc.h', 'MG_TSC_Init');
     } else if (instance === 'HDMI_CEC' || instance === 'CEC') {
       const cecPins = r.pins.filter((pin) => pin.signal === 'CEC');
       const gpio = gpioLines(cecPins, 'GPIO_Mode_AF');

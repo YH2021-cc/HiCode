@@ -2470,8 +2470,8 @@
     {
       "instance": "TSC",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1",
+      "base": "0x40024000",
+      "bus": "AHB1",
       "irq": [
         "TSC_IRQn"
       ]

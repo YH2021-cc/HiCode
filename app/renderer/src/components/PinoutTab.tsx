@@ -19,6 +19,7 @@ import AdcPanel from './AdcPanel';
 import DacPanel from './DacPanel';
 import CompPanel from './CompPanel';
 import CecPanel from './CecPanel';
+import TscPanel from './TscPanel';
 import RtcPanel from './RtcPanel';
 import TimerPanel, { timerInfo } from './TimerPanel';
 import I2cPanel from './I2cPanel';
@@ -469,7 +470,7 @@ export default function PinoutTab({
 
     return [
       { name: 'System Core', items: system },
-      { name: 'Analog', items: categorized(/^(ADC|DAC|COMP)\d*$/, 'Analog') },
+      { name: 'Analog', items: categorized(/^(ADC|DAC|COMP|TSC)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
       {
         name: 'Connectivity',
@@ -779,6 +780,15 @@ export default function PinoutTab({
                     onAssignMany={onAssignMany}
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}
+                  />
+                ) : selectedPeripheral.kind === 'tsc' ? (
+                  <TscPanel
+                    peripheral={selectedPeripheral}
+                    config={state.objectConfigs[selectedPeripheral.instance]}
+                    pins={state.pins}
+                    busy={busy}
+                    onPeripheral={onPeripheral}
+                    onAssignMany={onAssignMany}
                   />
                 ) : selectedPeripheral.kind === 'cec' ? (
                   <CecPanel

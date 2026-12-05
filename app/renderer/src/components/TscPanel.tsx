@@ -1,0 +1,119 @@
+import { useEffect } from 'react';
+import type { GuiPeripheral, GuiPin } from '../../../shared/types';
+import Dropdown from './Dropdown';
+
+interface Props {
+  peripheral: GuiPeripheral;
+  config?: { mode?: string; params?: Record<string, unknown> };
+  pins: GuiPin[];
+  busy: boolean;
+  onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
+  onAssignMany: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
+}
+
+const DEFAULTS: Record<string, unknown> = {
+  ctph: 8,
+  ctpl: 8,
+  ssd: 0,
+  pgpsc: 1,
+  mcv: 0,
+  interrupt: true,
+};
+
+export default function TscPanel({ peripheral, config, pins, busy, onPeripheral, onAssignMany }: Props) {
+  const enabled = config?.mode === 'Enabled';
+  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const setValue = (key: string, value: unknown) =>
+    onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
+  const assigned = pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal ?? ''));
+
+  useEffect(() => {
+    if (!enabled || assigned.length > 0) return;
+    const wanted = ['TSC_G1_IO1', 'TSC_G1_IO2', 'TSC_G1_IO3', 'TSC_G1_IO4'];
+    const entries = wanted
+      .map((signal) => pins.find((pin) => pin.candidates.includes(signal)))
+      .filter(Boolean)
+      .map((pin, index) => ({ pin: pin!.name, signal: wanted[index]! }));
+    if (entries.length === wanted.length) void onAssignMany(entries);
+  }, [enabled, assigned.length, pins, onAssignMany]);
+
+  return (
+    <div className="adc-config">
+      <div className="adc-enable-row">
+        <label className="generic-enable">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event) =>
+              onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, params)
+            }
+          />
+          <span>Enable TSC</span>
+        </label>
+        <span className="hint">{assigned.length} channel(s)</span>
+      </div>
+
+      {enabled && (
+        <div className="adc-params">
+          <div className="adc-group-title">TSC Timing</div>
+          <div className="watchdog-row">
+            <span className="uart-label">Charge Transfer High</span>
+            <Dropdown
+              value={String(params.ctph)}
+              options={Array.from({ length: 15 }, (_, index) => ({
+                value: String(index + 2),
+                label: `${index + 2} cycles`,
+              }))}
+              disabled={busy}
+              onChange={(value) => setValue('ctph', Number(value))}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Charge Transfer Low</span>
+            <Dropdown
+              value={String(params.ctpl)}
+              options={Array.from({ length: 15 }, (_, index) => ({
+                value: String(index + 2),
+                label: `${index + 2} cycles`,
+              }))}
+              disabled={busy}
+              onChange={(value) => setValue('ctpl', Number(value))}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Pulse Generator Prescaler</span>
+            <Dropdown
+              value={String(params.pgpsc)}
+              options={Array.from({ length: 8 }, (_, index) => ({
+                value: String(index + 1),
+                label: `HCLK / ${(index + 1) * 2}`,
+              }))}
+              disabled={busy}
+              onChange={(value) => setValue('pgpsc', Number(value))}
+            />
+          </div>
+          <div className="watchdog-row">
+            <span className="uart-label">Max Count Value</span>
+            <Dropdown
+              value={String(params.mcv)}
+              options={Array.from({ length: 8 }, (_, index) => ({
+                value: String(index),
+                label: `${(1 << index) * 8192} max`,
+              }))}
+              disabled={busy}
+              onChange={(value) => setValue('mcv', Number(value))}
+            />
+          </div>
+          <label className="generic-enable">
+            <input
+              type="checkbox"
+              checked={Boolean(params.interrupt)}
+              onChange={(event) => setValue('interrupt', event.target.checked)}
+            />
+            <span>End of acquisition interrupt</span>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
