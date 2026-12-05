@@ -5,7 +5,7 @@
   "displayName": "FatFS",
   "version": "0.1.0",
   "coreApi": "^0.1.0",
-  "vendor": "MGCode",
+  "vendor": "HiCode",
   "description": "FatFS 文件系统中间件（示例包）",
   "size": "420 KB",
   "contributes": {

@@ -5,7 +5,7 @@
   "displayName": "FreeRTOS",
   "version": "0.1.0",
   "coreApi": "^0.1.0",
-  "vendor": "MGCode",
+  "vendor": "HiCode",
   "description": "FreeRTOS 内核与配置模板（中间件包示例）",
   "size": "1.8 MB",
   "contributes": {
