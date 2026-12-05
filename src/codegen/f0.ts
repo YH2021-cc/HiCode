@@ -1745,6 +1745,8 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
       if (entry.enabled) add(String(entry.irq), Number(entry.preempt ?? 0));
     }
   }
+  if (r.file.peripherals?.USB?.mode) add('USB_IRQn', 1);
+  if (r.file.peripherals?.TSC?.mode || r.file.peripherals?.TOUCHSENSING?.mode) add('TSC_IRQn', 1);
   for (const pin of r.pins) {
     if (!pin.extiMode || pin.extiLine === undefined) continue;
     const line = Number(pin.extiLine);
