@@ -1303,6 +1303,13 @@ ${dmaCode}    TIM_Cmd(${instance}, ENABLE);
       const channelCode = channels
         .map((entry) => `    ADC_ChannelConfig(${adc}, ADC_Channel_${entry.channel}, ${adcSampleTime(entry.samplingTime)});`)
         .join('\n');
+      const watchdogChannel = Math.max(0, Math.min(18, Number(p.watchdogChannel ?? 0)));
+      const watchdogCode = p.analogWatchdog
+        ? `    ADC_AnalogWatchdogThresholdsConfig(${adc}, ${Math.max(0, Math.min(4095, Number(p.watchdogHigh ?? 4095)))}, ${Math.max(0, Math.min(4095, Number(p.watchdogLow ?? 0)))});
+${String(p.watchdogMode ?? 'single') === 'single' ? `    ADC_AnalogWatchdogSingleChannelConfig(${adc}, ADC_AnalogWatchdog_Channel_${watchdogChannel});
+    ADC_AnalogWatchdogSingleChannelCmd(${adc}, ENABLE);
+` : ''}    ADC_AnalogWatchdogCmd(${adc}, ENABLE);`
+        : '';
       const gpio = gpioLines(pins, 'GPIO_Mode_AN');
       const source = `#include "stm32f0xx.h"
 #include "mg_adc.h"
@@ -1324,6 +1331,7 @@ ${gpio.lines}
     ADC_InitStructure.ADC_ScanDirection = ${scanDirection};
     ADC_Init(${adc}, &ADC_InitStructure);
 ${channelCode}
+${watchdogCode}
     ADC_Cmd(${adc}, ENABLE);
 ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? `    ADC_DMACmd(${adc}, ENABLE);` : ''}
 ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConversion(${adc});` : ''}

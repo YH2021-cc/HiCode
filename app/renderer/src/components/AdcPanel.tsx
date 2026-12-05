@@ -870,8 +870,6 @@ export default function AdcPanel({
           )}
 
           </div>
-          {!isF0 && (
-            <>
           <div className="adc-group-title">WatchDog</div>
           <div className="watchdog-row">
             <span className="uart-label">Enable Analog WatchDog Mode</span>
@@ -890,13 +888,20 @@ export default function AdcPanel({
                 <span className="uart-label">Watchdog Mode</span>
                 <Dropdown
                   value={String(params.watchdogMode)}
-                  options={[
-                    { value: 'single', label: 'Single regular channel' },
-                    { value: 'singleInjected', label: 'Single injected channel' },
-                    { value: 'allRegular', label: 'All regular channels' },
-                    { value: 'allInjected', label: 'All injected channels' },
-                    { value: 'all', label: 'All regular + injected' },
-                  ]}
+                  options={
+                    isF0
+                      ? [
+                          { value: 'single', label: 'Single regular channel' },
+                          { value: 'allRegular', label: 'All regular channels' },
+                        ]
+                      : [
+                          { value: 'single', label: 'Single regular channel' },
+                          { value: 'singleInjected', label: 'Single injected channel' },
+                          { value: 'allRegular', label: 'All regular channels' },
+                          { value: 'allInjected', label: 'All injected channels' },
+                          { value: 'all', label: 'All regular + injected' },
+                        ]
+                  }
                   disabled={!enabled}
                   onChange={(value) => setValue('watchdogMode', value)}
                 />
@@ -938,8 +943,6 @@ export default function AdcPanel({
                   />
                 </div>
               </div>
-            </>
-          )}
             </>
           )}
         </div>

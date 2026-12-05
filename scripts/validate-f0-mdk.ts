@@ -175,6 +175,11 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
           nbrOfConversion: 1,
           dataAlign: 'right',
           channels: [{ channel: '1', samplingTime: '6' }],
+          analogWatchdog: true,
+          watchdogMode: 'single',
+          watchdogChannel: '1',
+          watchdogLow: 100,
+          watchdogHigh: 4000,
         },
         nvic: { enabled: true, preempt: 0, sub: 0 },
       } as any;
