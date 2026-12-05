@@ -35,7 +35,7 @@ function pinsOf(r: ResolvedProject, instance: string) {
 }
 
 function afFor(signal: string, instance: string): number {
-  // F0 alternate functions are numeric. These are the common STM32F0 mappings.
+  // Fallback only: a device pack without numeric AF data uses these common mappings.
   if (/^I2C1_/.test(signal)) return 1;
   if (/^USART1_|^USART2_/.test(signal)) return 1;
   if (/^USART3_/.test(signal)) return 4;
@@ -47,8 +47,116 @@ function afFor(signal: string, instance: string): number {
   return instance === 'USART1' ? 1 : 0;
 }
 
+function pinAf(pin: ResolvedProject['pins'][number], instance: string): number | null {
+  const af = String(pin.af ?? '').trim();
+  if (/^\d+$/.test(af)) return Number(af);
+  if (!af || af.toUpperCase() === 'ANALOG') return null;
+  return afFor(pin.signal, instance);
+}
+
+function gpioPull(pin: ResolvedProject['pins'][number]): string {
+  if (pin.pull === 'up') return 'GPIO_PuPd_UP';
+  if (pin.pull === 'down') return 'GPIO_PuPd_DOWN';
+  return 'GPIO_PuPd_NOPULL';
+}
+
+function gpioOType(pin: ResolvedProject['pins'][number]): string {
+  return pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP';
+}
+
+function gpioSpeed(pin: ResolvedProject['pins'][number]): string {
+  if (pin.speed === 'low') return 'GPIO_Speed_Level_1';
+  if (pin.speed === 'high' || pin.speed === 'veryhigh') return 'GPIO_Speed_Level_3';
+  return 'GPIO_Speed_Level_2';
+}
+
+function sanitizeMacro(name: string): string {
+  return name
+    .replace(/[^A-Za-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .toUpperCase();
+}
+
 function gpioPins(r: ResolvedProject) {
   return r.pins.filter((pin) => /^GPIO_(Output|Input|Analog)$/.test(pin.signal));
+}
+
+function adcSampleTime(value: unknown): string {
+  const key = String(value ?? '6');
+  const map: Record<string, string> = {
+    '1': 'ADC_SampleTime_1_5Cycles',
+    '2': 'ADC_SampleTime_7_5Cycles',
+    '3': 'ADC_SampleTime_13_5Cycles',
+    '4': 'ADC_SampleTime_28_5Cycles',
+    '5': 'ADC_SampleTime_41_5Cycles',
+    '6': 'ADC_SampleTime_55_5Cycles',
+    '7': 'ADC_SampleTime_71_5Cycles',
+    '8': 'ADC_SampleTime_239_5Cycles',
+    '15': 'ADC_SampleTime_13_5Cycles',
+    '28': 'ADC_SampleTime_28_5Cycles',
+    '56': 'ADC_SampleTime_55_5Cycles',
+    '84': 'ADC_SampleTime_71_5Cycles',
+    '112': 'ADC_SampleTime_71_5Cycles',
+    '144': 'ADC_SampleTime_239_5Cycles',
+    '480': 'ADC_SampleTime_239_5Cycles',
+  };
+  return map[key] ?? 'ADC_SampleTime_55_5Cycles';
+}
+
+function adcTrigger(value: unknown): { edge: string; source: string } {
+  const key = String(value ?? 'none').toLowerCase();
+  if (key === 'none' || key === 'software') {
+    return { edge: 'ADC_ExternalTrigConvEdge_None', source: 'ADC_ExternalTrigConv_T1_TRGO' };
+  }
+  const map: Record<string, string> = {
+    t1trgo: 'ADC_ExternalTrigConv_T1_TRGO',
+    t1cc4: 'ADC_ExternalTrigConv_T1_CC4',
+    t2trgo: 'ADC_ExternalTrigConv_T2_TRGO',
+    t3trgo: 'ADC_ExternalTrigConv_T3_TRGO',
+    t15trgo: 'ADC_ExternalTrigConv_T15_TRGO',
+  };
+  return { edge: 'ADC_ExternalTrigConvEdge_Rising', source: map[key] ?? 'ADC_ExternalTrigConv_T1_TRGO' };
+}
+
+function dacTrigger(value: unknown): string {
+  const key = String(value ?? 'none').toLowerCase();
+  const map: Record<string, string> = {
+    t2trgo: 'DAC_Trigger_T2_TRGO',
+    t3trgo: 'DAC_Trigger_T3_TRGO',
+    t6trgo: 'DAC_Trigger_T6_TRGO',
+    t7trgo: 'DAC_Trigger_T7_TRGO',
+    exti9: 'DAC_Trigger_Ext_IT9',
+    software: 'DAC_Trigger_Software',
+    none: 'DAC_Trigger_None',
+  };
+  return map[key] ?? 'DAC_Trigger_None';
+}
+
+function dacWave(value: unknown): string {
+  const key = String(value ?? 'none').toLowerCase();
+  return key === 'noise'
+    ? 'DAC_WaveGeneration_Noise'
+    : key === 'triangle'
+      ? 'DAC_WaveGeneration_Triangle'
+      : 'DAC_WaveGeneration_None';
+}
+
+function dacAmplitude(value: unknown, wave: string): string {
+  if (wave === 'DAC_WaveGeneration_None') return 'DAC_LFSRUnmask_Bit0';
+  const amount = Number(value) || 4095;
+  const levels = [1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047, 4095];
+  const index = Math.max(0, levels.findIndex((level) => level >= amount));
+  if (wave === 'DAC_WaveGeneration_Triangle') {
+    return `DAC_TriangleAmplitude_${levels[index] ?? 4095}`;
+  }
+  const masks = [
+    'DAC_LFSRUnmask_Bit0', 'DAC_LFSRUnmask_Bits1_0', 'DAC_LFSRUnmask_Bits2_0',
+    'DAC_LFSRUnmask_Bits3_0', 'DAC_LFSRUnmask_Bits4_0', 'DAC_LFSRUnmask_Bits5_0',
+    'DAC_LFSRUnmask_Bits6_0', 'DAC_LFSRUnmask_Bits7_0', 'DAC_LFSRUnmask_Bits8_0',
+    'DAC_LFSRUnmask_Bits9_0', 'DAC_LFSRUnmask_Bits10_0', 'DAC_LFSRUnmask_Bits11_0',
+  ];
+  return masks[index] ?? 'DAC_LFSRUnmask_Bit0';
 }
 
 function renderMain(r: ResolvedProject, calls: string[], includes: string[]): string {
@@ -56,14 +164,20 @@ function renderMain(r: ResolvedProject, calls: string[], includes: string[]): st
 #include "stm32f0xx.h"
 #include "main.h"
 #include "mg_system_config.h"
-${includes.map((name) => `#include "${name}"\n`).join('')}${calls.includes('MG_NVIC_Init') ? 'void MG_NVIC_Init(void);\n' : ''}
+${includes.map((name) => `#include "${name}"\n`).join('')}/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+${calls.includes('MG_NVIC_Init') ? 'void MG_NVIC_Init(void);\n' : ''}
 int main(void)
 {
+    /* USER CODE BEGIN 1 */
+    /* USER CODE END 1 */
     MG_System_Init();
 ${calls.map((name) => `    ${name}();\n`).join('')}
     while (1)
     {
+        /* USER CODE BEGIN 2 */
         for (volatile uint32_t i = 0; i < 500000U; ++i) { __NOP(); }
+        /* USER CODE END 2 */
     }
 }
 `;
@@ -146,12 +260,16 @@ function renderGpio(r: ResolvedProject): string {
   const lines = pins.map((pin) => {
     const output = pin.signal === 'GPIO_Output';
     const mode = output ? 'GPIO_Mode_OUT' : pin.signal === 'GPIO_Analog' ? 'GPIO_Mode_AN' : 'GPIO_Mode_IN';
+    const init =
+      output && pin.initHigh !== undefined
+        ? `\n    ${pin.initHigh ? 'GPIO_SetBits' : 'GPIO_ResetBits'}(GPIO${pin.port}, GPIO_Pin_${pin.index});`
+        : '';
     return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
     GPIO_InitStructure.GPIO_Mode = ${mode};
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`;
+    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
+    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
+    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${init}`;
   }).join('\n');
   return `#include "stm32f0xx.h"
 #include "mg_gpio.h"
@@ -179,14 +297,15 @@ function renderUart(r: ResolvedProject): string {
   if (!u) throw new GenerateError('F0 UART 未找到');
   const pins = pinsOf(r, u.instance);
   const ports = [...new Set(pins.map((pin) => pin.port))];
-  const rx = pins.find((pin) => /_RX$/.test(pin.signal));
-  const gpio = pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+  const gpio = pins.map((pin) => {
+    const af = pinAf(pin, u.instance);
+    return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
     GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = ${rx?.index === pin.index ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL'};
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
-    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${afFor(pin.signal, u.instance)});`).join('\n');
+    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
+    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
+    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
+  }).join('\n');
   return `#include "stm32f0xx.h"
 #include "mg_uart.h"
 
@@ -340,12 +459,16 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
     const ports = [...new Set(pins.map((pin) => pin.port))];
     return {
       clocks: ports.map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n'),
-      lines: pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
+      lines: pins.map((pin) => {
+        const instance = pin.signal.split('_')[0] ?? '';
+        const af = pinAf(pin, instance);
+        return `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
     GPIO_InitStructure.GPIO_Mode = ${mode};
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`).join('\n'),
+    GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
+    GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
+    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
+      }).join('\n'),
     };
   };
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
@@ -385,13 +508,7 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    SPI_I2S_DMACmd(' + instanc
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const ports = [...new Set(pins.map((pin) => pin.port))];
-      const lines = pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_OD;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
-    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_1);`).join('\n');
+      const lines = gpioLines(pins, 'GPIO_Mode_AF').lines;
       const source = `#include "stm32f0xx.h"
 #include "mg_i2c.h"
 
@@ -421,13 +538,7 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    I2C_DMACmd(' + instance + 
       const p = cfg.params ?? {};
       const pins = pinsOf(r, instance);
       const apb = /^TIM(1|15|16|17)$/.test(instance) ? 'APB2' : 'APB1';
-      const gpio = pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_Level_2;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);
-    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${/^TIM1$/.test(instance) ? 2 : 1});`).join('\n');
+      const gpio = gpioLines(pins, 'GPIO_Mode_AF').lines;
       const encoder = String(p.encoderMode ?? 'disable');
       const channelCode = [1, 2, 3, 4].map((channel) => {
         const mode = String(p[`ch${channel}Mode`] ?? (channel === 1 ? p.ch1Mode : 'disable') ?? 'disable');
@@ -492,19 +603,28 @@ ${breakCode}
 }
 `;
       add(`mg_tim_${instance}`, source, `mg_tim_${instance}.h`, `MG_${instance}_Init`);
-    } else if (/^ADC\d+$/.test(instance)) {
+    } else if (/^ADC\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const p = cfg.params ?? {};
-      const trigger = String(p.trigger ?? p.externalTrigger ?? 'none');
-      const trig = trigger === 'none' ? 'ADC_ExternalTrigConvEdge_None' : 'ADC_ExternalTrigConvEdge_Rising';
-      const trigSrc = trigger.includes('T3') ? 'ADC_ExternalTrigConv_T3_TRGO' : trigger.includes('T2') ? 'ADC_ExternalTrigConv_T2_TRGO' : 'ADC_ExternalTrigConv_T1_TRGO';
+      const adc = instance === 'ADC' ? 'ADC1' : instance;
+      const trigger = adcTrigger(p.trigger ?? p.externalTrigger ?? p.extTrigger);
+      const resolution = String(p.resolution ?? p.adcResolution ?? '12b');
+      const resolutionMacro =
+        resolution === '10b' ? 'ADC_Resolution_10b'
+          : resolution === '8b' ? 'ADC_Resolution_8b'
+            : resolution === '6b' ? 'ADC_Resolution_6b' : 'ADC_Resolution_12b';
+      const align = String(p.dataAlign ?? 'right') === 'left' ? 'ADC_DataAlign_Left' : 'ADC_DataAlign_Right';
       const continuous = p.continuous === true || p.continuousConvMode === 'enable' ? 'ENABLE' : 'DISABLE';
-      const scan = p.scan === true || p.scanConvMode === 'enable' ? 'ENABLE' : 'DISABLE';
-      const channels = pins.map((pin) => {
-        const match = pin.signal.match(/_IN(\d+)$/);
-        return match ? Number(match[1]) : null;
-      }).filter((value): value is number => value !== null);
-      const channelCode = [...new Set(channels)].map((channel) => `    ADC_ChannelConfig(${instance}, ADC_Channel_${channel}, ADC_SampleTime_55_5Cycles);`).join('\n');
+      const scanDirection = String(p.scanDirection ?? 'upward') === 'backward' ? 'ADC_ScanDirection_Backward' : 'ADC_ScanDirection_Upward';
+      const configured = Array.isArray(p.channels) ? (p.channels as Array<{ channel?: unknown; samplingTime?: unknown }>) : [];
+      const fromPins = pins.map((pin) => ({ channel: pin.signal.match(/_IN(\d+)$/)?.[1], samplingTime: '6' }));
+      const channels = (configured.length > 0 ? configured : fromPins)
+        .map((entry) => ({ channel: String(entry.channel ?? ''), samplingTime: entry.samplingTime }))
+        .filter((entry) => /^\d+$/.test(entry.channel));
+      const channelCode = channels
+        .map((entry) => `    ADC_ChannelConfig(${adc}, ADC_Channel_${entry.channel}, ${adcSampleTime(entry.samplingTime)});`)
+        .join('\n');
+      const gpio = gpioLines(pins, 'GPIO_Mode_AN');
       const source = `#include "stm32f0xx.h"
 #include "mg_adc.h"
 
@@ -512,49 +632,62 @@ void MG_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     ADC_InitTypeDef ADC_InitStructure;
-${[...new Set(pins.map((pin) => pin.port))].map((port) => `    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO${port}, ENABLE);`).join('\n')}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_${instance}, ENABLE);
+${gpio.clocks}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_${adc}, ENABLE);
     GPIO_StructInit(&GPIO_InitStructure);
-${pins.map((pin) => `    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${pin.index};
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AN;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`).join('\n')}
+${gpio.lines}
     ADC_StructInit(&ADC_InitStructure);
-    ADC_InitStructure.ADC_Resolution = ADC_Resolution_12b;
+    ADC_InitStructure.ADC_Resolution = ${resolutionMacro};
     ADC_InitStructure.ADC_ContinuousConvMode = ${continuous};
-    ADC_InitStructure.ADC_ExternalTrigConvEdge = ${trig};
-    ADC_InitStructure.ADC_ExternalTrigConv = ${trigSrc};
-    ADC_InitStructure.ADC_DataAlign = ADC_DataAlign_Right;
-    ADC_InitStructure.ADC_ScanDirection = ${scan === 'ENABLE' ? 'ADC_ScanDirection_Upward' : 'ADC_ScanDirection_Upward'};
-    ADC_Init(${instance}, &ADC_InitStructure);
+    ADC_InitStructure.ADC_ExternalTrigConvEdge = ${trigger.edge};
+    ADC_InitStructure.ADC_ExternalTrigConv = ${trigger.source};
+    ADC_InitStructure.ADC_DataAlign = ${align};
+    ADC_InitStructure.ADC_ScanDirection = ${scanDirection};
+    ADC_Init(${adc}, &ADC_InitStructure);
 ${channelCode}
-    ADC_Cmd(${instance}, ENABLE);
-${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    ADC_DMACmd(' + instance + ', ENABLE);' : ''}
-${trigger === 'software' ? '    ADC_StartOfConversion(' + instance + ');' : ''}
+    ADC_Cmd(${adc}, ENABLE);
+${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? `    ADC_DMACmd(${adc}, ENABLE);` : ''}
+${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConversion(${adc});` : ''}
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
-    } else if (instance === 'DAC') {
+    } else if (instance === 'DAC' || instance === 'DAC1') {
       const p = cfg.params ?? {};
-      const trigger = String(p.trigger ?? 'none');
-      const dacTrigger = trigger.includes('T3') ? 'DAC_Trigger_T3_TRGO' : trigger.includes('T6') ? 'DAC_Trigger_T6_TRGO' : trigger.includes('T2') ? 'DAC_Trigger_T2_TRGO' : 'DAC_Trigger_None';
-      const dacPins = pinsOf(r, 'DAC');
-      const has2 = dacPins.some((pin) => /OUT2/.test(pin.signal));
+      const dacPins = pinsOf(r, instance);
+      const has2 = dacPins.some((pin) => /OUT2/.test(pin.signal)) || Boolean(p.out2);
+      const out1Wave = dacWave(p.out1Wave);
+      const out2Wave = dacWave(p.out2Wave ?? p.out1Wave);
+      const gpio = gpioLines(dacPins, 'GPIO_Mode_AN');
+      const out1 = `    DAC_InitTypeDef dac1;
+    DAC_StructInit(&dac1);
+    dac1.DAC_Trigger = ${dacTrigger(p.out1Trigger ?? p.trigger)};
+    dac1.DAC_WaveGeneration = ${out1Wave};
+    dac1.DAC_LFSRUnmask_TriangleAmplitude = ${dacAmplitude(p.out1Amplitude, out1Wave)};
+    dac1.DAC_OutputBuffer = ${p.out1Buffer === false ? 'DAC_OutputBuffer_Disable' : 'DAC_OutputBuffer_Enable'};
+    DAC_Init(DAC_Channel_1, &dac1);
+    DAC_Cmd(DAC_Channel_1, ENABLE);`;
+      const out2 = has2
+        ? `\n    DAC_InitTypeDef dac2;
+    DAC_StructInit(&dac2);
+    dac2.DAC_Trigger = ${dacTrigger(p.out2Trigger ?? p.trigger)};
+    dac2.DAC_WaveGeneration = ${out2Wave};
+    dac2.DAC_LFSRUnmask_TriangleAmplitude = ${dacAmplitude(p.out2Amplitude ?? p.out1Amplitude, out2Wave)};
+    dac2.DAC_OutputBuffer = ${p.out2Buffer === false ? 'DAC_OutputBuffer_Disable' : 'DAC_OutputBuffer_Enable'};
+    DAC_Init(DAC_Channel_2, &dac2);
+    DAC_Cmd(DAC_Channel_2, ENABLE);`
+        : '';
       const source = `#include "stm32f0xx.h"
 #include "mg_dac.h"
 
 void MG_DAC_Init(void)
 {
-    DAC_InitTypeDef DAC_InitStructure;
+    GPIO_InitTypeDef GPIO_InitStructure;
+${gpio.clocks}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
-    DAC_StructInit(&DAC_InitStructure);
-    DAC_InitStructure.DAC_Trigger = ${dacTrigger};
-    DAC_InitStructure.DAC_WaveGeneration = DAC_WaveGeneration_None;
-    DAC_InitStructure.DAC_LFSRUnmask_TriangleAmplitude = DAC_LFSRUnmask_Bit0;
-    DAC_InitStructure.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
-    DAC_Init(DAC_Channel_1, &DAC_InitStructure);
-    DAC_Cmd(DAC_Channel_1, ENABLE);
-${has2 ? '    DAC_Init(DAC_Channel_2, &DAC_InitStructure);\n    DAC_Cmd(DAC_Channel_2, ENABLE);' : ''}
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+${out1}${out2}
+${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, ENABLE);\n' : ''}${p.out1Underrun ? '    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);\n' : ''}${has2 && p.out2Underrun ? '    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);\n' : ''}
 }
 `;
       add('mg_dac', source, 'mg_dac.h', 'MG_DAC_Init');
@@ -779,8 +912,23 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     ...(uarts ? ['mg_uart.h'] : []),
     ...peripheral.includes,
   ];
+  const pinDefines = r.pins
+    .filter((pin) => Boolean(pin.label?.trim()))
+    .map((pin) => {
+      const macro = sanitizeMacro(pin.label!.trim()) || 'PIN';
+      return `#define ${macro}_Pin GPIO_Pin_${pin.index}\n#define ${macro}_GPIO_Port GPIO${pin.port}`;
+    })
+    .join('\n');
   const files: GeneratedFile[] = [
-    { path: 'Core/Inc/main.h', ownership: 'managed', content: '/* MGCODE generated STM32F0 main header */\n#ifndef MAIN_H\n#define MAIN_H\n#include "stm32f0xx.h"\n#endif\n' },
+    { path: 'Core/Inc/main.h', ownership: 'managed', content: `/* MGCODE generated STM32F0 main header */
+#ifndef MAIN_H
+#define MAIN_H
+#include "stm32f0xx.h"
+/* USER CODE BEGIN Private defines */
+${pinDefines}
+/* USER CODE END Private defines */
+#endif
+` },
     { path: 'Core/Inc/mg_system_config.h', ownership: 'generated', content: '/* MGCODE generated STM32F0 system header */\n#ifndef MG_SYSTEM_CONFIG_H\n#define MG_SYSTEM_CONFIG_H\nvoid MG_System_Init(void);\n#endif\n' },
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
@@ -788,7 +936,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs) },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c']) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c']) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0) },

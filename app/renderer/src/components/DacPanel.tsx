@@ -141,7 +141,9 @@ export default function DacPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
 
   const enabled = config?.mode === 'Enabled';
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const useExternalTrigger = !isF0 && Boolean(params.externalTrigger);
   const setUnderrun = (key: string, checked: boolean) => {
     setValue(key, checked);
     if (checked) {
@@ -156,6 +158,7 @@ export default function DacPanel({
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const triggerOptions = (family?.startsWith('STM32F1') ? TRIGGERS_F1 : TRIGGERS).filter(
     (option) => {
+      if (isF0 && option.value === 'exti9') return false;
       const match = /^t(\d+)/.exec(option.value);
       if (!match) return true;
       return !availablePeripherals || availablePeripherals.includes(`TIM${match[1]}`);
@@ -204,7 +207,7 @@ export default function DacPanel({
     if (out1) entries.push({ pin: 'PA4', signal: 'DAC_OUT1' });
     if (out2) entries.push({ pin: 'PA5', signal: 'DAC_OUT2' });
     const extiPin = 'PF9';
-    if (params.externalTrigger) {
+    if (useExternalTrigger) {
       for (const pin of pins) {
         if (pin.label === 'DAC_EXTI9' && pin.name !== extiPin) {
           entries.push({ pin: pin.name, signal: null });
@@ -221,7 +224,7 @@ export default function DacPanel({
     if (entries.length > 0) {
       void (async () => {
         await syncPins(entries);
-        if (params.externalTrigger) {
+        if (useExternalTrigger) {
           const current = pins.find((pin) => pin.name === extiPin);
           if (!current?.extiLine) {
             onPinConfig(extiPin, {
@@ -258,7 +261,7 @@ export default function DacPanel({
       })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, out1, out2, params.externalTrigger]);
+  }, [enabled, out1, out2, useExternalTrigger]);
 
   const setTrigger = (key: string, value: string) => {
     setValue(key, value);
@@ -331,7 +334,7 @@ export default function DacPanel({
   );
 
   const dacIrqs = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter(
-    (entry) => entry.irq !== 'EXTI9_5_IRQn' || Boolean(params.externalTrigger),
+    (entry) => entry.irq !== 'EXTI9_5_IRQn' || useExternalTrigger,
   );
   if (enabled && !dacIrqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
     dacIrqs.unshift({
@@ -343,7 +346,7 @@ export default function DacPanel({
     });
   }
   if (
-    params.externalTrigger &&
+    useExternalTrigger &&
     !dacIrqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')
   ) {
     dacIrqs.push({
@@ -455,7 +458,7 @@ export default function DacPanel({
               />
             </div>
           )}
-          <div className="watchdog-row">
+          <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
             <span className="uart-label">External Trigger</span>
             <div className="uart-control">
               <input
@@ -484,7 +487,7 @@ export default function DacPanel({
                 </div>
               </div>
               {hasIrq && (
-              <div className="watchdog-row">
+              <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                 <span className="uart-label">DMA Underrun Interrupt</span>
                 <div className="uart-control">
                   <input
@@ -505,7 +508,7 @@ export default function DacPanel({
                   onChange={(value) => setTrigger('out1Trigger', value)}
                 />
               </div>
-              {params.out1Trigger !== 'none' && (
+              {!isF0 && params.out1Trigger !== 'none' && (
                 <>
                   <div className="watchdog-row">
                     <span className="uart-label">Wave Generation</span>
@@ -547,7 +550,7 @@ export default function DacPanel({
                 </div>
               </div>
               {hasIrq && (
-              <div className="watchdog-row">
+              <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                 <span className="uart-label">DMA Underrun Interrupt</span>
                 <div className="uart-control">
                   <input
@@ -568,7 +571,7 @@ export default function DacPanel({
                   onChange={(value) => setTrigger('out2Trigger', value)}
                 />
               </div>
-              {params.out2Trigger !== 'none' && (
+              {!isF0 && params.out2Trigger !== 'none' && (
                 <>
                   <div className="watchdog-row">
                     <span className="uart-label">Wave Generation</span>

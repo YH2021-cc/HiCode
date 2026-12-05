@@ -119,6 +119,7 @@ export default function SpiPanel({
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isI2s = String(params.spiMode).startsWith('i2s');
   const i2sPrefix = `I2S${peripheral.instance.slice(-1)}`;
@@ -448,6 +449,7 @@ export default function SpiPanel({
               onChange={(value) => setValue('firstBit', value)}
             />
           </div>
+          <div className={isF0 ? 'f0-hidden' : ''}>
           <div className="watchdog-row">
             <span className="uart-label">CRC Enable</span>
             <div className="uart-control">
@@ -459,7 +461,7 @@ export default function SpiPanel({
               />
             </div>
           </div>
-          {params.crc && (
+          {Boolean(params.crc) && (
             <div className="watchdog-row">
               <span className="uart-label">CRC Polynomial</span>
               <div className="uart-control">
@@ -498,6 +500,7 @@ export default function SpiPanel({
                 onChange={(event) => setValue('ssOutput', event.target.checked)}
               />
             </div>
+          </div>
           </div>
         </>
       )}

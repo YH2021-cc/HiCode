@@ -10,7 +10,7 @@
     "arch": "cortex-m0",
     "maxClockHz": 48000000,
     "fpu": false,
-    "nvicPrioBits": 4
+    "nvicPrioBits": 2
   },
   "memory": {
     "flash": 131072,
@@ -39,23 +39,23 @@
           "mux": [
             {
               "signal": "RTC_OUT_ALARM",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "RTC_OUT_CALIB",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "RTC_TAMP1",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "RTC_TS",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "SYS_WKUP2",
-              "af": "AF"
+              "af": ""
             }
           ]
         },
@@ -68,7 +68,7 @@
           "mux": [
             {
               "signal": "RCC_OSC32_IN",
-              "af": "AF"
+              "af": "ANALOG"
             }
           ]
         },
@@ -81,7 +81,7 @@
           "mux": [
             {
               "signal": "RCC_OSC32_OUT",
-              "af": "AF"
+              "af": "ANALOG"
             }
           ]
         },
@@ -94,7 +94,7 @@
           "mux": [
             {
               "signal": "RCC_OSC_IN",
-              "af": "AF"
+              "af": "ANALOG"
             }
           ]
         },
@@ -107,7 +107,7 @@
           "mux": [
             {
               "signal": "RCC_OSC_OUT",
-              "af": "AF"
+              "af": "ANALOG"
             }
           ]
         },
@@ -139,19 +139,19 @@
             },
             {
               "signal": "RTC_TAMP2",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "SYS_WKUP1",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "USART2_CTS",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART4_TX",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -168,19 +168,19 @@
             },
             {
               "signal": "TIM15_CH1N",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "USART2_DE",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART2_RTS",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART4_RX",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -197,15 +197,15 @@
             },
             {
               "signal": "SYS_WKUP4",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "TIM15_CH1",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USART2_TX",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -222,11 +222,11 @@
             },
             {
               "signal": "TIM15_CH2",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USART2_RX",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -243,15 +243,15 @@
             },
             {
               "signal": "SPI1_NSS",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM14_CH1",
-              "af": "AF"
+              "af": "4"
             },
             {
               "signal": "USART2_CK",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -268,7 +268,7 @@
             },
             {
               "signal": "SPI1_SCK",
-              "af": "AF"
+              "af": "0"
             }
           ]
         },
@@ -285,23 +285,23 @@
             },
             {
               "signal": "SPI1_MISO",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM16_CH1",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "TIM1_BKIN",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "TIM3_CH1",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART3_CTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -318,23 +318,23 @@
             },
             {
               "signal": "SPI1_MOSI",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM14_CH1",
-              "af": "AF"
+              "af": "4"
             },
             {
               "signal": "TIM17_CH1",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "TIM1_CH1N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "TIM3_CH2",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -351,15 +351,15 @@
             },
             {
               "signal": "TIM1_CH2N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "TIM3_CH3",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART3_CK",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -376,23 +376,23 @@
             },
             {
               "signal": "TIM14_CH1",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM1_CH3N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "TIM3_CH4",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART3_DE",
-              "af": "AF"
+              "af": "4"
             },
             {
               "signal": "USART3_RTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -412,15 +412,15 @@
           "mux": [
             {
               "signal": "I2C2_SCL",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "SPI2_SCK",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "USART3_TX",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -433,11 +433,11 @@
           "mux": [
             {
               "signal": "I2C2_SDA",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART3_RX",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -460,19 +460,19 @@
           "mux": [
             {
               "signal": "SPI2_NSS",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM15_BKIN",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "TIM1_BKIN",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART3_CK",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -485,19 +485,19 @@
           "mux": [
             {
               "signal": "I2C2_SCL",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "SPI2_SCK",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM1_CH1N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART3_CTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -510,27 +510,27 @@
           "mux": [
             {
               "signal": "I2C2_SDA",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "SPI2_MISO",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM15_CH1",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "TIM1_CH2N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART3_DE",
-              "af": "AF"
+              "af": "4"
             },
             {
               "signal": "USART3_RTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -543,27 +543,27 @@
           "mux": [
             {
               "signal": "RTC_REFIN",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "SPI2_MOSI",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "SYS_WKUP7",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "TIM15_CH1N",
-              "af": "AF"
+              "af": "3"
             },
             {
               "signal": "TIM15_CH2",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "TIM1_CH3N",
-              "af": "AF"
+              "af": "2"
             }
           ]
         },
@@ -576,15 +576,15 @@
           "mux": [
             {
               "signal": "RCC_MCO",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM1_CH1",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_CK",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -597,15 +597,15 @@
           "mux": [
             {
               "signal": "TIM15_BKIN",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM1_CH2",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_TX",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -618,15 +618,15 @@
           "mux": [
             {
               "signal": "TIM17_BKIN",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM1_CH3",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_RX",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -639,15 +639,15 @@
           "mux": [
             {
               "signal": "TIM1_CH4",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_CTS",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USB_DM",
-              "af": "AF"
+              "af": ""
             }
           ]
         },
@@ -660,19 +660,19 @@
           "mux": [
             {
               "signal": "TIM1_ETR",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_DE",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART1_RTS",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USB_DP",
-              "af": "AF"
+              "af": ""
             }
           ]
         },
@@ -685,15 +685,15 @@
           "mux": [
             {
               "signal": "IR_OUT",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "SYS_SWDIO",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USB_NOE",
-              "af": "AF"
+              "af": "2"
             }
           ]
         },
@@ -716,11 +716,11 @@
           "mux": [
             {
               "signal": "SYS_SWCLK",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USART2_TX",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -733,19 +733,19 @@
           "mux": [
             {
               "signal": "SPI1_NSS",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USART2_RX",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "USART4_DE",
-              "af": "AF"
+              "af": "4"
             },
             {
               "signal": "USART4_RTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -758,7 +758,7 @@
           "mux": [
             {
               "signal": "SPI1_SCK",
-              "af": "AF"
+              "af": "0"
             }
           ]
         },
@@ -771,15 +771,15 @@
           "mux": [
             {
               "signal": "SPI1_MISO",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "TIM17_BKIN",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "TIM3_CH1",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -792,23 +792,23 @@
           "mux": [
             {
               "signal": "I2C1_SMBA",
-              "af": "AF"
+              "af": "3"
             },
             {
               "signal": "SPI1_MOSI",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "SYS_WKUP6",
-              "af": "AF"
+              "af": ""
             },
             {
               "signal": "TIM16_BKIN",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "TIM3_CH2",
-              "af": "AF"
+              "af": "1"
             }
           ]
         },
@@ -821,15 +821,15 @@
           "mux": [
             {
               "signal": "I2C1_SCL",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "TIM16_CH1N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_TX",
-              "af": "AF"
+              "af": "0"
             }
           ]
         },
@@ -842,19 +842,19 @@
           "mux": [
             {
               "signal": "I2C1_SDA",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "TIM17_CH1N",
-              "af": "AF"
+              "af": "2"
             },
             {
               "signal": "USART1_RX",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "USART4_CTS",
-              "af": "AF"
+              "af": "4"
             }
           ]
         },
@@ -872,11 +872,11 @@
           "mux": [
             {
               "signal": "I2C1_SCL",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "TIM16_CH1",
-              "af": "AF"
+              "af": "2"
             }
           ]
         },
@@ -889,19 +889,19 @@
           "mux": [
             {
               "signal": "I2C1_SDA",
-              "af": "AF"
+              "af": "1"
             },
             {
               "signal": "IR_OUT",
-              "af": "AF"
+              "af": "0"
             },
             {
               "signal": "SPI2_NSS",
-              "af": "AF"
+              "af": "5"
             },
             {
               "signal": "TIM17_CH1",
-              "af": "AF"
+              "af": "2"
             }
           ]
         },
@@ -922,26 +922,91 @@
     {
       "instance": "ADC",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40012400",
+      "bus": "APB2",
+      "irq": [
+        "ADC1_IRQn",
+        "ADC1_COMP_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "ADC",
+          "stream": "DMA1 Channel1",
+          "channel": 1,
+          "direction": "p2m",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "CRC",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "AHB1"
     },
     {
       "instance": "I2C1",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40005400",
+      "bus": "APB1",
+      "irq": [
+        "I2C1_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "I2C1_TX:I2C1_Remap0",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "I2C1_RX:I2C1_Remap0",
+          "stream": "DMA1 Channel3",
+          "channel": 3,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "I2C1_TX:I2C1_Remap1",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "I2C1_RX:I2C1_Remap1",
+          "stream": "DMA1 Channel7",
+          "channel": 7,
+          "direction": "p2m",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "I2C2",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40005800",
+      "bus": "APB1",
+      "irq": [
+        "I2C2_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "I2C2_TX",
+          "stream": "DMA1 Channel4",
+          "channel": 4,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "I2C2_RX",
+          "stream": "DMA1 Channel5",
+          "channel": 5,
+          "direction": "p2m",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "IRTIM",
@@ -958,26 +1023,85 @@
     {
       "instance": "RCC",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40021000",
+      "bus": "AHB1",
+      "irq": [
+        "RCC_IRQn",
+        "RCC_CRS_IRQn"
+      ]
     },
     {
       "instance": "RTC",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "RTC_IRQn"
+      ]
     },
     {
       "instance": "SPI1",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40013000",
+      "bus": "APB2",
+      "irq": [
+        "SPI1_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "SPI1_RX",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "SPI1_TX",
+          "stream": "DMA1 Channel3",
+          "channel": 3,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "SPI2",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40003800",
+      "bus": "APB1",
+      "irq": [
+        "SPI2_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "SPI2_RX:SPI2_Remap0",
+          "stream": "DMA1 Channel4",
+          "channel": 4,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "SPI2_TX:SPI2_Remap0",
+          "stream": "DMA1 Channel5",
+          "channel": 5,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "SPI2_RX:SPI2_Remap1",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "SPI2_TX:SPI2_Remap1",
+          "stream": "DMA1 Channel7",
+          "channel": 7,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "SYS",
@@ -988,104 +1112,310 @@
     {
       "instance": "TIM1",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40012C00",
+      "bus": "APB2",
+      "irq": [
+        "TIM1_BRK_UP_TRG_COM_IRQn",
+        "TIM1_CC_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "TIM1_CH1:Conflict:TIM1_UP",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "TIM1_CH2:Conflict:TIM1_UP",
+          "stream": "DMA1 Channel3",
+          "channel": 3,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "TIM1_UP:Conflict:TIM1_CH1,TIM1_CH2",
+          "stream": "DMA1 Channel5",
+          "channel": 5,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "TIM1_CH1/CH2/CH3",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "TIM3",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40000400",
+      "bus": "APB1",
+      "irq": [
+        "TIM3_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "TIM3_CH3",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "TIM3_CH1/TRIG",
+          "stream": "DMA1 Channel4",
+          "channel": 4,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "TIM6",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40001000",
+      "bus": "APB1",
+      "irq": [
+        "TIM6_IRQn",
+        "TIM6_DAC_IRQn"
+      ]
     },
     {
       "instance": "TIM7",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40001400",
+      "bus": "APB1",
+      "irq": [
+        "TIM7_IRQn"
+      ]
     },
     {
       "instance": "TIM14",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40002000",
+      "bus": "APB1",
+      "irq": [
+        "TIM14_IRQn"
+      ]
     },
     {
       "instance": "TIM15",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40014000",
+      "bus": "APB2",
+      "irq": [
+        "TIM15_IRQn"
+      ]
     },
     {
       "instance": "TIM16",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40014400",
+      "bus": "APB2",
+      "irq": [
+        "TIM16_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "TIM16_CH1/UP",
+          "stream": "DMA1 Channel4",
+          "channel": 4,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "TIM17",
       "ip": "spl-f0",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40014800",
+      "bus": "APB2",
+      "irq": [
+        "TIM17_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "TIM17_CH1/UP",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "USART1",
       "ip": "uart-f1",
-      "base": "0x0",
-      "bus": "APB2"
+      "base": "0x40013800",
+      "bus": "APB2",
+      "irq": [
+        "USART1_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "USART1_TX",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "USART1_RX",
+          "stream": "DMA1 Channel3",
+          "channel": 3,
+          "direction": "p2m",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "USART2",
       "ip": "uart-f1",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40004400",
+      "bus": "APB1",
+      "irq": [
+        "USART2_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "USART2_TX:USART2_Remap0",
+          "stream": "DMA1 Channel4",
+          "channel": 4,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "USART2_RX:USART2_Remap0",
+          "stream": "DMA1 Channel5",
+          "channel": 5,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "USART2_RX:USART2_Remap1",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "USART2_TX:USART2_Remap1",
+          "stream": "DMA1 Channel7",
+          "channel": 7,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "USART3",
       "ip": "uart-f1",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40004800",
+      "bus": "APB1",
+      "irq": [
+        "USART3_4_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "USART3_TX:USART3_Remap1",
+          "stream": "DMA1 Channel2",
+          "channel": 2,
+          "direction": "m2p",
+          "priority": "low"
+        },
+        {
+          "request": "USART3_RX:USART3_Remap1",
+          "stream": "DMA1 Channel3",
+          "channel": 3,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "USART3_RX:USART3_Remap0",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "USART3_TX:USART3_Remap0",
+          "stream": "DMA1 Channel7",
+          "channel": 7,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "USART4",
       "ip": "uart-f1",
-      "base": "0x0",
-      "bus": "APB1"
+      "base": "0x40004C00",
+      "bus": "APB1",
+      "irq": [
+        "USART3_4_IRQn"
+      ],
+      "dma": [
+        {
+          "request": "USART4_RX",
+          "stream": "DMA1 Channel6",
+          "channel": 6,
+          "direction": "p2m",
+          "priority": "low"
+        },
+        {
+          "request": "USART4_TX",
+          "stream": "DMA1 Channel7",
+          "channel": 7,
+          "direction": "m2p",
+          "priority": "low"
+        }
+      ]
     },
     {
       "instance": "USB",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "USB_IRQn"
+      ]
     },
     {
       "instance": "WWDG",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "APB1",
+      "irq": [
+        "WWDG_IRQn"
+      ]
     },
     {
       "instance": "GPIO",
       "ip": "gpio-f4",
-      "base": "0x0",
-      "bus": "AHB1"
+      "base": "0x48000000",
+      "bus": "AHB2"
     },
     {
       "instance": "DMA",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "AHB1",
+      "irq": [
+        "DMA1_Channel1_IRQn",
+        "DMA1_Channel2_3_IRQn",
+        "DMA1_Channel4_5_IRQn",
+        "DMA1_Channel4_5_6_7_IRQn"
+      ]
     },
     {
       "instance": "NVIC",
       "ip": "spl-f0",
       "base": "0x0",
-      "bus": "APB1"
+      "bus": "AHB1"
     }
   ],
   "clock": "clock/f0.json",

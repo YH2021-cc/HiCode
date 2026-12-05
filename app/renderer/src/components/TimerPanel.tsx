@@ -165,6 +165,7 @@ export default function TimerPanel({
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
   const f1Family = Boolean(family?.startsWith('STM32F1'));
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const f100 = f1Family && Boolean(chip?.startsWith('STM32F100'));
   const f1Xl = f1Family && !f100 && Number(flashKB) > 512 && !/^STM32F10[57]/.test(chip ?? '');
   const advanced = id === 'TIM1' || id === 'TIM8';
@@ -444,7 +445,7 @@ export default function TimerPanel({
             <Dropdown
               value={String(params.clockSource)}
               options={
-                kind === 'basic'
+                kind === 'basic' || isF0
                   ? [{ value: 'internal', label: 'Internal Clock' }]
                   : [
                       { value: 'internal', label: 'Internal Clock' },
@@ -579,7 +580,7 @@ export default function TimerPanel({
             </div>
           </details>
 
-          {(kind as string) !== 'basic' && (
+          {!isF0 && (kind as string) !== 'basic' && (
           <details className="timer-section">
             <summary className="timer-section-head"><span>Trigger &amp; Sync</span><span className="timer-section-summary">触发、主从与外部时钟</span></summary>
             <div className="timer-section-body">
@@ -705,7 +706,7 @@ export default function TimerPanel({
           </details>
           )}
 
-          {(kind as string) === 'advanced' && (
+          {!isF0 && (kind as string) === 'advanced' && (
           <details className="timer-section">
             <summary className="timer-section-head"><span>Advanced</span><span className="timer-section-summary">Break / Dead Time / OSSR / OSSI</span></summary>
             <div className="timer-section-body">
@@ -989,7 +990,7 @@ export default function TimerPanel({
                     />
                   </div>
                   {params[`ch${channel}Mode`] !== 'input' && (
-                    <div className="watchdog-row">
+                    <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                       <span className="uart-label">Output Compare Preload</span>
                       <div className="uart-control">
                         <input
@@ -1005,7 +1006,7 @@ export default function TimerPanel({
                   )}
                   {params[`ch${channel}Mode`] !== 'input' && (
                     <>
-                      <div className="watchdog-row">
+                      <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                         <span className="uart-label">Fast Mode</span>
                         <div className="uart-control">
                           <input
@@ -1018,7 +1019,7 @@ export default function TimerPanel({
                           />
                         </div>
                       </div>
-                      {kind === 'advanced' && (
+                      {!isF0 && kind === 'advanced' && (
                         <div className="watchdog-row">
                           <span className="uart-label">CH Idle State</span>
                           <Dropdown
@@ -1032,7 +1033,7 @@ export default function TimerPanel({
                           />
                         </div>
                       )}
-                      {kind === 'advanced' && channel <= 3 && (
+                      {!isF0 && kind === 'advanced' && channel <= 3 && (
                         <>
                           <div className="watchdog-row">
                             <span className="uart-label">Complementary Output CH{channel}N</span>

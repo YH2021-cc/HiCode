@@ -97,11 +97,13 @@ export default function I2cPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isF1 = Boolean(family?.startsWith('STM32F1'));
+  const isF0 = Boolean(family?.startsWith('STM32F0'));
   const modeValue = String(params.mode ?? 'i2c') === 'smbus-device'
     ? 'smbus-two-wire'
     : String(params.mode ?? 'i2c') === 'smbus-host'
       ? 'smbus-alert'
       : String(params.mode ?? 'i2c');
+  const displayedMode = isF0 ? (modeValue === 'disable' ? 'disable' : 'i2c') : modeValue;
   const fixedDmaWidth = isF1;
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
@@ -242,13 +244,20 @@ export default function I2cPanel({
           <div className="watchdog-row">
             <span className="uart-label" title="选择 I2C 或 SMBus 工作模式；Disable 会关闭并删除该外设配置">I2C Mode</span>
             <Dropdown
-              value={modeValue}
-              options={[
-                { value: 'disable', label: 'Disable' },
-                { value: 'i2c', label: 'I2C' },
-                { value: 'smbus-alert', label: 'SMBus-Alert-mode' },
-                { value: 'smbus-two-wire', label: 'SMBus-two-wire-Interface' },
-              ]}
+              value={displayedMode}
+              options={
+                isF0
+                  ? [
+                      { value: 'disable', label: 'Disable' },
+                      { value: 'i2c', label: 'I2C' },
+                    ]
+                  : [
+                      { value: 'disable', label: 'Disable' },
+                      { value: 'i2c', label: 'I2C' },
+                      { value: 'smbus-alert', label: 'SMBus-Alert-mode' },
+                      { value: 'smbus-two-wire', label: 'SMBus-two-wire-Interface' },
+                    ]
+              }
               disabled={busy || !enabled}
               onChange={(value) => {
                 if (value === 'disable') {
@@ -260,7 +269,7 @@ export default function I2cPanel({
             />
           </div>
 
-          {modeValue === 'i2c' ? (
+          {displayedMode === 'i2c' ? (
             <>
               <div className="adc-group-title">Master Features</div>
               <div className="watchdog-row">
@@ -314,6 +323,7 @@ export default function I2cPanel({
                 </div>
               )}
 
+              <div className={isF0 ? 'f0-hidden' : ''}>
               <div className="adc-group-title">Slave Features</div>
               <div className="watchdog-row">
                 <span className="uart-label" title="Slave 模式关闭时钟延展。NOSTRETCH=1 时从机不会拉低 SCL 等待数据">Clock No Stretch Mode</span>
@@ -370,7 +380,7 @@ export default function I2cPanel({
                   />
                 </div>
               </div>
-              {params.dualAddress && (
+              {Boolean(params.dualAddress) && (
                 <div className="watchdog-row">
                   <span className="uart-label" title="Secondary slave address，写入 I2C_OAR2">Secondary slave address</span>
                   <div className="uart-control">
@@ -435,9 +445,10 @@ export default function I2cPanel({
                   </div>
                 </div>
               )}
+              </div>
             </>
           ) : (
-            <>
+            <div className={isF0 ? 'f0-hidden' : ''}>
               <div className="adc-group-title">SMBus Slave Features</div>
               <div className="watchdog-row">
                 <span className="uart-label" title="SMBus 设备主地址，写入 I2C_OAR1；SMBALERT 与 PEC 将自动生成">Primary slave address</span>
@@ -451,7 +462,7 @@ export default function I2cPanel({
                   />
                 </div>
               </div>
-            </>
+            </div>
           )}
         </>
       )}
