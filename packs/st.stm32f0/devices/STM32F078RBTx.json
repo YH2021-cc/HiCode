@@ -1528,7 +1528,7 @@
     {
       "instance": "HDMI_CEC",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40007800",
       "bus": "APB1",
       "irq": [
         "CEC_CAN_IRQn"
@@ -2047,7 +2047,7 @@
     {
       "instance": "USB",
       "ip": "spl-f0",
-      "base": "0x0",
+      "base": "0x40005C00",
       "bus": "APB1",
       "irq": [
         "USB_IRQn"

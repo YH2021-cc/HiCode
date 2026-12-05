@@ -1303,6 +1303,46 @@ ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConvers
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+    } else if (instance === 'HDMI_CEC' || instance === 'CEC') {
+      const cecPins = r.pins.filter((pin) => pin.signal === 'CEC');
+      const gpio = gpioLines(cecPins, 'GPIO_Mode_AF');
+      const p = cfg.params ?? {};
+      const sft =
+        p.signalFreeTime === '1T' ? 'CEC_SignalFreeTime_1T'
+          : p.signalFreeTime === '2T' ? 'CEC_SignalFreeTime_2T'
+            : p.signalFreeTime === '3T' ? 'CEC_SignalFreeTime_3T'
+              : p.signalFreeTime === '4T' ? 'CEC_SignalFreeTime_4T'
+                : p.signalFreeTime === '5T' ? 'CEC_SignalFreeTime_5T'
+                  : p.signalFreeTime === '6T' ? 'CEC_SignalFreeTime_6T'
+                    : p.signalFreeTime === '7T' ? 'CEC_SignalFreeTime_7T'
+                      : 'CEC_SignalFreeTime_Standard';
+      const source = `#include "stm32f0xx.h"
+#include "stm32f0xx_cec.h"
+#include "mg_cec.h"
+
+void MG_HDMI_CEC_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    CEC_InitTypeDef CEC_InitStructure;
+${gpio.clocks}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CEC, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+    CEC_StructInit(&CEC_InitStructure);
+    CEC_InitStructure.CEC_SignalFreeTime = ${sft};
+    CEC_InitStructure.CEC_RxTolerance = ${p.tolerance === 'extended' ? 'CEC_RxTolerance_Extended' : 'CEC_RxTolerance_Standard'};
+    CEC_InitStructure.CEC_StopReception = ${p.stopReception ? 'CEC_StopReception_On' : 'CEC_StopReception_Off'};
+    CEC_InitStructure.CEC_BitRisingError = ${p.bitRisingError ? 'CEC_BitRisingError_On' : 'CEC_BitRisingError_Off'};
+    CEC_InitStructure.CEC_LongBitPeriodError = ${p.longBitPeriodError ? 'CEC_LongBitPeriodError_On' : 'CEC_LongBitPeriodError_Off'};
+    CEC_InitStructure.CEC_BRDNoGen = ${p.brdNoGen ? 'CEC_BRDNoGen_On' : 'CEC_BRDNoGen_Off'};
+    CEC_InitStructure.CEC_SFTOption = ${p.sftOption ? 'CEC_SFTOption_On' : 'CEC_SFTOption_Off'};
+    CEC_Init(&CEC_InitStructure);
+    CEC_OwnAddressConfig(${Math.max(0, Math.min(14, Number(p.ownAddress ?? 0)))}U);
+    CEC_ListenModeCmd(${p.listen ? 'ENABLE' : 'DISABLE'});
+${p.interrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}    CEC_Cmd(ENABLE);
+}
+`;
+      add('mg_cec', source, 'mg_cec.h', 'MG_HDMI_CEC_Init');
     } else if (/^COMP\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const outPins = pins.filter((pin) => pin.signal?.endsWith('_OUT'));

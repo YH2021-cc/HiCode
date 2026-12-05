@@ -1,4 +1,4 @@
-﻿import { execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -215,6 +215,7 @@ async function main(): Promise<void> {
     TIM14: '0x40002000', SPI2: '0x40003800', USART2: '0x40004400', USART3: '0x40004800',
     USART4: '0x40004C00', I2C1: '0x40005400', I2C2: '0x40005800', CAN: '0x40006400',
     DAC: '0x40007400', DAC1: '0x40007400', ADC: '0x40012400', ADC1: '0x40012400',
+    HDMI_CEC: '0x40007800', CEC: '0x40007800', USB: '0x40005C00',
     TIM1: '0x40012C00', SPI1: '0x40013000', USART1: '0x40013800', TIM15: '0x40014000',
     TIM16: '0x40014400', TIM17: '0x40014800', DMA1: '0x40020000', RCC: '0x40021000',
     GPIO: '0x48000000', GPIOA: '0x48000000', GPIOB: '0x48000400', GPIOC: '0x48000800',
@@ -225,7 +226,7 @@ async function main(): Promise<void> {
     ADC: 'APB2', ADC1: 'APB2',
     TIM2: 'APB1', TIM3: 'APB1', TIM6: 'APB1', TIM7: 'APB1', TIM14: 'APB1', SPI2: 'APB1',
     USART2: 'APB1', USART3: 'APB1', USART4: 'APB1', I2C1: 'APB1', I2C2: 'APB1', CAN: 'APB1',
-    DAC: 'APB1', DAC1: 'APB1', USB: 'APB1', RTC: 'APB1', IWDG: 'APB1', WWDG: 'APB1', CRC: 'AHB1',
+    DAC: 'APB1', DAC1: 'APB1', HDMI_CEC: 'APB1', CEC: 'APB1', USB: 'APB1', RTC: 'APB1', IWDG: 'APB1', WWDG: 'APB1', CRC: 'AHB1',
     DMA: 'AHB1', RCC: 'AHB1', GPIO: 'AHB2', NVIC: 'AHB1',
   };
 

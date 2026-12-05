@@ -20,6 +20,7 @@ const cases = [
   { name: 'I2S2', mode: 'Enabled', signals: ['I2S2_WS', 'I2S2_CK', 'I2S2_SD'], file: 'Core/Src/mg_i2s_I2S2.c' },
   { name: 'COMP1', mode: 'Enabled', signals: ['COMP1_OUT', 'COMP1_INP'], file: 'Core/Src/mg_comp_COMP1.c' },
   { name: 'COMP2', mode: 'Enabled', signals: ['COMP2_OUT', 'COMP2_INP'], file: 'Core/Src/mg_comp_COMP2.c' },
+  { name: 'HDMI_CEC', mode: 'Enabled', signals: ['CEC'], file: 'Core/Src/mg_cec.c' },
 ];
 
 describe('STM32F0 全型号外设矩阵', () => {

@@ -218,6 +218,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     } as any;
   }
 
+  if (have('HDMI_CEC') && addPins(['CEC'])) {
+    peripherals.HDMI_CEC = {
+      mode: 'Enabled',
+      params: { ownAddress: 0, listen: false, signalFreeTime: 'standard', tolerance: 'standard', interrupt: true },
+    } as any;
+  }
+
   if (have('COMP1') && addPins(['COMP1_OUT', 'COMP1_INP'])) {
     peripherals.COMP1 = {
       mode: 'Enabled',
