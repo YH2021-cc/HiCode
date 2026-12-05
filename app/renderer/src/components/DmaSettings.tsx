@@ -1,5 +1,6 @@
 import type { DmaRow } from '../../../shared/types';
 import { DMA_DEFAULTS, DMA_PRIORITIES } from '../../../shared/dma';
+import { F0_DMA_REMAP } from '../../../shared/dma-f0-remap.generated';
 import Dropdown from './Dropdown';
 
 interface Props {
@@ -33,7 +34,12 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
   const useFifo = row.useFifo ?? DMA_DEFAULTS.useFifo;
   const burstOptions = bursts ?? BURSTS;
   const isF1 = family?.startsWith('STM32F1') === true;
-  const legacyDma = isF1 || family?.startsWith('STM32F0') === true;
+  const isF0 = family?.startsWith('STM32F0') === true;
+  const legacyDma = isF1 || isF0;
+  const remapOptions = isF0 ? F0_DMA_REMAP[String(row.channel ?? 1)] ?? [] : [];
+  const defaultRemap = remapOptions.find((option) => option.value.endsWith(`_${row.request}`))?.value
+    ?? remapOptions[0]?.value
+    ?? '';
   return (
     <div className="dma-settings">
       <div className="dma-settings-title">DMA Request Settings</div>
@@ -52,6 +58,19 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
             }
           />
           <span />
+        </div>
+      )}
+      {isF0 && remapOptions.length > 0 && (
+        <div className="dma-settings-row">
+          <span>Remap</span>
+          <div className="dma-span2">
+            <Dropdown
+              value={row.remap ?? defaultRemap}
+              options={remapOptions}
+              disabled={busy}
+              onChange={(remap) => onChange({ remap })}
+            />
+          </div>
         </div>
       )}
       {showPriority && <div className="dma-settings-row">

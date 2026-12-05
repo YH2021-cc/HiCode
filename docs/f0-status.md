@@ -22,7 +22,7 @@
 | DAC/DAC1 | 输出、缓冲、触发、噪声/三角波、幅度、underrun、DMA |
 | CAN | 位时序、工作模式、TTCM/ABOM/AWUM/NART/RFLM/TXFP、滤波器 |
 | I2S | 主从收发、Philips/MSB/LSB/PCM、数据格式、MCLK、音频频率 |
-| DMA | DMA1 通道、外设地址、方向、宽度、增量、循环/普通、优先级、TC/HT/TE |
+| DMA | DMA1 通道、外设地址、方向、宽度、增量、循环/普通、优先级、TC/HT/TE、通道 remap |
 | NVIC | F0 共享向量、2 位抢占优先级、外设 IRQ |
 | RTC | 时钟源、异步/同步预分频、时间日期、Alarm A、WakeUp、中断 |
 | IWDG/WWDG | 预分频、重装载、窗口、EWI |

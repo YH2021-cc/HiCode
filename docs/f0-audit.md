@@ -111,4 +111,4 @@ CMake: { total: 111, built: 111, failed: 0 }
 - 电气/时序验证仍需要真机示波器/逻辑分析仪；当前证据是数据、代码和编译级验证。
 - USB HID 只验证到编译，未做 USB 枚举/主机通信真机测试。
 - TSC 触摸灵敏度、电荷转移时序需要按实际 PCB 触摸电极调参。
-- F0 DMA remap 尚未开放 UI。
+- F0 DMA remap 已开放每个通道的 SPL remap 选项并生成 `DMA_RemapConfig`。

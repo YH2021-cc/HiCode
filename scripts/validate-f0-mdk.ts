@@ -138,7 +138,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         crcPolynomial: 7,
       },
       nvic: { enabled: true, preempt: 0, sub: 0 },
-      dma: [{ request: `${spi}_TX`, stream: 'DMA1 Channel3', direction: 'm2p', priority: 'low', mode: 'normal', periphInc: false, memInc: true, periphDataWidth: 'byte', memDataWidth: 'byte' }],
+      dma: [{ request: `${spi}_TX`, stream: 'DMA1 Channel3', direction: 'm2p', priority: 'low', mode: 'normal', periphInc: false, memInc: true, periphDataWidth: 'byte', memDataWidth: 'byte', ...(spi === 'SPI1' ? { remap: 'DMA1_CH3_SPI1_TX' } : {}) }],
     } as any;
   }
 

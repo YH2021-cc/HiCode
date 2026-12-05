@@ -90,6 +90,7 @@ export interface DmaRow {
   request: string;
   stream: string;
   channel?: number;
+  remap?: string;
   direction: string;
   priority: string;
   mode?: string;

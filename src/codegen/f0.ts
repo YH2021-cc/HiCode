@@ -1564,7 +1564,7 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, 
       const it = [
         row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : '',
       ].filter(Boolean).join(' | ');
-      return `    DMA_DeInit(DMA1_Channel${channel});
+      return `${row.remap ? `    DMA_RemapConfig(DMA1, ${row.remap});\n` : ''}    DMA_DeInit(DMA1_Channel${channel});
     DMA_StructInit(&DMA_InitStructure);
     DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
     DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER_${index};
