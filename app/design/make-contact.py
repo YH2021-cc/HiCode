@@ -45,7 +45,7 @@ for key, t in themes.items():
     draw.rounded_rectangle([mx, my, mx + size, my + size], radius=28, fill=t["accent"])
     f_mark = font(62, True)
     draw.text((mx + 31, my + 12), "M", font=f_mark, fill=t["bg"])
-    draw.text((mx + 18, my + 108), "MGCode", font=font(30, True), fill=t["text"])
+    draw.text((mx + 18, my + 108), "HiCode", font=font(30, True), fill=t["text"])
     draw.text((mx + 18, my + 146), "MCU CONFIG STUDIO", font=font(12, True), fill=t["muted"])
 
     draw.text((x0 + 64, y0 + 242), f"THEME {key.upper()}", font=font(14, True), fill=t["accent"])
