@@ -5,7 +5,7 @@
   "displayName": "LwIP",
   "version": "0.1.0",
   "coreApi": "^0.1.0",
-  "vendor": "MGCode",
+  "vendor": "HiCode",
   "description": "LwIP 协议栈中间件（示例包）",
   "size": "2.4 MB",
   "contributes": {
