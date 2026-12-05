@@ -310,6 +310,47 @@ function dmaPriority(value: unknown): string {
   return key === 'veryhigh' ? 'DMA_Priority_VeryHigh' : key === 'high' ? 'DMA_Priority_High' : key === 'medium' ? 'DMA_Priority_Medium' : 'DMA_Priority_Low';
 }
 
+function f0DmaSource(r: ResolvedProject, instance: string, source: string): string {
+  const rows = (r.file.peripherals?.[instance]?.dma ?? []) as unknown as Array<Record<string, unknown>>;
+  if (rows.length === 0) return source;
+  const buffers = rows.map((row, index) =>
+    `static uint8_t MG_${instance}_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`,
+  ).join('\n');
+  const inits = rows.map((row, index) => {
+    const request = String(row.request ?? '');
+    const channel = Number(/DMA1[ _]Channel(\d+)/.exec(String(row.stream ?? ''))?.[1] ?? 1);
+    const it = [row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : ''].filter(Boolean).join(' | ');
+    const inferredRemap = `DMA1_CH${channel}_${request}`;
+    const remap = String(row.remap ?? inferredRemap);
+    return `${remap && !remap.endsWith('_DEFAULT') ? `    DMA_RemapConfig(DMA1, ${remap});\n` : ''}    DMA_DeInit(DMA1_Channel${channel});
+    DMA_StructInit(&DMA_InitStructure);
+    DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_${instance}_DMA_BUFFER_${index};
+    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
+    DMA_InitStructure.DMA_BufferSize = ${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}U;
+    DMA_InitStructure.DMA_PeripheralInc = ${row.periphInc ? 'DMA_PeripheralInc_Enable' : 'DMA_PeripheralInc_Disable'};
+    DMA_InitStructure.DMA_MemoryInc = ${row.memInc === false ? 'DMA_MemoryInc_Disable' : 'DMA_MemoryInc_Enable'};
+    DMA_InitStructure.DMA_PeripheralDataSize = ${dmaWidth(row.periphDataWidth)};
+    DMA_InitStructure.DMA_MemoryDataSize = ${dmaMemoryWidth(row.memDataWidth)};
+    DMA_InitStructure.DMA_Mode = ${String(row.mode ?? 'normal') === 'circular' ? 'DMA_Mode_Circular' : 'DMA_Mode_Normal'};
+    DMA_InitStructure.DMA_Priority = ${dmaPriority(row.priority)};
+    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
+    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);${it ? `\n    DMA_ITConfig(DMA1_Channel${channel}, ${it}, ENABLE);` : ''}
+    DMA_Cmd(DMA1_Channel${channel}, ENABLE);`;
+  }).join('\n');
+  let result = source;
+  if (!result.includes('stm32f0xx_dma.h')) {
+    result = result.replace('#include "stm32f0xx.h"', '#include "stm32f0xx.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_syscfg.h"');
+  }
+  result = result.replace(/(void MG_[A-Za-z0-9_]+_Init\(void\)\n\{)/, `${buffers}\n$1`);
+  return result.replace(/\n}\s*$/, `
+    DMA_InitTypeDef DMA_InitStructure;
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+${inits}
+}
+`);
+}
+
 function dacTrigger(value: unknown): string {
   const key = String(value ?? 'none').toLowerCase();
   const map: Record<string, string> = {
@@ -561,7 +602,7 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   ].filter(Boolean).join(' | ');
   const irqSources = (u.irqs ?? []).filter((entry) => entry.enabled && String(entry.source ?? '').startsWith('USART_IT_')).map((entry) => String(entry.source));
   const itMask = [...new Set(irqSources)].join(' | ');
-  return `#include "stm32f0xx.h"
+  const source = `#include "stm32f0xx.h"
 #include "mg_uart.h"
 
 void MG_${u.instance}_Init(void)
@@ -584,6 +625,7 @@ ${modeLines.join('\n')}
 ${itMask ? `    USART_ITConfig(${u.instance}, ${itMask}, ENABLE);\n` : ''}${dmaMask ? `    USART_DMACmd(${u.instance}, ${dmaMask}, ENABLE);\n` : ''}    USART_Cmd(${u.instance}, ENABLE);
 }
 `;
+  return f0DmaSource(r, u.instance, source);
 }
 
 function renderUart(r: ResolvedProject): string {
@@ -1008,7 +1050,7 @@ ${gpio.lines}
     I2S_Cmd(${spi}, ENABLE);
 }
 `;
-      add(`mg_i2s_${instance}`, source, `mg_i2s_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_i2s_${instance}`, f0DmaSource(r, instance, source), `mg_i2s_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^CAN\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1063,7 +1105,7 @@ ${gpio.lines}
 ${filterCode}
 }
 `;
-      add(`mg_can_${instance}`, source, `mg_can_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_can_${instance}`, f0DmaSource(r, instance, source), `mg_can_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^SPI\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const spi = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1120,7 +1162,7 @@ ${spi.lines}
 ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}${dmaCode}    SPI_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_spi_${instance}`, source, `mg_spi_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_spi_${instance}`, f0DmaSource(r, instance, source), `mg_spi_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1175,7 +1217,7 @@ ${gpio.lines}
 ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_i2c_${instance}`, source, `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_i2c_${instance}`, f0DmaSource(r, instance, source), `mg_i2c_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^TIM\d+$/.test(instance)) {
       const p = cfg.params ?? {};
       const pins = pinsOf(r, instance);
@@ -1288,7 +1330,7 @@ ${breakCode}
 ${dmaCode}    TIM_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`mg_tim_${instance}`, source, `mg_tim_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_tim_${instance}`, f0DmaSource(r, instance, source), `mg_tim_${instance}.h`, `MG_${instance}_Init`);
     } else if (/^ADC\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const p = cfg.params ?? {};
@@ -1344,7 +1386,7 @@ ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? `    ADC_DMACmd(${adc}, ENABLE)
 ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConversion(${adc});` : ''}
 }
 `;
-      add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_adc_${instance}`, f0DmaSource(r, instance, source), `mg_adc_${instance}.h`, `MG_${instance}_Init`);
     } else if (instance === 'USB') {
       const source = `#include "stm32f0xx.h"
 #include "usbd_core.h"
@@ -1519,7 +1561,7 @@ ${gpioOut.lines}${gpioIn.lines}
     COMP_Cmd(${selection}, ENABLE);
 }
 `;
-      add(`mg_comp_${instance}`, source, `mg_comp_${instance}.h`, `MG_${instance}_Init`);
+      add(`mg_comp_${instance}`, f0DmaSource(r, instance, source), `mg_comp_${instance}.h`, `MG_${instance}_Init`);
     } else if (instance === 'DAC' || instance === 'DAC1') {
       const p = cfg.params ?? {};
       const dacPins = pinsOf(r, instance);
@@ -1559,55 +1601,8 @@ ${out1}${out2}
 ${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, ENABLE);\n' : ''}${p.out1Underrun ? '    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);\n' : ''}${has2 && p.out2Underrun ? '    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);\n' : ''}
 }
 `;
-      add('mg_dac', source, 'mg_dac.h', 'MG_DAC_Init');
+      add('mg_dac', f0DmaSource(r, instance, source), 'mg_dac.h', 'MG_DAC_Init');
     }
-  }
-  const dmaRows = Object.values(r.file.peripherals ?? {}).flatMap((cfg) => Array.isArray(cfg.dma) ? cfg.dma : []).filter(Boolean) as unknown as Array<Record<string, unknown>>;
-  if (dmaRows.length > 0) {
-    const buffers = dmaRows.map((row, index) => `static uint8_t MG_DMA_BUFFER_${index}[${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}];`).join('\n');
-    const inits = dmaRows.map((row, index) => {
-      const request = String(row.request ?? '');
-      const channel = Number(/DMA1[ _]Channel(\d+)/.exec(String(row.stream ?? ''))?.[1] ?? 1);
-      const it = [
-        row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : '',
-      ].filter(Boolean).join(' | ');
-      const inferredRemap = `DMA1_CH${channel}_${request}`;
-      const remap = String(row.remap ?? inferredRemap);
-      return `${remap && !remap.endsWith('_DEFAULT') ? `    DMA_RemapConfig(DMA1, ${remap});\n` : ''}    DMA_DeInit(DMA1_Channel${channel});
-    DMA_StructInit(&DMA_InitStructure);
-    DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
-    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)MG_DMA_BUFFER_${index};
-    DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
-    DMA_InitStructure.DMA_BufferSize = ${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}U;
-    DMA_InitStructure.DMA_PeripheralInc = ${row.periphInc ? 'DMA_PeripheralInc_Enable' : 'DMA_PeripheralInc_Disable'};
-    DMA_InitStructure.DMA_MemoryInc = ${row.memInc === false ? 'DMA_MemoryInc_Disable' : 'DMA_MemoryInc_Enable'};
-    DMA_InitStructure.DMA_PeripheralDataSize = ${dmaWidth(row.periphDataWidth)};
-    DMA_InitStructure.DMA_MemoryDataSize = ${dmaMemoryWidth(row.memDataWidth)};
-    DMA_InitStructure.DMA_Mode = ${String(row.mode ?? 'normal') === 'circular' ? 'DMA_Mode_Circular' : 'DMA_Mode_Normal'};
-    DMA_InitStructure.DMA_Priority = ${dmaPriority(row.priority)};
-    DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
-    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);${it ? `\n    DMA_ITConfig(DMA1_Channel${channel}, ${it}, ENABLE);` : ''}
-    DMA_Cmd(DMA1_Channel${channel}, ENABLE);`;
-    }).join('\n');
-    const source = `#include "stm32f0xx.h"
-#include "stm32f0xx_dma.h"
-#include "stm32f0xx_exti.h"
-#include "stm32f0xx_syscfg.h"
-#include "stm32f0xx_pwr.h"
-#include "stm32f0xx_rtc.h"
-#include "stm32f0xx_iwdg.h"
-#include "stm32f0xx_wwdg.h"
-#include "stm32f0xx_crc.h"
-#include "mg_dma.h"
-${buffers}
-void MG_DMA_Init(void)
-{
-    DMA_InitTypeDef DMA_InitStructure;
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
-${inits}
-}
-`;
-    add('mg_dma', source, 'mg_dma.h', 'MG_DMA_Init');
   }
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
   if (extiPins.length > 0) {
