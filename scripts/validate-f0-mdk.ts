@@ -277,6 +277,9 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     clocks: {
       sources: { HSE: { enabled: true, freq: 8_000_000 } },
       targets: { SYSCLK: Math.min(48_000_000, device.core.maxClockHz) },
+      ...(process.env.F0_CLOCK_SOURCE
+        ? { overrides: { source: process.env.F0_CLOCK_SOURCE as 'HSE' | 'HSI' | 'HSI48' } }
+        : {}),
     },
     pins,
     peripherals,
