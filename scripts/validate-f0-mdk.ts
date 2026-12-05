@@ -191,7 +191,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   }
 
   const can = have('CAN') ? 'CAN' : have('CAN1') ? 'CAN1' : null;
-  if (can && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_RX')) && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_TX')) && addPins(['CAN_RX', 'CAN_TX'])) {
+  if (!process.env.F0_USB && can && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_RX')) && device.packages[0].pins.some((pin: any) => pin.mux?.some((mux: any) => mux.signal === 'CAN_TX')) && addPins(['CAN_RX', 'CAN_TX'])) {
     peripherals[can] = {
       mode: 'Enabled',
       params: {
@@ -215,6 +215,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       mode: 'Enabled',
       params: { i2sMode: 'half-tx-master', standard: 'philips', dataFormat: '16-16', mclk: false, audioFreq: 8000, cpol: 'low' },
       nvic: { enabled: true, preempt: 0, sub: 0 },
+    } as any;
+  }
+
+  if (have('USB') && addPins(['USB_DM', 'USB_DP'])) {
+    peripherals.USB = {
+      mode: 'Enabled',
+      params: { usbClass: 'hid', vid: '0x0483', pid: '0x5710', manufacturer: 'MGCode', product: 'MGCode HID', maxPower: 100 },
     } as any;
   }
 

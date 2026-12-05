@@ -18,6 +18,7 @@
 | COMP | 反相输入、输出路由、极性、迟滞、速度/功耗模式 |
 | HDMI-CEC | 本机地址、监听模式、SFT/容差/错误生成选项、收发中断 |
 | TSC | 触摸通道/组、电荷转移时序、扩频、脉冲发生器、最大计数、采集中断 |
+| USB | USB FS Device HID（ST USB-FS-Device Library，非 HAL） |
 | DAC/DAC1 | 输出、缓冲、触发、噪声/三角波、幅度、underrun、DMA |
 | CAN | 位时序、工作模式、TTCM/ABOM/AWUM/NART/RFLM/TXFP、滤波器 |
 | I2S | 主从收发、Philips/MSB/LSB/PCM、数据格式、MCLK、音频频率 |
@@ -32,7 +33,7 @@
 
 ## 明确未支持
 
-- **USB Device**：F0 标准外设库包不含 USB 设备库，需要额外接入 ST USB FS Device Library。
+- **USB 类**：当前只生成 HID；CDC/MSC/DFU 等类尚未接入面板。
 - **TOUCHSENSING 别名**：部分器件包用 `TOUCHSENSING` 表示 TSC，目前统一按 `TSC` 实例处理。
 
 ## 验证

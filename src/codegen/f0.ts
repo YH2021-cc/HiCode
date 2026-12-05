@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
+import { repoRoot } from '../core/paths.js';
 import type { GeneratedFile } from './generate.js';
 import { GenerateError } from './generate.js';
 import type { VendorFile } from './sdk.js';
@@ -781,7 +782,7 @@ ${r.uarts.map((u) => `void MG_${u.instance}_Init(void);`).join('\n')}
 `;
 }
 
-function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean, freertos = false): string {
+function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean, freertos = false, usb = false): string {
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
   const startup = f0StartupFile(r.device.id);
   return `cmake_minimum_required(VERSION 3.22)
@@ -797,12 +798,22 @@ ${freertos ? `file(GLOB FREERTOS_SOURCES CONFIGURE_DEPENDS
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/GCC/ARM_CM0/*.c"
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/MemMang/heap_4.c"
 )` : ''}
+${usb ? `set(USB_SOURCES
+    Drivers/STM32_USB_Device_Driver/src/usb_core.c
+    Drivers/STM32_USB_Device_Driver/src/usb_dcd.c
+    Drivers/STM32_USB_Device_Driver/src/usb_dcd_int.c
+    Drivers/STM32_USB_Device_Library/Core/src/usbd_core.c
+    Drivers/STM32_USB_Device_Library/Core/src/usbd_req.c
+    Drivers/STM32_USB_Device_Library/Core/src/usbd_ioreq.c
+    Drivers/STM32_USB_Device_Library/Class/hid/src/usbd_hid_core.c
+)` : ''}
 add_executable(\${PROJECT_NAME}
     \${CORE_SOURCES}
     \${CMSIS}/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c
     ${startup}
     \${SPL_SOURCES}
     ${freertos ? '${FREERTOS_SOURCES}' : ''}
+    ${usb ? '${USB_SOURCES}' : ''}
 )
 target_include_directories(\${PROJECT_NAME} PRIVATE
     Core/Inc
@@ -810,6 +821,7 @@ target_include_directories(\${PROJECT_NAME} PRIVATE
     \${CMSIS}/Device/ST/STM32F0xx/Include
     \${SPL}/inc
     ${freertos ? 'Middlewares/FreeRTOS/include Middlewares/FreeRTOS/portable/GCC/ARM_CM0' : ''}
+    ${usb ? 'Drivers/STM32_USB_Device_Driver/inc Drivers/STM32_USB_Device_Library/Core/inc Drivers/STM32_USB_Device_Library/Class/hid/inc' : ''}
 )
 target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER ${f0DeviceMacro(r.device.id)} HSE_VALUE=${r.clock.inputHz}UL)
 target_compile_options(\${PROJECT_NAME} PRIVATE -mcpu=cortex-m0 -mthumb -Wall -Wextra -O0 -g3 -ffunction-sections -fdata-sections)
@@ -862,7 +874,7 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 `;
 }
 
-function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSources: string[] = [], freertos = false): string {
+function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSources: string[] = [], freertos = false, usb = false): string {
   const base = join(r.templatesRoot, 'project/mdk.base.uvprojx');
   if (!existsSync(base)) throw new GenerateError('F0 MDK 模板不存在');
   let xml = readFileSync(base, 'utf8');
@@ -894,12 +906,26 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
         '..\\Middlewares\\FreeRTOS\\portable\\MemMang\\heap_4.c',
       ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
     : '';
-  const includeDir = freertos
-    ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}`
+  const includeDir = `${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}`;
+  const usbGroup = usb
+    ? `<Group><GroupName>USB</GroupName><Files>${[
+        '..\\Drivers\\STM32_USB_Device_Driver\\src\\usb_core.c',
+        '..\\Drivers\\STM32_USB_Device_Driver\\src\\usb_dcd.c',
+        '..\\Drivers\\STM32_USB_Device_Driver\\src\\usb_dcd_int.c',
+        '..\\Drivers\\STM32_USB_Device_Library\\Core\\src\\usbd_core.c',
+        '..\\Drivers\\STM32_USB_Device_Library\\Core\\src\\usbd_req.c',
+        '..\\Drivers\\STM32_USB_Device_Library\\Core\\src\\usbd_ioreq.c',
+        '..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\src\\usbd_hid_core.c',
+        '..\\Core\\Src\\usb_bsp.c',
+        '..\\Core\\Src\\usbd_desc.c',
+        '..\\Core\\Src\\usbd_usr.c',
+        '..\\Core\\Src\\usbd_pwr.c',
+      ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
     : '';
   const groups = `<Groups>
         <Group><GroupName>Core</GroupName><Files>${files.map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>
         ${middlewareGroup}
+        ${usbGroup}
       </Groups>`;
   xml = xml.replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
     .replace(/<PackID>[\s\S]*?<\/PackID>/, '<PackID>Keil.STM32F0xx_DFP.1.0.1</PackID>')
@@ -1303,6 +1329,27 @@ ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConvers
 }
 `;
       add(`mg_adc_${instance}`, source, `mg_adc_${instance}.h`, `MG_${instance}_Init`);
+    } else if (instance === 'USB') {
+      const source = `#include "stm32f0xx.h"
+#include "usbd_core.h"
+#include "usbd_desc.h"
+#include "usbd_usr.h"
+#include "usbd_hid_core.h"
+#include "mg_usb.h"
+
+USB_CORE_HANDLE USB_Device_dev;
+
+void MG_USB_Init(void)
+{
+    USBD_Init(&USB_Device_dev, &USR_desc, &USBD_HID_cb, &USR_cb);
+}
+
+uint8_t MG_USB_SendReport(uint8_t *report, uint16_t length)
+{
+    return USBD_HID_SendReport(&USB_Device_dev, report, length);
+}
+`;
+      add('mg_usb', source, 'mg_usb.h', 'MG_USB_Init');
     } else if (instance === 'TSC') {
       const tscPins = pinsOf(r, instance);
       const gpio = gpioLines(tscPins, 'GPIO_Mode_AF');
@@ -1722,13 +1769,16 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[], freertos = false): string {
-  const handlers = irqs.map((entry) => `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
+function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false): string {
+  const handlers = irqs.map((entry) => {
+    const body = usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
+    return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
-}
-`).join('\n');
+${body}}
+`;
+  }).join('\n');
   return `#include "stm32f0xx.h"
-
+${usb ? '#include "usb_dcd_int.h"\n' : ''}
 void NMI_Handler(void) {}
 void HardFault_Handler(void) { while (1) {} }
 ${freertos ? '' : `void SVC_Handler(void) {}
@@ -1742,6 +1792,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
   const freertos = Boolean(r.file.middleware?.freertos?.enabled);
+  const usb = Boolean(r.file.peripherals?.USB?.mode);
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
   const calls = [
@@ -1778,13 +1829,13 @@ ${pinDefines}
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/mg_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos) },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
     { path: 'Core/Inc/mg_nvic.h', ownership: 'generated', content: '#ifndef MG_NVIC_H\n#define MG_NVIC_H\nvoid MG_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/mg_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : [])], freertos) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/mg_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/mg_freertos.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
-    { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos) },
+    { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos, usb) },
   ];
   if (gpio.length > 0) {
     files.push(
@@ -1816,7 +1867,7 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
   const startupDir = r.file.toolchain.id === 'mdk' ? 'arm' : 'TrueSTUDIO';
   const startupFile = f0StartupFile(r.device.id);
   const startupFrom = join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/${startupFile}`);
-  return [
+  const files: VendorFile[] = [
     { path: startupFile, from: startupFrom, content: patchF0Startup(readFileSync(startupFrom, 'utf8'), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
     { path: 'Drivers/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c', from: join(sdk, 'Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c') },
     ...['Include/stm32f0xx.h', 'Include/system_stm32f0xx.h'].map((name) => ({ path: `Drivers/CMSIS/Device/ST/STM32F0xx/${name}`, from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/${name}`) })),
@@ -1824,6 +1875,39 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
     ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/inc')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/inc/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/inc', name) })),
     ...readdirSync(join(sdk, 'Libraries/CMSIS/Include')).map((name) => ({ path: `Drivers/CMSIS/Include/${name}`, from: join(sdk, 'Libraries/CMSIS/Include', name) })),
   ];
+  if (r.file.peripherals?.USB?.mode) {
+    const usbPkg = join(repoRoot, 'packages/st.usb-fs.f0');
+    const libDirs: Array<[string, string]> = [
+      ['Libraries/STM32_USB_Device_Driver/inc', 'Drivers/STM32_USB_Device_Driver/inc'],
+      ['Libraries/STM32_USB_Device_Driver/src', 'Drivers/STM32_USB_Device_Driver/src'],
+      ['Libraries/STM32_USB_Device_Library/Core/inc', 'Drivers/STM32_USB_Device_Library/Core/inc'],
+      ['Libraries/STM32_USB_Device_Library/Core/src', 'Drivers/STM32_USB_Device_Library/Core/src'],
+      ['Libraries/STM32_USB_Device_Library/Class/hid/inc', 'Drivers/STM32_USB_Device_Library/Class/hid/inc'],
+      ['Libraries/STM32_USB_Device_Library/Class/hid/src', 'Drivers/STM32_USB_Device_Library/Class/hid/src'],
+    ];
+    for (const [fromDir, toDir] of libDirs) {
+      for (const name of readdirSync(join(usbPkg, fromDir))) {
+        files.push({ path: `${toDir}/${name}`, from: join(usbPkg, fromDir, name) });
+      }
+    }
+    const templateHeaders = ['usb_conf.h', 'usbd_conf.h', 'usbd_desc.h'];
+    for (const name of templateHeaders) {
+      files.push({ path: `Core/Inc/${name}`, from: join(usbPkg, 'templates/hid', name) });
+    }
+    const usb = r.file.peripherals.USB.params ?? {};
+    const vid = String(usb.vid ?? '0x0483').replace(/^0x/i, '');
+    const pid = String(usb.pid ?? '0x5710').replace(/^0x/i, '');
+    for (const name of ['usbd_desc.c', 'usbd_usr.c', 'usbd_pwr.c', 'usb_bsp.c']) {
+      let content = readFileSync(join(usbPkg, 'templates/hid', name), 'utf8');
+      if (name === 'usbd_desc.c') {
+        content = content
+          .replace(/#define USBD_VID\s+0x[0-9A-Fa-f]+/, `#define USBD_VID                     0x${vid.toUpperCase()}`)
+          .replace(/#define USBD_PID\s+0x[0-9A-Fa-f]+/, `#define USBD_PID                     0x${pid.toUpperCase()}`);
+      }
+      files.push({ path: `Core/Src/${name}`, from: join(usbPkg, 'templates/hid', name), content });
+    }
+  }
+  return files;
 }
 
 registerCodegenBackend({ id: 'st-spl-f0', render: renderF0, vendorFiles: f0VendorFiles });
