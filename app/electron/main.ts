@@ -95,7 +95,7 @@ async function listPackDirs(base: string): Promise<string[]> {
   }
 }
 
-const recentProjectsFile = path.join(workspaceRoot, '.recent-projects.json');
+const recentProjectsFile = path.join(workspaceRoot, '.generated-projects.json');
 
 async function readRecentPaths(): Promise<string[]> {
   try {
