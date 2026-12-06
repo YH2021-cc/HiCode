@@ -276,7 +276,7 @@ export interface ProjectFile {
   middleware?: {
     rtos?: 'none' | 'freertos' | 'cmsis-rtos-v2';
     freertos?: {
-      enabled?: boolean; cmsisV2?: boolean; version?: string; heapSize?: number; tickRate?: number; maxPriorities?: number; cmsisStackSize?: number;
+      enabled?: boolean; cmsisV2?: boolean; version?: string; tickSource?: string; heapSize?: number; tickRate?: number; maxPriorities?: number; cmsisStackSize?: number;
       useTimers?: boolean; useMutexes?: boolean; useRecursiveMutexes?: boolean; useCountingSemaphores?: boolean; useTraceFacility?: boolean;
       checkStackOverflow?: boolean; useIdleHook?: boolean; useTickHook?: boolean; useMallocFailedHook?: boolean;
       maxTaskNameLen?: number; minimalStackSize?: number; queueRegistrySize?: number;

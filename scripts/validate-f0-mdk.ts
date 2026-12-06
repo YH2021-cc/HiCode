@@ -295,6 +295,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
             rtos: 'cmsis-rtos-v2',
             freertos: {
               enabled: true,
+              tickSource: process.env.F0_FREERTOS_TICK ?? 'systick',
               cmsisV2: true,
               tasks: [{ 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask' }],
               queues: [{ 'Queue Name': 'queue0', 'Queue Size': '8', 'Item Size': 'uint8_t' }],

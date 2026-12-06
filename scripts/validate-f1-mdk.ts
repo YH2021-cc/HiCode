@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { loadPack } from '../src/core/pack.js';
@@ -320,6 +320,19 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
         ? { CRC: { mode: 'Enabled', params: {} } }
         : {}),
     },
+    ...(process.env.F1_FREERTOS === '1'
+      ? {
+          middleware: {
+            rtos: 'cmsis-rtos-v2',
+            freertos: {
+              enabled: true,
+              cmsisV2: true,
+              tickSource: process.env.F1_FREERTOS_TICK ?? 'systick',
+              tickRate: 1000,
+            },
+          },
+        }
+      : {}),
     codegen: { outputDir: 'out', generateProject: true, structure: process.env.STRUCTURE === 'current' ? 'current' : 'legacy' },
   };
   let cleanupTestDma: (() => Promise<void>) | null = null;
@@ -335,6 +348,13 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
       vendor,
     });
     cleanupTestDma = await injectTestDmaBuffers(outDir);
+    if (process.env.F1_FREERTOS === '1') {
+      await cp(
+        path.join(root, 'packages/middleware/freertos-202406-05-cmsis-v2'),
+        path.join(outDir, 'Middlewares/FreeRTOS'),
+        { recursive: true },
+      );
+    }
     const logPath = path.join(dir, 'uv4.log');
     const code = await new Promise<number>((resolve) => {
       execFile(

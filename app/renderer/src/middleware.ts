@@ -10,15 +10,6 @@ export interface MiddlewareEntry {
 
 export const MIDDLEWARE_CATALOG: MiddlewareEntry[] = [
   {
-    id: 'freertos-202604-01-cmsis-v2',
-    category: 'FreeRTOS',
-    name: 'FreeRTOS LTS + CMSIS-RTOS v2',
-    version: '202604.01 LTS',
-    url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel/archive/refs/tags/V11.3.1.zip',
-    description: '使用 CMSIS-RTOS v2 封装层，API 与 STM32Cube 中间件一致。',
-    cmsis: true,
-  },
-  {
     id: 'freertos-202406-05-cmsis-v2',
     category: 'FreeRTOS',
     name: 'FreeRTOS LTS + CMSIS-RTOS v2',
@@ -33,15 +24,6 @@ export const MIDDLEWARE_CATALOG: MiddlewareEntry[] = [
     name: 'FreeRTOS LTS + CMSIS-RTOS v2',
     version: '202210.01 LTS',
     url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel/archive/refs/tags/V10.5.1.zip',
-    description: '使用 CMSIS-RTOS v2 封装层，API 与 STM32Cube 中间件一致。',
-    cmsis: true,
-  },
-  {
-    id: 'freertos-202012-05-cmsis-v2',
-    category: 'FreeRTOS',
-    name: 'FreeRTOS LTS + CMSIS-RTOS v2',
-    version: '202012.05 LTS',
-    url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel/archive/refs/tags/V10.4.3.zip',
     description: '使用 CMSIS-RTOS v2 封装层，API 与 STM32Cube 中间件一致。',
     cmsis: true,
   },

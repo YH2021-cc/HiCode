@@ -353,6 +353,7 @@ export interface FreeRtosConfig {
   enabled: boolean;
   cmsisV2: boolean;
   version: string;
+  tickSource?: string;
   heapSize: number;
   tickRate: number;
   maxPriorities: number;

@@ -7,12 +7,15 @@ import HelpTip from './HelpTip';
 interface Props {
   config: FreeRtosConfig;
   family?: string;
+  timers?: string[];
+  onSysTickDisable?: () => void;
   onChange: (patch: Partial<FreeRtosConfig>) => void;
 }
 
 const TIPS: Record<string, string> = {
   'STATUS': 'FreeRTOS 总开关。关闭后不会生成 FreeRTOS 初始化配置。',
   'FREERTOS VERSION': '从本机 packages/middleware 中已安装的 FreeRTOS LTS 版本里选择。',
+  'SYSTEM TIME BASE': 'FreeRTOS 系统节拍来源。选择 SysTick 时会自动关闭 SysTick 配置；选择 TIMx 时使用该定时器产生系统节拍。',
   'HEAP SCHEME': 'FreeRTOS 内存管理方案：heap_1 最简单，heap_4 支持合并空闲块，heap_5 支持多块不连续内存。',
   'CMSIS-RTOS': '选择 CMSIS-RTOS v2 时使用 osThreadNew/osDelay 等封装 API；关闭时使用 FreeRTOS 原生 API。',
   'FreeRTOS API': '当前使用的 API 风格，由 CMSIS-RTOS 开关决定。',
@@ -274,7 +277,7 @@ function NumberField({ value, min, max, label, unit, onCommit, onError }: Number
   );
 }
 
-export default function FreeRtosPanel({ config, family = '', onChange }: Props) {
+export default function FreeRtosPanel({ config, family = '', timers = [], onSysTickDisable, onChange }: Props) {
   const [top, setTop] = useState<TopTab | null>(null);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -300,6 +303,16 @@ export default function FreeRtosPanel({ config, family = '', onChange }: Props) 
   }, []);
   const installedVersions = [...new Set(MIDDLEWARE_CATALOG.filter((item) => item.category === 'FreeRTOS' && installed[item.id]).map((item) => item.version))];
   const versions = installedVersions.length > 0 ? installedVersions : [config.version];
+  const tickSource = config.tickSource ?? 'systick';
+  useEffect(() => {
+    if (config.enabled && tickSource === 'systick') onSysTickDisable?.();
+    // The callback intentionally only runs when the FreeRTOS time-base changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.enabled, tickSource]);
+  const tickOptions = [
+    { value: 'systick', label: 'SysTick', description: '使用 Cortex-M 内核 SysTick' },
+    ...timers.map((timer) => ({ value: timer, label: timer, description: `使用 ${timer} 产生 FreeRTOS 节拍` })),
+  ];
   const supportsMpu = !/STM32F0|STM32L0/i.test(family);
   const supportsFpu = /STM32F4|STM32F7|STM32L4|STM32G4/i.test(family);
 
@@ -637,12 +650,23 @@ export default function FreeRtosPanel({ config, family = '', onChange }: Props) 
             <div className="frtos2-top">
               <div className="frtos2-summary">
                 <span className="frtos2-label"><HelpTip label="STATUS" tip={TIPS.STATUS!} /></span>
-                <label className="frtos2-switch"><input type="checkbox" checked={config.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} /><span />{config.enabled ? 'Enabled' : 'Disabled'}</label>
+                <label className="frtos2-switch"><input type="checkbox" checked={config.enabled} onChange={(e) => { const enabled = e.target.checked; onChange({ enabled }); if (enabled && tickSource === 'systick') onSysTickDisable?.(); }} /><span />{config.enabled ? 'Enabled' : 'Disabled'}</label>
                 <small>FreeRTOS {config.cmsisV2 ? '+ CMSIS-RTOS v2' : 'native'}</small>
               </div>
               <div className="frtos2-summary">
                 <span className="frtos2-label"><HelpTip label="FREERTOS VERSION" tip={TIPS['FREERTOS VERSION']!} /></span>
                 <Dropdown value={config.version} options={versions.map((value) => ({ value, label: value, description: '已安装的 FreeRTOS LTS 版本' }))} onChange={(value) => onChange({ version: value })} />
+              </div>
+              <div className="frtos2-summary">
+                <span className="frtos2-label"><HelpTip label="SYSTEM TIME BASE" tip={TIPS['SYSTEM TIME BASE']!} /></span>
+                <Dropdown
+                  value={tickSource}
+                  options={tickOptions}
+                  onChange={(value) => {
+                    onChange({ tickSource: value });
+                    if (value === 'systick' && config.enabled) onSysTickDisable?.();
+                  }}
+                />
               </div>
               <div className="frtos2-summary">
                 <span className="frtos2-label"><HelpTip label="HEAP SCHEME" tip={TIPS['HEAP SCHEME']!} /></span>

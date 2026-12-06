@@ -1280,6 +1280,8 @@ function SystemPanel({
         <FreeRtosPanel
           config={state.project.middlewareConfig.freertos}
           family={state.project.family}
+          timers={state.peripherals.filter((peripheral) => /^TIM\d+$/.test(peripheral.instance)).map((peripheral) => peripheral.instance)}
+          onSysTickDisable={() => void onSys({ systick: { ...state.sys.systick, enabled: false, delay: false, interrupt: false } })}
           onChange={(patch) => void onMiddleware({ freertos: { ...state.project.middlewareConfig.freertos, ...patch } })}
         />
       );

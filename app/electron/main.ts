@@ -1092,7 +1092,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         freertos: {
           enabled: project.middleware?.freertos?.enabled ?? ((project.middleware?.rtos ?? 'none') !== 'none'),
           cmsisV2: true,
-          version: project.middleware?.freertos?.version ?? '202604.01 LTS',
+          version: project.middleware?.freertos?.version ?? '202406.05 LTS',
+          tickSource: project.middleware?.freertos?.tickSource ?? 'systick',
           heapSize: project.middleware?.freertos?.heapSize ?? 15360,
           tickRate: project.middleware?.freertos?.tickRate ?? 1000,
           maxPriorities: project.middleware?.freertos?.maxPriorities ?? 7,
@@ -3194,7 +3195,7 @@ app.whenReady().then(async () => {
       const mw = project.middleware ?? {};
       const fr = mw.freertos;
       const lv = mw.lvgl;
-      const frVersion = (fr?.version ?? '202604.01 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
+      const frVersion = (fr?.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
       const frId = `freertos-${frVersion}-${fr?.cmsisV2 ? 'cmsis-v2' : 'standard'}`;
       const frCopied = await copyMiddleware(Boolean(fr?.enabled), frId, 'FreeRTOS');
       const lvCopied = await copyMiddleware(Boolean(lv?.enabled), `lvgl-${lv?.version ?? 'v8.4.0'}`.replace('lvgl-v', 'lvgl-'), 'LVGL');
