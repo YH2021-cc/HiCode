@@ -132,41 +132,6 @@ async function recentProjects(): Promise<RecentProject[]> {
   return out;
 }
 
-async function scanProjects(dir: string): Promise<RecentProject[]> {
-  const out: RecentProject[] = [];
-  try {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const sub = path.join(dir, entry.name);
-      let files: string[] = [];
-      try {
-        files = await readdir(sub);
-      } catch {
-        continue;
-      }
-      for (const file of files) {
-        if (!file.endsWith('.mgproj')) continue;
-        const full = path.join(sub, file);
-        try {
-          const json = JSON.parse(await readFile(full, 'utf8')) as ProjectFile;
-          const info = await stat(full);
-          out.push({
-            name: json.name,
-            path: full,
-            deviceId: json.device?.id ?? '',
-            modified: info.mtime.toISOString(),
-          });
-        } catch {
-          // 跳过损坏的工程文件
-        }
-      }
-    }
-  } catch {
-    // 目录不存在时忽略
-  }
-  return out;
-}
-
 const UPDATE_REPO = 'YH2021-cc/MGCode';
 
 function versionParts(value: string): number[] {
@@ -526,7 +491,6 @@ async function saveProject(): Promise<void> {
   const target = path.join(outputDir, `${projectName}.mgproj`);
   await mkdir(outputDir, { recursive: true });
   await writeFile(target, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
-  await rememberRecent(target);
   if (target !== projectPath) {
     const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
     ctx = { project, projectPath: target };
@@ -547,7 +511,6 @@ async function openRecent(projectFile: string): Promise<GuiState> {
     await rm(projectFile, { force: true }).catch(() => undefined);
   }
   ctx = { project, projectPath: file };
-  await rememberRecent(file);
   lastGeneratedFiles = [];
   return getState();
 }
@@ -3236,6 +3199,7 @@ app.whenReady().then(async () => {
       const lvCopied = await copyMiddleware(Boolean(lv?.enabled), `lvgl-${lv?.version ?? 'v8.4.0'}`.replace('lvgl-v', 'lvgl-'), 'LVGL');
 
       progress(100, '生成完成');
+      await rememberRecent(requireContext().projectPath);
       return {
         ok: true,
         outDir,
