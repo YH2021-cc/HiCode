@@ -1,10 +1,19 @@
+import { useState } from 'react';
+import type { CSSProperties, WheelEvent } from 'react';
 import type { GuiState } from '../../../shared/types';
 
 const mhz = (hz: number | null | undefined) =>
   hz ? `${(hz / 1_000_000).toFixed(hz % 1_000_000 === 0 ? 0 : 2)} MHz` : '—';
 
 export default function ClockTreeView({ state }: { state: GuiState }) {
+  const [zoom, setZoom] = useState(1);
   const clock = state.clock;
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const factor = event.deltaY < 0 ? 1.1 : 0.9;
+    setZoom((current) => Math.min(2.5, Math.max(0.45, Number((current * factor).toFixed(2)))));
+  };
   const source = String(state.clockOverrides.source ?? clock.source ?? 'HSE');
   const isF1 = state.project.family.startsWith('STM32F1');
   const isF0 = state.project.family.startsWith('STM32F0');
@@ -15,7 +24,13 @@ export default function ClockTreeView({ state }: { state: GuiState }) {
   const pllLocked = clock.sysclk > 0;
 
   return (
-    <div className="clock-tree-canvas">
+    <div
+      className="clock-tree-canvas"
+      style={{ zoom: 0.78 * zoom } as CSSProperties}
+      onWheel={handleWheel}
+      onDoubleClick={() => setZoom(1)}
+      title={`滚轮缩放时钟树 · ${Math.round(zoom * 100)}%`}
+    >
       <div className="clock-tree-grid" />
       <svg className="clock-tree-wires" viewBox="0 0 1240 520" width="1240" height="520" aria-hidden="true">
         <path d="M166 97 H205 V164 H240" />

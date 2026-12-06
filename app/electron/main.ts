@@ -95,6 +95,43 @@ async function listPackDirs(base: string): Promise<string[]> {
   }
 }
 
+const recentProjectsFile = path.join(workspaceRoot, '.recent-projects.json');
+
+async function readRecentPaths(): Promise<string[]> {
+  try {
+    const parsed = JSON.parse(await readFile(recentProjectsFile, 'utf8')) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberRecent(projectFile: string): Promise<void> {
+  const resolved = path.resolve(projectFile);
+  const paths = [resolved, ...(await readRecentPaths()).filter((item) => path.resolve(item) !== resolved)].slice(0, 24);
+  await mkdir(workspaceRoot, { recursive: true });
+  await writeFile(recentProjectsFile, `${JSON.stringify(paths, null, 2)}\n`, 'utf8');
+}
+
+async function recentProjects(): Promise<RecentProject[]> {
+  const out: RecentProject[] = [];
+  for (const file of await readRecentPaths()) {
+    try {
+      const project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
+      const info = await stat(file);
+      out.push({
+        name: project.name,
+        path: file,
+        deviceId: project.device?.id ?? '',
+        modified: info.mtime.toISOString(),
+      });
+    } catch {
+      // Ignore projects that were moved or deleted.
+    }
+  }
+  return out;
+}
+
 async function scanProjects(dir: string): Promise<RecentProject[]> {
   const out: RecentProject[] = [];
   try {
@@ -331,10 +368,7 @@ async function appInfo(): Promise<AppInfo> {
     }
   }
 
-  const recents = [
-    ...(await scanProjects(path.join(root, 'examples'))),
-    ...(await scanProjects(workspaceRoot)),
-  ]
+  const recents = (await recentProjects())
     .sort((a, b) => b.modified.localeCompare(a.modified))
     .slice(0, 8);
 
@@ -492,6 +526,7 @@ async function saveProject(): Promise<void> {
   const target = path.join(outputDir, `${projectName}.mgproj`);
   await mkdir(outputDir, { recursive: true });
   await writeFile(target, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+  await rememberRecent(target);
   if (target !== projectPath) {
     const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
     ctx = { project, projectPath: target };
@@ -512,6 +547,7 @@ async function openRecent(projectFile: string): Promise<GuiState> {
     await rm(projectFile, { force: true }).catch(() => undefined);
   }
   ctx = { project, projectPath: file };
+  await rememberRecent(file);
   lastGeneratedFiles = [];
   return getState();
 }
