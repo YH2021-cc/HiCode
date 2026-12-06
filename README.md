@@ -103,21 +103,6 @@ npx tsc --noEmit
 
 ---
 
-## 固件包与中间件
-
-本仓库**不包含**以下内容，需要用户自行准备：
-
-- `packages/`：STM32F0/F1/F4 标准外设库固件包；`st.usb-fs.f0` 为 ST USB FS Device 库（寄存器级，非 HAL）
-- `middleware/`：FreeRTOS、CMSIS-RTOS 等下载内容
-- 厂商手册、CHM/PDF 文档
-- `node_modules/`、构建产物、生成工程、工作区
-
-`packs/` 目录只包含 HiCode 使用的芯片描述、引脚复用、时钟模型和代码模板，不包含 ST 固件库源码。
-
-生成工程时，固件包内容会被复制到项目的 `Drivers/` 下，因此生成工程是自包含的。
-
----
-
 ## 生成结构
 
 CMake 工程示例：
@@ -164,7 +149,6 @@ packs-registry/     本地包注册表
 schemas/            JSON Schema
 examples/           示例工程
 tests/              Vitest 测试
-docs/               设计与使用文档
 scripts/            构建、验证、导入与截图脚本
 ```
 
@@ -181,31 +165,6 @@ scripts/            构建、验证、导入与截图脚本
 - 主进程与 CLI 共用同一套解析、求解、生成代码
 
 ---
-
-## 其他品牌接入
-
-第一阶段已提供 CMSIS-Pack 器件导入：
-
-```bash
-npm run hicode -- import-cmsis-pack \
-  --pdsc path/to/Vendor.pdsc \
-  --svd path/to/Vendor.svd \
-  --pinmux path/to/Vendor.pinmux.json \
-  --pack-id vendor.family \
-  --name "Vendor Family" \
-  --out packs/vendor.family
-```
-
-自动生成器件包、器件目录和基础元数据；更多厂商后端按阶段补齐，详见 [厂商适配路线](docs/vendor-adaptation.md)。
-
-## 相关文档
-
-- [STM32F0 支持状态](docs/f0-status.md)
-- [STM32F0 全量一致性审计](docs/f0-audit.md)
-- [厂商适配路线](docs/vendor-adaptation.md)
-- [设计说明书](docs/HiCode-多品牌MCU标准库图形化配置软件-设计说明书.md)
-- [实施路线图](docs/HiCode-实施路线图.md)
-- [烧录说明](docs/flashing.md)
 
 ## 许可证
 
