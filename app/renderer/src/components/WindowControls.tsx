@@ -48,7 +48,7 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
   return (
     <div className="window-controls">
       <div className="update-control" ref={updateRef}>
-        <button className="wc" title="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
+        <button className="wc" data-tip="检查更新" aria-label="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M16 10a6 6 0 1 1-1.8-4.3" />
             <path d="M16 3.8v4.4h-4.4" />
@@ -76,14 +76,14 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
           </div>
         )}
       </div>
-      {showPackages && <button className="wc" title="包管理器" onClick={onPackages}>
+      {showPackages && <button className="wc" data-tip="包管理器" aria-label="包管理器" onClick={onPackages}>
         <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M3 6.2 10 2l7 4.2v7.6L10 18l-7-4.2z" />
           <path d="m3 6.2 7 4.2 7-4.2M10 10.4V18" />
         </svg>
       </button>}
       <div className="theme-menu" ref={menuRef}>
-        <button className="wc theme-menu-trigger" title="切换主题" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <button className="wc theme-menu-trigger" data-tip="切换主题" aria-label="切换主题" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="10" cy="10" r="7" />
             <path d="M10 3a3 3 0 0 0 0 6 2 2 0 0 1 0 4 3 3 0 0 0 0 4" />
@@ -113,17 +113,17 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
         )}
       </div>
       <span className="wc-sep" />
-      <button className="wc" title="最小化" onClick={() => window.mgcode.windowControl('minimize')}>
+      <button className="wc" data-tip="最小化" aria-label="最小化" onClick={() => window.mgcode.windowControl('minimize')}>
         <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">
           <path d="M5 12h14" />
         </svg>
       </button>
-      <button className="wc" title="最大化 / 还原" onClick={() => window.mgcode.windowControl('maximize')}>
+      <button className="wc" data-tip="最大化 / 还原" aria-label="最大化 / 还原" onClick={() => window.mgcode.windowControl('maximize')}>
         <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2">
           <rect x="5" y="5" width="14" height="14" rx="1" />
         </svg>
       </button>
-      <button className="wc close" title="关闭" onClick={() => window.mgcode.windowControl('close')}>
+      <button className="wc close" data-tip="关闭" aria-label="关闭" onClick={() => window.mgcode.windowControl('close')}>
         <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
