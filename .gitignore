@@ -31,3 +31,6 @@ app/design/clock-return.txt
 
 # Downloaded firmware pack archives
 packs-registry/downloads/
+
+# Local portable release builds
+release/

@@ -47,14 +47,6 @@
           "size": "ST 官方"
         },
         {
-          "id": "st.spl.l1",
-          "family": "L1",
-          "name": "STM32L1 Standard Peripheral Library",
-          "version": "1.4.0",
-          "url": "https://www.st.com.cn/zh/embedded-software/stsw-stm32077.html",
-          "size": "ST 官方"
-        },
-        {
           "id": "st.spl.l0",
           "family": "L0",
           "name": "STM32L0 Standard Peripheral Library",

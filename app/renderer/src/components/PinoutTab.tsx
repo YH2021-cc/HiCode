@@ -107,7 +107,7 @@ const GROUP_TIPS: Record<string, string> = {
   Timers: '定时器与实时时钟：PWM、输入捕获、编码器、RTC 等',
   Connectivity: '通信接口：串口、SPI、I2C、CAN、USB、SDIO、FSMC 等',
   Multimedia: '多媒体接口：I2S 音频等',
-  Middleware: '中间件：FreeRTOS、FatFS、LwIP、USB Device',
+  Middleware: '中间件：FreeRTOS、LVGL、FatFS、LwIP',
   Computing: '运算加速外设：CRC、RNG、CRYP、HASH',
 };
 
@@ -157,7 +157,7 @@ const TREE_TIPS: Record<string, string> = {
   LVGL: '嵌入式图形库：控件、动画、字体和显示驱动',
   FatFS: 'FAT 文件系统：在 SD 卡、Flash 等存储介质上读写 FAT 文件',
   LwIP: '轻量级 TCP/IP 协议栈：为以太网提供 IP、TCP、UDP、DHCP 等协议',
-  USB_Device: 'USB 设备协议栈：实现 CDC、HID、MSC 等 USB 设备类',
+
 };
 
 function treeTip(key: string): string {
@@ -280,8 +280,11 @@ const CATALOG: Record<string, string[]> = {
     'CAN2',
     'FSMC',
     'SDIO',
+    'USB',
+    'USB_OTG_FS',
+    'USB_OTG_HS',
   ],
-  Middleware: ['FreeRTOS', 'LVGL', 'FatFS', 'LwIP', 'USB_Device'],
+  Middleware: ['FreeRTOS', 'LVGL', 'FatFS', 'LwIP'],
   Computing: ['CRC'],
 };
 

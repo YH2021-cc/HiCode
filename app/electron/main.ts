@@ -393,7 +393,6 @@ const SPL_LAYOUT: Record<string, { driver: string; device: string }> = {
   F2: { driver: 'STM32F2xx_StdPeriph_Driver', device: 'STM32F2xx' },
   F3: { driver: 'STM32F30x_StdPeriph_Driver', device: 'STM32F30x' },
   F4: { driver: 'STM32F4xx_StdPeriph_Driver', device: 'STM32F4xx' },
-  L1: { driver: 'STM32L1xx_StdPeriph_Driver', device: 'STM32L1xx' },
 };
 
 async function savePackageDir(_dir: string) {
