@@ -1,6 +1,6 @@
 {
   "schema": "mgcode.pack-catalog/v1",
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-05",
   "brands": [
     {
       "id": "st",
@@ -10,28 +10,19 @@
           "id": "st.stm32f0",
           "name": "STM32F0 Device Pack",
           "version": "0.1.0",
-          "description": "STM32F0 标准外设库器件包，包含 111 个型号的 AF/IRQ/DMA 元数据",
+          "description": "STM32F0 标准外设库器件包，包含 111 个 F0 型号及 AF/IRQ/DMA 元数据",
           "devices": 111,
           "size": "330 KB",
           "url": "bundled://st.stm32f0-0.1.0.zip"
         },
         {
-          "id": "st.stm32f1",
-          "name": "STM32F1 Device Pack",
-          "version": "0.1.0",
-          "description": "STM32F1 标准外设库器件包，包含 125 个型号",
-          "devices": 125,
-          "size": "447 KB",
-          "url": "bundled://st.stm32f1-0.1.0.zip"
-        },
-        {
           "id": "st.stm32f4",
           "name": "STM32F4 Device Pack",
-          "version": "0.2.0",
-          "description": "STM32F4 标准外设库器件包，包含 104 个型号",
-          "devices": 104,
-          "size": "748 KB",
-          "url": "bundled://st.stm32f4-0.2.0.zip"
+          "version": "0.1.0",
+          "description": "STM32F4 标准外设库器件包，包含 STM32F407ZGT6 / STM32F407VGT6",
+          "devices": 2,
+          "size": "18 KB",
+          "url": "bundled://st.stm32f4-0.1.0.zip"
         }
       ]
     }

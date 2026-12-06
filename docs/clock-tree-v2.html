@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Clock Tree v2</title>
+<style>
+  html,body{margin:0;background:#eef2f8;font-family:"Segoe UI","PingFang SC",system-ui,sans-serif;}
+  .stage{width:1440px;height:840px;margin:20px auto;background:
+    radial-gradient(800px 500px at 10% 0%,#eef2ff,transparent 60%),
+    radial-gradient(700px 500px at 100% 100%,#e9fbf5,transparent 55%),#f6f8fc;
+    border-radius:18px;position:relative;overflow:hidden;}
+  svg{width:1440px;height:840px;display:block;}
+  .wires path{fill:none;stroke:#bcc9df;stroke-width:1.4;}
+  .card{fill:#fff;stroke:#e6ecf7;stroke-width:1;filter:url(#sh);}
+  .lbl{fill:#8a99b3;font-size:10px}
+  .val{fill:#1b2a50;font-size:12px;font-weight:600}
+  .sub{fill:#9aa8bd;font-size:8px}
+  .zone{fill:#a2afc4;font-size:9px;letter-spacing:.08em}
+  .mux{fill:#f3f6ff;stroke:#dbe4f5;stroke-width:1}
+  .mux-t{fill:#7f8fab;font-size:9px}
+  .out-l{fill:#8a99b3;font-size:9px}
+  .out-v{fill:#3f57c9;font-size:11px;font-weight:600}
+  select{border:1px solid #dfe6f5;border-radius:6px;background:#f8faff;color:#2b3a5c;font-size:10px;width:100%;height:100%;padding:1px 3px}
+  .hse{display:flex;align-items:center;gap:3px;width:100%;height:100%;padding:6px 8px;border:1px solid #7c89ff;border-radius:10px;background:#fff;box-shadow:0 8px 22px rgba(45,71,120,.14)}
+  .hse span{font-size:9px;color:#8a99b3}.hse input{width:38px;border:0;background:transparent;color:#1b2a50;font-weight:600;font-size:11px;outline:0}.hse small{font-size:8px;color:#9aa8bd}
+  .off{opacity:.4;filter:grayscale(1)}
+</style>
+</head>
+<body>
+<div class="stage"><svg id="tree" viewBox="0 0 1440 840">
+  <defs><filter id="sh" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#2d4778" flood-opacity=".12"/></filter></defs>
+  <g class="wires"></g>
+  <g class="zones"></g>
+  <g class="nodes"></g>
+</svg></div>
+<script>
+const svg = document.getElementById('tree');
+const wires = svg.querySelector('.wires');
+const nodes = svg.querySelector('.nodes');
+const zones = svg.querySelector('.zones');
+
+const W = [
+  // RTC
+  'M150 95 H210 V112',
+  'M150 95 H190 V58 H210',
+  'M210 130 H290',
+  // HSI
+  'M150 285 H190 V168 H430',
+  'M150 285 H210 V372',
+  // HSE
+  'M150 548 H190 V388 H210',
+  'M150 625 H210 V372',
+  // PLL/SYS
+  'M246 372 H290','M480 370 H540','M576 372 H610','M740 382 H790','M910 382 H960',
+  // buses
+  'M850 382 V488 H960','M850 382 V598 H960','M850 598 V690 H960',
+  // pad
+  'M910 382 H960',
+  // USB
+  'M480 410 H560 V462',
+  // I2S
+  'M190 168 H1200 V90','M190 168 H1210 V140',
+  // cortex
+  'M1130 372 H1180','M1130 372 H1180 V420',
+  // SDIO/FSMC
+  'M910 382 V720 H960','M910 382 V766 H960',
+  // MCO
+  'M246 748 H290',
+  'M576 372 H610','M740 382 H790','M910 372 H960','M850 382 V488 H960','M850 382 V598 H960','M850 598 V690 H960','M480 410 H560 V462','M190 168 H1200 V90','M190 168 H1210 V140','M1130 372 H1180','M1130 372 H1180 V420','M910 382 V720 H960','M910 382 V766 H960','M910 382 H960'
+];
+W.forEach(d=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);wires.appendChild(p)});
+
+function zone(x,y,t){const e=document.createElementNS('http://www.w3.org/2000/svg','text');e.setAttribute('x',x);e.setAttribute('y',y);e.setAttribute('class','zone');e.textContent=t;zones.appendChild(e)}
+zone(210,40,'RTC Clock Mux');zone(210,330,'PLL Source Mux');zone(540,330,'System Clock Mux');
+zone(790,330,'Bus Prescalers');zone(960,330,'Peripheral Clocks');zone(20,40,'Oscillators');
+
+function card(x,y,w,h,label,value,sub,off){
+  const g=document.createElementNS('http://www.w3.org/2000/svg','g'); if(off)g.setAttribute('class','off');
+  const r=document.createElementNS('http://www.w3.org/2000/svg','rect');r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',h);r.setAttribute('rx',9);r.setAttribute('class','card');g.appendChild(r);
+  const l=document.createElementNS('http://www.w3.org/2000/svg','text');l.setAttribute('x',x+10);l.setAttribute('y',y+16);l.setAttribute('class','lbl');l.textContent=label;g.appendChild(l);
+  if(value){const v=document.createElementNS('http://www.w3.org/2000/svg','text');v.setAttribute('x',x+10);v.setAttribute('y',y+32);v.setAttribute('class','val');v.setAttribute('id','v_'+label.replace(/\W/g,''));v.textContent=value;g.appendChild(v)}
+  if(sub){const s=document.createElementNS('http://www.w3.org/2000/svg','text');s.setAttribute('x',x+10);s.setAttribute('y',y+45);s.setAttribute('class','sub');s.textContent=sub;g.appendChild(s)}
+  nodes.appendChild(g);return g;
+}
+function fo(x,y,w,h,html){const f=document.createElementNS('http://www.w3.org/2000/svg','foreignObject');f.setAttribute('x',x);f.setAttribute('y',y);f.setAttribute('width',w);f.setAttribute('height',h);f.innerHTML=html;nodes.appendChild(f);return f}
+function mux(x,y,w=36,h=64,on=0){const g=document.createElementNS('http://www.w3.org/2000/svg','g');const p=document.createElementNS('http://www.w3.org/2000/svg','rect');p.setAttribute('x',x);p.setAttribute('y',y);p.setAttribute('width',w);p.setAttribute('height',h);p.setAttribute('rx',18);p.setAttribute('class','mux');g.appendChild(p);for(let i=0;i<3;i++){const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',x+w/2);c.setAttribute('cy',y+16+i*16);c.setAttribute('r',3.2);c.setAttribute('fill',i===on?'#6d7cff':'#fff');c.setAttribute('stroke','#c8d3e8');g.appendChild(c)}nodes.appendChild(g);return g}
+
+// left
+card(20,70,130,52,'LSE','32.768 kHz');
+card(20,255,130,52,'HSI RC','8 MHz','Internal');
+fo(20,520,130,40,'<div class="hse"><span>HSE</span><input id="hse" type="number" min="4" max="16" step="0.1" value="8"><small>MHz</small></div>');
+card(20,600,130,48,'HSE DIVIDER','/ 1');
+card(20,680,190,76,'HSE MODE',null,null);
+fo(20,700,170,26,'<select id="hseMode"><option>Crystal / Oscillator</option><option>Bypass</option></select>');
+fo(20,730,170,20,'<div style="display:flex;gap:14px;font-size:9px;color:#8a99b3"><label><input type="checkbox"> LSE</label><label><input type="checkbox"> CSS</label></div>');
+
+// RTC
+mux(210,80,36,64,0);
+fo(210,50,120,26,'<select id="rtcMux"><option>HSE / 128</option><option>LSE</option><option>LSI</option></select>');
+card(290,88,120,36,'To RTC','40.00 kHz');
+card(290,150,120,36,'To IWDG','40 kHz');
+card(430,150,130,36,'To FLITFCLK','8 MHz');
+
+// PLL
+mux(210,340,36,64,0);
+fo(120,340,84,26,'<select id="pllSrc"><option>HSE</option><option>HSI / 2</option></select>');
+card(290,330,190,80,'PLL',null,null);
+fo(300,348,70,24,'<select id="pllSrc2"><option>HSE</option><option>HSI / 2</option></select>');
+fo(378,348,34,24,'<select id="pllMul">'+[4,6,7,8,9,10,11,12,13,14,15,16].map(n=>`<option ${n===9?'selected':''}>×${n}</option>`).join('')+'</select>');
+
+mux(540,340,36,64,2);
+['HSI','HSE','PLLCLK'].forEach((t,i)=>{const e=document.createElementNS('http://www.w3.org/2000/svg','text');e.setAttribute('x',500);e.setAttribute('y',355+i*22);e.setAttribute('class','mux-t');e.textContent=t;nodes.appendChild(e)});
+card(610,350,130,44,'SYSCLK','72 MHz');
+card(790,350,120,68,'AHB Prescaler',null,null);
+fo(800,372,100,26,'<select id="ahb"><option>/1</option><option>/2</option><option>/4</option><option>/8</option><option>/16</option></select>');
+card(960,350,170,40,'HCLK to AHB / core / DMA','72 MHz');
+
+card(790,450,120,76,'APB1 Prescaler',null,null);
+fo(800,472,100,26,'<select id="apb1"><option>/1</option><option selected>/2</option><option>/4</option><option>/8</option><option>/16</option></select>');
+card(960,450,160,42,'APB1 peripheral','36 MHz');
+card(960,500,160,42,'APB1 timer','72 MHz');
+
+card(790,560,120,76,'APB2 Prescaler',null,null);
+fo(800,582,100,26,'<select id="apb2"><option selected>/1</option><option>/2</option><option>/4</option><option>/8</option><option>/16</option></select>');
+card(960,560,160,42,'APB2 peripheral','72 MHz');
+card(960,610,160,42,'APB2 timer','72 MHz');
+
+card(790,660,120,64,'ADC Prescaler',null,null);
+fo(800,682,100,26,'<select id="adc"><option selected>/2</option><option>/4</option><option>/6</option><option>/8</option></select>');
+card(960,665,150,40,'ADC1 / ADC2','36 MHz');
+
+card(560,440,120,64,'USB Prescaler',null,null);
+fo(570,462,100,26,'<select id="usb"><option selected>/1.5</option><option>/1</option></select>');
+card(690,455,110,38,'To USB','48 MHz');
+
+card(1200,70,150,40,'I2S2','8 MHz');
+card(1200,120,150,40,'I2S3','8 MHz');
+card(1180,350,160,40,'Cortex timer','72 MHz');
+card(1180,400,160,40,'FCLK','72 MHz');
+card(960,700,150,40,'SDIO','36 MHz');
+card(960,746,150,40,'FSMC','72 MHz');
+
+mux(210,720,36,56,0);
+fo(250,726,120,26,'<select id="mco"><option>Disable</option><option>HSI</option><option>HSE</option><option>PLL / 2</option></select>');
+card(290,712,200,56,'MCO','Disable');
+</script>
+</body>
+</html>
