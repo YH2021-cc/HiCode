@@ -165,15 +165,6 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
           </section>
 
           <aside className="home-rail">
-            <div className="home-side-card">
-              <div className="home-side-title">当前品牌 <span>{brandName}</span></div>
-              <div className="home-side-focus">
-                <AppLogo size={44} />
-                <div><strong>{brandName}</strong><small>{scoped.length} 款可用芯片</small></div>
-              </div>
-              <div className="home-side-row"><span>系列</span><b>{families.join(' / ') || '—'}</b></div>
-              <div className="home-side-row"><span>常用型号</span><b>{common.length} 款</b></div>
-            </div>
             <div className="home-side-card home-recent-card">
               <div className="home-side-title">最近项目 <span>{info.recents.length}</span></div>
               {info.recents.length === 0 && <p className="home-side-empty">还没有项目，选择芯片开始创建。</p>}

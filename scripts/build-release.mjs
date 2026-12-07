@@ -23,6 +23,25 @@ await mkdir(appRoot, { recursive: true });
 log('复制 Electron 运行时');
 await cp(path.join(root, 'node_modules', 'electron', 'dist'), target, { recursive: true });
 await rename(path.join(target, 'electron.exe'), path.join(target, 'HiCode.exe'));
+
+const exePath = path.join(target, 'HiCode.exe');
+const iconPath = path.join(root, 'app', 'icon.ico');
+const rceditPath = path.join(root, 'node_modules', 'rcedit', 'bin', 'rcedit-x64.exe');
+if (existsSync(rceditPath) && existsSync(iconPath)) {
+  execFileSync(rceditPath, [
+    exePath,
+    '--set-icon', iconPath,
+    '--set-file-version', version,
+    '--set-product-version', version,
+    '--set-version-string', 'ProductName', 'HiCode',
+    '--set-version-string', 'FileDescription', 'HiCode',
+    '--set-version-string', 'OriginalFilename', 'HiCode.exe',
+    '--set-version-string', 'LegalCopyright', 'MIT License',
+  ], { stdio: 'ignore' });
+  log('写入 HiCode.exe 图标与版本信息');
+} else {
+  log('未找到 rcedit 或 app/icon.ico，跳过 exe 图标');
+}
 await rm(path.join(target, 'resources', 'default_app.asar'), { force: true });
 
 log('复制应用与运行时数据');

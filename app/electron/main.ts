@@ -360,6 +360,20 @@ function psQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+async function mergeCopyDir(src: string, dst: string): Promise<void> {
+  if (!existsSync(src)) return;
+  await mkdir(dst, { recursive: true });
+  for (const entry of await readdir(src, { withFileTypes: true })) {
+    const from = path.join(src, entry.name);
+    const to = path.join(dst, entry.name);
+    if (entry.isDirectory()) {
+      await mergeCopyDir(from, to);
+    } else if (entry.isFile() && !existsSync(to)) {
+      await copyFile(from, to);
+    }
+  }
+}
+
 async function findFileRecursive(dir: string, name: string): Promise<string | null> {
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
@@ -445,7 +459,10 @@ async function installUpdate(
     ].join('; ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
 
-    report('extract', 92, '正在准备更新…');
+    report('extract', 92, '正在保留已安装的包与工程…');
+    await mergeCopyDir(path.join(root, 'packages'), path.join(updateRoot, 'packages'));
+    await mergeCopyDir(path.join(root, 'workspace'), path.join(updateRoot, 'workspace'));
+    report('extract', 96, '正在准备更新…');
     const exe = await findFileRecursive(updateRoot, 'HiCode.exe');
     if (!exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
 
@@ -1567,6 +1584,10 @@ async function createWindow(): Promise<void> {
               card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
               await sleep(1500);
             }
+            return;
+          }
+          if ('${flow}' === 'home') {
+            await sleep(1800);
             return;
           }
           if ('${flow}' === 'lvgl' || '${flow}' === 'lvgl-dirs' || '${flow}' === 'lvgl-conf') {

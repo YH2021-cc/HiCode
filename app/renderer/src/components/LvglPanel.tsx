@@ -347,15 +347,14 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [installed]);
 
-  const versionOptions = useMemo(() => {
-    const list = [...installedVersions];
-    if (!list.includes(version)) list.push(version);
-    return list.map((item) => ({
+  const versionOptions = useMemo(
+    () => installedVersions.map((item) => ({
       value: item,
       label: `LVGL ${item}`,
-      description: installed?.[`lvgl-${item.replace(/^v/, '')}`] ? '已安装' : '未安装',
-    }));
-  }, [installed, installedVersions, version]);
+      description: '已安装',
+    })),
+    [installedVersions],
+  );
 
   const setOption = (name: string, value: LvglOptionValue) => {
     const next = { ...options };
@@ -375,6 +374,17 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
     setQuery('');
     setPage((current) => (PAGE_BY_ID[current] && (PAGE_BY_ID[current]!.special || nextProps.some((prop) => prop.p === current)) ? current : 'basic'));
   };
+
+  useEffect(() => {
+    if (!installed || installedVersions.length === 0) return;
+    if (installedVersions.includes(version)) return;
+    const next = installedVersions[0]!;
+    const nextProps = LVGL_PROPS[next] ?? [];
+    const valid = new Set(nextProps.map((prop) => prop.n));
+    const kept: Record<string, LvglOptionValue> = {};
+    for (const [key, value] of Object.entries(options)) if (valid.has(key)) kept[key] = value;
+    onChange({ version: next, options: kept, dirs: [] });
+  }, [installed, installedVersions, version]);
 
   const startDirs = dirsResult?.dirs ?? [];
   const requiredDirs = startDirs.filter((entry) => entry.required);
@@ -511,8 +521,8 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
             options={versionOptions}
             onChange={switchVersion}
           />
-          <span className={`lvgl-pill ${installed?.[`lvgl-${version.replace(/^v/, '')}`] ? 'ok' : 'warn'}`}>
-            {installed?.[`lvgl-${version.replace(/^v/, '')}`] ? '已安装' : '未安装'}
+          <span className={`lvgl-pill ${installed === null ? '' : installedVersions.includes(version) ? 'ok' : 'warn'}`}>
+            {installed === null ? '检测中…' : installedVersions.includes(version) ? '已安装' : '切换中…'}
           </span>
         </div>
 
@@ -527,12 +537,6 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
           <span className="lvgl-pill muted">{familyName}</span>
         </div>
       </div>
-
-      {installed && !installed[`lvgl-${version.replace(/^v/, '')}`] && (
-        <div className="lvgl-warn">
-          未检测到已安装的 LVGL {version}。请先在包管理器中安装该版本；未安装时不会生成 LVGL 中间件与 lv_conf.h。
-        </div>
-      )}
 
       <div className="lvgl-main">
         <nav className="lvgl-nav">

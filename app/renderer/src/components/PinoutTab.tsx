@@ -76,6 +76,7 @@ interface Props {
   ) => void | Promise<void>;
   onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
   onMiddleware: (patch: Partial<import('../../../shared/types').MiddlewareConfig>) => void | Promise<void>;
+  onManagePacks: () => void;
   onNvic: (patch: {
     priorityGroup?: number;
     forceDma?: boolean;
@@ -300,6 +301,7 @@ export default function PinoutTab({
   onNvic,
   onSys,
   onMiddleware,
+  onManagePacks,
 }: Props) {
   const family = state.project.pack.startsWith('st.stm32f1')
     ? 'STM32F1'
@@ -310,6 +312,7 @@ export default function PinoutTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [lvglMissing, setLvglMissing] = useState(false);
   const [pinConflictOpen, setPinConflictOpen] = useState(false);
   const [saiNotice, setSaiNotice] = useState(false);
   const pinConflicts = useMemo(() => {
@@ -627,6 +630,18 @@ export default function PinoutTab({
                       } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL') ? 'disabled' : ''}`}
                       onClick={() => {
                         if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
+                        if (item.kind === 'middleware' && item.key === 'LVGL') {
+                          void window.mgcode.getInstalledMiddleware().then((map) => {
+                            if (!Object.keys(map).some((key) => /^lvgl-\d+\.\d+\.\d+$/.test(key) && map[key])) {
+                              setLvglMissing(true);
+                              return;
+                            }
+                            setSelection({ kind: item.kind, id: item.key });
+                            setPinName(null);
+                            setModalOpen(true);
+                          }).catch(() => setLvglMissing(true));
+                          return;
+                        }
                         setSelection({ kind: item.kind, id: item.key });
                         setPinName(null);
                         setModalOpen(true);
@@ -1090,6 +1105,18 @@ export default function PinoutTab({
             <div className="form-actions">
               <button className="btn" onClick={() => setPinConflictOpen(false)}>稍后处理</button>
               <button className="btn primary" onClick={() => setPinConflictOpen(false)}>知道了</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {lvglMissing && (
+        <div className="modal-backdrop" onClick={() => setLvglMissing(false)}>
+          <div className="conflict-dialog" onClick={(event) => event.stopPropagation()}>
+            <h3>未安装 LVGL</h3>
+            <p>当前没有可用的 LVGL 版本。请先在包管理器中安装 LVGL（v7.11.0、v8.4.0 或 v9.3–v9.6），安装完成后才能打开 LVGL 配置面板。</p>
+            <div className="form-actions">
+              <button className="btn" onClick={() => setLvglMissing(false)}>稍后</button>
+              <button className="btn primary" onClick={() => { setLvglMissing(false); onManagePacks(); }}>打开包管理器</button>
             </div>
           </div>
         </div>

@@ -110,7 +110,7 @@
 .home-empty { padding:42px 20px; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; }
 .home-empty strong { font-size:13px; }
 .home-empty span { color:var(--muted); font-size:10px; }
-.home-rail { display:flex; flex-direction:column; gap:12px; }
+.home-rail { display:flex; flex-direction:column; gap:12px; min-height:0; height:100%; }
 .home-side-card { border:1px solid var(--line); border-radius:15px; background:var(--panel); box-shadow:var(--shadow-soft); padding:14px; }
 .home-side-title { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:8px; font-weight:800; letter-spacing:1.1px; text-transform:uppercase; }
 .home-side-title span { color:var(--accent); font-size:8px; letter-spacing:0; text-transform:none; }
@@ -312,7 +312,7 @@
 .home-device-icon svg { margin: auto; display: block; }
 
 /* larger recent projects */
-.home-recent-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 240px; }
+.home-recent-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .home-recent-list { display: flex; flex-direction: column; gap: 3px; margin-top: 7px; }
 .home-recent-large { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 9px; padding: 9px 7px; margin: 0 -7px; border-radius: 9px; text-align: left; color: var(--text); }
 .home-recent-large:hover { background: var(--panel-2); }

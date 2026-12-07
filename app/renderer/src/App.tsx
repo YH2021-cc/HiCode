@@ -236,6 +236,7 @@ export default function App() {
           onBack={() => setScreen('select')}
           onState={setState}
           onToast={setToast}
+          onManagePacks={() => setPmOpen(true)}
         />
       )}
 

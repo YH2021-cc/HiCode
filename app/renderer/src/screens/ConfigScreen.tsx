@@ -21,9 +21,10 @@ interface Props {
   onBack: () => void;
   onState: (state: GuiState) => void;
   onToast: Toast;
+  onManagePacks: () => void;
 }
 
-export default function ConfigScreen({ state, onBack, onState, onToast }: Props) {
+export default function ConfigScreen({ state, onBack, onState, onToast, onManagePacks }: Props) {
   const [tab, setTab] = useState<Tab>('pinout');
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
@@ -293,6 +294,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast }: Props)
             onNvic={setNvic}
             onSys={setSys}
             onMiddleware={(patch) => update({ middleware: patch })}
+            onManagePacks={onManagePacks}
           />
         )}
 
