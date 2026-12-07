@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="b">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LVGL 配置 · MGCode</title>
+  <meta name="dsh-design" content="desktop windows">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="screen">
+    <div class="lv-modal" role="dialog" aria-modal="true" aria-label="LVGL 中间件配置">
+      <header class="lv-head">
+        <div class="lv-title">
+          <strong>LVGL</strong>
+          <span class="badge middleware">middleware</span>
+          <span class="ver-pill"><span class="dot"></span> <span id="headVer">v8.4.0</span></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="sum-note">配置写入 lv_conf.h，属性按已安装版本动态生成</span>
+          <button class="icon-btn" id="closeBtn" aria-label="关闭">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="lv-body">
+        <div class="lv-summary" id="summary"></div>
+        <div class="lv-main">
+          <nav class="lv-nav" id="nav" aria-label="配置页面"></nav>
+          <section class="lv-content">
+            <div class="page-head" id="pageHead"></div>
+            <div class="page-body" id="pageBody"></div>
+            <div class="page-foot" id="pageFoot"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip-pop" id="tip" role="tooltip" hidden></div>
+  <div class="dd-menu" id="ddMenu" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="drawer-backdrop" id="confBackdrop" hidden>
+    <aside class="conf-drawer" role="dialog" aria-label="lv_conf.h 预览">
+      <header class="conf-head">
+        <div class="conf-title">
+          <strong>lv_conf.h</strong>
+          <span class="pill-chip info" id="confVer">v8.4.0</span>
+          <span class="sum-note" id="confMeta">236 项 · 0 项已修改</span>
+        </div>
+        <button class="icon-btn" id="confClose" aria-label="关闭">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <div class="conf-toolbar">
+        <div class="seg" id="confSeg">
+          <button data-conf-filter="all" class="on">全部</button>
+          <button data-conf-filter="mod">仅已修改</button>
+        </div>
+        <label class="conf-check"><input type="checkbox" id="confHideComments"> 隐藏注释</label>
+        <span class="sum-note" id="confCount"></span>
+        <div class="toolbar-right">
+          <button class="link-btn" id="confCopy">复制全文</button>
+        </div>
+      </div>
+      <div class="conf-body" id="confBody"></div>
+      <footer class="conf-foot">
+        <span class="sum-note">配置随工程保存，最终在「代码生成」界面生成</span>
+        <button class="btn primary" id="confDone">完成</button>
+      </footer>
+    </aside>
+  </div>
+
+  <script src="model.js"></script>
+  <script src="template.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

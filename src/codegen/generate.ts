@@ -9,6 +9,7 @@ import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './f0.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
 import { renderF4UsbHs } from './f4-usb-hs.js';
+import { renderLvglConf } from '../../app/shared/lvgl.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
 
@@ -16,6 +17,11 @@ export interface GeneratedFile {
   path: string;
   ownership: Ownership;
   content: string;
+}
+
+export interface RenderExtras {
+  /** 已安装 LVGL 包中的 lv_conf_template.h 原文 */
+  lvglTemplate?: string;
 }
 
 export interface GpioModel {
@@ -2721,7 +2727,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
   }
 }
 
-export function renderProject(r: ResolvedProject): GeneratedFile[] {
+export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   if (!adapter) {
     throw new GenerateError(
@@ -3027,22 +3033,23 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
 
   const lvgl = r.file.middleware?.lvgl;
   if (lvgl?.enabled) {
+    const options = lvgl.options ?? {};
+    const fallback = `#ifndef LV_CONF_H
+#define LV_CONF_H
+
+#define LV_COLOR_DEPTH ${options.LV_COLOR_DEPTH ?? lvgl.colorDepth ?? 16}
+#define LV_MEM_SIZE ${options.LV_MEM_SIZE ?? (lvgl.memKB ? lvgl.memKB * 1024 : 48 * 1024)}
+#define LV_USE_LOG ${options.LV_USE_LOG === true ? 1 : 0}
+#define LV_USE_ASSERT_NULL ${options.LV_USE_ASSERT_NULL === false ? 0 : 1}
+#define LV_USE_ASSERT_MALLOC ${options.LV_USE_ASSERT_MALLOC === false ? 0 : 1}
+
+#endif /* LV_CONF_H */
+`;
+    const content = extras.lvglTemplate ? renderLvglConf(extras.lvglTemplate, options) : fallback;
     files.push({
       path: 'Core/Inc/lv_conf.h',
       ownership: 'generated',
-      content: `/* HiCode generated file: Core/Inc/lv_conf.h */
-#ifndef LV_CONF_H
-#define LV_CONF_H
-
-#define LV_CONF_INCLUDE_SIMPLE
-#define LV_COLOR_DEPTH ${lvgl.colorDepth}
-#define LV_MEM_SIZE (${lvgl.memKB}U * 1024U)
-#define LV_USE_LOG 0
-#define LV_USE_ASSERT_NULL 1
-#define LV_USE_ASSERT_MALLOC 1
-
-#endif /* LV_CONF_H */
-`,
+      content: `/* HiCode generated file: Core/Inc/lv_conf.h — from lv_conf_template.h of ${lvgl.version} */\n${content}`,
     });
   }
 

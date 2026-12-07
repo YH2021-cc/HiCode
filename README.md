@@ -4,7 +4,7 @@
 
 STM32CubeMX 的标准外设库版本：面向 STM32 的图形化配置与标准库代码生成工具。
 
-> **v1.0.0** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS
+> **v1.1.0** · Electron + React + TypeScript · STM32F0 / STM32F1 / STM32F4 · CMake / MDK · SPL / FreeRTOS / LVGL
 
 HiCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与外设 → 配置时钟 → 设置工程 → 生成可直接编译的工程。生成工程自带 CMSIS、标准外设库和启动文件，不依赖本机 SDK 路径。
 
@@ -32,13 +32,14 @@ HiCode 采用类似 STM32CubeMX 的工作流：选择芯片 → 配置引脚与�
 - 实时计算与约束检查
 - GPIO、USART、TIM、ADC、DAC、SPI、I2C、CAN、DMA、NVIC、RTC、IWDG、WWDG 等配置
 - FreeRTOS / CMSIS-RTOS v2：任务、队列、定时器、信号量、互斥量、事件组
+- LVGL（v7.11 / v8.4 / v9.3–9.6）：按已安装版本动态生成参数面板，每项带中文悬浮说明；父项关闭时子项灰显；目录按需复制；按官方模板生成 `lv_conf.h`
 
 ### 代码生成
 
 - 生成 `Core/`, `Drivers/`, `startup_*.s`, `Project.uvprojx` 或 `CMakeLists.txt`
 - CMake + arm-none-eabi-gcc
 - MDK / ARMCC
-- 自动生成 `main.h`、`FreeRTOSConfig.h`、`stl_freertos.c/h`
+- 自动生成 `main.h`、`FreeRTOSConfig.h`、`stl_freertos.c/h`、`lv_conf.h`
 - 堆栈大小写入 MDK 启动文件
 - 重复生成保留 `USER CODE` 用户代码和用户文件
 - 生成目录按项目名创建，结构接近 CubeMX

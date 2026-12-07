@@ -25,6 +25,8 @@ import type {
   GuiPin,
   GuiState,
   InstallPackResult,
+  LvglConfig,
+  LvglDirListResult,
   PackInfo,
   NvicEntry,
   RccConfig,
@@ -34,6 +36,8 @@ import type {
   UpdateCheckResult,
   UpdateInstallResult,
 } from '../shared/types.js';
+import { LVGL_REQUIRED_DIRS, lvglDirDesc, lvglDirTag } from '../shared/lvgl.js';
+import { copyLvglMiddleware } from './lvgl-copy.js';
 
 app.setName('HiCode');
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
@@ -63,6 +67,40 @@ const execFileAsync = promisify(execFile);
 const workspaceRoot = process.env.MGCODE_WORKSPACE
   ? path.resolve(process.env.MGCODE_WORKSPACE)
   : path.join(root, 'workspace');
+
+/** 兼容旧工程：把 colorDepth / memKB 迁移成 options，只保存与模板默认值不同的项。 */
+function normalizeLvglConfig(input?: Partial<LvglConfig> | null): LvglConfig {
+  const lvgl = input ?? {};
+  const options: Record<string, string | number | boolean> = { ...(lvgl.options ?? {}) };
+  if (options.LV_COLOR_DEPTH === undefined && options.LV_COLOR_FORMAT_DEFAULT === undefined && lvgl.colorDepth) {
+    options.LV_COLOR_DEPTH = lvgl.colorDepth;
+  }
+  if (options.LV_MEM_SIZE === undefined && lvgl.memKB) {
+    options.LV_MEM_SIZE = lvgl.memKB * 1024;
+  }
+  return {
+    enabled: Boolean(lvgl.enabled),
+    version: lvgl.version ?? 'v8.4.0',
+    options,
+    dirs: Array.isArray(lvgl.dirs) ? [...lvgl.dirs] : [],
+  };
+}
+
+const lvglDirSizeCache = new Map<string, number>();
+
+async function lvglDirSize(dir: string): Promise<number> {
+  const cached = lvglDirSizeCache.get(dir);
+  if (cached !== undefined) return cached;
+  let total = 0;
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += await lvglDirSize(full);
+    else if (entry.isFile()) total += (await stat(full)).size;
+  }
+  lvglDirSizeCache.set(dir, total);
+  return total;
+}
 
 const BRANDS: BrandInfo[] = [
   { id: 'st', name: 'STMicroelectronics', subtitle: 'STM32 全系列', color: '#0ea5e9', available: true },
@@ -1120,12 +1158,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
           includeParams: project.middleware?.freertos?.includeParams ?? { vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, vTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false },
           userConstants: project.middleware?.freertos?.userConstants ?? [],
         },
-        lvgl: {
-          enabled: project.middleware?.lvgl?.enabled ?? false,
-          version: project.middleware?.lvgl?.version ?? 'v8.4.0',
-          colorDepth: project.middleware?.lvgl?.colorDepth ?? 16,
-          memKB: project.middleware?.lvgl?.memKB ?? 48,
-        },
+        lvgl: normalizeLvglConfig(project.middleware?.lvgl),
       },
       structure: project.codegen?.structure ?? 'legacy',
       codegenFlags: {
@@ -1329,6 +1362,45 @@ async function createWindow(): Promise<void> {
               const card = cards.find((el) => el.textContent.includes(uiDevice)) ?? cards[0];
               card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
               await sleep(1500);
+            }
+            return;
+          }
+          if ('${flow}' === 'lvgl' || '${flow}' === 'lvgl-dirs' || '${flow}' === 'lvgl-conf') {
+            const input = document.querySelector('.home-search input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            if (input) {
+              setter.call(input, 'STM32F103ZET6');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(900);
+              document.querySelector('.home-device, .device-card')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(1500);
+            }
+            document.querySelectorAll('.config-tab')[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(700);
+            const filter = document.querySelector('.pinout-pane-search input');
+            if (filter) {
+              setter.call(filter, 'LVGL');
+              filter.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(500);
+            }
+            [...document.querySelectorAll('.tree-group')]
+              .find((el) => el.textContent.includes('Middleware'))
+              ?.querySelector('.tree-group-head')
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(500);
+            const item = [...document.querySelectorAll('.tree-item')].find((el) => el.textContent.trim().startsWith('LVGL'));
+            item?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(1200);
+            if ('${flow}' === 'lvgl-dirs') {
+              const nav = [...document.querySelectorAll('.lvgl-nav-item')].find((el) => el.textContent.includes('工程目录'));
+              nav?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(900);
+            }
+            if ('${flow}' === 'lvgl-conf') {
+              [...document.querySelectorAll('.lvgl-foot-actions .btn')]
+                .find((el) => el.textContent.includes('lv_conf'))
+                ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await sleep(900);
             }
             return;
           }
@@ -2847,7 +2919,7 @@ app.whenReady().then(async () => {
     if (patch.middleware) {
       const previous = project.middleware ?? {};
       const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}), cmsisV2: true };
-      const nextLvgl = { ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) };
+      const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
       project.middleware = {
         ...previous,
         ...patch.middleware,
@@ -3152,7 +3224,17 @@ app.whenReady().then(async () => {
         return { ok: false, error: errors.map((e) => e.message).join('; ') };
       }
       progress(30, '生成源文件内容');
-      const files = renderProject(resolved);
+      const lvConfig = project.middleware?.lvgl;
+      const lvVersion = (lvConfig?.version ?? 'v8.4.0').replace(/^v/, '');
+      const lvSourceDir = path.join(middlewareDir, `lvgl-${lvVersion}`);
+      let lvglTemplate = '';
+      if (lvConfig?.enabled && !existsSync(path.join(lvSourceDir, 'lv_conf_template.h'))) {
+        return { ok: false, error: `LVGL ${lvConfig.version ?? ''} 未安装，请先在包管理器中安装该版本` };
+      }
+      if (lvConfig?.enabled) {
+        lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
+      }
+      const files = renderProject(resolved, { lvglTemplate });
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
       await saveProject();
@@ -3196,7 +3278,7 @@ app.whenReady().then(async () => {
       const frVersion = (fr?.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
       const frId = `freertos-${frVersion}-${fr?.cmsisV2 ? 'cmsis-v2' : 'standard'}`;
       const frCopied = await copyMiddleware(Boolean(fr?.enabled), frId, 'FreeRTOS');
-      const lvCopied = await copyMiddleware(Boolean(lv?.enabled), `lvgl-${lv?.version ?? 'v8.4.0'}`.replace('lvgl-v', 'lvgl-'), 'LVGL');
+      const lvCopied = lv?.enabled ? await copyLvglMiddleware(lvSourceDir, outDir, lv.dirs) : false;
 
       progress(100, '生成完成');
       await rememberRecent(requireContext().projectPath);
@@ -3430,6 +3512,39 @@ app.whenReady().then(async () => {
       );
     } catch {
       return {};
+    }
+  });
+
+  ipcMain.handle('mg:lvgl-dirs', async (_event, payload: { version?: string }): Promise<LvglDirListResult> => {
+    const version = String(payload?.version ?? '').replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(version)) {
+      return { ok: false, dirs: [], error: 'LVGL 版本号无效' };
+    }
+    const source = path.join(middlewareDir, `lvgl-${version}`);
+    if (!existsSync(source)) return { ok: false, dirs: [], error: `LVGL ${version} 未安装` };
+    try {
+      const entries = await readdir(source, { withFileTypes: true });
+      const dirs: LvglDirListResult['dirs'] = [];
+      const rootFiles: string[] = [];
+      for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue;
+        if (entry.isFile()) {
+          rootFiles.push(entry.name);
+          continue;
+        }
+        if (!entry.isDirectory()) continue;
+        dirs.push({
+          path: entry.name,
+          sizeBytes: await lvglDirSize(path.join(source, entry.name)),
+          required: LVGL_REQUIRED_DIRS.includes(entry.name),
+          desc: lvglDirDesc(entry.name),
+          ...(lvglDirTag(entry.name) ? { tag: lvglDirTag(entry.name)! } : {}),
+        });
+      }
+      dirs.sort((a, b) => Number(b.required) - Number(a.required) || a.path.localeCompare(b.path));
+      return { ok: true, dirs, source, rootFiles };
+    } catch (error) {
+      return { ok: false, dirs: [], error: error instanceof Error ? error.message : String(error) };
     }
   });
 

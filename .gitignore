@@ -34,3 +34,5 @@ packs-registry/downloads/
 
 # Local portable release builds
 release/
+
+design/lvgl-config/shots/

@@ -624,9 +624,9 @@ export default function PinoutTab({
                       aria-label={`${item.label}：${treeTip(item.key)}`}
                       className={`tree-item ${
                         selection?.kind === item.kind && selection.id === item.key ? 'active' : ''
-                      } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS') ? 'disabled' : ''}`}
+                      } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL') ? 'disabled' : ''}`}
                       onClick={() => {
-                        if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS')) { setUnavailable(item.key); return; }
+                        if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
                         setSelection({ kind: item.kind, id: item.key });
                         setPinName(null);
                         setModalOpen(true);
@@ -1293,6 +1293,7 @@ function SystemPanel({
       return (
         <LvglPanel
           config={state.project.middlewareConfig.lvgl}
+          family={state.project.family}
           onChange={(patch) => void onMiddleware({ lvgl: { ...state.project.middlewareConfig.lvgl, ...patch } })}
         />
       );

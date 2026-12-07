@@ -198,7 +198,9 @@
         "lvgl": {
           "type": "object",
           "properties": {
-            "enabled": { "type": "boolean" }, "version": { "type": "string" }, "colorDepth": { "type": "number" }, "memKB": { "type": "number" }
+            "enabled": { "type": "boolean" }, "version": { "type": "string" }, "colorDepth": { "type": "number" }, "memKB": { "type": "number" },
+            "options": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+            "dirs": { "type": "array", "items": { "type": "string" } }
           }
         }
       }

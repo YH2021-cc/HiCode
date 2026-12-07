@@ -1,0 +1,1802 @@
+[
+ {
+  "name": "LV_CONF_H",
+  "value": "",
+  "note": "",
+  "comment": "COPY THIS FILE AS `lv_conf.h` NEXT TO the `lvgl` FOLDER",
+  "section": "TOP",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_HOR_RES_MAX",
+  "value": "(480)",
+  "note": "",
+  "comment": "Maximal horizontal and vertical resolution to support by the library.",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_VER_RES_MAX",
+  "value": "(320)",
+  "note": "",
+  "comment": "",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_COLOR_DEPTH",
+  "value": "16",
+  "note": "",
+  "comment": "Color depth:\n- 1:  1 byte per pixel\n- 8:  RGB332\n- 16: RGB565\n- 32: ARGB8888",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_COLOR_16_SWAP",
+  "value": "0",
+  "note": "",
+  "comment": "Swap the 2 bytes of RGB565 color.\nUseful if the display has a 8 bit interface (e.g. SPI)",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_COLOR_SCREEN_TRANSP",
+  "value": "0",
+  "note": "",
+  "comment": "1: Enable screen transparency.\nUseful for OSD or other overlapping GUIs.\nRequires `LV_COLOR_DEPTH = 32` colors and the screen's style should be modified: `style.body.opa = ...`",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_COLOR_TRANSP",
+  "value": "LV_COLOR_LIME",
+  "note": "LV_COLOR_LIME: pure green",
+  "comment": "Images pixels with this color will not be drawn (with chroma keying)",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ANTIALIAS",
+  "value": "1",
+  "note": "",
+  "comment": "Enable anti-aliasing (lines, and radiuses will be smoothed)",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DISP_DEF_REFR_PERIOD",
+  "value": "30",
+  "note": "[ms]",
+  "comment": "Default display refresh period.\nCan be changed in the display driver (`lv_disp_drv_t`).",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DPI",
+  "value": "130",
+  "note": "[px]",
+  "comment": "Dot Per Inch: used to initialize default sizes.\nE.g. a button with width = LV_DPI / 2 -> half inch wide\n(Not so important, you can adjust it to modify default sizes and spaces)",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DISP_SMALL_LIMIT",
+  "value": "30",
+  "note": "",
+  "comment": "The the real width of the display changes some default values:\ndefault object sizes, layout of examples, etc.\nAccording to the width of the display (hor. res. / dpi)\nthe displays fall in 4 categories.\nThe 4th is extra large which has no upper limit so not listed here\nThe upper limit of the categories are set below in 0.1 inch unit.",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DISP_MEDIUM_LIMIT",
+  "value": "50",
+  "note": "",
+  "comment": "",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DISP_LARGE_LIMIT",
+  "value": "70",
+  "note": "",
+  "comment": "",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DISP_ROT_MAX_BUF",
+  "value": "(10U * 1024U)",
+  "note": "",
+  "comment": "Maximum buffer size to allocate for rotation. Only used if software rotation is enabled.",
+  "section": "Graphical settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_MEM_CUSTOM",
+  "value": "0",
+  "note": "",
+  "comment": "1: use custom malloc/free, 0: use the built-in `lv_mem_alloc` and `lv_mem_free`",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_MEM_SIZE",
+  "value": "(32U * 1024U)",
+  "note": "",
+  "comment": "Size of the memory used by `lv_mem_alloc` in bytes (>= 2kB)",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_MEM_CUSTOM == 0"
+ },
+ {
+  "name": "LV_MEM_ATTR",
+  "value": "",
+  "note": "",
+  "comment": "Compiler prefix for a big array declaration",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_MEM_CUSTOM == 0"
+ },
+ {
+  "name": "LV_MEM_ADR",
+  "value": "0",
+  "note": "",
+  "comment": "Set an address for the memory pool instead of allocating it as an array.\nCan be in external SRAM too.",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_MEM_CUSTOM == 0"
+ },
+ {
+  "name": "LV_MEM_AUTO_DEFRAG",
+  "value": "1",
+  "note": "",
+  "comment": "Automatically defrag. on free. Defrag. means joining the adjacent free cells.",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_MEM_CUSTOM == 0"
+ },
+ {
+  "name": "LV_MEM_CUSTOM_INCLUDE",
+  "value": "<stdlib.h>",
+  "note": "Header for the dynamic memory function",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #else"
+ },
+ {
+  "name": "LV_MEM_CUSTOM_ALLOC",
+  "value": "malloc",
+  "note": "Wrapper to malloc",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #else"
+ },
+ {
+  "name": "LV_MEM_CUSTOM_FREE",
+  "value": "free",
+  "note": "Wrapper to free",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #else"
+ },
+ {
+  "name": "LV_MEMCPY_MEMSET_STD",
+  "value": "0",
+  "note": "",
+  "comment": "Use the standard memcpy and memset instead of LVGL's own functions.\nThe standard functions might or might not be faster depending on their implementation.",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ENABLE_GC",
+  "value": "0",
+  "note": "",
+  "comment": "Garbage Collector settings\nUsed if lvgl is binded to higher level language and the memory is managed by that language",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_GC_INCLUDE",
+  "value": "\"gc.h\"",
+  "note": "Include Garbage Collector related things",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_ENABLE_GC != 0"
+ },
+ {
+  "name": "LV_MEM_CUSTOM_REALLOC",
+  "value": "your_realloc",
+  "note": "Wrapper to realloc",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_ENABLE_GC != 0"
+ },
+ {
+  "name": "LV_MEM_CUSTOM_GET_SIZE",
+  "value": "your_mem_get_size",
+  "note": "Wrapper to lv_mem_get_size",
+  "comment": "",
+  "section": "Memory manager settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_ENABLE_GC != 0"
+ },
+ {
+  "name": "LV_INDEV_DEF_READ_PERIOD",
+  "value": "30",
+  "note": "",
+  "comment": "Input device read period in milliseconds",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_DRAG_LIMIT",
+  "value": "10",
+  "note": "",
+  "comment": "Drag threshold in pixels",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_DRAG_THROW",
+  "value": "10",
+  "note": "",
+  "comment": "Drag throw slow-down in [%]. Greater value -> faster slow-down",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_LONG_PRESS_TIME",
+  "value": "400",
+  "note": "",
+  "comment": "Long press time in milliseconds.\nTime to send `LV_EVENT_LONG_PRESSED`)",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_LONG_PRESS_REP_TIME",
+  "value": "100",
+  "note": "",
+  "comment": "Repeated trigger period in long press [ms]\nTime between `LV_EVENT_LONG_PRESSED_REPEAT",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_GESTURE_LIMIT",
+  "value": "50",
+  "note": "",
+  "comment": "Gesture threshold in pixels",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_INDEV_DEF_GESTURE_MIN_VELOCITY",
+  "value": "3",
+  "note": "",
+  "comment": "Gesture min velocity at release before swipe (pixels)",
+  "section": "Input device settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_ANIMATION",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable the Animations",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_SHADOW",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable shadow drawing on rectangles",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_SHADOW_CACHE_SIZE",
+  "value": "0",
+  "note": "",
+  "comment": "Allow buffering some shadow calculation\nLV_SHADOW_CACHE_SIZE is the max. shadow size to buffer,\nwhere shadow size is `shadow_width + radius`\nCaching has LV_SHADOW_CACHE_SIZE^2 RAM cost",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_SHADOW"
+ },
+ {
+  "name": "LV_USE_OUTLINE",
+  "value": "1",
+  "note": "",
+  "comment": "1: enable outline drawing on rectangles",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_PATTERN",
+  "value": "1",
+  "note": "",
+  "comment": "1: enable pattern drawing on rectangles",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_VALUE_STR",
+  "value": "1",
+  "note": "",
+  "comment": "1: enable value string drawing on rectangles",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_BLEND_MODES",
+  "value": "1",
+  "note": "",
+  "comment": "1: Use other blend modes than normal (`LV_BLEND_MODE_...`)",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_OPA_SCALE",
+  "value": "1",
+  "note": "",
+  "comment": "1: Use the `opa_scale` style property to set the opacity of an object and its children at once",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_IMG_TRANSFORM",
+  "value": "1",
+  "note": "",
+  "comment": "1: Use image zoom and rotation",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GROUP",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable object groups (for keyboard/encoder navigation)",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GPU",
+  "value": "1",
+  "note": "Only enables `gpu_fill_cb` and `gpu_blend_cb` in the disp. drv-",
+  "comment": "1: Enable GPU interface",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GPU_STM32_DMA2D",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_GPU_DMA2D_CMSIS_INCLUDE",
+  "value": "",
+  "note": "",
+  "comment": "If enabling LV_USE_GPU_STM32_DMA2D, LV_GPU_DMA2D_CMSIS_INCLUDE must be defined to include path of CMSIS header of target processor\ne.g. \"stm32f769xx.h\" or \"stm32f429xx.h\"",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GPU_NXP_PXP",
+  "value": "0",
+  "note": "",
+  "comment": "1: Use PXP for CPU off-load on NXP RTxxx platforms",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GPU_NXP_PXP_AUTO_INIT",
+  "value": "0",
+  "note": "",
+  "comment": "1: Add default bare metal and FreeRTOS interrupt handling routines for PXP (lv_gpu_nxp_pxp_osa.c)\nand call lv_gpu_nxp_pxp_init() automatically during lv_init(). Note that symbol FSL_RTOS_FREE_RTOS\nhas to be defined in order to use FreeRTOS OSA, otherwise bare-metal implementation is selected.\n0: lv_gpu_nxp_pxp_init() has to be called manually before lv_init()",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_GPU_NXP_VG_LITE",
+  "value": "0",
+  "note": "",
+  "comment": "1: Use VG-Lite for CPU offload on NXP RTxxx platforms",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_FILESYSTEM",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable file system (might be required for images",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_USER_DATA",
+  "value": "0",
+  "note": "",
+  "comment": "1: Add a `user_data` to drivers and objects",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_PERF_MONITOR",
+  "value": "0",
+  "note": "",
+  "comment": "1: Show CPU usage and FPS count in the right bottom corner",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_API_EXTENSION_V6",
+  "value": "1",
+  "note": "",
+  "comment": "1: Use the functions and types from the older API if possible",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_API_EXTENSION_V7",
+  "value": "1",
+  "note": "",
+  "comment": "",
+  "section": "Feature usage",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_IMG_CF_INDEXED",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable indexed (palette) images",
+  "section": "Image decoder and cache",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_IMG_CF_ALPHA",
+  "value": "1",
+  "note": "",
+  "comment": "1: Enable alpha indexed images",
+  "section": "Image decoder and cache",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_IMG_CACHE_DEF_SIZE",
+  "value": "1",
+  "note": "",
+  "comment": "Default image cache size. Image caching keeps the images opened.\nIf only the built-in image formats are used there is no real advantage of caching.\n(I.e. no new image decoder is added)\nWith complex image decoders (e.g. PNG or JPG) caching can save the continuous open/decode of images.\nHowever the opened images might consume additional RAM.\nSet it to 0 to disable caching",
+  "section": "Image decoder and cache",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_BIG_ENDIAN_SYSTEM",
+  "value": "0",
+  "note": "",
+  "comment": "For big endian systems set to 1",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_TICK_INC",
+  "value": "",
+  "note": "",
+  "comment": "Define a custom attribute to `lv_tick_inc` function",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_TASK_HANDLER",
+  "value": "",
+  "note": "",
+  "comment": "Define a custom attribute to `lv_task_handler` function",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_FLUSH_READY",
+  "value": "",
+  "note": "",
+  "comment": "Define a custom attribute to `lv_disp_flush_ready` function",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_MEM_ALIGN_SIZE",
+  "value": "",
+  "note": "",
+  "comment": "Required alignment size for buffers",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_MEM_ALIGN",
+  "value": "",
+  "note": "",
+  "comment": "With size optimization (-Os) the compiler might not align data to\n4 or 8 byte boundary. Some HW may need even 32 or 64 bytes.\nThis alignment will be explicitly applied where needed.\nLV_ATTRIBUTE_MEM_ALIGN_SIZE should be used to specify required align size.\nE.g. __attribute__((aligned(LV_ATTRIBUTE_MEM_ALIGN_SIZE)))",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_LARGE_CONST",
+  "value": "",
+  "note": "",
+  "comment": "Attribute to mark large constant arrays for example\nfont's bitmaps",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_FAST_MEM",
+  "value": "",
+  "note": "",
+  "comment": "Prefix performance critical functions to place them into a faster memory (e.g RAM)\nUses 15-20 kB extra memory",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_EXPORT_CONST_INT",
+  "value": "(int_value) struct _silence_gcc_warning",
+  "note": "",
+  "comment": "Export integer constant to binding.\nThis macro is used with constants in the form of LV_<CONST> that\nshould also appear on lvgl binding API such as Micropython\nThe default value just prevents a GCC warning.",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ATTRIBUTE_DMA",
+  "value": "",
+  "note": "",
+  "comment": "Prefix variables that are used in GPU accelerated operations, often these need to be\nplaced in RAM sections that are DMA accessible",
+  "section": "Compiler settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TICK_CUSTOM",
+  "value": "0",
+  "note": "",
+  "comment": "1: use a custom tick source.\nIt removes the need to manually update the tick with `lv_tick_inc`)",
+  "section": "HAL settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TICK_CUSTOM_INCLUDE",
+  "value": "\"Arduino.h\"",
+  "note": "Header for the system time function",
+  "comment": "",
+  "section": "HAL settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_TICK_CUSTOM == 1"
+ },
+ {
+  "name": "LV_TICK_CUSTOM_SYS_TIME_EXPR",
+  "value": "(millis())",
+  "note": "Expression evaluating to current system time in ms",
+  "comment": "",
+  "section": "HAL settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_TICK_CUSTOM == 1"
+ },
+ {
+  "name": "LV_USE_LOG",
+  "value": "0",
+  "note": "",
+  "comment": "1: Enable the log module",
+  "section": "Log settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_LOG_LEVEL",
+  "value": "LV_LOG_LEVEL_WARN",
+  "note": "",
+  "comment": "How important log should be added:\nLV_LOG_LEVEL_TRACE       A lot of logs to give detailed information\nLV_LOG_LEVEL_INFO        Log important events\nLV_LOG_LEVEL_WARN        Log if something unwanted happened but didn't cause a problem\nLV_LOG_LEVEL_ERROR       Only critical issue, when the system may fail\nLV_LOG_LEVEL_NONE        Do not log anything",
+  "section": "Log settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LOG"
+ },
+ {
+  "name": "LV_LOG_PRINTF",
+  "value": "0",
+  "note": "",
+  "comment": "1: Print the log with 'printf';\n0: user need to register a callback with `lv_log_register_print_cb`",
+  "section": "Log settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LOG"
+ },
+ {
+  "name": "LV_USE_DEBUG",
+  "value": "1",
+  "note": "",
+  "comment": "If Debug is enabled LittelvGL validates the parameters of the functions.\nIf an invalid parameter is found an error log message is printed and\nthe MCU halts at the error. (`LV_USE_LOG` should be enabled)\nIf you are debugging the MCU you can pause\nthe debugger to see exactly where the issue is.\nThe behavior of asserts can be overwritten by redefining them here.\nE.g. #define LV_ASSERT_MEM(p)  <my_assert_code>",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_ASSERT_NULL",
+  "value": "1",
+  "note": "",
+  "comment": "Check if the parameter is NULL. (Quite fast)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_USE_ASSERT_MEM",
+  "value": "1",
+  "note": "",
+  "comment": "Checks is the memory is successfully allocated or no. (Quite fast)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_USE_ASSERT_MEM_INTEGRITY",
+  "value": "0",
+  "note": "",
+  "comment": "Check the integrity of `lv_mem` after critical operations. (Slow)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_USE_ASSERT_STR",
+  "value": "0",
+  "note": "",
+  "comment": "Check the strings.\nSearch for NULL, very long strings, invalid characters, and unnatural repetitions. (Slow)\nIf disabled `LV_USE_ASSERT_NULL` will be performed instead (if it's enabled)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_USE_ASSERT_OBJ",
+  "value": "0",
+  "note": "",
+  "comment": "Check NULL, the object's type and existence (e.g. not deleted). (Quite slow)\nIf disabled `LV_USE_ASSERT_NULL` will be performed instead (if it's enabled)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_USE_ASSERT_STYLE",
+  "value": "0",
+  "note": "",
+  "comment": "Check if the styles are properly initialized. (Fast)",
+  "section": "Debug settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DEBUG"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_8",
+  "value": "0",
+  "note": "",
+  "comment": "Montserrat fonts with bpp = 4\nhttps://fonts.google.com/specimen/Montserrat",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_10",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_12",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_14",
+  "value": "1",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_16",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_18",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_20",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_22",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_24",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_26",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_28",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_30",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_32",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_34",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_36",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_38",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_40",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_42",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_44",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_46",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_48",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_12_SUBPX",
+  "value": "0",
+  "note": "",
+  "comment": "Demonstrate special features",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_MONTSERRAT_28_COMPRESSED",
+  "value": "0",
+  "note": "bpp = 3",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_DEJAVU_16_PERSIAN_HEBREW",
+  "value": "0",
+  "note": "Hebrew, Arabic, PErisan letters and all their forms",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_SIMSUN_16_CJK",
+  "value": "0",
+  "note": "1000 most common CJK radicals",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_UNSCII_8",
+  "value": "0",
+  "note": "",
+  "comment": "Pixel perfect monospace font\nhttp://pelulamu.net/unscii/",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_UNSCII_16",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_CUSTOM_DECLARE",
+  "value": "",
+  "note": "",
+  "comment": "Optionally declare your custom fonts here.\nYou can use these fonts as default font too\nand they will be available globally. E.g.\n#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(my_font_1) \\\nLV_FONT_DECLARE(my_font_2)",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_FMT_TXT_LARGE",
+  "value": "0",
+  "note": "",
+  "comment": "Enable it if you have fonts with a lot of characters.\nThe limit depends on the font size, font face and bpp\nbut with > 10,000 characters if you see issues probably you need to enable it.",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_FONT_COMPRESSED",
+  "value": "1",
+  "note": "",
+  "comment": "Enables/disables support for compressed fonts. If it's disabled, compressed\nglyphs cannot be processed by the library and won't be rendered.",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_FONT_SUBPX",
+  "value": "1",
+  "note": "",
+  "comment": "Enable subpixel rendering",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_FONT_SUBPX_BGR",
+  "value": "0",
+  "note": "",
+  "comment": "Set the pixel order of the display.\nImportant only if \"subpx fonts\" are used.\nWith \"normal\" font it doesn't matter.",
+  "section": "FONT USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_FONT_SUBPX"
+ },
+ {
+  "name": "LV_USE_THEME_EMPTY",
+  "value": "1",
+  "note": "",
+  "comment": "No theme, you can apply your styles as you need\nNo flags. Set LV_THEME_DEFAULT_FLAG 0",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_THEME_TEMPLATE",
+  "value": "1",
+  "note": "",
+  "comment": "Simple to the create your theme based on it\nNo flags. Set LV_THEME_DEFAULT_FLAG 0",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_THEME_MATERIAL",
+  "value": "1",
+  "note": "",
+  "comment": "A fast and impressive theme.\nFlags:\nLV_THEME_MATERIAL_FLAG_LIGHT: light theme\nLV_THEME_MATERIAL_FLAG_DARK: dark theme\nLV_THEME_MATERIAL_FLAG_NO_TRANSITION: disable transitions (state change animations)\nLV_THEME_MATERIAL_FLAG_NO_FOCUS: disable indication of focused state)",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_THEME_MONO",
+  "value": "1",
+  "note": "",
+  "comment": "Mono-color theme for monochrome displays.\nIf LV_THEME_DEFAULT_COLOR_PRIMARY is LV_COLOR_BLACK the\ntexts and borders will be black and the background will be\nwhite. Else the colors are inverted.\nNo flags. Set LV_THEME_DEFAULT_FLAG 0",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_INCLUDE",
+  "value": "<stdint.h>",
+  "note": "Include a header for the init. function",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_INIT",
+  "value": "lv_theme_material_init",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_COLOR_PRIMARY",
+  "value": "lv_color_hex(0x01a2b1)",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_COLOR_SECONDARY",
+  "value": "lv_color_hex(0x44d1b6)",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_FLAG",
+  "value": "LV_THEME_MATERIAL_FLAG_LIGHT",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_FONT_SMALL",
+  "value": "&lv_font_montserrat_14",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_FONT_NORMAL",
+  "value": "&lv_font_montserrat_14",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_FONT_SUBTITLE",
+  "value": "&lv_font_montserrat_14",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_THEME_DEFAULT_FONT_TITLE",
+  "value": "&lv_font_montserrat_14",
+  "note": "",
+  "comment": "",
+  "section": "THEME USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_ENC",
+  "value": "LV_TXT_ENC_UTF8",
+  "note": "",
+  "comment": "Select a character encoding for strings.\nYour IDE or editor should have the same character encoding\n- LV_TXT_ENC_UTF8\n- LV_TXT_ENC_ASCII",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_BREAK_CHARS",
+  "value": "\" ,.;:-_\"",
+  "note": "",
+  "comment": "Can break (wrap) texts on these chars",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_LINE_BREAK_LONG_LEN",
+  "value": "0",
+  "note": "",
+  "comment": "If a word is at least this long, will break wherever \"prettiest\"\nTo disable, set to a value <= 0",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_LINE_BREAK_LONG_PRE_MIN_LEN",
+  "value": "3",
+  "note": "",
+  "comment": "Minimum number of characters in a long word to put on a line before a break.\nDepends on LV_TXT_LINE_BREAK_LONG_LEN.",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_LINE_BREAK_LONG_POST_MIN_LEN",
+  "value": "3",
+  "note": "",
+  "comment": "Minimum number of characters in a long word to put on a line after a break.\nDepends on LV_TXT_LINE_BREAK_LONG_LEN.",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TXT_COLOR_CMD",
+  "value": "\"#\"",
+  "note": "",
+  "comment": "The control character to use for signalling text recoloring.",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_BIDI",
+  "value": "0",
+  "note": "",
+  "comment": "Support bidirectional texts.\nAllows mixing Left-to-Right and Right-to-Left texts.\nThe direction will be processed according to the Unicode Bidirectional Algorithm:\nhttps://www.w3.org/International/articles/inline-bidi-markup/uba-basics",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_BIDI_BASE_DIR_DEF",
+  "value": "LV_BIDI_DIR_AUTO",
+  "note": "",
+  "comment": "Set the default direction. Supported values:\n`LV_BIDI_DIR_LTR` Left-to-Right\n`LV_BIDI_DIR_RTL` Right-to-Left\n`LV_BIDI_DIR_AUTO` detect texts base direction",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_BIDI"
+ },
+ {
+  "name": "LV_USE_ARABIC_PERSIAN_CHARS",
+  "value": "0",
+  "note": "",
+  "comment": "Enable Arabic/Persian processing\nIn these languages characters should be replaced with\nan other form based on their position in the text",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_SPRINTF_CUSTOM",
+  "value": "0",
+  "note": "",
+  "comment": "Change the built in (v)snprintf functions",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_SPRINTF_INCLUDE",
+  "value": "<stdio.h>",
+  "note": "",
+  "comment": "",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_SPRINTF_CUSTOM"
+ },
+ {
+  "name": "LV_SPRINTF_DISABLE_FLOAT",
+  "value": "1",
+  "note": "",
+  "comment": "",
+  "section": "Text settings",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #else"
+ },
+ {
+  "name": "LV_USE_USER_DATA_FREE",
+  "value": "0",
+  "note": "",
+  "comment": "Provide a function to free user data",
+  "section": "LV_OBJ SETTINGS",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_USER_DATA"
+ },
+ {
+  "name": "LV_USER_DATA_FREE_INCLUDE",
+  "value": "\"something.h\"",
+  "note": "Header for user data free function",
+  "comment": "",
+  "section": "LV_OBJ SETTINGS",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_USER_DATA && #if LV_USE_USER_DATA_FREE"
+ },
+ {
+  "name": "LV_USER_DATA_FREE",
+  "value": "(user_data_free)",
+  "note": "Invoking for user data free function",
+  "comment": "Function prototype : void user_data_free(lv_obj_t * obj);",
+  "section": "LV_OBJ SETTINGS",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_USER_DATA && #if LV_USE_USER_DATA_FREE"
+ },
+ {
+  "name": "LV_USE_OBJ_REALIGN",
+  "value": "1",
+  "note": "",
+  "comment": "1: enable `lv_obj_realign()` based on `lv_obj_align()` parameters",
+  "section": "LV_OBJ SETTINGS",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_EXT_CLICK_AREA",
+  "value": "LV_EXT_CLICK_AREA_TINY",
+  "note": "",
+  "comment": "Enable to make the object clickable on a larger area.\nLV_EXT_CLICK_AREA_OFF or 0: Disable this feature\nLV_EXT_CLICK_AREA_TINY: The extra area can be adjusted horizontally and vertically (0..255 px)\nLV_EXT_CLICK_AREA_FULL: The extra area can be adjusted in all 4 directions (-32k..+32k px)",
+  "section": "LV_OBJ SETTINGS",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_ARC",
+  "value": "1",
+  "note": "",
+  "comment": "Arc (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_BAR",
+  "value": "1",
+  "note": "",
+  "comment": "Bar (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_BTN",
+  "value": "1",
+  "note": "",
+  "comment": "Button (dependencies: lv_cont",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_BTNMATRIX",
+  "value": "1",
+  "note": "",
+  "comment": "Button matrix (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_CALENDAR",
+  "value": "1",
+  "note": "",
+  "comment": "Calendar (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_CALENDAR_WEEK_STARTS_MONDAY",
+  "value": "0",
+  "note": "",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_CALENDAR"
+ },
+ {
+  "name": "LV_USE_CANVAS",
+  "value": "1",
+  "note": "",
+  "comment": "Canvas (dependencies: lv_img)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_CHECKBOX",
+  "value": "1",
+  "note": "",
+  "comment": "Check box (dependencies: lv_btn, lv_label)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_CHART",
+  "value": "1",
+  "note": "",
+  "comment": "Chart (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_CHART_AXIS_TICK_LABEL_MAX_LEN",
+  "value": "256",
+  "note": "",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_CHART"
+ },
+ {
+  "name": "LV_USE_CONT",
+  "value": "1",
+  "note": "",
+  "comment": "Container (dependencies: -",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_CPICKER",
+  "value": "1",
+  "note": "",
+  "comment": "Color picker (dependencies: -",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_DROPDOWN",
+  "value": "1",
+  "note": "",
+  "comment": "Drop down list (dependencies: lv_page, lv_label, lv_symbol_def.h)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_DROPDOWN_DEF_ANIM_TIME",
+  "value": "200",
+  "note": "",
+  "comment": "Open and close default animation time [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_DROPDOWN != 0"
+ },
+ {
+  "name": "LV_USE_GAUGE",
+  "value": "1",
+  "note": "",
+  "comment": "Gauge (dependencies:lv_bar, lv_linemeter)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_IMG",
+  "value": "1",
+  "note": "",
+  "comment": "Image (dependencies: lv_label",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_IMGBTN",
+  "value": "1",
+  "note": "",
+  "comment": "Image Button (dependencies: lv_btn",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_IMGBTN_TILED",
+  "value": "0",
+  "note": "",
+  "comment": "1: The imgbtn requires left, mid and right parts and the width can be set freely",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_IMGBTN"
+ },
+ {
+  "name": "LV_USE_KEYBOARD",
+  "value": "1",
+  "note": "",
+  "comment": "Keyboard (dependencies: lv_btnm)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_LABEL",
+  "value": "1",
+  "note": "",
+  "comment": "Label (dependencies: -",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_LABEL_DEF_SCROLL_SPEED",
+  "value": "25",
+  "note": "",
+  "comment": "Hor, or ver. scroll speed [px/sec] in 'LV_LABEL_LONG_ROLL/ROLL_CIRC' mode",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LABEL != 0"
+ },
+ {
+  "name": "LV_LABEL_WAIT_CHAR_COUNT",
+  "value": "3",
+  "note": "",
+  "comment": "Waiting period at beginning/end of animation cycle",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LABEL != 0"
+ },
+ {
+  "name": "LV_LABEL_TEXT_SEL",
+  "value": "0",
+  "note": "",
+  "comment": "Enable selecting text of the label",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LABEL != 0"
+ },
+ {
+  "name": "LV_LABEL_LONG_TXT_HINT",
+  "value": "0",
+  "note": "",
+  "comment": "Store extra some info in labels (12 bytes) to speed up drawing of very long texts",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LABEL != 0"
+ },
+ {
+  "name": "LV_USE_LED",
+  "value": "1",
+  "note": "",
+  "comment": "LED (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_LED_BRIGHT_MIN",
+  "value": "120",
+  "note": "Minimal brightness",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LED"
+ },
+ {
+  "name": "LV_LED_BRIGHT_MAX",
+  "value": "255",
+  "note": "Maximal brightness",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LED"
+ },
+ {
+  "name": "LV_USE_LINE",
+  "value": "1",
+  "note": "",
+  "comment": "Line (dependencies: -",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_LIST",
+  "value": "1",
+  "note": "",
+  "comment": "List (dependencies: lv_page, lv_btn, lv_label, (lv_img optionally for icons ))",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_LIST_DEF_ANIM_TIME",
+  "value": "100",
+  "note": "",
+  "comment": "Default animation time of focusing to a list element [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LIST != 0"
+ },
+ {
+  "name": "LV_USE_LINEMETER",
+  "value": "1",
+  "note": "",
+  "comment": "Line meter (dependencies: *;)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_LINEMETER_PRECISE",
+  "value": "1",
+  "note": "",
+  "comment": "Draw line more precisely at cost of performance.\nUseful if there are lot of lines any minor are visible\n0: No extra precision\n1: Some extra precision\n2: Best precision",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_LINEMETER"
+ },
+ {
+  "name": "LV_USE_OBJMASK",
+  "value": "1",
+  "note": "",
+  "comment": "Mask (dependencies: -)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_MSGBOX",
+  "value": "1",
+  "note": "",
+  "comment": "Message box (dependencies: lv_rect, lv_btnm, lv_label)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_PAGE",
+  "value": "1",
+  "note": "",
+  "comment": "Page (dependencies: lv_cont)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_PAGE_DEF_ANIM_TIME",
+  "value": "400",
+  "note": "",
+  "comment": "Focus default animation time [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_PAGE != 0"
+ },
+ {
+  "name": "LV_USE_SPINNER",
+  "value": "1",
+  "note": "",
+  "comment": "Preload (dependencies: lv_arc, lv_anim)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_SPINNER_DEF_ARC_LENGTH",
+  "value": "60",
+  "note": "[deg]",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_SPINNER != 0"
+ },
+ {
+  "name": "LV_SPINNER_DEF_SPIN_TIME",
+  "value": "1000",
+  "note": "[ms]",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_SPINNER != 0"
+ },
+ {
+  "name": "LV_SPINNER_DEF_ANIM",
+  "value": "LV_SPINNER_TYPE_SPINNING_ARC",
+  "note": "",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_SPINNER != 0"
+ },
+ {
+  "name": "LV_USE_ROLLER",
+  "value": "1",
+  "note": "",
+  "comment": "Roller (dependencies: lv_ddlist)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_ROLLER_DEF_ANIM_TIME",
+  "value": "200",
+  "note": "",
+  "comment": "Focus animation time [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_ROLLER != 0"
+ },
+ {
+  "name": "LV_ROLLER_INF_PAGES",
+  "value": "7",
+  "note": "",
+  "comment": "Number of extra \"pages\" when the roller is infinite",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_ROLLER != 0"
+ },
+ {
+  "name": "LV_USE_SLIDER",
+  "value": "1",
+  "note": "",
+  "comment": "Slider (dependencies: lv_bar)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_SPINBOX",
+  "value": "1",
+  "note": "",
+  "comment": "Spinbox (dependencies: lv_ta)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_SWITCH",
+  "value": "1",
+  "note": "",
+  "comment": "Switch (dependencies: lv_slider)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_TEXTAREA",
+  "value": "1",
+  "note": "",
+  "comment": "Text area (dependencies: lv_label, lv_page)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TEXTAREA_DEF_CURSOR_BLINK_TIME",
+  "value": "400",
+  "note": "ms",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_TEXTAREA != 0"
+ },
+ {
+  "name": "LV_TEXTAREA_DEF_PWD_SHOW_TIME",
+  "value": "1500",
+  "note": "ms",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_TEXTAREA != 0"
+ },
+ {
+  "name": "LV_USE_TABLE",
+  "value": "1",
+  "note": "",
+  "comment": "Table (dependencies: lv_label)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TABLE_COL_MAX",
+  "value": "12",
+  "note": "",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_TABLE"
+ },
+ {
+  "name": "LV_TABLE_CELL_STYLE_CNT",
+  "value": "4",
+  "note": "",
+  "comment": "",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H && #if LV_USE_TABLE"
+ },
+ {
+  "name": "LV_USE_TABVIEW",
+  "value": "1",
+  "note": "",
+  "comment": "Tab (dependencies: lv_page, lv_btnm)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_TABVIEW_DEF_ANIM_TIME",
+  "value": "300",
+  "note": "",
+  "comment": "Time of slide animation [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #ifndef LV_CONF_H"
+ },
+ {
+  "name": "LV_USE_TILEVIEW",
+  "value": "1",
+  "note": "",
+  "comment": "Tileview (dependencies: lv_page)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/"
+ },
+ {
+  "name": "LV_TILEVIEW_DEF_ANIM_TIME",
+  "value": "300",
+  "note": "",
+  "comment": "Time of slide animation [ms] (0: no animation)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/ && #if LV_USE_TILEVIEW"
+ },
+ {
+  "name": "LV_USE_WIN",
+  "value": "1",
+  "note": "",
+  "comment": "Window (dependencies: lv_cont, lv_btn, lv_label, lv_img, lv_page)",
+  "section": "LV OBJ X USAGE",
+  "sub": "",
+  "cond": "#if 0 /*Set it to \"1\" to enable content*/"
+ }
+]

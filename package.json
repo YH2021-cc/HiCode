@@ -1,7 +1,7 @@
 {
   "name": "hicode",
   "productName": "HiCode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "HiCode — STM32CubeMX-style standard peripheral library configuration and code generation tool",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "app": "node scripts/run-electron.mjs",
     "app:shot": "node scripts/shot.mjs",
     "app:smoke": "node scripts/smoke.mjs",
+    "app:release": "node scripts/build-release.mjs",
     "flash:demo": "tsx src/cli.ts flash -p examples/blinky/blinky.mgproj --build"
   },
   "dependencies": {

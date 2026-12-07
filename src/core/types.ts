@@ -284,7 +284,14 @@ export interface ProjectFile {
       binarySemaphores?: Array<Record<string, unknown>>; countingSemaphores?: Array<Record<string, unknown>>; mutexes?: Array<Record<string, unknown>>; recursiveMutexes?: Array<Record<string, unknown>>; events?: Array<Record<string, unknown>>;
       includeParams?: Record<string, boolean>; options?: Record<string, string | number | boolean>; userConstants?: Array<{ name: string; value: string }>;
     };
-    lvgl?: { enabled?: boolean; version?: string; colorDepth?: number; memKB?: number };
+    lvgl?: {
+      enabled?: boolean;
+      version?: string;
+      colorDepth?: number;
+      memKB?: number;
+      options?: Record<string, string | number | boolean>;
+      dirs?: string[];
+    };
   };
   pins?: Record<string, PinConfig>;
   peripherals?: Record<string, PeripheralConfig>;

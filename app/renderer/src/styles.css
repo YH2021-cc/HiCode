@@ -5574,3 +5574,192 @@ button.clock-node2 { cursor: pointer; }
   .window-controls .wc[data-tip]::after, .icon-btn[data-tip]::after,
   .window-controls .wc[data-tip]::before, .icon-btn[data-tip]::before { transition: none; }
 }
+
+
+/* ===================== LVGL middleware configuration ===================== */
+.lvgl-config { display: flex; flex-direction: column; gap: 10px; min-height: 0; height: 100%; }
+.lvgl-top { display: grid; grid-template-columns: 200px minmax(300px, 380px) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.lvgl-card-lite { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 5px; min-width: 0; box-shadow: 0 3px 10px rgba(25,55,115,.035); }
+.lvgl-card-lite.slim { flex-direction: row; align-items: center; gap: 10px; min-height: 46px; }
+.lvgl-slim-note { margin-left: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.lvgl-slim-label { flex: none; font-size: 10px; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.lvgl-version { display: flex; align-items: center; gap: 8px; }
+.lvgl-version .dropdown { flex: 1; min-width: 0; }
+.lvgl-enable { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.lvgl-enable input { position: absolute; opacity: 0; pointer-events: none; }
+.lvgl-enable i { position: relative; width: 34px; height: 19px; border-radius: 999px; background: var(--accent); flex: none; transition: background 160ms; }
+.lvgl-enable i::after { content: ''; position: absolute; width: 15px; height: 15px; border-radius: 50%; background: #fff; top: 2px; right: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: 160ms; }
+.lvgl-enable input:not(:checked) + i { background: var(--line-strong); }
+.lvgl-enable input:not(:checked) + i::after { right: auto; left: 2px; }
+.lvgl-pill { display: inline-flex; align-items: center; height: 21px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 500; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+.lvgl-pill.ok { color: var(--green, #16a34a); border-color: color-mix(in srgb, var(--green, #16a34a) 40%, transparent); background: color-mix(in srgb, var(--green, #16a34a) 10%, transparent); }
+.lvgl-pill.warn { color: var(--amber, #b45309); border-color: color-mix(in srgb, var(--amber, #b45309) 40%, transparent); background: color-mix(in srgb, var(--amber, #b45309) 10%, transparent); }
+.lvgl-pill.info { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+.lvgl-pill.muted { color: var(--muted); }
+.lvgl-top-hint { display: flex; align-items: center; gap: 8px; padding-left: 4px; color: var(--muted); font-size: 11px; flex-wrap: wrap; }
+.lvgl-top-hint b { color: var(--text); font-family: 'Cascadia Code', Consolas, monospace; font-size: 11px; font-weight: 600; }
+.lvgl-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); flex: none; }
+
+.lvgl-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; }
+.lvgl-nav { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 7px; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
+.lvgl-nav-group { display: flex; flex-direction: column; gap: 1px; }
+.lvgl-nav-title { padding: 9px 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.lvgl-nav-item { width: 100%; display: flex; align-items: center; gap: 7px; height: 31px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 11.5px; text-align: left; transition: 130ms; }
+.lvgl-nav-item:hover { background: var(--panel-2); color: var(--text); }
+.lvgl-nav-item.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; }
+.lvgl-nav-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvgl-nav-item .count { flex: none; min-width: 22px; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; }
+.lvgl-nav-item.on .count { background: var(--panel); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
+.lvgl-nav-item.special { border-style: dashed; border-color: var(--line); margin-top: 3px; }
+.lvgl-nav-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+.lvgl-content { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.lvgl-page-head { flex: none; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.lvgl-page-title-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lvgl-page-title { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+.lvgl-page-desc { margin: 3px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); max-width: 68em; }
+.lvgl-toolbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.lvgl-search { flex: 1; min-width: 220px; max-width: 360px; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); transition: 140ms; }
+.lvgl-search:focus-within { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lvgl-search svg { flex: none; color: var(--muted); }
+.lvgl-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font-size: 11.5px; color: var(--text); }
+.lvgl-search input::placeholder { color: var(--muted); }
+.lvgl-kbd { flex: none; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--panel); }
+.lvgl-seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.lvgl-seg button { border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; min-height: 24px; padding: 4px 10px; white-space: nowrap; }
+.lvgl-seg button.on { background: var(--panel); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+.lvgl-hint-text { font-size: 11px; color: var(--muted); }
+.lvgl-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.lvgl-page-body { flex: 1; min-height: 0; overflow: auto; padding: 11px 12px 14px; background: var(--panel-2); }
+.lvgl-page-body.dir-mode { display: flex; flex-direction: column; padding: 0; }
+
+.lvgl-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.lvgl-cards-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lvgl-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; box-shadow: 0 3px 10px rgba(25,55,115,.035); }
+.lvgl-card > h3 { margin: 0; padding: 8px 11px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 7px; }
+.lvgl-card > h3 .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+.lvgl-card > h3 .count { margin-left: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; font-weight: 500; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
+.lvgl-card-reason { padding: 6px 11px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--amber, #b45309) 10%, transparent); color: var(--amber, #b45309); font-size: 11px; line-height: 1.5; }
+.lvgl-rows { padding: 2px 11px 6px; }
+.lvgl-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 9px; align-items: center; min-height: 31px; padding: 2px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); transition: background 120ms; }
+.lvgl-row:last-child { border-bottom: 0; }
+.lvgl-row:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.lvgl-row.disabled { opacity: .62; }
+.lvgl-row.modified .lvgl-label::before { content: ''; position: absolute; left: -8px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
+.lvgl-label { position: relative; min-width: 0; display: flex; align-items: center; }
+.lvgl-label .help-field { display: inline-flex; align-items: center; min-height: 0; padding: 0; gap: 5px; grid-template-columns: none; }
+.lvgl-label .help-label { color: var(--muted); font-family: 'Cascadia Code', Consolas, monospace; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.lvgl-label .help-label:hover, .lvgl-label .help-label:focus { color: var(--accent); }
+.lvgl-card > h3 .help-field { display: inline-flex; min-height: 0; padding: 0; }
+.lvgl-card > h3 .help-label { color: var(--text); font-size: 11.5px; font-weight: 600; }
+.lvgl-card > h3 .help-label::after { display: inline-grid; }
+.lvgl-control { display: flex; align-items: center; gap: 5px; min-width: 0; justify-content: flex-end; }
+.lvgl-control .dropdown { width: 100%; min-width: 0; }
+.lvgl-control .dropdown-trigger { width: 100%; justify-content: space-between; }
+.lvgl-row-reason { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 0 3px; font-size: 11px; color: var(--amber, #b45309); }
+.lvgl-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.lvgl-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.lvgl-switch i { position: relative; width: 30px; height: 17px; border-radius: 999px; background: var(--line-strong); flex: none; transition: 160ms; }
+.lvgl-switch i::after { content: ''; position: absolute; width: 13px; height: 13px; border-radius: 50%; background: #fff; top: 2px; left: 2px; box-shadow: 0 1px 2px rgba(15,23,42,.2); transition: 160ms; }
+.lvgl-switch input:checked + i { background: var(--accent); }
+.lvgl-switch input:checked + i::after { left: 15px; }
+.lvgl-switch input:disabled + i { opacity: .5; }
+.lvgl-num { display: flex; align-items: center; gap: 4px; width: 100%; height: 28px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); transition: 130ms; }
+.lvgl-num:focus-within { border-color: var(--accent); background: var(--panel); }
+.lvgl-num.bad { border-color: var(--red, #dc2626); }
+.lvgl-num input { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; background: transparent; outline: none; font-family: 'Cascadia Code', Consolas, monospace; font-size: 11px; color: var(--text); text-align: right; }
+.lvgl-num .unit { flex: none; font-size: 10px; color: var(--muted); }
+.lvgl-text { width: 100%; height: 28px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--text); outline: none; text-overflow: ellipsis; }
+.lvgl-text:focus { border-color: var(--accent); background: var(--panel); }
+
+.lvgl-search-results { display: flex; flex-direction: column; gap: 10px; }
+.lvgl-search-summary { margin: 0; font-size: 11px; color: var(--muted); }
+.lvgl-search-summary b { color: var(--text); }
+.lvgl-result-group { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.lvgl-result-head { display: flex; align-items: center; gap: 8px; padding: 7px 11px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600; }
+.lvgl-result-head span { margin-left: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; color: var(--muted); }
+.lvgl-result-row { display: flex; align-items: center; gap: 10px; padding: 6px 11px; border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); font-size: 11px; }
+.lvgl-result-row:last-child { border-bottom: 0; }
+.lvgl-result-row:hover { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+.lvgl-result-row .macro { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--text); min-width: 210px; }
+.lvgl-result-row .desc { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvgl-result-row .go { flex: none; color: var(--accent); font-size: 10.5px; background: transparent; border: 0; padding: 3px 6px; border-radius: 5px; }
+.lvgl-result-row .go:hover { background: var(--accent-soft); }
+
+.lvgl-dir-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 10px; padding: 11px 12px 12px; }
+.lvgl-dir-tree { min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.lvgl-dir-toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.lvgl-dir-toolbar b { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--text); font-weight: 600; }
+.lvgl-dir-required { border-bottom: 1px solid var(--line); background: var(--panel-2); padding: 8px 11px 9px; }
+.lvgl-dir-required-head { display: flex; align-items: center; gap: 8px; }
+.lvgl-req-title { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--green, #16a34a) 12%, transparent); color: var(--green, #16a34a); font-size: 10.5px; font-weight: 600; }
+.lvgl-dir-count { margin-left: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; color: var(--muted); }
+.lvgl-req-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.lvgl-req-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; cursor: help; }
+.lvgl-req-chip i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--green, #16a34a) 14%, transparent); color: var(--green, #16a34a); font-style: normal; font-size: 8px; }
+.lvgl-dir-group-head { display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 10.5px; font-weight: 650; color: var(--text); }
+.lvgl-dir-group-head .lvgl-dir-count { margin-left: auto; }
+.lvgl-dir-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 78px 106px; gap: 9px; align-items: center; min-height: 28px; padding: 3px 11px 3px 14px; border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); font-size: 10.5px; cursor: pointer; }
+.lvgl-dir-row:last-child { border-bottom: 0; }
+.lvgl-dir-row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+.lvgl-dir-row input { width: 14px; height: 14px; accent-color: var(--accent); }
+.lvgl-dir-row .path { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvgl-dir-row .size { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; color: var(--muted); text-align: right; }
+.lvgl-dir-row .flags { display: flex; gap: 3px; justify-content: flex-end; flex-wrap: wrap; }
+.lvgl-dir-flag { font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.lvgl-dir-flag.host { color: var(--amber, #b45309); background: color-mix(in srgb, var(--amber, #b45309) 10%, transparent); border-color: transparent; }
+.lvgl-dir-flag.test { color: var(--purple, #7c5cff); background: color-mix(in srgb, var(--purple, #7c5cff) 10%, transparent); border-color: transparent; }
+.lvgl-dir-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.lvgl-side-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
+.lvgl-side-title { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--muted); }
+.lvgl-big-num { font-family: 'Cascadia Code', Consolas, monospace; font-size: 24px; font-weight: 600; letter-spacing: -.02em; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lvgl-big-num small { font-size: 10.5px; color: var(--muted); font-family: inherit; font-weight: 500; margin-left: 4px; }
+.lvgl-side-kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--muted); padding: 3px 0; border-top: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); }
+.lvgl-side-kv b { color: var(--text); font-weight: 600; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvgl-side-note { font-size: 10px; line-height: 1.55; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
+
+.lvgl-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+.lvgl-foot-stats { display: flex; align-items: center; gap: 9px; font-size: 10.5px; color: var(--muted); flex-wrap: wrap; }
+.lvgl-foot-stats b { color: var(--text); font-weight: 600; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; }
+.lvgl-foot-actions { display: flex; align-items: center; gap: 7px; }
+.lvgl-empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 12px; }
+
+.lvgl-row.flash { animation: lvgl-flash 900ms ease; }
+@keyframes lvgl-flash { 0%, 100% { background: transparent; } 22% { background: color-mix(in srgb, var(--accent) 14%, transparent); } }
+
+.lvgl-drawer-backdrop { position: fixed; inset: 0; z-index: 2200; display: flex; justify-content: flex-end; background: rgba(15,23,42,.28); animation: lvgl-fade 180ms ease both; }
+@keyframes lvgl-fade { from { opacity: 0; } to { opacity: 1; } }
+.lvgl-drawer { width: min(560px, 94vw); height: 100%; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -18px 0 50px rgba(15,23,42,.18); animation: lvgl-drawer-in 240ms ease both; }
+@keyframes lvgl-drawer-in { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+.lvgl-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.lvgl-drawer-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.lvgl-drawer-head strong { font-size: 15px; font-family: 'Cascadia Code', Consolas, monospace; }
+.lvgl-drawer-toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2); flex-wrap: wrap; }
+.lvgl-check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; cursor: pointer; }
+.lvgl-check input { accent-color: var(--accent); }
+.lvgl-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 0 14px; background: var(--panel); }
+.lvgl-conf-line { display: flex; gap: 9px; align-items: baseline; min-height: 24px; padding: 0 16px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--text); border-left: 2px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lvgl-conf-line.comment { color: var(--muted); }
+.lvgl-conf-line.directive { color: var(--purple, #7c5cff); }
+.lvgl-conf-line.modified { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); border-left-color: var(--accent); }
+.lvgl-conf-line:hover { background: var(--panel-2); }
+.lvgl-drawer-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+.lvgl-drawer-foot .lvgl-hint-text { margin-right: auto; }
+
+@media (max-width: 1120px) {
+  .lvgl-top { grid-template-columns: 180px minmax(260px, 1fr); }
+  .lvgl-top-hint { grid-column: 1 / -1; }
+  .lvgl-main { grid-template-columns: 168px minmax(0, 1fr); }
+  .lvgl-cards { grid-template-columns: minmax(0, 1fr); }
+  .lvgl-dir-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .lvgl-top { grid-template-columns: 1fr; }
+  .lvgl-main { grid-template-columns: minmax(0, 1fr); }
+  .lvgl-nav { flex-direction: row; overflow-x: auto; }
+  .lvgl-nav-title, .lvgl-nav-sep { display: none; }
+  .lvgl-nav-item { width: auto; white-space: nowrap; flex: none; }
+  .lvgl-nav-item .count { display: none; }
+}
+
+.lvgl-warn { flex: none; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--amber, #b45309) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--amber, #b45309) 10%, transparent); color: var(--amber, #b45309); font-size: 11.5px; line-height: 1.5; }

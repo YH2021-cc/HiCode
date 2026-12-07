@@ -49,6 +49,7 @@ const api: MgApi = {
   openExternal: (url) => ipcRenderer.invoke('mg:open-external', { url }),
   downloadMiddleware: (item) => ipcRenderer.invoke('mg:download-middleware', { item }),
   getInstalledMiddleware: () => ipcRenderer.invoke('mg:get-installed-middleware'),
+  getLvglDirs: (version) => ipcRenderer.invoke('mg:lvgl-dirs', { version }),
   uninstallFirmware: (id) => ipcRenderer.invoke('mg:uninstall-firmware', { id }),
   uninstallMiddleware: (id) => ipcRenderer.invoke('mg:uninstall-middleware', { id }),
   choosePackageDir: () => ipcRenderer.invoke('mg:choose-package-dir'),
