@@ -1,8 +1,8 @@
 {
-  "version": "1.1.5",
-  "assetName": "HiCode-1.1.5-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.5/HiCode-1.1.5-win32-x64.zip",
-  "sha256": "ad16ec85efea2d04182b446f8c482054a4c323e90c98a6f113316084b7c39986",
-  "publishedAt": "2026-12-07T12:53:16.307Z",
-  "notes": "﻿## HiCode v1.1.5\n\n修复更新后不启动、重新打开仍是旧版本：\n- 之前的更新把新版本解压到 `%APPDATA%/HiCode/updates/<版本>`，再从那里启动；任务栏固定的仍是旧安装目录里的 `HiCode.exe`，所以重新打开只会是旧版。\n- 旧版启动新进程时，旧进程可能还没退出，新进程被单实例锁吞掉，出现「点了重启但没重新打开」。\n- 现在改为原地更新：后台脚本等待当前进程完全退出，把新版本覆盖到当前安装目录（保留 `packages` 与 `workspace`），再从同一个 `HiCode.exe` 路径启动。任务栏固定的快捷方式、桌面快捷方式都会启动新版本。\n- 更新脚本会先等待旧进程退出再覆盖，避免单实例锁和 exe 被占用的问题。\n- 已安装的中间件/包与工程仍然保留，只有手动删除才会消失。\r\n"
+  "version": "1.1.6",
+  "assetName": "HiCode-1.1.6-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.6/HiCode-1.1.6-win32-x64.zip",
+  "sha256": "725e8f5582bd8d25f2ca5faea94152589d5e3f4344f80e63bdd19fbf8dc5d4a0",
+  "publishedAt": "2026-12-07T13:15:36.906Z",
+  "notes": "﻿## HiCode v1.1.6\n\n新增：\n- 检测到新版本但用户关闭提示后，在「检查更新」按钮左侧显示一个绿色圆形箭头徽标。\n- 鼠标悬浮显示「发现新版本 vX，点击开始升级」。\n- 点击徽标立即打开更新窗口并开始下载/升级，同时显示进度条。\n- 更新完成准备就绪或已安排稍后更新后，徽标自动消失。\n- 检查结果变为已是最新版本时，徽标自动清除。\r\n"
 }

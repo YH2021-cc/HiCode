@@ -27,6 +27,7 @@ export default function App() {
   const [pmOpen, setPmOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; bad?: boolean } | null>(null);
   const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [updateNotice, setUpdateNotice] = useState<{ level: 'info' | 'error'; title: string; message: string } | null>(null);
   const [updating, setUpdating] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
@@ -65,6 +66,7 @@ export default function App() {
             if (result.ok && result.available) {
               setUpdateReady(false);
               setUpdateProgress(null);
+              setAvailableUpdate(result);
               setUpdatePrompt(result);
             }
           }).catch(() => undefined);
@@ -104,8 +106,10 @@ export default function App() {
       setUpdateReady(false);
       setUpdateProgress(null);
       if (result.ok && result.available) {
+        setAvailableUpdate(result);
         setUpdatePrompt(result);
       } else if (result.ok) {
+        setAvailableUpdate(null);
         setUpdateNotice({ level: 'info', title: '软件更新', message: `当前已是最新版本（v${result.currentVersion}）` });
       } else {
         setUpdateNotice({ level: 'error', title: '网络错误', message: result.message ?? '无法连接更新服务器' });
@@ -138,14 +142,15 @@ export default function App() {
     }
   };
 
-  const applyUpdate = async () => {
-    if (!updatePrompt?.assetUrl || updating) return;
+  const applyUpdate = async (target?: UpdateCheckResult) => {
+    const prompt = target ?? updatePrompt;
+    if (!prompt?.assetUrl || updating) return;
     setUpdateNotice(null);
     setUpdating(true);
     setUpdateReady(false);
     setUpdateProgress({ phase: 'download', percent: 0, message: '准备下载更新包…' });
     try {
-      const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '', updatePrompt.assetSha256);
+      const result = await window.mgcode.installUpdate(prompt.assetUrl, prompt.latestVersion ?? '', prompt.assetSha256);
       setUpdating(false);
       if (!result.ok) {
         setUpdateProgress(null);
@@ -153,6 +158,7 @@ export default function App() {
         setUpdateNotice({ level: 'error', title: '更新失败', message: result.message ?? '更新失败' });
         return;
       }
+      setAvailableUpdate(null);
       setUpdateReady(true);
       setUpdateProgress({ phase: 'ready', percent: 100, message: '更新已下载并解压完成' });
     } catch (error) {
@@ -170,10 +176,17 @@ export default function App() {
     }
     if (defer) {
       setToast({ message: '已安排：关闭软件后自动完成更新' });
+      setAvailableUpdate(null);
       setUpdatePrompt(null);
       setUpdateReady(false);
       setUpdateProgress(null);
     }
+  };
+
+  const startAvailableUpdate = () => {
+    if (!availableUpdate || updating) return;
+    setUpdatePrompt(availableUpdate);
+    void applyUpdate(availableUpdate);
   };
 
   const openBrand = (id: string | null) => {
@@ -326,7 +339,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <WindowControls version={info.version} theme={theme} onTheme={setTheme} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} showPackages={screen !== 'config'} />
+      <WindowControls version={info.version} theme={theme} onTheme={setTheme} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} showPackages={screen !== 'config'} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>}
     </div>
   );

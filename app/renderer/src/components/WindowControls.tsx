@@ -6,6 +6,8 @@ interface Props {
   onTheme: (theme: 'a' | 'b' | 'c') => void;
   onPackages: () => void;
   onCheckUpdate: () => void;
+  availableVersion?: string;
+  onUpdateNow?: () => void;
   showPackages?: boolean;
 }
 
@@ -15,7 +17,7 @@ const THEMES = [
   { id: 'c', name: '石墨', sub: 'Graphite', className: 'theme-c' },
 ] as const;
 
-export default function WindowControls({ version, theme, onTheme, onPackages, onCheckUpdate, showPackages = true }: Props) {
+export default function WindowControls({ version, theme, onTheme, onPackages, onCheckUpdate, availableVersion, onUpdateNow, showPackages = true }: Props) {
   const [open, setOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [autoCheck, setAutoCheck] = useState(() => window.localStorage.getItem('mgcode.autoUpdate') === '1');
@@ -48,6 +50,20 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
   return (
     <div className="window-controls">
       <div className="update-control" ref={updateRef}>
+        {availableVersion && (
+          <button
+            className="wc update-available"
+            data-tip={`发现新版本 v${availableVersion}，点击开始升级`}
+            aria-label={`发现新版本 v${availableVersion}，点击开始升级`}
+            onClick={onUpdateNow}
+          >
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 14.5V4" />
+              <path d="m6.2 7.8 3.8-3.8 3.8 3.8" />
+              <path d="M4.5 16h11" />
+            </svg>
+          </button>
+        )}
         <button className="wc" data-tip="检查更新" aria-label="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M16 10a6 6 0 1 1-1.8-4.3" />
