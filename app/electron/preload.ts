@@ -59,6 +59,7 @@ const api: MgApi = {
   chooseDirectory: () => ipcRenderer.invoke('mg:choose-directory'),
   windowControl: (action) => ipcRenderer.invoke('win:control', action),
   previewProjectFiles: () => ipcRenderer.invoke('mg:preview-files'),
+  readPreviewFile: (path) => ipcRenderer.invoke('mg:read-preview-file', { path }),
   checkForUpdates: () => ipcRenderer.invoke('mg:check-updates'),
   installUpdate: (assetUrl, version, sha256) => ipcRenderer.invoke('mg:install-update', { assetUrl, version, sha256 }),
   onUpdateProgress: (callback) => {

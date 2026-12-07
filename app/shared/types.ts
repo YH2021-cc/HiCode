@@ -459,6 +459,12 @@ export interface UpdateCheckResult {
   message?: string;
 }
 
+export interface PreviewFile {
+  path: string;
+  content?: string;
+  source?: 'generated' | 'lvgl' | 'sdk';
+}
+
 export interface UpdateProgress {
   phase: 'download' | 'extract' | 'verify' | 'ready';
   percent: number;
@@ -540,7 +546,8 @@ export interface MgApi {
   openPath(target: string): Promise<{ ok: boolean; message?: string }>;
   chooseDirectory(): Promise<string | null>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
-  previewProjectFiles(): Promise<{ ok: boolean; files: string[]; error?: string }>;
+  previewProjectFiles(): Promise<{ ok: boolean; files: PreviewFile[]; error?: string }>;
+  readPreviewFile(path: string): Promise<{ ok: boolean; content?: string; error?: string }>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult>;
   onUpdateProgress(callback: (progress: UpdateProgress) => void): () => void;

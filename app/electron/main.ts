@@ -34,12 +34,13 @@ import type {
   RccConfig,
   SysConfig,
   ProjectPatch,
+  PreviewFile,
   RecentProject,
   UpdateCheckResult,
   UpdateInstallResult,
 } from '../shared/types.js';
 import { LVGL_REQUIRED_DIRS, lvglDirDesc, lvglDirTag } from '../shared/lvgl.js';
-import { copyLvglMiddleware } from './lvgl-copy.js';
+import { copyLvglMiddleware, listLvglFiles } from './lvgl-copy.js';
 
 app.setName('HiCode');
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
@@ -3062,9 +3063,50 @@ app.whenReady().then(async () => {
       const resolved = await resolveProject(project, { packsRoot });
       const errors = resolved.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
       if (errors.length > 0) return { ok: false, files: [], error: errors.map((item) => item.message).join('; ') };
-      return { ok: true, files: renderProject(resolved).map((file) => file.path) };
+      const lvConfig = project.middleware?.lvgl;
+      const lvVersion = (lvConfig?.version ?? 'v8.4.0').replace(/^v/, '');
+      const lvSourceDir = path.join(middlewareDir, `lvgl-${lvVersion}`);
+      let lvglTemplate = '';
+      if (lvConfig?.enabled && existsSync(path.join(lvSourceDir, 'lv_conf_template.h'))) {
+        lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
+      }
+      const generated = renderProject(resolved, { lvglTemplate });
+      const files: PreviewFile[] = generated.map((file) => ({ path: file.path.replaceAll('\\', '/'), content: file.content, source: 'generated' }));
+      if (lvConfig?.enabled && existsSync(lvSourceDir)) {
+        const seen = new Set(files.map((file) => file.path));
+        for (const rel of await listLvglFiles(lvSourceDir, lvConfig.dirs)) {
+          const previewPath = `Middlewares/LVGL/${rel}`;
+          if (!seen.has(previewPath)) {
+            files.push({ path: previewPath, source: 'lvgl' as const });
+            seen.add(previewPath);
+          }
+        }
+      }
+      return { ok: true, files };
     } catch (error) {
       return { ok: false, files: [], error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  ipcMain.handle('mg:read-preview-file', async (_event, payload: { path?: string }) => {
+    try {
+      const rel = String(payload?.path ?? '').replaceAll('\\', '/');
+      if (!rel.startsWith('Middlewares/LVGL/')) {
+        return { ok: false, error: '该文件来自 SDK 或构建系统，生成代码后可在此查看' };
+      }
+      const { project } = requireContext();
+      const lvConfig = project.middleware?.lvgl;
+      if (!lvConfig?.enabled) return { ok: false, error: 'LVGL 未启用' };
+      const lvVersion = (lvConfig.version ?? 'v8.4.0').replace(/^v/, '');
+      const source = path.resolve(middlewareDir, `lvgl-${lvVersion}`);
+      const target = path.resolve(source, rel.slice('Middlewares/LVGL/'.length));
+      if (target !== source && !target.startsWith(source + path.sep)) return { ok: false, error: '路径不合法' };
+      const textExtensions = new Set(['.c', '.h', '.txt', '.md', '.json', '.cmake', '.mk', '.py', '.yml', '.yaml', '.s', '.ld', '.in', '.rst', '.sh', '.bat', '.cfg', '.conf', '.xml']);
+      if (!textExtensions.has(path.extname(target).toLowerCase())) return { ok: false, error: '二进制文件，生成后会复制到工程中' };
+      const info = await stat(target);
+      if (info.size > 2 * 1024 * 1024) return { ok: false, error: '文件较大，生成后可查看' };
+      return { ok: true, content: await readFile(target, 'utf8') };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
   ipcMain.handle('mg:check-updates', () => checkForUpdates());

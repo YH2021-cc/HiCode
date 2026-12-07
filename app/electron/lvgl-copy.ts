@@ -3,6 +3,32 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { LVGL_REQUIRED_DIRS } from '../shared/lvgl.js';
 
+/** 枚举生成时会复制到工程里的 LVGL 文件（相对 Middlewares/LVGL 的路径）。 */
+export async function listLvglFiles(source: string, dirs?: string[]): Promise<string[]> {
+  if (!existsSync(source)) return [];
+  const required = new Set(LVGL_REQUIRED_DIRS);
+  const selected = new Set(Array.isArray(dirs) ? dirs : []);
+  const out: string[] = [];
+  const walk = async (dir: string, rel: string) => {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await walk(full, nextRel);
+      else if (entry.isFile()) out.push(nextRel);
+    }
+  };
+  const entries = await readdir(source, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    if (entry.isFile()) out.push(entry.name);
+    else if (entry.isDirectory() && (required.has(entry.name) || selected.has(entry.name))) {
+      await walk(path.join(source, entry.name), entry.name);
+    }
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * 只把 LVGL 必需的目录和用户勾选的可选目录复制到工程：
  * - 必需目录：src、include（v9.6 起）

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { GuiState, ProjectPatch } from '../../../shared/types';
+import type { GuiState, PreviewFile, ProjectPatch } from '../../../shared/types';
 import Dropdown from './Dropdown';
 import AppLogo from './AppLogo';
 
@@ -154,7 +154,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const [heapSize, setHeapSize] = useState(state.project.heapSize);
   const [stackSize, setStackSize] = useState(state.project.stackSize);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [previewFiles, setPreviewFiles] = useState<string[] | null>(null);
+  const [previewFiles, setPreviewFiles] = useState<PreviewFile[] | null>(null);
+  const [previewContent, setPreviewContent] = useState<Record<string, string>>({});
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [previewNonce, setPreviewNonce] = useState(0);
@@ -173,6 +174,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     let cancelled = false;
     setPreviewBusy(true);
     setPreviewError('');
+    setPreviewContent({});
     window.mgcode.previewProjectFiles()
       .then((result) => {
         if (cancelled) return;
@@ -217,7 +219,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   const hasMiddleware = Boolean(state.project.middlewareConfig.freertos.enabled || state.project.middlewareConfig.lvgl.enabled);
 
   const previewPaths = useMemo(() => {
-    const sourcePaths = previewFiles !== null ? previewFiles : state.files.map((file) => file.path);
+    const sourcePaths = previewFiles !== null ? previewFiles.map((file) => file.path) : state.files.map((file) => file.path);
     const rawFiles = sourcePaths
       .map((file) => file.replaceAll('\\', '/'))
       .filter((path) => structureMode === 'current' || !/^(App|BSP)\//.test(path))
@@ -232,9 +234,6 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     const canonical: string[] = [
       'Core/Inc/main.h',
       'Core/Src/main.c',
-      'Core/Inc/mg_config.h',
-      'Core/Inc/mg_system_config.h',
-      'Core/Src/mg_system_config.c',
       `Drivers/CMSIS/Device/ST/${familyName}/Include/`,
       'Drivers/CMSIS/Include/',
       `Drivers/${driverName}/inc/`,
@@ -291,6 +290,35 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
 
   const expandAll = () => setExpanded(new Set(collectFolders(tree)));
   const collapseAll = () => setExpanded(new Set());
+
+  const selectedGenerated = useMemo(() => {
+    const normalized = selectedFile.replaceAll('\\', '/');
+    return previewFiles?.find((file) => file.path === normalized)?.content
+      ?? state.files.find((file) => file.path.replaceAll('\\', '/') === normalized)?.content;
+  }, [previewFiles, state.files, selectedFile]);
+
+  useEffect(() => {
+    if (selectedGenerated !== undefined) return;
+    if (previewContent[selectedFile] !== undefined) return;
+    let cancelled = false;
+    window.mgcode.readPreviewFile(selectedFile)
+      .then((result) => {
+        if (cancelled) return;
+        setPreviewContent((current) => ({
+          ...current,
+          [selectedFile]: result.ok && result.content !== undefined ? result.content : (result.error ?? '暂时无法读取该文件内容，生成代码后可查看。'),
+        }));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setPreviewContent((current) => ({ ...current, [selectedFile]: error instanceof Error ? error.message : String(error) }));
+      });
+    return () => { cancelled = true; };
+  }, [selectedFile, selectedGenerated, previewContent]);
+
+  const selectedContent = selectedGenerated
+    ?? previewContent[selectedFile]
+    ?? (previewBusy ? '正在分析当前配置…' : '该文件属于 SDK 或尚未生成，生成代码后可查看。');
 
   const updateCopyMode = (mode: 'all' | 'necessary' | 'reference') => {
     if (mode === 'reference') {
@@ -438,10 +466,11 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             </div>
             <div className="pm-tree-meta">
               <span>{toolchainView === 'cmake' ? 'CMake + GCC' : 'Keil MDK'} · 当前配置预览{previewBusy ? ' · 正在分析' : ''}</span>
+              <button className="btn pm-preview-refresh" onClick={() => setPreviewNonce((value) => value + 1)} disabled={previewBusy}>{previewBusy ? '刷新中…' : '刷新'}</button>
               <code>{state.project.path ? dirOf(state.project.path) : 'workspace'}</code>
             </div>
             {previewError && <p className="hint">预览失败：{previewError}</p>}
-            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{state.files.find((file) => file.path.replaceAll("\\", "/") === selectedFile)?.content ?? "该文件属于 SDK 或尚未生成，暂无内容。生成代码后可在此查看。"}</pre></div></div>
+            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{selectedContent}</pre></div></div>
             <div className="pm-legend">
               <span><i className="g" />生成文件</span>
               <span><i className="c" />工程配置</span>

@@ -5782,3 +5782,5 @@ button.clock-node2 { cursor: pointer; }
 .update-progress-track { height: 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
 .update-progress-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 180ms ease; }
 .lvgl-text { text-overflow: ellipsis; }
+
+.pm-tree-meta .pm-preview-refresh { margin-left:auto; height:24px; padding:0 10px; font-size:10px; flex:none; }
