@@ -1,8 +1,8 @@
 {
-  "version": "1.1.6",
-  "assetName": "HiCode-1.1.6-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.6/HiCode-1.1.6-win32-x64.zip",
-  "sha256": "725e8f5582bd8d25f2ca5faea94152589d5e3f4344f80e63bdd19fbf8dc5d4a0",
-  "publishedAt": "2026-12-07T13:15:36.906Z",
-  "notes": "﻿## HiCode v1.1.6\n\n新增：\n- 检测到新版本但用户关闭提示后，在「检查更新」按钮左侧显示一个绿色圆形箭头徽标。\n- 鼠标悬浮显示「发现新版本 vX，点击开始升级」。\n- 点击徽标立即打开更新窗口并开始下载/升级，同时显示进度条。\n- 更新完成准备就绪或已安排稍后更新后，徽标自动消失。\n- 检查结果变为已是最新版本时，徽标自动清除。\r\n"
+  "version": "1.0.0",
+  "assetName": "HiCode-1.0.0-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.0/HiCode-1.0.0-win32-x64.zip",
+  "sha256": "517d75c1523970e5a31672b91dfd1cba2f03dc69ec1f6c345899bbd72103adc7",
+  "publishedAt": "2026-12-07T13:27:18.243Z",
+  "notes": "﻿## HiCode v1.0.0\n\n当前最新内容，版本号重置为 1.0.0。\n\n主要功能：\n- STM32 标准外设库（SPL）图形化配置：引脚、时钟、外设、DMA、NVIC、中断。\n- 代码生成：CMake + GCC 与 Keil MDK 工程，生成即编译；工程结构预览可查看当前配置将生成的文件与内容。\n- 中间件：FreeRTOS、LVGL（按已安装版本动态生成参数面板和 `lv_conf.h`）。\n- 包管理器：器件包、FreeRTOS、LVGL 按需安装，安装状态在更新软件后保留。\n- 软件更新：原地覆盖更新，保留任务栏固定路径；有可用版本时显示绿色更新箭头，支持下载进度和重启选择。\n- 代码生成预览：刷新按钮、LVGL 源码预览、外设生成文件内容预览。\r\n"
 }
