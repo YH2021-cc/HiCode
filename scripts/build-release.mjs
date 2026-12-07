@@ -1,4 +1,6 @@
-import { cp, mkdir, readFile, rm, rename, stat } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, rename, stat, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -85,4 +87,23 @@ try {
 }
 
 const zipSize = (await stat(zipPath)).size;
+const hash = await new Promise((resolve, reject) => {
+  const digest = createHash('sha256');
+  createReadStream(zipPath)
+    .on('data', (chunk) => digest.update(chunk))
+    .on('end', () => resolve(digest.digest('hex')))
+    .on('error', reject);
+});
+const notesPath = path.join(root, 'docs', 'releases', `v${version}.md`);
+const notes = existsSync(notesPath) ? await readFile(notesPath, 'utf8') : '';
+const manifest = {
+  version,
+  assetName: `${name}.zip`,
+  assetUrl: `https://github.com/YH2021-cc/HiCode/releases/download/v${version}/${name}.zip`,
+  sha256: hash,
+  publishedAt: new Date().toISOString(),
+  notes,
+};
+await writeFile(path.join(root, 'update.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+log(`更新清单：update.json（v${version}，sha256 ${hash.slice(0, 12)}…）`);
 log(`完成：${zipPath}（${(zipSize / 1024 / 1024).toFixed(1)} MB）`);

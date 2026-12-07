@@ -453,6 +453,8 @@ export interface UpdateCheckResult {
   notes?: string;
   assetUrl?: string;
   assetName?: string;
+  /** 更新包 SHA-256（用于下载后校验） */
+  assetSha256?: string;
   publishedAt?: string;
   message?: string;
 }
@@ -534,6 +536,6 @@ export interface MgApi {
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>;
   previewProjectFiles(): Promise<{ ok: boolean; files: string[]; error?: string }>;
   checkForUpdates(): Promise<UpdateCheckResult>;
-  installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult>;
+  installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult>;
   ready(): void;
 }

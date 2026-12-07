@@ -1,0 +1,8 @@
+{
+  "version": "1.1.1",
+  "assetName": "HiCode-1.1.1-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.1/HiCode-1.1.1-win32-x64.zip",
+  "sha256": "c718e0dbca8b142833cc56c512a98d8b8214ee42581b3e3abe1b242001b88afe",
+  "publishedAt": "2026-12-07T10:17:00.141Z",
+  "notes": "﻿## HiCode v1.1.1\n\n修复：\n- 检查更新失败（提示 `更新服务器返回 HTTP 403`）：GitHub API 匿名请求触发 60 次/小时限流，且发布仓库此前是私有仓库，限流恢复后也无法读取 Release。\n- 仓库改为公开，更新检查改用静态 `update.json`（raw.githubusercontent.com），不再消耗 GitHub API 限流额度。\n- 增加回退：静态清单不可用时才调用 GitHub API，并支持通过 `HICODE_GITHUB_TOKEN` 环境变量或 `userData/update-token.txt` 配置令牌。\n- 403/404 会给出明确原因（限流、仓库未公开、令牌无效），不再只显示 HTTP 状态码。\n- 下载更新包后按 `update.json` 提供的 SHA-256 校验，校验失败拒绝安装。\n\n说明：\n- v1.0.0 的旧构建无法读取静态清单；仓库公开后，等 GitHub 限流重置（约 1 小时）即可正常检查到 v1.1.1。\n- 更新包：`HiCode-1.1.1-win32-x64.zip`。\r\n"
+}

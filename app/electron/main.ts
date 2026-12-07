@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -170,7 +171,19 @@ async function recentProjects(): Promise<RecentProject[]> {
   return out;
 }
 
-const UPDATE_REPO = 'YH2021-cc/MGCode';
+const UPDATE_REPO = 'YH2021-cc/HiCode';
+const UPDATE_MANIFEST_URL =
+  process.env.HICODE_UPDATE_URL?.trim() ||
+  `https://raw.githubusercontent.com/${UPDATE_REPO}/master/update.json`;
+
+interface UpdateManifest {
+  version?: string;
+  notes?: string;
+  publishedAt?: string;
+  assetUrl?: string;
+  assetName?: string;
+  sha256?: string;
+}
 
 function versionParts(value: string): number[] {
   return String(value)
@@ -191,25 +204,101 @@ function isNewerVersion(latest: string, current: string): boolean {
   return false;
 }
 
+/** 私有仓库或 API 限流时可放置令牌：环境变量 HICODE_GITHUB_TOKEN，或 userData/update-token.txt */
+async function updateAuthToken(): Promise<string | undefined> {
+  const env = (process.env.HICODE_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? '').trim();
+  if (env) return env;
+  try {
+    const token = (await readFile(path.join(app.getPath('userData'), 'update-token.txt'), 'utf8')).trim();
+    return token || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function updateHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'HiCode',
+    ...extra,
+  };
+  const token = await updateAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+function describeGithubFailure(status: number, headers: Headers): string {
+  const remaining = headers.get('x-ratelimit-remaining');
+  const resetAt = Number(headers.get('x-ratelimit-reset'));
+  if (status === 403 && remaining === '0') {
+    const when = Number.isFinite(resetAt) && resetAt > 0
+      ? new Date(resetAt * 1000).toLocaleString('zh-CN', { hour12: false })
+      : '稍后';
+    return `GitHub API 限流（剩余 0 次），请 ${when} 后重试`;
+  }
+  if (status === 404) return '找不到发布仓库或 Release，请确认仓库已公开（或在 userData/update-token.txt 配置访问令牌）';
+  if (status === 401) return '更新访问令牌无效';
+  return `更新服务器返回 HTTP ${status}`;
+}
+
+/** 优先读静态 update.json：不经过 GitHub API，不会触发 60 次/小时的匿名限流 */
+async function checkUpdateManifest(currentVersion: string): Promise<UpdateCheckResult | null> {
+  try {
+    const url = `${UPDATE_MANIFEST_URL}${UPDATE_MANIFEST_URL.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const response = await net.fetch(url, {
+      headers: { 'User-Agent': 'HiCode', 'Cache-Control': 'no-cache' },
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as UpdateManifest;
+    const latestVersion = String(data.version ?? '').replace(/^v/i, '');
+    if (!latestVersion || !data.assetUrl) return null;
+    return {
+      ok: true,
+      online: true,
+      available: isNewerVersion(latestVersion, currentVersion),
+      currentVersion,
+      latestVersion,
+      name: `HiCode v${latestVersion}`,
+      notes: data.notes,
+      assetUrl: data.assetUrl,
+      assetName: data.assetName,
+      assetSha256: data.sha256,
+      publishedAt: data.publishedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function checkForUpdates(): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
+  // 1) 静态清单：主力通道，无 API 限流
+  const manifest = await checkUpdateManifest(currentVersion);
+  if (manifest) return manifest;
+
+  // 2) 回退到 GitHub API（私有仓库可配置令牌）
   try {
     const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HiCode' },
+      headers: await updateHeaders(),
     });
     let data: {
       tag_name?: string;
       name?: string;
       body?: string;
       published_at?: string;
-      assets?: Array<{ name?: string; browser_download_url?: string }>;
+      assets?: Array<{ name?: string; browser_download_url?: string; digest?: string }>;
     };
     if (response.status === 404) {
       const listResponse = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HiCode' },
+        headers: await updateHeaders(),
       });
       if (!listResponse.ok) {
-        return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${listResponse.status}` };
+        return {
+          ok: false,
+          online: true,
+          currentVersion,
+          message: describeGithubFailure(listResponse.status, listResponse.headers),
+        };
       }
       const releases = (await listResponse.json()) as Array<{
         tag_name?: string;
@@ -218,16 +307,21 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
         published_at?: string;
         draft?: boolean;
         prerelease?: boolean;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
+        assets?: Array<{ name?: string; browser_download_url?: string; digest?: string }>;
       }>;
       const published = releases.find((item) => !item.draft && !item.prerelease) ?? releases[0];
       if (!published) return { ok: false, online: true, currentVersion, message: '尚未发布可用版本' };
       data = published;
     } else {
       if (!response.ok) {
-        return { ok: false, online: true, currentVersion, message: `更新服务器返回 HTTP ${response.status}` };
+        return {
+          ok: false,
+          online: true,
+          currentVersion,
+          message: describeGithubFailure(response.status, response.headers),
+        };
       }
-      data = await response.json();
+      data = (await response.json()) as typeof data;
     }
     const latestVersion = String(data.tag_name ?? '').replace(/^v/i, '');
     const assets = data.assets ?? [];
@@ -245,6 +339,7 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
       notes: data.body,
       assetUrl: asset?.browser_download_url,
       assetName: asset?.name,
+      assetSha256: asset?.digest?.replace(/^sha256:/i, ''),
       publishedAt: data.published_at,
     };
   } catch (error) {
@@ -253,7 +348,7 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
   }
 }
 
-async function installUpdate(assetUrl: string, version: string): Promise<UpdateInstallResult> {
+async function installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult> {
   try {
     const target = new URL(assetUrl);
     if (target.protocol !== 'https:' || !['github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com'].includes(target.hostname)) {
@@ -2843,7 +2938,7 @@ app.whenReady().then(async () => {
     }
   });
   ipcMain.handle('mg:check-updates', () => checkForUpdates());
-  ipcMain.handle('mg:install-update', (_event, payload: { assetUrl: string; version: string }) => installUpdate(payload.assetUrl, payload.version));
+  ipcMain.handle('mg:install-update', (_event, payload: { assetUrl: string; version: string; sha256?: string }) => installUpdate(payload.assetUrl, payload.version, payload.sha256));
 
   ipcMain.handle('mg:take-startup-project', () => {
     const project = startupProjectPath;

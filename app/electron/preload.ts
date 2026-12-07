@@ -60,7 +60,7 @@ const api: MgApi = {
   windowControl: (action) => ipcRenderer.invoke('win:control', action),
   previewProjectFiles: () => ipcRenderer.invoke('mg:preview-files'),
   checkForUpdates: () => ipcRenderer.invoke('mg:check-updates'),
-  installUpdate: (assetUrl, version) => ipcRenderer.invoke('mg:install-update', { assetUrl, version }),
+  installUpdate: (assetUrl, version, sha256) => ipcRenderer.invoke('mg:install-update', { assetUrl, version, sha256 }),
   ready: () => ipcRenderer.send('mg:ready'),
 };
 

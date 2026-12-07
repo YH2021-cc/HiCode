@@ -131,7 +131,7 @@ export default function App() {
     setUpdateNotice(null);
     setUpdating(true);
     try {
-      const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '');
+      const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '', updatePrompt.assetSha256);
       if (!result.ok) {
         setUpdating(false);
         setToast({ message: result.message ?? '更新失败', bad: true });
