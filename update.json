@@ -1,8 +1,8 @@
 {
-  "version": "1.1.4",
-  "assetName": "HiCode-1.1.4-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.4/HiCode-1.1.4-win32-x64.zip",
-  "sha256": "de97c5295d486e58640312eb0e60d6808b6a427dbf19d7a670415da7d26338ca",
-  "publishedAt": "2026-12-07T12:32:07.017Z",
-  "notes": "﻿## HiCode v1.1.4\n\n修复与改进：\n- 代码生成页的「工程结构预览」现在会立即调用生成器计算当前配置的文件内容，不再需要先点「生成代码」才能看到 `main.c`、外设初始化文件等。\n- 预览顶部新增「刷新」按钮，改完外设/中间件后点一下立即重新生成预览。\n- 预览树会包含已启用 LVGL 的 `Middlewares/LVGL` 目录和文件；选中 LVGL 的源文件可直接查看内容（文本文件），二进制文件会提示生成后查看。\n- 移除预览里残留的 `mg_config.h`、`mg_system_config.*` 虚拟条目；当前生成器实际输出的是 `stl_config.h`、`stl_system_config.h` 等文件。\n- 修掉了预览树里实际不生成的文件一直显示为 GEN 的问题。\r\n"
+  "version": "1.1.5",
+  "assetName": "HiCode-1.1.5-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.5/HiCode-1.1.5-win32-x64.zip",
+  "sha256": "ad16ec85efea2d04182b446f8c482054a4c323e90c98a6f113316084b7c39986",
+  "publishedAt": "2026-12-07T12:53:16.307Z",
+  "notes": "﻿## HiCode v1.1.5\n\n修复更新后不启动、重新打开仍是旧版本：\n- 之前的更新把新版本解压到 `%APPDATA%/HiCode/updates/<版本>`，再从那里启动；任务栏固定的仍是旧安装目录里的 `HiCode.exe`，所以重新打开只会是旧版。\n- 旧版启动新进程时，旧进程可能还没退出，新进程被单实例锁吞掉，出现「点了重启但没重新打开」。\n- 现在改为原地更新：后台脚本等待当前进程完全退出，把新版本覆盖到当前安装目录（保留 `packages` 与 `workspace`），再从同一个 `HiCode.exe` 路径启动。任务栏固定的快捷方式、桌面快捷方式都会启动新版本。\n- 更新脚本会先等待旧进程退出再覆盖，避免单实例锁和 exe 被占用的问题。\n- 已安装的中间件/包与工程仍然保留，只有手动删除才会消失。\r\n"
 }

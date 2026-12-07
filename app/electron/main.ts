@@ -361,20 +361,6 @@ function psQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-async function mergeCopyDir(src: string, dst: string): Promise<void> {
-  if (!existsSync(src)) return;
-  await mkdir(dst, { recursive: true });
-  for (const entry of await readdir(src, { withFileTypes: true })) {
-    const from = path.join(src, entry.name);
-    const to = path.join(dst, entry.name);
-    if (entry.isDirectory()) {
-      await mergeCopyDir(from, to);
-    } else if (entry.isFile() && !existsSync(to)) {
-      await copyFile(from, to);
-    }
-  }
-}
-
 async function findFileRecursive(dir: string, name: string): Promise<string | null> {
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
@@ -460,31 +446,40 @@ async function installUpdate(
     ].join('; ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
 
-    report('extract', 92, '正在保留已安装的包与工程…');
-    await mergeCopyDir(path.join(root, 'packages'), path.join(updateRoot, 'packages'));
-    await mergeCopyDir(path.join(root, 'workspace'), path.join(updateRoot, 'workspace'));
-    report('extract', 96, '正在准备更新…');
+    report('extract', 92, '正在准备更新…');
     const exe = await findFileRecursive(updateRoot, 'HiCode.exe');
     if (!exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
 
-    const nowScript = path.join(updateRoot, 'launch-update-now.ps1');
-    const deferScript = path.join(updateRoot, 'launch-update-after-exit.ps1');
-    await writeFile(
-      nowScript,
-      `$ErrorActionPreference = 'Stop'\r\nStart-Sleep -Seconds 2\r\nStart-Process -FilePath ${psQuote(exe)}\r\n`,
-      'utf8',
-    );
-    await writeFile(
-      deferScript,
-      [
-        `$ErrorActionPreference = 'SilentlyContinue'`,
-        `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }`,
-        `Start-Process -FilePath ${psQuote(exe)}`,
-        '',
-      ].join('\r\n'),
-      'utf8',
-    );
-    pendingUpdate = { nowScript, deferScript };
+    // 原地更新：等旧进程退出后，把新版本覆盖到当前安装目录，再从同一个 exe 路径启动。
+    // 这样任务栏固定的仍是同一个 HiCode.exe，不会还指向旧版本；也不会因单实例锁导致新进程被旧进程吞掉。
+    const stagingRoot = path.dirname(exe);
+    const installRoot = path.dirname(app.getPath('exe'));
+    const installExe = app.getPath('exe');
+    const applyScript = path.join(app.getPath('temp'), `hicode-apply-${safeVersion}.ps1`);
+    const scriptLines = [
+      `$ErrorActionPreference = 'SilentlyContinue'`,
+      `$src = ${psQuote(stagingRoot)}`,
+      `$dst = ${psQuote(installRoot)}`,
+      `$stagingExe = ${psQuote(exe)}`,
+      `$installExe = ${psQuote(installExe)}`,
+      `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }`,
+      'Start-Sleep -Milliseconds 700',
+      '$copied = $false',
+      'for ($i = 0; $i -lt 20; $i++) {',
+      '  & robocopy $src $dst /E /IS /IT /XD "$src\\resources\\app\\packages" "$src\\resources\\app\\workspace" /NFL /NDL /NJH /NJS /NP',
+      '  if ($LASTEXITCODE -lt 8) { $copied = $true; break }',
+      '  Start-Sleep -Seconds 1',
+      '}',
+      'if ($copied -and (Test-Path -LiteralPath $installExe)) {',
+      '  Start-Process -FilePath $installExe',
+      '} else {',
+      '  Start-Process -FilePath $stagingExe',
+      '}',
+      '',
+    ];
+    await writeFile(applyScript, scriptLines.join('\r\n'), 'utf8');
+    pendingUpdate = { nowScript: applyScript, deferScript: applyScript };
+
     report('ready', 100, '更新已下载完成，可以重启安装');
     return { ok: true };
   } catch (error) {
