@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppInfo, DeviceSummary, GuiState, UpdateCheckResult } from '../../shared/types';
+import type { AppInfo, DeviceSummary, GuiState, UpdateCheckResult, UpdateProgress } from '../../shared/types';
 import Splash from './screens/Splash';
 import StartScreen from './screens/StartScreen';
 import SelectScreen from './screens/SelectScreen';
@@ -29,6 +29,12 @@ export default function App() {
   const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
   const [updateNotice, setUpdateNotice] = useState<{ level: 'info' | 'error'; title: string; message: string } | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => {
+    return window.mgcode.onUpdateProgress((progress) => setUpdateProgress(progress));
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -56,7 +62,11 @@ export default function App() {
         }
         if (window.localStorage.getItem('mgcode.autoUpdate') === '1') {
           void window.mgcode.checkForUpdates().then((result) => {
-            if (result.ok && result.available) setUpdatePrompt(result);
+            if (result.ok && result.available) {
+              setUpdateReady(false);
+              setUpdateProgress(null);
+              setUpdatePrompt(result);
+            }
           }).catch(() => undefined);
         }
         timer = window.setTimeout(() => {
@@ -91,6 +101,8 @@ export default function App() {
     try {
       const result = await window.mgcode.checkForUpdates();
       setUpdateNotice(null);
+      setUpdateReady(false);
+      setUpdateProgress(null);
       if (result.ok && result.available) {
         setUpdatePrompt(result);
       } else if (result.ok) {
@@ -130,15 +142,37 @@ export default function App() {
     if (!updatePrompt?.assetUrl || updating) return;
     setUpdateNotice(null);
     setUpdating(true);
+    setUpdateReady(false);
+    setUpdateProgress({ phase: 'download', percent: 0, message: '准备下载更新包…' });
     try {
       const result = await window.mgcode.installUpdate(updatePrompt.assetUrl, updatePrompt.latestVersion ?? '', updatePrompt.assetSha256);
+      setUpdating(false);
       if (!result.ok) {
-        setUpdating(false);
-        setToast({ message: result.message ?? '更新失败', bad: true });
+        setUpdateProgress(null);
+        setUpdatePrompt(null);
+        setUpdateNotice({ level: 'error', title: '更新失败', message: result.message ?? '更新失败' });
+        return;
       }
+      setUpdateReady(true);
+      setUpdateProgress({ phase: 'ready', percent: 100, message: '更新已下载并解压完成' });
     } catch (error) {
       setUpdating(false);
+      setUpdateProgress(null);
       setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
+    }
+  };
+
+  const finishUpdate = async (defer: boolean) => {
+    const result = await window.mgcode.finishUpdate(defer);
+    if (!result.ok) {
+      setToast({ message: result.message ?? '无法完成更新', bad: true });
+      return;
+    }
+    if (defer) {
+      setToast({ message: '已安排：关闭软件后自动完成更新' });
+      setUpdatePrompt(null);
+      setUpdateReady(false);
+      setUpdateProgress(null);
     }
   };
 
@@ -233,16 +267,61 @@ export default function App() {
         </div>
       )}
       {updatePrompt && (
-        <div className="update-dialog" role="dialog" aria-modal="true">
+        <div className="update-dialog prompt" role="dialog" aria-modal="true">
           <div className="update-dialog-head">
-            <span className="update-dialog-icon">↑</span>
-            <div><b>发现新版本 v{updatePrompt.latestVersion}</b><small>当前版本 v{updatePrompt.currentVersion}</small></div>
-            <button className="update-dialog-close" title="关闭" onClick={() => setUpdatePrompt(null)} disabled={updating}>×</button>
+            <span className="update-dialog-icon">{updateReady ? '✓' : '↑'}</span>
+            <div>
+              <b>{updateReady ? '更新已准备好' : `发现新版本 v${updatePrompt.latestVersion}`}</b>
+              <small>
+                {updateReady
+                  ? '是否立即重启以完成更新？稍后会在关闭软件后自动完成。'
+                  : `当前版本 v${updatePrompt.currentVersion}`}
+              </small>
+            </div>
+            <button
+              className="update-dialog-close"
+              title="关闭"
+              onClick={() => {
+                if (updating) return;
+                if (updateReady) {
+                  void finishUpdate(true);
+                  return;
+                }
+                setUpdatePrompt(null);
+                setUpdateReady(false);
+                setUpdateProgress(null);
+              }}
+              disabled={updating}
+            >
+              ×
+            </button>
           </div>
-          {updatePrompt.notes && <p className="update-dialog-notes">{updatePrompt.notes.slice(0, 360)}</p>}
+          {!updating && !updateReady && updatePrompt.notes && <p className="update-dialog-notes">{updatePrompt.notes.slice(0, 360)}</p>}
+          {(updating || updateReady) && (
+            <div className="update-progress">
+              <div className="update-progress-head">
+                <span>{updateProgress?.message ?? '正在准备更新…'}</span>
+                <b>{updateProgress?.percent ?? 0}%</b>
+              </div>
+              <div className="update-progress-track">
+                <i style={{ width: `${Math.max(0, Math.min(100, updateProgress?.percent ?? 0))}%` }} />
+              </div>
+            </div>
+          )}
           <div className="update-dialog-actions">
-            <button className="btn" onClick={() => setUpdatePrompt(null)} disabled={updating}>取消</button>
-            <button className="btn primary" onClick={() => void applyUpdate()} disabled={updating}>{updating ? '正在更新…' : '确定更新'}</button>
+            {updateReady ? (
+              <>
+                <button className="btn" onClick={() => void finishUpdate(true)}>稍后</button>
+                <button className="btn primary" onClick={() => void finishUpdate(false)}>立即重启</button>
+              </>
+            ) : (
+              <>
+                <button className="btn" onClick={() => setUpdatePrompt(null)} disabled={updating}>取消</button>
+                <button className="btn primary" onClick={() => void applyUpdate()} disabled={updating}>
+                  {updating ? '正在更新…' : '确定更新'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -61,6 +61,12 @@ const api: MgApi = {
   previewProjectFiles: () => ipcRenderer.invoke('mg:preview-files'),
   checkForUpdates: () => ipcRenderer.invoke('mg:check-updates'),
   installUpdate: (assetUrl, version, sha256) => ipcRenderer.invoke('mg:install-update', { assetUrl, version, sha256 }),
+  onUpdateProgress: (callback) => {
+    const handler = (_event: unknown, progress: Parameters<typeof callback>[0]) => callback(progress);
+    ipcRenderer.on('mg:update-progress', handler);
+    return () => ipcRenderer.removeListener('mg:update-progress', handler);
+  },
+  finishUpdate: (defer) => ipcRenderer.invoke('mg:finish-update', { defer }),
   ready: () => ipcRenderer.send('mg:ready'),
 };
 

@@ -110,6 +110,7 @@ function TextControl({
     <input
       className="lvgl-text"
       value={draft}
+      title={value}
       disabled={disabled}
       placeholder="未设置"
       onChange={(event) => {

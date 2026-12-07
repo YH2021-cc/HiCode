@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
@@ -348,35 +349,143 @@ async function checkForUpdates(): Promise<UpdateCheckResult> {
   }
 }
 
-async function installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult> {
+interface PendingUpdate {
+  nowScript: string;
+  deferScript: string;
+}
+
+let pendingUpdate: PendingUpdate | null = null;
+
+function psQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+async function findFileRecursive(dir: string, name: string): Promise<string | null> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isFile() && entry.name.toLowerCase() === name.toLowerCase()) return full;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = await findFileRecursive(path.join(dir, entry.name), name);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function installUpdate(
+  event: IpcMainInvokeEvent,
+  assetUrl: string,
+  version: string,
+  sha256?: string,
+): Promise<UpdateInstallResult> {
+  let lastSent = 0;
+  const report = (phase: 'download' | 'extract' | 'verify' | 'ready', percent: number, message: string) => {
+    const now = Date.now();
+    if (percent < 100 && now - lastSent < 80) return;
+    lastSent = now;
+    try {
+      event.sender.send('mg:update-progress', { phase, percent, message });
+    } catch {
+      // 窗口关闭时忽略
+    }
+  };
   try {
     const target = new URL(assetUrl);
     if (target.protocol !== 'https:' || !['github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com'].includes(target.hostname)) {
       return { ok: false, message: '更新包地址不合法' };
     }
+    report('download', 1, '正在连接更新服务器…');
     const response = await net.fetch(assetUrl, { headers: { 'User-Agent': 'HiCode' } });
     if (!response.ok) return { ok: false, message: `下载更新失败: HTTP ${response.status}` };
-    const data = Buffer.from(await response.arrayBuffer());
+
+    const total = Number(response.headers.get('content-length') ?? 0);
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        chunks.push(value);
+        received += value.byteLength;
+        const percent = total > 0 ? Math.min(70, Math.max(2, Math.round((received / total) * 70))) : 30;
+        const detail = total > 0
+          ? `正在下载更新包 ${(received / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`
+          : `正在下载更新包 ${(received / 1024 / 1024).toFixed(1)} MB`;
+        report('download', percent, detail);
+      }
+    }
+    const data = Buffer.concat(chunks);
+    if (data.length === 0) return { ok: false, message: '更新包为空，下载失败' };
+
+    report('verify', 72, '正在校验更新包…');
+    if (sha256 && /^[0-9a-f]{64}$/i.test(sha256)) {
+      const actual = createHash('sha256').update(data).digest('hex');
+      if (actual.toLowerCase() !== sha256.toLowerCase()) {
+        return { ok: false, message: '更新包校验失败（SHA-256 不匹配），已取消安装' };
+      }
+    }
+
     const safeVersion = version.replace(/[^0-9A-Za-z._-]/g, '_');
     const updateRoot = path.join(app.getPath('userData'), 'updates', safeVersion);
-    const zipPath = path.join(app.getPath('temp'), `mgcode-update-${safeVersion}.zip`);
+    const zipPath = path.join(app.getPath('temp'), `hcode-update-${safeVersion}.zip`);
     await mkdir(path.dirname(zipPath), { recursive: true });
     await writeFile(zipPath, data);
-    const psQuote = (value: string) => value.replace(/'/g, "''");
+
+    report('extract', 75, '正在解压更新包…');
     const script = [
       "$ErrorActionPreference = 'Stop'",
-      `$zip = '${psQuote(zipPath)}'`,
-      `$dest = '${psQuote(updateRoot)}'`,
-      'if (Test-Path $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }',
+      `$zip = ${psQuote(zipPath)}`,
+      `$dest = ${psQuote(updateRoot)}`,
+      'if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }',
       'Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
-      "$exe = Get-ChildItem -LiteralPath $dest -Filter 'HiCode.exe' -Recurse | Select-Object -First 1",
-      "if (-not $exe) { throw '更新包中没有 HiCode.exe' }",
-      "$launcher = Join-Path $dest 'launch-update.cmd'",
-      "@('@echo off', 'timeout /t 2 /nobreak >nul', ('start \"\" \"' + $exe.FullName + '\"')) | Set-Content -LiteralPath $launcher -Encoding ASCII",
-      "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $launcher -WindowStyle Hidden",
     ].join('; ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
-    setTimeout(() => app.quit(), 600);
+
+    report('extract', 92, '正在准备更新…');
+    const exe = await findFileRecursive(updateRoot, 'HiCode.exe');
+    if (!exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
+
+    const nowScript = path.join(updateRoot, 'launch-update-now.ps1');
+    const deferScript = path.join(updateRoot, 'launch-update-after-exit.ps1');
+    await writeFile(
+      nowScript,
+      `$ErrorActionPreference = 'Stop'\r\nStart-Sleep -Seconds 2\r\nStart-Process -FilePath ${psQuote(exe)}\r\n`,
+      'utf8',
+    );
+    await writeFile(
+      deferScript,
+      [
+        `$ErrorActionPreference = 'SilentlyContinue'`,
+        `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }`,
+        `Start-Process -FilePath ${psQuote(exe)}`,
+        '',
+      ].join('\r\n'),
+      'utf8',
+    );
+    pendingUpdate = { nowScript, deferScript };
+    report('ready', 100, '更新已下载完成，可以重启安装');
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
+  if (!pendingUpdate) return { ok: false, message: '没有待完成的更新' };
+  const script = defer ? pendingUpdate.deferScript : pendingUpdate.nowScript;
+  try {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
+      { detached: true, stdio: 'ignore', windowsHide: true },
+    );
+    child.unref();
+    pendingUpdate = null;
+    if (!defer) setTimeout(() => app.quit(), 700);
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -491,7 +600,7 @@ async function appInfo(): Promise<AppInfo> {
     packs,
     devices: devices.sort((a, b) => b.name.localeCompare(a.name)),
     recents,
-    version: '1.0.1',
+    version: app.getVersion(),
     packageDir,
   };
 }
@@ -2938,7 +3047,8 @@ app.whenReady().then(async () => {
     }
   });
   ipcMain.handle('mg:check-updates', () => checkForUpdates());
-  ipcMain.handle('mg:install-update', (_event, payload: { assetUrl: string; version: string; sha256?: string }) => installUpdate(payload.assetUrl, payload.version, payload.sha256));
+  ipcMain.handle('mg:install-update', (event, payload: { assetUrl: string; version: string; sha256?: string }) => installUpdate(event, payload.assetUrl, payload.version, payload.sha256));
+  ipcMain.handle('mg:finish-update', (_event, payload: { defer?: boolean }) => finishUpdate(Boolean(payload?.defer)));
 
   ipcMain.handle('mg:take-startup-project', () => {
     const project = startupProjectPath;

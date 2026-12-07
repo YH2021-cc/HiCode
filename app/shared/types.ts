@@ -459,6 +459,12 @@ export interface UpdateCheckResult {
   message?: string;
 }
 
+export interface UpdateProgress {
+  phase: 'download' | 'extract' | 'verify' | 'ready';
+  percent: number;
+  message: string;
+}
+
 export interface UpdateInstallResult {
   ok: boolean;
   message?: string;
@@ -537,5 +543,7 @@ export interface MgApi {
   previewProjectFiles(): Promise<{ ok: boolean; files: string[]; error?: string }>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult>;
+  onUpdateProgress(callback: (progress: UpdateProgress) => void): () => void;
+  finishUpdate(defer: boolean): Promise<UpdateInstallResult>;
   ready(): void;
 }

@@ -95,6 +95,16 @@ export function enumLabel(name: string, value: LvglOptionValue): string {
   if (name === 'LV_USE_OS') return raw.replace('LV_OS_', '');
   if (/^LV_USE_STDLIB_/.test(name)) return raw.replace('LV_STDLIB_', '');
   if (name === 'LV_FONT_DEFAULT') return raw.replace('LV_FONT_DEFAULT_', '').replace('&lv_font_', '').toUpperCase();
+  if (/^LV_ALIGN_/.test(raw)) return raw.replace('LV_ALIGN_', '');
+  if (/^LV_(BASE|BIDI)_DIR_/.test(raw)) return raw.replace(/^LV_(BASE|BIDI)_DIR_/, '');
+  if (/^LV_DRAW_SW_ASM_/.test(raw)) return raw.replace('LV_DRAW_SW_ASM_', '');
+  if (/^LV_VG_LITE_GPU_/.test(raw)) return raw.replace('LV_VG_LITE_GPU_', '');
+  if (/^LV_NEMA_(LIB|HAL)_/.test(raw)) return raw.replace(/^LV_NEMA_(LIB|HAL)_/, '');
+  if (/^LV_NANOVG_BACKEND_/.test(raw)) return raw.replace('LV_NANOVG_BACKEND_', '');
+  if (/^LV_LINUX_DRM_BACKEND_/.test(raw)) return raw.replace('LV_LINUX_DRM_BACKEND_', '');
+  if (/^LV_SDL_BACKEND_/.test(raw)) return raw.replace('LV_SDL_BACKEND_', '');
+  if (/^LV_SDL_MOUSEWHEEL_MODE_/.test(raw)) return raw.replace('LV_SDL_MOUSEWHEEL_MODE_', '');
+  if (/^LV_CHECK_ARG_LOG_MODE_/.test(raw)) return raw.replace('LV_CHECK_ARG_LOG_MODE_', '');
   if (/RENDER_MODE$/.test(name)) return raw.replace('LV_DISPLAY_RENDER_MODE_', '');
   return raw.replace(/^LV_[A-Z0-9]+_/, '');
 }
