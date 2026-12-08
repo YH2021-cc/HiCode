@@ -306,7 +306,7 @@ export default function PinoutTab({
   const family = state.project.pack.startsWith('st.stm32f1')
     ? 'STM32F1'
     : state.project.family;
-  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core', 'Analog', 'Timers', 'Connectivity', 'Multimedia']));
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);

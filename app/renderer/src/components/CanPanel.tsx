@@ -366,19 +366,19 @@ export default function CanPanel({
             <>
           <div className="adc-group-title">Basic Parameters</div>
           <div className="watchdog-row">
-            <span className="uart-label" title="时间触发通信模式，报文携带时间戳">Time Triggered Communication Mode</span>
+            <span className="uart-label">Time Triggered Communication Mode</span>
             {toggle('ttcm')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label" title="总线关闭后自动恢复，无需软件重新初始化">Automatic Bus-Off Management</span>
+            <span className="uart-label">Automatic Bus-Off Management</span>
             {toggle('abom')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label" title="检测到总线活动时自动退出睡眠；Disable 时需软件唤醒">Automatic Wake-Up Mode</span>
+            <span className="uart-label">Automatic Wake-Up Mode</span>
             {toggle('awum')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label" title="Disable 表示发送失败不自动重传，对应 CAN_NART=ENABLE">Automatic Retransmission</span>
+            <span className="uart-label">Automatic Retransmission</span>
             <Dropdown
               value={params.nart ? 'disabled' : 'enabled'}
               options={[
@@ -390,11 +390,11 @@ export default function CanPanel({
             />
           </div>
           <div className="watchdog-row">
-            <span className="uart-label" title="FIFO 满后锁定，新报文被丢弃；Disable 时覆盖旧报文">Receive Fifo Locked Mode</span>
+            <span className="uart-label">Receive Fifo Locked Mode</span>
             {toggle('rflm')}
           </div>
           <div className="watchdog-row">
-            <span className="uart-label" title="Enable 按请求顺序发送；Disable 按标识符优先级发送">Transmit Fifo Priority</span>
+            <span className="uart-label">Transmit Fifo Priority</span>
             {toggle('txfrq')}
           </div>
 
@@ -490,8 +490,8 @@ export default function CanPanel({
                             <Dropdown
                               value={filters[selectedFilter].mode}
                               options={[
-                                { value: 'mask', label: 'Mask Mode' },
-                                { value: 'list', label: 'Identifier List Mode' },
+                                { value: 'mask', label: 'Mask Mode', description: '按 ID + 掩码匹配，可覆盖一段标识符范围' },
+                                { value: 'list', label: 'Identifier List Mode', description: '按 ID 列表精确匹配，每个滤波器对应一个标识符' },
                               ]}
                               disabled={!enabled}
                               onChange={(value) => patchFilter(selectedFilter, { mode: value })}
@@ -502,8 +502,8 @@ export default function CanPanel({
                             <Dropdown
                               value={filters[selectedFilter].scale}
                               options={[
-                                { value: '16', label: '16-bit' },
-                                { value: '32', label: '32-bit' },
+                                { value: '16', label: '16-bit', description: '16 位标识符/掩码；一个滤波器组可配置 2 个滤波器' },
+                                { value: '32', label: '32-bit', description: '32 位标识符/掩码；一个滤波器组配置 1 个，支持 29 位扩展帧' },
                               ]}
                               disabled={!enabled}
                               onChange={(value) => patchFilter(selectedFilter, { scale: value, idHigh: undefined, idLow: undefined, maskHigh: undefined, maskLow: undefined })}
@@ -511,15 +511,15 @@ export default function CanPanel({
                           </div>
                           <div className="can-field">
                             <div className="can-label-row"><span>Identifier Type</span><i className="can-info" data-tip="标准帧为 11 位 ID；扩展帧为 29 位 ID">i</i></div>
-                            <label className="dma-check">
-                              <span>Extended ID</span>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(filters[selectedFilter].extended)}
-                                disabled={!enabled}
-                                onChange={(event) => patchFilter(selectedFilter, { extended: event.target.checked, idLow: undefined, maskLow: undefined })}
-                              />
-                            </label>
+                            <Dropdown
+                              value={filters[selectedFilter].extended ? 'extended' : 'standard'}
+                              options={[
+                                { value: 'standard', label: 'Standard', description: '11 位标准帧标识符' },
+                                { value: 'extended', label: 'Extended', description: '29 位扩展帧标识符' },
+                              ]}
+                              disabled={!enabled}
+                              onChange={(value) => patchFilter(selectedFilter, { extended: value === 'extended', idLow: undefined, maskLow: undefined })}
+                            />
                           </div>
                           <div className="can-field">
                             <div className="can-label-row"><span>FIFO Assignment</span><i className="can-info" data-tip="匹配报文进入 FIFO0 或 FIFO1">i</i></div>
@@ -581,7 +581,7 @@ export default function CanPanel({
             <>
           <div className="adc-group-title">Advanced Parameters</div>
           <div className="watchdog-row">
-            <span className="uart-label" title="Normal、Loopback、Silent 或 Silent Loopback">Operating Mode</span>
+            <span className="uart-label">Operating Mode</span>
             <Dropdown
               value={String(params.operatingMode)}
               options={[
@@ -596,7 +596,7 @@ export default function CanPanel({
           </div>
           {peripheral.instance === 'CAN2' && (
             <div className="watchdog-row">
-              <span className="uart-label" title="CAN2 使用的起始滤波器组，需与 CAN1 共享滤波器资源">CAN2 Filter Start Bank</span>
+              <span className="uart-label">CAN2 Filter Start Bank</span>
               <div className="uart-control">
                 <input
                   type="text"
