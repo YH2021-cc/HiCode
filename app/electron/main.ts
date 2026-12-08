@@ -1531,10 +1531,12 @@ async function createWindow(): Promise<void> {
       alwaysOnTop: true,
       transparent: true,
       backgroundColor: '#00000000',
+      thickFrame: false,
+      hasShadow: false,
     });
     const splashHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
       html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:system-ui,sans-serif}
-      .wrap{margin:12px;height:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#eef3f8;border:1px solid rgba(255,255,255,.8);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.24);overflow:hidden}
+      .wrap{margin:0;height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#eef3f8;border-radius:18px;overflow:hidden}
       svg{width:104px;height:104px;filter:drop-shadow(0 14px 24px rgba(37,99,235,.22))}
       .bar{width:170px;height:3px;border-radius:3px;background:#dbe4f0;overflow:hidden}
       .bar i{display:block;height:100%;width:40%;border-radius:3px;background:#2563eb;animation:s 1.1s ease-in-out infinite}

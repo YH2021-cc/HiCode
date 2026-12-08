@@ -1,8 +1,8 @@
 {
-  "version": "1.0.2",
-  "assetName": "HiCode-1.0.2-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.2/HiCode-1.0.2-win32-x64.zip",
-  "sha256": "22b3f20715ee32f7b339df55ccb0199782c597bdadd8a8ade74c24379c2ba59c",
-  "publishedAt": "2026-12-08T10:39:49.526Z",
-  "notes": "﻿## HiCode v1.0.2\n\n修复：\n- 启动界面的小窗口改为透明窗口 + CSS 圆角卡片，圆角不再偶尔变成直角。\n- 更新流程加固：\n  - 等待旧进程以及同一安装目录下的所有 HiCode 进程退出后再覆盖文件。\n  - 覆盖失败时最多重试约 2 分钟，而不是 20 秒后就放弃。\n  - 更新日志写入 `%TEMP%\\hicode-update-<版本>.log`。\n  - 成功原地覆盖后删除 `%APPDATA%\\HiCode\\updates` 里的临时副本，不再残留在 C 盘。\n  - 如果确实无法写入原安装目录（例如权限不足），会保留标记，新版本启动时明确提示「当前运行的是临时副本」并给出原目录和日志路径，不再静默跑到 C 盘。\r\n"
+  "version": "1.0.3",
+  "assetName": "HiCode-1.0.3-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.3/HiCode-1.0.3-win32-x64.zip",
+  "sha256": "10afbd3a2d90e5f83ba3e2884d211528afe53adedf2a5ba31759404d7ffab6e3",
+  "publishedAt": "2026-12-08T10:56:44.162Z",
+  "notes": "﻿## HiCode v1.0.3\n\n修复：\n- 启动界面圆角外侧有一圈很浅的直角边框：原因是卡片的 `box-shadow` 超出透明窗口边界被矩形裁切，同时透明无边框窗口还带有系统 thick frame/窗口阴影。\n- 启动小窗改为整窗圆角卡片，去掉被裁切的阴影，并关闭 Windows `thickFrame` 与窗口阴影，只保留圆角边缘，不再出现背景直角框。\r\n"
 }
