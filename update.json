@@ -1,8 +1,8 @@
 {
-  "version": "1.0.1",
-  "assetName": "HiCode-1.0.1-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.1/HiCode-1.0.1-win32-x64.zip",
-  "sha256": "6266c9bf4e8a00412403ab9c8d24901967275dd6e84bdfe2ba770eb3907f20e4",
-  "publishedAt": "2026-12-08T10:13:42.410Z",
-  "notes": "﻿## HiCode v1.0.1\n\n修复：\n- 芯片配置弹窗内悬浮说明重复显示：移除了深色 CSS 提示，只保留一份浅色说明气泡。\n- 芯片配置左侧外设树默认全部折叠，不再默认展开 System Core / Analog / Timers 等分组。\n- CAN 滤波器 `Filter Mode` 的选项说明改为实际含义：\n  - Mask Mode：按 ID + 掩码匹配，可覆盖一段标识符范围。\n  - Identifier List Mode：按 ID 列表精确匹配，每个滤波器对应一个标识符。\n- CAN 滤波器 `Filter Scale` 的选项说明修正：\n  - 16-bit：16 位标识符/掩码，一个滤波器组可配置 2 个滤波器。\n  - 32-bit：32 位标识符/掩码，一个滤波器组配置 1 个，支持 29 位扩展帧。\n- `Identifier Type` 从排版别扭的孤立复选框改为 Standard / Extended 下拉框，并附 11 位/29 位说明。\r\n"
+  "version": "1.0.2",
+  "assetName": "HiCode-1.0.2-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.2/HiCode-1.0.2-win32-x64.zip",
+  "sha256": "22b3f20715ee32f7b339df55ccb0199782c597bdadd8a8ade74c24379c2ba59c",
+  "publishedAt": "2026-12-08T10:39:49.526Z",
+  "notes": "﻿## HiCode v1.0.2\n\n修复：\n- 启动界面的小窗口改为透明窗口 + CSS 圆角卡片，圆角不再偶尔变成直角。\n- 更新流程加固：\n  - 等待旧进程以及同一安装目录下的所有 HiCode 进程退出后再覆盖文件。\n  - 覆盖失败时最多重试约 2 分钟，而不是 20 秒后就放弃。\n  - 更新日志写入 `%TEMP%\\hicode-update-<版本>.log`。\n  - 成功原地覆盖后删除 `%APPDATA%\\HiCode\\updates` 里的临时副本，不再残留在 C 盘。\n  - 如果确实无法写入原安装目录（例如权限不足），会保留标记，新版本启动时明确提示「当前运行的是临时副本」并给出原目录和日志路径，不再静默跑到 C 盘。\r\n"
 }

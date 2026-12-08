@@ -462,17 +462,30 @@ async function installUpdate(
       `$dst = ${psQuote(installRoot)}`,
       `$stagingExe = ${psQuote(exe)}`,
       `$installExe = ${psQuote(installExe)}`,
+      `$log = Join-Path $env:TEMP 'hicode-update-${safeVersion}.log'`,
+      `"start $(Get-Date -Format o)" | Set-Content -LiteralPath $log`,
+      `"src=$src" | Add-Content -LiteralPath $log`,
+      `"dst=$dst" | Add-Content -LiteralPath $log`,
       `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }`,
-      'Start-Sleep -Milliseconds 700',
+      'while (Get-Process -Name HiCode -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installExe }) { Start-Sleep -Milliseconds 300 }',
+      'Start-Sleep -Milliseconds 1000',
       '$copied = $false',
-      'for ($i = 0; $i -lt 20; $i++) {',
-      '  & robocopy $src $dst /E /IS /IT /XD "$src\\resources\\app\\packages" "$src\\resources\\app\\workspace" /NFL /NDL /NJH /NJS /NP',
-      '  if ($LASTEXITCODE -lt 8) { $copied = $true; break }',
-      '  Start-Sleep -Seconds 1',
+      'for ($i = 0; $i -lt 60; $i++) {',
+      '  & robocopy $src $dst /E /IS /IT /R:1 /W:1 /XD "$src\\resources\\app\\packages" "$src\\resources\\app\\workspace" /NFL /NDL /NJH /NJS /NP *>> $log',
+      '  $code = $LASTEXITCODE',
+      '  "attempt $i exit=$code" | Add-Content -LiteralPath $log',
+      '  if ($code -lt 8) { $copied = $true; break }',
+      '  Start-Sleep -Seconds 2',
       '}',
       'if ($copied -and (Test-Path -LiteralPath $installExe)) {',
+      '  "success" | Add-Content -LiteralPath $log',
+      '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
       '  Start-Process -FilePath $installExe',
       '} else {',
+      '  "fallback to staging copy" | Add-Content -LiteralPath $log',
+      '  $markerDir = Join-Path $env:APPDATA "HiCode"',
+      '  New-Item -ItemType Directory -Force -Path $markerDir | Out-Null',
+      '  @{ src = $src; dst = $dst; log = $log } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $markerDir "update-fallback.json")',
       '  Start-Process -FilePath $stagingExe',
       '}',
       '',
@@ -502,6 +515,25 @@ async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function showUpdateFallbackNotice(): Promise<void> {
+  const marker = path.join(app.getPath('userData'), 'update-fallback.json');
+  if (!existsSync(marker)) return;
+  try {
+    const info = JSON.parse(await readFile(marker, 'utf8')) as { src?: string; dst?: string; log?: string };
+    await dialog.showMessageBox({
+      type: 'warning',
+      title: '更新未完成',
+      message: '新版本未能写入原安装目录，当前运行的是临时副本。',
+      detail: `原安装目录：${info.dst ?? '未知'}\n临时目录：${info.src ?? '未知'}\n日志：${info.log ?? '未知'}\n\n请检查原目录是否可写，或重新下载安装包覆盖安装。`,
+      buttons: ['知道了'],
+    });
+  } catch {
+    // 忽略损坏的标记文件
+  } finally {
+    await rm(marker, { force: true }).catch(() => undefined);
   }
 }
 
@@ -1497,11 +1529,12 @@ async function createWindow(): Promise<void> {
       show: true,
       skipTaskbar: true,
       alwaysOnTop: true,
-      backgroundColor: '#eef3f8',
+      transparent: true,
+      backgroundColor: '#00000000',
     });
     const splashHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
-      html,body{margin:0;height:100%;background:#eef3f8;overflow:hidden;font-family:system-ui,sans-serif}
-      .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+      html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:system-ui,sans-serif}
+      .wrap{margin:12px;height:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#eef3f8;border:1px solid rgba(255,255,255,.8);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.24);overflow:hidden}
       svg{width:104px;height:104px;filter:drop-shadow(0 14px 24px rgba(37,99,235,.22))}
       .bar{width:170px;height:3px;border-radius:3px;background:#dbe4f0;overflow:hidden}
       .bar i{display:block;height:100%;width:40%;border-radius:3px;background:#2563eb;animation:s 1.1s ease-in-out infinite}
@@ -4049,6 +4082,7 @@ app.whenReady().then(async () => {
 
   await loadPackageDirSetting();
   await createWindow();
+  await showUpdateFallbackNotice();
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow();
