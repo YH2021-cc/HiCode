@@ -1,8 +1,8 @@
 {
-  "version": "1.0.3",
-  "assetName": "HiCode-1.0.3-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.3/HiCode-1.0.3-win32-x64.zip",
-  "sha256": "10afbd3a2d90e5f83ba3e2884d211528afe53adedf2a5ba31759404d7ffab6e3",
-  "publishedAt": "2026-12-08T10:56:44.162Z",
-  "notes": "﻿## HiCode v1.0.3\n\n修复：\n- 启动界面圆角外侧有一圈很浅的直角边框：原因是卡片的 `box-shadow` 超出透明窗口边界被矩形裁切，同时透明无边框窗口还带有系统 thick frame/窗口阴影。\n- 启动小窗改为整窗圆角卡片，去掉被裁切的阴影，并关闭 Windows `thickFrame` 与窗口阴影，只保留圆角边缘，不再出现背景直角框。\r\n"
+  "version": "1.0.4",
+  "assetName": "HiCode-1.0.4-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.4/HiCode-1.0.4-win32-x64.zip",
+  "sha256": "99e66a7fd3d1ec1305df0ed8595ca59ada142e3415f6e81f7578f6f1e3246f24",
+  "publishedAt": "2026-12-08T11:17:00.582Z",
+  "notes": "﻿## HiCode v1.0.4\n\n新增：\n- 提供真正的 Windows 安装包 `HiCode-1.0.4-Setup.exe`。\n- 默认安装目录为 `D:\\HiCode`，安装时可自行修改，不再默认落到 C 盘。\n- 创建开始菜单快捷方式、可选桌面快捷方式、卸载程序；安装/升级时自动关闭正在运行的 HiCode。\n\n更新修复：\n- 更新复制失败时不再启动 `%APPDATA%\\HiCode\\updates` 里的临时副本（这是之前又跑到 C 盘的原因）。\n- 失败时保留原安装版本，写入更新日志，并在下次启动时明确提示“更新未完成”，避免静默跑到 C 盘。\r\n"
 }

@@ -482,11 +482,12 @@ async function installUpdate(
       '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
       '  Start-Process -FilePath $installExe',
       '} else {',
-      '  "fallback to staging copy" | Add-Content -LiteralPath $log',
+      '  "copy failed; keep installed version" | Add-Content -LiteralPath $log',
       '  $markerDir = Join-Path $env:APPDATA "HiCode"',
       '  New-Item -ItemType Directory -Force -Path $markerDir | Out-Null',
-      '  @{ src = $src; dst = $dst; log = $log } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $markerDir "update-fallback.json")',
-      '  Start-Process -FilePath $stagingExe',
+      '  @{ src = $src; dst = $dst; log = $log; current = $installExe } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $markerDir "update-fallback.json")',
+      '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
+      '  if (Test-Path -LiteralPath $installExe) { Start-Process -FilePath $installExe } elseif (Test-Path -LiteralPath $stagingExe) { Start-Process -FilePath $stagingExe }',
       '}',
       '',
     ];
@@ -522,12 +523,12 @@ async function showUpdateFallbackNotice(): Promise<void> {
   const marker = path.join(app.getPath('userData'), 'update-fallback.json');
   if (!existsSync(marker)) return;
   try {
-    const info = JSON.parse(await readFile(marker, 'utf8')) as { src?: string; dst?: string; log?: string };
+    const info = JSON.parse(await readFile(marker, 'utf8')) as { src?: string; dst?: string; log?: string; current?: string };
     await dialog.showMessageBox({
       type: 'warning',
       title: '更新未完成',
-      message: '新版本未能写入原安装目录，当前运行的是临时副本。',
-      detail: `原安装目录：${info.dst ?? '未知'}\n临时目录：${info.src ?? '未知'}\n日志：${info.log ?? '未知'}\n\n请检查原目录是否可写，或重新下载安装包覆盖安装。`,
+      message: '更新未能写入原安装目录，程序没有切换到临时副本。',
+      detail: `原安装目录：${info.dst ?? '未知'}\n当前程序：${info.current ?? app.getPath('exe')}\n日志：${info.log ?? '未知'}\n\n请重新运行安装包覆盖安装，或检查原目录是否可写。`,
       buttons: ['知道了'],
     });
   } catch {
