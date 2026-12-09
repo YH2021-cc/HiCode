@@ -2149,7 +2149,7 @@ ${handles.join('\n')}
 
 #endif
 `;
-  const weakSection = weak.length > 0 ? `\n#if defined(__GNUC__)\n#define STL_WEAK __attribute__((weak))\n#else\n#define STL_WEAK __weak\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
+  const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
   const tickSource = String(fr?.tickSource ?? 'systick');
   const tickCode = tickSource !== 'systick' ? renderTimerTickSource(r, tickSource, Number(fr?.tickRate ?? 1000)) : '';
   const deviceHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h';

@@ -462,7 +462,7 @@ export interface UpdateCheckResult {
 export interface PreviewFile {
   path: string;
   content?: string;
-  source?: 'generated' | 'lvgl' | 'sdk';
+  source?: 'generated' | 'lvgl' | 'freertos' | 'sdk';
 }
 
 export interface UpdateProgress {

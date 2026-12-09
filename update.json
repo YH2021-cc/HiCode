@@ -1,8 +1,8 @@
 {
-  "version": "1.0.5",
-  "assetName": "HiCode-1.0.5-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.5/HiCode-1.0.5-win32-x64.zip",
-  "sha256": "d03850f2b1ad04d52424aa3dc56f23cd85827f61810fb1504afd373de0803f30",
-  "publishedAt": "2026-12-09T08:13:28.535Z",
-  "notes": "﻿## HiCode v1.0.5\n\n修复 FreeRTOS 生成与 Keil 编译：\n- MDK-ARM 工程改用 FreeRTOS 的 `portable\\RVDS\\ARM_CM3` / `ARM_CM4F` 端口，不再把 GCC 端口的 `portmacro.h` 编进 Keil 工程。\n- 删除已废弃的 `INCLUDE_vTaskDelayUntil`，只保留 `INCLUDE_xTaskDelayUntil`，解决 FreeRTOS.h 的重复定义错误。\n- `INCLUDE_xTimerPendFunctionCall` 等定时器相关宏在 `configUSE_TIMERS=0` 时不再生成，`timers.c` 可以正常编译。\n- `stl_freertos.c` 去掉未使用的 `stm32f10x.h` / `stm32f10x_tim.h` 头文件，只在需要定时器作为系统节拍时才包含。\n- 去掉每个任务/队列/信号量外层的多余 `{ }`，改为独立属性变量。\n- 更新 FreeRTOS 优先级宏为数值，避免 ARMCC 内联汇编表达式报错。\n\n工程目录：\n- 生成工程元数据目录从 `.mgcode` 改为 `.hicode`；重新生成时会迁移并删除旧的 `.mgcode`。\r\n"
+  "version": "1.0.6",
+  "assetName": "HiCode-1.0.6-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-win32-x64.zip",
+  "sha256": "baca1710bd16c8e1d5841a791c197f36deb1000284b5194d434a34bc4e54311b",
+  "publishedAt": "2026-12-09T10:10:32.426Z",
+  "notes": "﻿## HiCode v1.0.6\n\n安装与更新：\n- 安装包固定默认目录 `D:\\HiCode`，并禁用目录选择页、禁用“沿用上次安装目录”，不会再复用 C 盘旧路径。\n- 更新包和临时解压目录改为放在安装目录所在磁盘（如 `D:\\.hicode-updates`），不再解压到 `%APPDATA%` C 盘。\n- 安装目录不可写时才退回用户数据目录；正常安装到 D 盘后不会再用 C 盘临时副本。\n- 更新解压优先使用 Windows `tar.exe`，比 `Expand-Archive` 快；失败才回退。\n\nFreeRTOS：\n- 只复制当前工程真正需要的 34 个文件：核心 `.c`、`include`、当前编译器端口、`MemMang` 堆、CMSIS-RTOS2、LICENSE。\n- ARMCC/MDK 只复制 `RVDS/ARM_CM3|ARM_CM4F`；GCC 只复制 `GCC/ARM_CM3|ARM_CM4F`，不再把全部端口和 examples 复制进工程。\n- `STL_WEAK` 按编译器生成：ARMCC5 `__weak`、ARMCC6/GCC `__attribute__((weak))`、IAR `__weak`。\n\n预览：\n- 代码生成预览会列出 FreeRTOS 实际会复制的文件（与最终工程一致），并支持查看源文件内容。\n- LVGL 仍按已安装版本和勾选目录列出最终文件。\n\n工程：\n- 元数据目录 `.mgcode` 改为 `.hicode`，重新生成时清理旧目录。\r\n"
 }

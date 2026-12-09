@@ -41,6 +41,8 @@ import type {
 } from '../shared/types.js';
 import { LVGL_REQUIRED_DIRS, lvglDirDesc, lvglDirTag } from '../shared/lvgl.js';
 import { copyLvglMiddleware, listLvglFiles } from './lvgl-copy.js';
+import { copyFreeRtosMiddleware, listFreeRtosFiles } from './freertos-copy.js';
+import type { FreeRtosCopyOptions } from './freertos-copy.js';
 
 app.setName('HiCode');
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
@@ -431,20 +433,43 @@ async function installUpdate(
     }
 
     const safeVersion = version.replace(/[^0-9A-Za-z._-]/g, '_');
-    const updateRoot = path.join(app.getPath('userData'), 'updates', safeVersion);
-    const zipPath = path.join(app.getPath('temp'), `hcode-update-${safeVersion}.zip`);
-    await mkdir(path.dirname(zipPath), { recursive: true });
+    const installRoot = path.dirname(app.getPath('exe'));
+    // 更新包优先放在安装目录所在磁盘，避免每次都解压到 C 盘；只有安装目录不可写时才退回 userData。
+    let stagingBase = path.join(path.dirname(installRoot), '.hicode-updates');
+    try {
+      await mkdir(stagingBase, { recursive: true });
+      const probe = path.join(stagingBase, '.write-test');
+      await writeFile(probe, '');
+      await rm(probe, { force: true });
+    } catch {
+      stagingBase = path.join(app.getPath('userData'), 'updates');
+    }
+    const updateRoot = path.join(stagingBase, safeVersion);
+    const zipPath = path.join(stagingBase, `update-${safeVersion}.zip`);
+    await mkdir(updateRoot, { recursive: true });
     await writeFile(zipPath, data);
 
     report('extract', 75, '正在解压更新包…');
-    const script = [
+    const extractScript = [
       "$ErrorActionPreference = 'Stop'",
       `$zip = ${psQuote(zipPath)}`,
       `$dest = ${psQuote(updateRoot)}`,
       'if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }',
-      'Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
-    ].join('; ');
-    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+      'New-Item -ItemType Directory -Force -Path $dest | Out-Null',
+      '$tar = Get-Command tar.exe -ErrorAction SilentlyContinue',
+      'if ($tar) {',
+      '  & $tar.Source -xf $zip -C $dest',
+      '  if ($LASTEXITCODE -ne 0) {',
+      "    Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue",
+      '    New-Item -ItemType Directory -Force -Path $dest | Out-Null',
+      '    Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
+      '  }',
+      '} else {',
+      '  Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force',
+      '}',
+    ].join('\r\n');
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', extractScript], { windowsHide: true });
+    await rm(zipPath, { force: true }).catch(() => undefined);
 
     report('extract', 92, '正在准备更新…');
     const exe = await findFileRecursive(updateRoot, 'HiCode.exe');
@@ -453,7 +478,6 @@ async function installUpdate(
     // 原地更新：等旧进程退出后，把新版本覆盖到当前安装目录，再从同一个 exe 路径启动。
     // 这样任务栏固定的仍是同一个 HiCode.exe，不会还指向旧版本；也不会因单实例锁导致新进程被旧进程吞掉。
     const stagingRoot = path.dirname(exe);
-    const installRoot = path.dirname(app.getPath('exe'));
     const installExe = app.getPath('exe');
     const applyScript = path.join(app.getPath('temp'), `hicode-apply-${safeVersion}.ps1`);
     const scriptLines = [
@@ -3113,6 +3137,32 @@ app.whenReady().then(async () => {
           }
         }
       }
+      const frConfig = project.middleware?.freertos;
+      if (frConfig?.enabled) {
+        const frVersion = String(frConfig.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
+        const frSource = path.join(middlewareDir, `freertos-${frVersion}-${frConfig.cmsisV2 ? 'cmsis-v2' : 'standard'}`);
+        const frFamily: FreeRtosCopyOptions['family'] = String(resolved.device.family).startsWith('STM32F0')
+          ? 'F0'
+          : String(resolved.device.family).startsWith('STM32F1')
+            ? 'F1'
+            : 'F4';
+        if (existsSync(frSource)) {
+          const frOptions: FreeRtosCopyOptions = {
+            compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
+            family: frFamily,
+            cmsisV2: Boolean(frConfig.cmsisV2),
+            heap: String(frConfig.options?.heapScheme ?? 'heap_4'),
+          };
+          const seen = new Set(files.map((file) => file.path));
+          for (const rel of await listFreeRtosFiles(frSource, frOptions)) {
+            const previewPath = `Middlewares/FreeRTOS/${rel}`;
+            if (!seen.has(previewPath)) {
+              files.push({ path: previewPath, source: 'freertos' as const });
+              seen.add(previewPath);
+            }
+          }
+        }
+      }
       return { ok: true, files };
     } catch (error) {
       return { ok: false, files: [], error: error instanceof Error ? error.message : String(error) };
@@ -3121,15 +3171,25 @@ app.whenReady().then(async () => {
   ipcMain.handle('mg:read-preview-file', async (_event, payload: { path?: string }) => {
     try {
       const rel = String(payload?.path ?? '').replaceAll('\\', '/');
-      if (!rel.startsWith('Middlewares/LVGL/')) {
+      const { project } = requireContext();
+      let source = '';
+      let prefix = '';
+      if (rel.startsWith('Middlewares/LVGL/')) {
+        const lvConfig = project.middleware?.lvgl;
+        if (!lvConfig?.enabled) return { ok: false, error: 'LVGL 未启用' };
+        const lvVersion = (lvConfig.version ?? 'v8.4.0').replace(/^v/, '');
+        source = path.resolve(middlewareDir, `lvgl-${lvVersion}`);
+        prefix = 'Middlewares/LVGL/';
+      } else if (rel.startsWith('Middlewares/FreeRTOS/')) {
+        const frConfig = project.middleware?.freertos;
+        if (!frConfig?.enabled) return { ok: false, error: 'FreeRTOS 未启用' };
+        const frVersion = String(frConfig.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
+        source = path.resolve(middlewareDir, `freertos-${frVersion}-${frConfig.cmsisV2 ? 'cmsis-v2' : 'standard'}`);
+        prefix = 'Middlewares/FreeRTOS/';
+      } else {
         return { ok: false, error: '该文件来自 SDK 或构建系统，生成代码后可在此查看' };
       }
-      const { project } = requireContext();
-      const lvConfig = project.middleware?.lvgl;
-      if (!lvConfig?.enabled) return { ok: false, error: 'LVGL 未启用' };
-      const lvVersion = (lvConfig.version ?? 'v8.4.0').replace(/^v/, '');
-      const source = path.resolve(middlewareDir, `lvgl-${lvVersion}`);
-      const target = path.resolve(source, rel.slice('Middlewares/LVGL/'.length));
+      const target = path.resolve(source, rel.slice(prefix.length));
       if (target !== source && !target.startsWith(source + path.sep)) return { ok: false, error: '路径不合法' };
       const textExtensions = new Set(['.c', '.h', '.txt', '.md', '.json', '.cmake', '.mk', '.py', '.yml', '.yaml', '.s', '.ld', '.in', '.rst', '.sh', '.bat', '.cfg', '.conf', '.xml']);
       if (!textExtensions.has(path.extname(target).toLowerCase())) return { ok: false, error: '二进制文件，生成后会复制到工程中' };
@@ -3560,23 +3620,26 @@ app.whenReady().then(async () => {
         backupAll: project.codegen?.backupGenerated ?? false,
         deleteUnused: project.codegen?.deleteUnused ?? true,
       });
-      const copyMiddleware = async (enabled: boolean, sourceId: string, targetName: string) => {
-        if (!enabled) return false;
-        const source = path.join(middlewareDir, sourceId);
-        if (!existsSync(source)) return false;
-        const target = path.join(outDir, 'Middlewares', targetName);
-        await rm(target, { recursive: true, force: true });
-        await mkdir(path.dirname(target), { recursive: true });
-        await cp(source, target, { recursive: true });
-        return true;
-      };
       progress(85, '复制中间件');
       const mw = project.middleware ?? {};
       const fr = mw.freertos;
       const lv = mw.lvgl;
       const frVersion = (fr?.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
       const frId = `freertos-${frVersion}-${fr?.cmsisV2 ? 'cmsis-v2' : 'standard'}`;
-      const frCopied = await copyMiddleware(Boolean(fr?.enabled), frId, 'FreeRTOS');
+      const frFamily: FreeRtosCopyOptions['family'] = String(resolved.device.family).startsWith('STM32F0')
+        ? 'F0'
+        : String(resolved.device.family).startsWith('STM32F1')
+          ? 'F1'
+          : 'F4';
+      const frOptions: FreeRtosCopyOptions = {
+        compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
+        family: frFamily,
+        cmsisV2: Boolean(fr?.cmsisV2),
+        heap: String(fr?.options?.heapScheme ?? 'heap_4'),
+      };
+      const frCopied = fr?.enabled
+        ? await copyFreeRtosMiddleware(path.join(middlewareDir, frId), outDir, frOptions)
+        : false;
       const lvCopied = lv?.enabled ? await copyLvglMiddleware(lvSourceDir, outDir, lv.dirs) : false;
 
       progress(100, '生成完成');
