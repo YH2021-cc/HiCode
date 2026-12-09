@@ -766,10 +766,14 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
     ...objectCreates,
   ].join('\n');
   return {
-    header: `#ifndef STL_FREERTOS_H
-#define STL_FREERTOS_H
-void STL_FreeRTOS_Init(void);
-void STL_FreeRTOS_Start(void);
+    header: `#ifndef FREERTOS_APP_H
+#define FREERTOS_APP_H
+
+#include "FreeRTOS.h"
+#include "task.h"
+
+void MX_FREERTOS_Init(void);
+
 #endif
 `,
     source: `#include "FreeRTOS.h"
@@ -781,7 +785,7 @@ void STL_FreeRTOS_Start(void);
 #include "stm32f0xx.h"
 #include "stm32f0xx_tim.h"
 #include "stm32f0xx_rcc.h"
-#include "stl_freertos.h"
+#include "freertos_app.h"
 
 ${objects.join('\n')}
 ${objects.length > 0 ? '' : ''}
@@ -794,15 +798,11 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
     for (;;) { }
 }
 
-void STL_FreeRTOS_Init(void)
+void MX_FREERTOS_Init(void)
 {
 ${creates}
 }
 
-void STL_FreeRTOS_Start(void)
-{
-    vTaskStartScheduler();
-}
 ${timerTick}
 `,
     config: `#ifndef FREERTOS_CONFIG_H
@@ -1978,13 +1978,13 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     ...r.uarts.map((u) => `STL_${u.instance}_Init`),
     ...peripheral.calls,
     'STL_NVIC_Init',
-    ...(freertos ? ['STL_FreeRTOS_Init', 'STL_FreeRTOS_Start'] : []),
+    ...(freertos ? ['MX_FREERTOS_Init', 'vTaskStartScheduler'] : []),
   ];
   const includes = [
     ...(gpio.length > 0 ? ['stl_gpio.h'] : []),
     ...(uarts ? ['stl_uart.h'] : []),
     ...peripheral.includes,
-    ...(freertos ? ['stl_freertos.h'] : []),
+    ...(freertos ? ['freertos_app.h'] : []),
   ];
   const pinDefines = r.pins
     .filter((pin) => Boolean(pin.label?.trim()))
@@ -2056,7 +2056,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/stl_freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
     { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos, usb) },
@@ -2076,8 +2076,8 @@ void BSP_DelayMs(uint32_t ms);
   if (freertos) {
     const rtos = renderF0Freertos(r);
     files.push(
-      { path: 'Core/Inc/stl_freertos.h', ownership: 'managed', content: rtos.header },
-      { path: 'Core/Src/stl_freertos.c', ownership: 'managed', content: rtos.source },
+      { path: 'Core/Inc/freertos_app.h', ownership: 'managed', content: rtos.header },
+      { path: 'Core/Src/freertos.c', ownership: 'managed', content: rtos.source },
       { path: 'Core/Inc/FreeRTOSConfig.h', ownership: 'generated', content: rtos.config },
     );
   }

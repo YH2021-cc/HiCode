@@ -1436,7 +1436,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/stl_dma2d.c');
   if (r.file.peripherals?.SAI1?.mode) coreSources.push('Core/Src/stl_sai.c');
   if (r.file.peripherals?.LTDC?.mode) coreSources.push('Core/Src/stl_ltdc.c');
-  if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/stl_freertos.c');
+  if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/freertos.c');
   if (r.file.peripherals?.USB?.mode) {
     coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
   }
@@ -2064,7 +2064,7 @@ function renderFreeRtosNative(r: ResolvedProject): { header: string; source: str
       creates.push(`    xTaskCreate(${entry}, ${JSON.stringify(String(row['Task Name'] ?? id))}, ${stackWords}U, (void *)${String(row.Parameter ?? 'NULL')}, ${nativePriority(row.Priority)}U, &${handle});\n`);
     }
     if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
-      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  vTaskDelay(pdMS_TO_TICKS(1000));\n}`);
+      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n}`);
     }
   });
 
@@ -2165,54 +2165,80 @@ function renderFreeRtosNative(r: ResolvedProject): { header: string; source: str
     }
   });
 
-  const header = `/* HiCode generated file: Core/Inc/stl_freertos.h */
-#ifndef STL_FREERTOS_H
-#define STL_FREERTOS_H
+  const header = `/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * File Name          : freertos_app.h
+  * Description        : Header for freertos.c file.
+  ******************************************************************************
+  */
+/* USER CODE END Header */
 
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
-#include "semphr.h"
-#include "event_groups.h"
-#include "timers.h"
+#ifndef __FREERTOS_APP_H
+#define __FREERTOS_APP_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void STL_FreeRTOS_Init(void);
-void STL_FreeRTOS_Start(void);
-
-${handles.join('\n')}
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
-`;
-  const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
-  const source = `/* HiCode generated file: Core/Src/stl_freertos.c */
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
 #include "semphr.h"
 #include "event_groups.h"
 #include "timers.h"
-#include "stl_freertos.h"
+
+/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+
+void MX_FREERTOS_Init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __FREERTOS_APP_H */
+`;
+  const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
+  const source = `/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * File Name          : freertos.c
+  * Description        : Code for freertos applications
+  ******************************************************************************
+  */
+/* USER CODE END Header */
+
+/* Includes ------------------------------------------------------------------*/
+#include "FreeRTOS.h"
+#include "task.h"
+#include "queue.h"
+#include "semphr.h"
+#include "event_groups.h"
+#include "timers.h"
+#include "main.h"
+#include "freertos_app.h"
+
+/* Private includes ----------------------------------------------------------*/
+/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+
+/* Private variables ---------------------------------------------------------*/
+/* USER CODE BEGIN Variables */
+/* USER CODE END Variables */
 
 ${defines.join('\n')}
 
+/* Private function prototypes -----------------------------------------------*/
 ${[...prototypes].join('\n')}
 
-void STL_FreeRTOS_Init(void)
+/* USER CODE BEGIN FunctionPrototypes */
+/* USER CODE END FunctionPrototypes */
+
+void MX_FREERTOS_Init(void)
 {
 ${creates.join('')}}
 
-void STL_FreeRTOS_Start(void)
-{
-    vTaskStartScheduler();
-}
 ${weakSection}
 `;
   return { header, source };
@@ -2234,6 +2260,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
   const recursive = (fr?.recursiveMutexes ?? []) as Array<Record<string, unknown>>;
   const events = (fr?.events ?? []) as Array<Record<string, unknown>>;
   const handles: string[] = [];
+  const attributeDefs: string[] = [];
   const defines: string[] = [];
   const creates: string[] = [];
   const weak: string[] = [];
@@ -2249,19 +2276,24 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     const entry = cIdent(row['Entry Function'], `Start${id}`);
     prototypes.add(`void ${entry}(void *argument);`);
     const stackWords = numberValue(row['Stack Size (Words)'], 128);
-    handles.push(`extern osThreadId_t ${handle};`);
     defines.push(`osThreadId_t ${handle} = NULL;`);
-    const staticLines = allocationOf(row) === 'Static'
-      ? [`    static uint64_t ${id}_stack[${stackWords}];`, `    static uint32_t ${id}_cb[24];`]
-      : [];
-    creates.push([
-      ...staticLines.map((line) => `${line}\n`),
-      `    osThreadAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Task Name'] ?? id))};\n    ${id}_attr.priority = ${String(row.Priority ?? 'osPriorityNormal')};\n    ${id}_attr.stack_size = ${stackWords * 4}U;\n`,
-      allocationOf(row) === 'Static' ? `    ${id}_attr.stack_mem = ${id}_stack; ${id}_attr.stack_size = sizeof(${id}_stack); ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `    ${handle} = osThreadNew(${entry}, NULL, &${id}_attr);\n`,
-    ].join(''));
+    const staticMode = allocationOf(row) === 'Static';
+    if (staticMode) {
+      attributeDefs.push(`static uint64_t ${id}_stack[${stackWords}];`, `static uint32_t ${id}_cb[24];`);
+    }
+    attributeDefs.push([
+      `const osThreadAttr_t ${id}_attributes = {`,
+      `  .name = ${JSON.stringify(String(row['Task Name'] ?? id))},`,
+      staticMode ? `  .stack_mem = ${id}_stack,` : '',
+      staticMode ? `  .stack_size = sizeof(${id}_stack),` : `  .stack_size = ${stackWords * 4}U,`,
+      staticMode ? `  .cb_mem = ${id}_cb,` : '',
+      staticMode ? `  .cb_size = sizeof(${id}_cb),` : '',
+      `  .priority = (osPriority_t) ${String(row.Priority ?? 'osPriorityNormal')},`,
+      `};`,
+    ].filter(Boolean).join('\n'));
+    creates.push(`    ${handle} = osThreadNew(${entry}, NULL, &${id}_attributes);\n`);
     if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
-      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  while (1) { osDelay(1000U); }\n}`);
+      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n}`);
     }
   });
 
@@ -2339,26 +2371,34 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     creates.push([...staticLines.map((line) => `${line}\n`), `    osEventFlagsAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Event flags Name'] ?? id))};\n`, allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '', `    ${handle} = osEventFlagsNew(&${id}_attr);\n`].join(''));
   });
 
-  const header = `/* HiCode generated file: Core/Inc/stl_freertos.h */
-#ifndef STL_FREERTOS_H
-#define STL_FREERTOS_H
+  const header = `/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * File Name          : freertos_app.h
+  * Description        : Header for freertos.c file.
+  ******************************************************************************
+  */
+/* USER CODE END Header */
 
-#include "cmsis_os2.h"
+#ifndef __FREERTOS_APP_H
+#define __FREERTOS_APP_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void STL_FreeRTOS_Init(void);
-void STL_FreeRTOS_Start(void);
+#include "cmsis_os2.h"
 
-${handles.join('\n')}
+/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+
+void MX_FREERTOS_Init(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif /* __FREERTOS_APP_H */
 `;
   const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
   const tickSource = String(fr?.tickSource ?? 'systick');
@@ -2366,25 +2406,56 @@ ${handles.join('\n')}
   const deviceHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h';
   const timerHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.h' : 'stm32f4xx_tim.h';
   const sourceExtras = tickSource !== 'systick' ? [`#include "${deviceHeader}"`, `#include "${timerHeader}"`] : [];
-  const source = `/* HiCode generated file: Core/Src/stl_freertos.c */
+  const source = `/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * File Name          : freertos.c
+  * Description        : Code for freertos applications
+  ******************************************************************************
+  */
+/* USER CODE END Header */
+
+/* Includes ------------------------------------------------------------------*/
 #include "FreeRTOS.h"
-#include "stl_freertos.h"
+#include "task.h"
+#include "main.h"
+#include "freertos_app.h"
 ${sourceExtras.join('\n')}
+
+/* Private includes ----------------------------------------------------------*/
+/* USER CODE BEGIN Includes */
+/* USER CODE END Includes */
+
+/* Private typedef -----------------------------------------------------------*/
+/* USER CODE BEGIN PTD */
+/* USER CODE END PTD */
+
+/* Private define ------------------------------------------------------------*/
+/* USER CODE BEGIN PD */
+/* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
+/* USER CODE BEGIN PM */
+/* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
+/* USER CODE BEGIN Variables */
+/* USER CODE END Variables */
 
 ${defines.join('\n')}
 
+${attributeDefs.join('\n\n')}
+
+/* Private function prototypes -----------------------------------------------*/
 ${[...prototypes].join('\n')}
 
-void STL_FreeRTOS_Init(void)
-{
-    osKernelInitialize();
+/* USER CODE BEGIN FunctionPrototypes */
+/* USER CODE END FunctionPrototypes */
 
+void MX_FREERTOS_Init(void)
+{
 ${creates.join('')}}
 
-void STL_FreeRTOS_Start(void)
-{
-    osKernelStart();
-}
 ${tickCode}${weakSection}
 `;
   return { header, source };
@@ -3146,8 +3217,8 @@ export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): Ge
   if (freertos?.enabled) {
     const generated = renderFreeRtos(r);
     files.push(
-      { path: 'Core/Inc/stl_freertos.h', ownership: 'managed', content: generated.header },
-      { path: 'Core/Src/stl_freertos.c', ownership: 'managed', content: generated.source },
+      { path: 'Core/Inc/freertos_app.h', ownership: 'managed', content: generated.header },
+      { path: 'Core/Src/freertos.c', ownership: 'managed', content: generated.source },
       ...(freertos.cmsisV2 ? [{
         path: 'Core/Src/stl_os_tick.c',
         ownership: 'generated' as const,

@@ -437,6 +437,15 @@ export async function writeFiles(
     }
   }
 
+  if (!opts.check) {
+    // FreeRTOS 应用文件从 stl_freertos.* 改名为 freertos.c / freertos_app.h；旧文件必须清掉。
+    for (const rel of ['Core/Src/stl_freertos.c', 'Core/Inc/stl_freertos.h', 'Core/Inc/freertos.h']) {
+      if (files.some((file) => file.path.replaceAll('\\', '/') === rel)) continue;
+      await rm(join(root, rel), { force: true }).catch(() => undefined);
+      delete manifest.files[rel];
+    }
+  }
+
   if (!opts.check && !files.some((file) => file.path === 'Core/Src/stl_gpio.c')) {
     for (const rel of ['Core/Src/stl_gpio.c', 'Core/Inc/stl_gpio.h', 'Core/Src/mg_gpio.c', 'Core/Inc/mg_gpio.h']) {
       await rm(join(root, rel), { force: true }).catch(() => undefined);

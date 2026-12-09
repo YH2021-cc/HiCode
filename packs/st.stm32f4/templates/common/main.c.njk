@@ -49,7 +49,7 @@
 #include "stl_crc.h"
 {%- endif %}
 {%- if middleware.freertos %}
-#include "stl_freertos.h"
+#include "freertos_app.h"
 {%- endif %}
 
 /* Private includes ----------------------------------------------------------*/
@@ -143,8 +143,11 @@ int main(void)
     /* USER CODE END 2 */
 
 {% if middleware.freertos %}
-    STL_FreeRTOS_Init();
-    STL_FreeRTOS_Start();
+{% if middleware.cmsisV2 %}    osKernelInitialize();
+{% endif %}    MX_FREERTOS_Init();
+{% if middleware.cmsisV2 %}    osKernelStart();
+{% else %}    vTaskStartScheduler();
+{% endif %}
 {% endif %}
 
     /* Infinite loop */
