@@ -81,8 +81,8 @@ export function mergeUserRegions(next: string, previous: string): string {
 
 
 function stripGeneratedInterrupts(text: string): string {
-  let out = text.replace(/(?:STL_WEAK\s+)?void\s+STL_EXTI_Line\d+_Callback\s*\(void\)\s*;\s*\n/g, '');
-  const pattern = /(?:STL_WEAK\s+)?void\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{/g;
+  let out = text.replace(/(?:FREERTOS_WEAK\s+)?void\s+STL_EXTI_Line\d+_Callback\s*\(void\)\s*;\s*\n/g, '');
+  const pattern = /(?:FREERTOS_WEAK\s+)?void\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{/g;
   let result = '';
   let cursor = 0;
   for (;;) {

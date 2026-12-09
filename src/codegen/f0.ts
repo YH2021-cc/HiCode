@@ -772,7 +772,7 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
 #include "FreeRTOS.h"
 #include "task.h"
 
-void MX_FREERTOS_Init(void);
+void FREERTOS_Init(void);
 
 #endif
 `,
@@ -798,7 +798,7 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
     for (;;) { }
 }
 
-void MX_FREERTOS_Init(void)
+void FREERTOS_Init(void)
 {
 ${creates}
 }
@@ -1978,7 +1978,7 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
     ...r.uarts.map((u) => `STL_${u.instance}_Init`),
     ...peripheral.calls,
     'STL_NVIC_Init',
-    ...(freertos ? ['MX_FREERTOS_Init', 'vTaskStartScheduler'] : []),
+    ...(freertos ? ['FREERTOS_Init', 'vTaskStartScheduler'] : []),
   ];
   const includes = [
     ...(gpio.length > 0 ? ['stl_gpio.h'] : []),

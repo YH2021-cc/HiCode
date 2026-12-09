@@ -144,7 +144,7 @@ int main(void)
 
 {% if middleware.freertos %}
 {% if middleware.cmsisV2 %}    osKernelInitialize();
-{% endif %}    MX_FREERTOS_Init();
+{% endif %}    FREERTOS_Init();
 {% if middleware.cmsisV2 %}    osKernelStart();
 {% else %}    vTaskStartScheduler();
 {% endif %}
