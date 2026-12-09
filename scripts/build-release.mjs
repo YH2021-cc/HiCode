@@ -173,7 +173,10 @@ if (previous) {
   const previousRoot = path.join(releaseRoot, previous.entry.name);
   const currentHashes = await fileHashes(target);
   const previousHashes = await fileHashes(previousRoot);
-  const changed = [...currentHashes].filter(([rel, hash]) => previousHashes.get(rel) !== hash).map(([rel]) => rel);
+  const changed = [...currentHashes]
+    // 模板目录每次强制随增量包更新，避免旧安装残留旧 main.c 模板。
+    .filter(([rel, hash]) => previousHashes.get(rel) !== hash || rel.startsWith('resources/app/packs/'))
+    .map(([rel]) => rel);
   const deleted = [...previousHashes.keys()].filter((rel) => !currentHashes.has(rel));
   const deltaStage = path.join(releaseRoot, `.delta-${version}`);
   const deltaZip = path.join(releaseRoot, `HiCode-${version}-delta-from-${previous.version}.zip`);
