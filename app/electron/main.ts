@@ -44,6 +44,16 @@ import { copyLvglMiddleware, listLvglFiles } from './lvgl-copy.js';
 import { copyFreeRtosMiddleware, listFreeRtosFiles } from './freertos-copy.js';
 import type { FreeRtosCopyOptions } from './freertos-copy.js';
 
+function freeRtosPortForCore(core: { arch?: string; fpu?: boolean }): string {
+  const arch = String(core.arch ?? '').toLowerCase();
+  if (arch.includes('m0')) return 'ARM_CM0';
+  if (arch.includes('m3')) return 'ARM_CM3';
+  if (arch.includes('m7')) return 'ARM_CM7';
+  if (arch.includes('m33')) return 'ARM_CM33';
+  if (arch.includes('m4')) return core.fpu ? 'ARM_CM4F' : 'ARM_CM3';
+  return 'ARM_CM3';
+}
+
 app.setName('HiCode');
 const root = process.env.MGCODE_ROOT ?? path.resolve(__dirname, '../..');
 const packsRoot = path.join(root, 'packs');
@@ -3181,6 +3191,7 @@ app.whenReady().then(async () => {
           const frOptions: FreeRtosCopyOptions = {
             compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
             family: frFamily,
+            port: freeRtosPortForCore(resolved.device.core),
             cmsisV2: Boolean(frConfig.cmsisV2),
             heap: String(frConfig.options?.heapScheme ?? 'heap_4'),
           };
@@ -3665,6 +3676,7 @@ app.whenReady().then(async () => {
       const frOptions: FreeRtosCopyOptions = {
         compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
         family: frFamily,
+        port: freeRtosPortForCore(resolved.device.core),
         cmsisV2: Boolean(fr?.cmsisV2),
         heap: String(fr?.options?.heapScheme ?? 'heap_4'),
       };

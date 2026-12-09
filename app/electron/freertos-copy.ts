@@ -5,6 +5,8 @@ import path from 'node:path';
 export interface FreeRtosCopyOptions {
   compiler: 'mdk' | 'gcc';
   family: 'F0' | 'F1' | 'F4';
+  /** 当前芯片内核对应的 FreeRTOS 端口目录，如 ARM_CM3 / ARM_CM4F / ARM_CM0 */
+  port: string;
   cmsisV2: boolean;
   heap: string;
 }
@@ -13,8 +15,8 @@ const CORE_FILES = ['tasks.c', 'queue.c', 'list.c', 'timers.c', 'event_groups.c'
 
 function portDir(options: FreeRtosCopyOptions): string {
   const toolchain = options.compiler === 'mdk' ? 'RVDS' : 'GCC';
-  const arch = options.family === 'F0' ? 'ARM_CM0' : options.family === 'F1' ? 'ARM_CM3' : 'ARM_CM4F';
-  return `portable/${toolchain}/${arch}`;
+  const port = /^ARM_CM[0-9]+F?$/.test(options.port) ? options.port : 'ARM_CM3';
+  return `portable/${toolchain}/${port}`;
 }
 
 async function listFiles(root: string, prefix = ''): Promise<string[]> {

@@ -1,17 +1,15 @@
 {
-  "version": "1.0.7",
-  "assetName": "HiCode-1.0.7-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-win32-x64.zip",
-  "sha256": "9f1350355d26a9d769061d1aee90bbfa8f669b08e982a95f0ccf6449c233cab9",
-  "publishedAt": "2026-12-09T10:42:11.607Z",
-  "notes": "﻿## HiCode v1.0.7\n\n安装：\n- 安装包默认 `D:\\HiCode`，但允许用户安装到任意目录；升级时复用上次安装目录，更新器始终按正在运行的 exe 路径原地更新。\n- 安装/升级始终创建或覆盖桌面、开始菜单快捷方式。\n\n增量更新：\n- 发布时自动生成“上一版本 → 当前版本”的增量包，只包含变化的文件，并记录需要删除的旧文件。\n- 更新器如果检测到当前版本正好是增量包的起始版本，就下载小体积增量包；否则回退完整包。\n- 增量包不包含 `HiCode.exe`，也不动 `packages` / `workspace`，不会覆盖用户安装的中间件和工程。\n- 实测完整包约 179 MB；增量包通常只有几 MB。\n\n更新位置：\n- 更新包和临时解压目录放在安装目录所在磁盘，不固定到 C 盘。\n- 覆盖失败时保留原版本，不再启动 C 盘临时副本。\n- 解压优先使用 `tar.exe`，比 `Expand-Archive` 快。\n\n（FreeRTOS 必要文件、编译器端口、`.hicode`、预览等修复继续包含。）\r\n",
+  "version": "1.0.8",
+  "assetName": "HiCode-1.0.8-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-win32-x64.zip",
+  "sha256": "efe99fa79409e31b5bf1e2e7903f97d504997426efd5a2b5f81f0d5ced8b632e",
+  "publishedAt": "2026-12-09T11:02:39.130Z",
+  "notes": "﻿## HiCode v1.0.8\n\n修复 FreeRTOS 端口选择：\n- 不再按 F1/F4 固定端口，改为读取当前芯片的 `core.arch` 和 `core.fpu`：\n  - Cortex-M0/M0+ → `ARM_CM0`\n  - Cortex-M3 → `ARM_CM3`\n  - Cortex-M4F（有 FPU）→ `ARM_CM4F`\n  - Cortex-M4（无 FPU）→ `ARM_CM3`\n  - Cortex-M7 → `ARM_CM7`\n  - Cortex-M33 → `ARM_CM33`（包里有对应端口时）\n- 编译器决定工具链目录：ARMCC/Keil → `RVDS\\<内核端口>`，GCC/CMake → `GCC\\<内核端口>`。\n- 复制、MDK 工程、CMake 工程和预览列表使用同一个端口结果，避免“工程引用 CM4F、实际只复制 CM3”之类的错配。\n\n安装包仍默认 `D:\\HiCode`，但允许安装到任意目录；更新按实际安装目录执行。\r\n",
   "delta": {
-    "fromVersion": "1.0.6",
-    "assetName": "HiCode-1.0.7-delta-from-1.0.6.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-delta-from-1.0.6.zip",
-    "sha256": "9612ad3bf480c34085bf0d68632c70cef54d4714b5186d3261af0c5968fb64c8",
-    "delete": [
-      "resources/app/app/dist/renderer/assets/index-CXdNwuf2.js"
-    ]
+    "fromVersion": "1.0.7",
+    "assetName": "HiCode-1.0.8-delta-from-1.0.7.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-delta-from-1.0.7.zip",
+    "sha256": "db61a8edef35cb9b4cf2a6c3bb67977362b95012f592b8a79ac6a98e2e439311",
+    "delete": []
   }
 }

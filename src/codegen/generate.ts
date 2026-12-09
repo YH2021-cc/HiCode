@@ -1723,7 +1723,15 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     },
     freertosHeap: String(r.file.middleware?.freertos?.options?.heapScheme ?? 'heap_4'),
     freertosUsePackHeap: r.file.middleware?.freertos?.options?.useFwPackHeap !== 'Disabled',
-    freertosPort: isF1Device ? 'ARM_CM3' : 'ARM_CM4F',
+    freertosPort: (() => {
+      const core = String(r.device.core.arch ?? '').toLowerCase();
+      if (core.includes('m0')) return 'ARM_CM0';
+      if (core.includes('m3')) return 'ARM_CM3';
+      if (core.includes('m7')) return 'ARM_CM7';
+      if (core.includes('m33')) return 'ARM_CM33';
+      if (core.includes('m4')) return r.device.core.fpu ? 'ARM_CM4F' : 'ARM_CM3';
+      return 'ARM_CM3';
+    })(),
     linkerFile: `${chip}_FLASH.ld`,
     linker: {
       stackTop: `0x${(0x20000000 + r.device.memory.ram).toString(16).toUpperCase()}`,
@@ -1883,7 +1891,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
         '.\\Middlewares\\FreeRTOS\\timers.c',
         '.\\Middlewares\\FreeRTOS\\event_groups.c',
         '.\\Middlewares\\FreeRTOS\\stream_buffer.c',
-        isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM3\\port.c' : '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM4F\\port.c',
+        `.\\Middlewares\\FreeRTOS\\portable\\RVDS\\${model.freertosPort}\\port.c`,
         ...(model.freertosUsePackHeap ? [`.\\Middlewares\\FreeRTOS\\portable\\MemMang\\${model.freertosHeap}.c`] : []),
       ]),
     );
@@ -1905,7 +1913,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     `${cmsis}\\Include`,
     copy ? '.\\Drivers\\CMSIS\\Include' : `${p(model.sdkPath)}\\Libraries\\CMSIS\\Include`,
     `${spl}\\inc`,
-    ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
+    ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', `.\\Middlewares\\FreeRTOS\\portable\\RVDS\\${model.freertosPort}`, '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
     ...(model.middleware.lvgl ? ['.\\Middlewares\\LVGL'] : []),
     ...(model.structure === 'current'
       ? ['.\\App\\Inc', '.\\BSP', '.\\BSP\\Board', '.\\Interfaces', '.\\Components']

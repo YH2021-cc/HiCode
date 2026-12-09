@@ -1,7 +1,7 @@
 {
   "name": "hicode",
   "productName": "HiCode",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "HiCode — STM32CubeMX-style standard peripheral library configuration and code generation tool",
   "license": "MIT",
