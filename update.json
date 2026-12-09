@@ -1,15 +1,15 @@
 {
-  "version": "1.0.1",
-  "assetName": "HiCode-1.0.1-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.1/HiCode-1.0.1-win32-x64.zip",
-  "sha256": "bbbe54a9d0e949d48ba0f9bfff2a39d88fd60651cac7e7fcb815676dbee47b9e",
-  "publishedAt": "2026-12-09T14:17:47.046Z",
-  "notes": "﻿## HiCode v1.0.1\n\n- 启动界面改为使用应用图标（`app/icon.png`），不再显示内嵌的代码风 SVG 图标。\n- 启动窗口图标也同步使用应用图标。\n- FreeRTOS：入口函数 `FREERTOS_Init()`；默认任务优先级 `osPriorityNormal`；任务函数包含 USER CODE 区域；默认循环 `while (1)` + `osDelay(1)` / `vTaskDelay(1)`；只有选择 Weak 才生成 weak。\n- 生成文件为 `Core/Src/freertos.c`，头文件为 `Core/Inc/freertos_app.h`。\n- 更新器、增量更新、安装目录适配保持 v1.0.0 的修复。\r\n",
+  "version": "1.0.2",
+  "assetName": "HiCode-1.0.2-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.2/HiCode-1.0.2-win32-x64.zip",
+  "sha256": "5152a47bba6b6b14aa952aabd8aaf4c4f266b4eaef5675db886c3bf0ef3134a1",
+  "publishedAt": "2026-12-09T14:47:56.607Z",
+  "notes": "﻿## HiCode v1.0.2\n\n- 修复 CMSIS-RTOS v2 模式下 `SysTick_Handler` 重复定义：\n  - CMSIS 模式不再生成 `#define xPortSysTickHandler SysTick_Handler`\n  - 由 `cmsis_os2.c` 提供 `SysTick_Handler`，`port.c` 提供 `xPortSysTickHandler`\n- 重新生成时 `main.c` 使用 `osKernelInitialize()` / `FREERTOS_Init()` / `osKernelStart()`（native 使用 `vTaskStartScheduler()`）\n- 启动界面使用应用图标\n- 其余 FreeRTOS native/CMSIS 适配保持 v1.0.1\r\n",
   "delta": {
-    "fromVersion": "1.0.0",
-    "assetName": "HiCode-1.0.1-delta-from-1.0.0.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.1/HiCode-1.0.1-delta-from-1.0.0.zip",
-    "sha256": "99f681b7529af69b7551ab0a213605ee576407b6669b89e3ae15a03da37879d8",
+    "fromVersion": "1.0.1",
+    "assetName": "HiCode-1.0.2-delta-from-1.0.1.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.2/HiCode-1.0.2-delta-from-1.0.1.zip",
+    "sha256": "d5bc469dd9a2de99ae747c479a943ed64f455b90d78f69c1dd15fcd8c89e9791",
     "delete": []
   }
 }

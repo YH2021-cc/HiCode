@@ -3355,7 +3355,7 @@ export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): Ge
 #define CMSIS_device_header "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
 #define xPortPendSVHandler PendSV_Handler
 #define vPortSVCHandler SVC_Handler
-${String(freertos.tickSource ?? 'systick') === 'systick' ? '#define xPortSysTickHandler SysTick_Handler' : ''}
+${cmsis ? '' : String(freertos.tickSource ?? 'systick') === 'systick' ? '#define xPortSysTickHandler SysTick_Handler' : ''}
 
 #define configUSE_PREEMPTION                     ${freertos.options?.usePreemption === 'Disabled' ? 0 : 1}
 #define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
