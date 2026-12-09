@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "assetName": "HiCode-1.0.0-win32-x64.zip",
   "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.0/HiCode-1.0.0-win32-x64.zip",
-  "sha256": "a46da607b9291144abfb58491343b0c427ea6d690b681903ff78d9611738bdd4",
-  "publishedAt": "2026-12-09T12:17:56.527Z",
+  "sha256": "fbe04d12e226b281d4474be92170b7de305eec97dab3de1a71e8a1a48af9d44a",
+  "publishedAt": "2026-12-09T13:09:39.569Z",
   "notes": "﻿## HiCode v1.0.0\n\n当前最新内容，版本号重置为 1.0.0。\n\nFreeRTOS：\n- 新增 CMSIS-RTOS v2 / FreeRTOS native API 选项。\n- native 模式生成 `TaskHandle_t`、`QueueHandle_t`、`SemaphoreHandle_t`、`EventGroupHandle_t`、`TimerHandle_t` 及 `xTaskCreate` / `xQueueCreate` / `xSemaphoreCreate*` / `xEventGroupCreate` / `xTimerCreate` 等原生 API。\n- CMSIS 模式继续生成 `osThreadNew` / `osQueueNew` 等 CMSIS-RTOS v2 API。\n- native 模式下不复制 CMSIS_RTOS_V2、不生成 stl_os_tick.c，工程 include/源文件同步裁剪。\n- 静态分配同时生成 `configSUPPORT_STATIC_ALLOCATION`。\n- 端口按芯片内核和 FPU 选择，并按编译器使用 RVDS 或 GCC。\n\n其它：\n- 安装包默认 `D:\\HiCode`，可安装到任意目录；更新按实际安装路径执行。\n- 增量更新按上一版本生成小体积差分包。\n- 更新解压优先使用 tar.exe。\n- 工程元数据目录 `.hicode`。\n- 代码生成预览包含 FreeRTOS/LVGL 最终文件。\r\n"
 }

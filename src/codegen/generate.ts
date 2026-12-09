@@ -3181,7 +3181,11 @@ export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): Ge
     };
     const freertosIncludes = { ...freertosIncludeDefaults, ...(freertos.includeParams ?? {}) } as Record<string, boolean>;
     delete freertosIncludes.vTaskDelayUntil;
-    if (!freertos.useTimers) {
+    if (cmsis) {
+      // CMSIS-RTOS v2 的 osEventFlags*FromISR 依赖 timer daemon + xTimerPendFunctionCall。
+      freertosIncludes.xTimerPendFunctionCall = true;
+      freertosIncludes.xTimerGetTimerDaemonTaskHandle = true;
+    } else if (!freertos.useTimers) {
       delete freertosIncludes.xTimerPendFunctionCall;
       delete freertosIncludes.xTimerGetTimerDaemonTaskHandle;
     }
@@ -3225,7 +3229,7 @@ ${String(freertos.tickSource ?? 'systick') === 'systick' ? '#define xPortSysTick
 #define configQUEUE_REGISTRY_SIZE                ${freertos.queueRegistrySize}U
 #define configCHECK_FOR_STACK_OVERFLOW           ${freertos.options?.checkStackOverflowMode === 'Option2' ? 2 : freertos.options?.checkStackOverflowMode === 'Option1' ? 1 : 0}
 #define configUSE_MALLOC_FAILED_HOOK             ${freertos.useMallocFailedHook ? 1 : 0}
-#define configUSE_TIMERS                         ${freertos.useTimers ? 1 : 0}
+#define configUSE_TIMERS                         ${cmsis || freertos.useTimers ? 1 : 0}
 #define configTIMER_TASK_PRIORITY                ${freertos.options?.timerTaskPriority ?? 2}
 #define configTIMER_QUEUE_LENGTH                 ${freertos.options?.timerQueueLength ?? 10}
 #define configTIMER_TASK_STACK_DEPTH             ${freertos.options?.timerTaskStackDepth ?? freertos.minimalStackSize}U
