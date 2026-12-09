@@ -1601,6 +1601,7 @@ async function createWindow(): Promise<void> {
   });
 
   if (!shotPath) {
+    const splashIcon = (await readFile(path.join(root, 'app', 'icon.png'))).toString('base64');
     splashWindow = new BrowserWindow({
       width: 520,
       height: 300,
@@ -1613,20 +1614,17 @@ async function createWindow(): Promise<void> {
       backgroundColor: '#00000000',
       thickFrame: false,
       hasShadow: false,
+      icon: path.join(root, 'app', 'icon.png'),
     });
     const splashHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
       html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:system-ui,sans-serif}
       .wrap{margin:0;height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#eef3f8;border-radius:18px;overflow:hidden}
-      svg{width:104px;height:104px;filter:drop-shadow(0 14px 24px rgba(37,99,235,.22))}
+      .icon{width:112px;height:112px;object-fit:contain;border-radius:24px;filter:drop-shadow(0 14px 24px rgba(37,99,235,.22))}
       .bar{width:170px;height:3px;border-radius:3px;background:#dbe4f0;overflow:hidden}
       .bar i{display:block;height:100%;width:40%;border-radius:3px;background:#2563eb;animation:s 1.1s ease-in-out infinite}
       @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
     </style></head><body><div class="wrap">
-      <svg viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset=".55" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
-      <g fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"><path d="M42 26V14M52 26V14M68 26V14M78 26V14M42 94V106M52 94V106M68 94V106M78 94V106M26 42H14M26 52H14M26 68H14M26 78H14M94 42H106M94 52H106M94 68H106M94 78H106"/></g>
-      <rect x="26" y="26" width="68" height="68" rx="18" fill="url(#g)"/>
-      <rect x="33" y="33" width="54" height="54" rx="13" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-opacity=".32"/>
-      <path d="M49 51l-9 9 9 9M71 51l9 9-9 9M65 43l-10 34" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <img class="icon" src="data:image/png;base64,${splashIcon}" alt="HiCode"/>
       <div class="bar"><i></i></div>
     </div></body></html>`;
     void splashWindow.loadURL(
