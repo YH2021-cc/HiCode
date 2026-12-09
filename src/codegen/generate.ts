@@ -1883,7 +1883,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
         '.\\Middlewares\\FreeRTOS\\timers.c',
         '.\\Middlewares\\FreeRTOS\\event_groups.c',
         '.\\Middlewares\\FreeRTOS\\stream_buffer.c',
-        isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3\\port.c' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F\\port.c',
+        isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM3\\port.c' : '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM4F\\port.c',
         ...(model.freertosUsePackHeap ? [`.\\Middlewares\\FreeRTOS\\portable\\MemMang\\${model.freertosHeap}.c`] : []),
       ]),
     );
@@ -1905,7 +1905,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     `${cmsis}\\Include`,
     copy ? '.\\Drivers\\CMSIS\\Include' : `${p(model.sdkPath)}\\Libraries\\CMSIS\\Include`,
     `${spl}\\inc`,
-    ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\GCC\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
+    ...(model.middleware.freertos ? ['.\\Middlewares\\FreeRTOS\\include', isF1 ? '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM3' : '.\\Middlewares\\FreeRTOS\\portable\\RVDS\\ARM_CM4F', '.\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2'] : []),
     ...(model.middleware.lvgl ? ['.\\Middlewares\\LVGL'] : []),
     ...(model.structure === 'current'
       ? ['.\\App\\Inc', '.\\BSP', '.\\BSP\\Board', '.\\Interfaces', '.\\Components']
@@ -2044,11 +2044,10 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       ? [`    static uint64_t ${id}_stack[${stackWords}];`, `    static uint32_t ${id}_cb[24];`]
       : [];
     creates.push([
-      `    {\n`, ...staticLines.map((line) => `${line}\n`),
-      `        osThreadAttr_t attr = { .name = ${JSON.stringify(String(row['Task Name'] ?? id))}, .priority = ${String(row.Priority ?? 'osPriorityNormal')}, .stack_size = ${stackWords * 4}U };
-`,
-      allocationOf(row) === 'Static' ? `        attr.stack_mem = ${id}_stack; attr.stack_size = sizeof(${id}_stack); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osThreadNew(${entry}, NULL, &attr);\n    }`, `\n`,
+      ...staticLines.map((line) => `${line}\n`),
+      `    osThreadAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Task Name'] ?? id))};\n    ${id}_attr.priority = ${String(row.Priority ?? 'osPriorityNormal')};\n    ${id}_attr.stack_size = ${stackWords * 4}U;\n`,
+      allocationOf(row) === 'Static' ? `    ${id}_attr.stack_mem = ${id}_stack; ${id}_attr.stack_size = sizeof(${id}_stack); ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `    ${handle} = osThreadNew(${entry}, NULL, &${id}_attr);\n`,
     ].join(''));
     if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
       weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n  while (1) { osDelay(1000U); }\n}`);
@@ -2064,10 +2063,10 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     defines.push(`osMessageQueueId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint8_t ${id}_buffer[${Math.max(1, size * bytes)}];`, `    static uint32_t ${id}_cb[16];`] : [];
     creates.push([
-      `    {\n`, ...staticLines.map((line) => `${line}\n`),
-      `        osMessageQueueAttr_t attr = { .name = ${JSON.stringify(String(row['Queue Name'] ?? id))} };\n`,
-      allocationOf(row) === 'Static' ? `        attr.mq_mem = ${id}_buffer; attr.mq_size = sizeof(${id}_buffer); attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osMessageQueueNew(${size}U, ${bytes}U, &attr);\n    }\n`, `\n`,
+      ...staticLines.map((line) => `${line}\n`),
+      `    osMessageQueueAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Queue Name'] ?? id))};\n`,
+      allocationOf(row) === 'Static' ? `    ${id}_attr.mq_mem = ${id}_buffer; ${id}_attr.mq_size = sizeof(${id}_buffer); ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `    ${handle} = osMessageQueueNew(${size}U, ${bytes}U, &${id}_attr);\n`,
     ].join(''));
   });
 
@@ -2080,10 +2079,10 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     defines.push(`osTimerId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
     creates.push([
-      `    {\n`, ...staticLines.map((line) => `${line}\n`),
-      `        osTimerAttr_t attr = { .name = ${JSON.stringify(String(row['Timer Name'] ?? id))} };\n`,
-      allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '',
-      `        ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &attr);\n    }\n`, `\n`,
+      ...staticLines.map((line) => `${line}\n`),
+      `    osTimerAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Timer Name'] ?? id))};\n`,
+      allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '',
+      `    ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &${id}_attr);\n`,
     ].join(''));
     if (String(row['Code Generation Option'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${callback}(`))) {
       weak.push(`void ${callback}(void *argument)\n{\n  (void)argument;\n}`);
@@ -2097,7 +2096,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osSemaphoreId_t ${handle};`);
     defines.push(`osSemaphoreId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(1U, ${initial}U, &attr);\n    }\n`].join(''));
+    creates.push([...staticLines.map((line) => `${line}\n`), `    osSemaphoreAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))};\n`, allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '', `    ${handle} = osSemaphoreNew(1U, ${initial}U, &${id}_attr);\n`].join(''));
   });
 
   countings.forEach((row, index) => {
@@ -2108,7 +2107,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osSemaphoreId_t ${handle};`);
     defines.push(`osSemaphoreId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osSemaphoreAttr_t attr = { .name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osSemaphoreNew(${max}U, ${initial}U, &attr);\n    }\n`].join(''));
+    creates.push([...staticLines.map((line) => `${line}\n`), `    osSemaphoreAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Semaphore Name'] ?? id))};\n`, allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '', `    ${handle} = osSemaphoreNew(${max}U, ${initial}U, &${id}_attr);\n`].join(''));
   });
 
   const mutexList = [...mutexes.map((row, i) => ({ row, id: nameOf(row, `mutex${i + 1}`), recursive: false })), ...recursive.map((row, i) => ({ row, id: nameOf(row, `recursiveMutex${i + 1}`), recursive: true }))];
@@ -2117,7 +2116,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osMutexId_t ${handle};`);
     defines.push(`osMutexId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osMutexAttr_t attr = { .name = ${JSON.stringify(String(row['Mutex Name'] ?? id))}, .attr_bits = ${isRecursive ? 'osMutexRecursive' : '0'} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osMutexNew(&attr);\n    }\n`].join(''));
+    creates.push([...staticLines.map((line) => `${line}\n`), `    osMutexAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Mutex Name'] ?? id))};\n    ${id}_attr.attr_bits = ${isRecursive ? 'osMutexRecursive' : '0'};\n`, allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '', `    ${handle} = osMutexNew(&${id}_attr);\n`].join(''));
   });
 
   events.forEach((row, index) => {
@@ -2126,7 +2125,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     handles.push(`extern osEventFlagsId_t ${handle};`);
     defines.push(`osEventFlagsId_t ${handle} = NULL;`);
     const staticLines = allocationOf(row) === 'Static' ? [`    static uint32_t ${id}_cb[16];`] : [];
-    creates.push([`    {\n`, ...staticLines.map((line) => `${line}\n`), `        osEventFlagsAttr_t attr = { .name = ${JSON.stringify(String(row['Event flags Name'] ?? id))} };\n`, allocationOf(row) === 'Static' ? `        attr.cb_mem = ${id}_cb; attr.cb_size = sizeof(${id}_cb);\n` : '', `        ${handle} = osEventFlagsNew(&attr);\n    }\n`].join(''));
+    creates.push([...staticLines.map((line) => `${line}\n`), `    osEventFlagsAttr_t ${id}_attr = {0};\n    ${id}_attr.name = ${JSON.stringify(String(row['Event flags Name'] ?? id))};\n`, allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '', `    ${handle} = osEventFlagsNew(&${id}_attr);\n`].join(''));
   });
 
   const header = `/* HiCode generated file: Core/Inc/stl_freertos.h */
@@ -2155,11 +2154,11 @@ ${handles.join('\n')}
   const tickCode = tickSource !== 'systick' ? renderTimerTickSource(r, tickSource, Number(fr?.tickRate ?? 1000)) : '';
   const deviceHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h';
   const timerHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.h' : 'stm32f4xx_tim.h';
+  const sourceExtras = tickSource !== 'systick' ? [`#include "${deviceHeader}"`, `#include "${timerHeader}"`] : [];
   const source = `/* HiCode generated file: Core/Src/stl_freertos.c */
 #include "FreeRTOS.h"
 #include "stl_freertos.h"
-#include "${deviceHeader}"
-#include "${timerHeader}"
+${sourceExtras.join('\n')}
 
 ${defines.join('\n')}
 
@@ -2948,6 +2947,38 @@ export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): Ge
   }
   if (freertos?.enabled) {
     const cmsis = 1;
+    const freertosIncludeDefaults: Record<string, boolean> = {
+      vTaskPrioritySet: true,
+      uxTaskPriorityGet: true,
+      vTaskDelete: true,
+      vTaskCleanUpResources: false,
+      vTaskSuspend: true,
+      xTaskDelayUntil: true,
+      vTaskDelay: true,
+      xTaskGetSchedulerState: true,
+      xTaskResumeFromISR: true,
+      xQueueGetMutexHolder: true,
+      xSemaphoreGetMutexHolder: false,
+      pcTaskGetTaskName: false,
+      uxTaskGetStackHighWaterMark: true,
+      xTaskGetCurrentTaskHandle: true,
+      eTaskGetState: true,
+      xEventGroupSetBitFromISR: false,
+      xTimerPendFunctionCall: true,
+      xTaskAbortDelay: false,
+      xTaskGetHandle: false,
+      uxTaskGetStackHighWaterMark2: false,
+    };
+    const freertosIncludes = { ...freertosIncludeDefaults, ...(freertos.includeParams ?? {}) } as Record<string, boolean>;
+    delete freertosIncludes.vTaskDelayUntil;
+    if (!freertos.useTimers) {
+      delete freertosIncludes.xTimerPendFunctionCall;
+      delete freertosIncludes.xTimerGetTimerDaemonTaskHandle;
+    }
+    const includeLines = Object.entries(freertosIncludes)
+      .filter(([name, enabled]) => enabled && name !== 'vTaskDelayUntil')
+      .map(([name]) => `#define INCLUDE_${name} 1`)
+      .join('\n');
     files.push({
       path: 'Core/Inc/FreeRTOSConfig.h',
       ownership: 'generated',
@@ -2963,11 +2994,11 @@ ${String(freertos.tickSource ?? 'systick') === 'systick' ? '#define xPortSysTick
 #define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                      ${freertos.useTickHook ? 1 : 0}
 #define configCPU_CLOCK_HZ                       ${r.clock.sysclk}U
-#define configPRIO_BITS                          4U
-#define configLIBRARY_LOWEST_INTERRUPT_PRIORITY  15U
-#define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 5U
-#define configKERNEL_INTERRUPT_PRIORITY          ( configLIBRARY_LOWEST_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
-#define configMAX_SYSCALL_INTERRUPT_PRIORITY      ( configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
+#define configPRIO_BITS                          4
+#define configLIBRARY_LOWEST_INTERRUPT_PRIORITY  15
+#define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 5
+#define configKERNEL_INTERRUPT_PRIORITY          0xF0
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY     0x50
 #define configUSE_TIME_SLICING                   1
 
 #define configTICK_RATE_HZ                       ${freertos.tickRate}U
@@ -3002,28 +3033,7 @@ ${String(freertos.tickSource ?? 'systick') === 'systick' ? '#define xPortSysTick
 #define configMESSAGE_BUFFER_LENGTH_TYPE         ${freertos.options?.messageBufferLengthType ?? 'size_t'}
 #define configUSE_POSIX_ERRNO                    ${freertos.options?.usePosixErrno === 'Enabled' ? 1 : 0}
 #define configUSE_NEWLIB_REENTRANT               ${freertos.options?.useNewlibReentrant === 'Enabled' ? 1 : 0}
-#define INCLUDE_vTaskDelay                       1
-#define INCLUDE_xTaskGetSchedulerState           1
-#define INCLUDE_xSemaphoreGetMutexHolder         1
-#define INCLUDE_xTaskGetCurrentTaskHandle        1
-#define INCLUDE_xTimerPendFunctionCall           1
-#define INCLUDE_xEventGroupSetBitFromISR         1
-#define INCLUDE_vTaskSuspend                     1
-#define INCLUDE_vTaskDelete                      1
-#define INCLUDE_uxTaskGetStackHighWaterMark      1
-#define INCLUDE_uxTaskPriorityGet                1
-#define INCLUDE_vTaskPrioritySet                 1
-#define INCLUDE_eTaskGetState                    1
-#define INCLUDE_xTaskDelayUntil                  1
-#define INCLUDE_xTaskAbortDelay                  1
-#define INCLUDE_uxTaskGetSystemState             1
-#define INCLUDE_xTaskGetIdleTaskHandle           1
-#define INCLUDE_xTimerGetTimerDaemonTaskHandle   1
-#define configUSE_QUEUE_SETS                     0
-#define configUSE_EVENT_GROUPS                   1
-#define configUSE_STREAM_BUFFERS                 1
-
-${Object.entries(freertos.includeParams ?? {}).filter(([, enabled]) => enabled).map(([name]) => `#define INCLUDE_${name} 1`).join('\n')}
+${includeLines}
 ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#define ${item.name} ${item.value}`).join('\n')}
 
 #endif /* FREERTOS_CONFIG_H */

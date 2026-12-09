@@ -117,7 +117,7 @@ const OPTION_TIPS: Record<string, Record<string, string>> = {
 };
 
 const INCLUDE_DEFAULTS: Record<string, boolean> = {
-  vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, vTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false,
+  vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, xTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false,
 };
 
 const INCLUDE_ORDER = Object.keys(INCLUDE_DEFAULTS);
@@ -128,7 +128,7 @@ const INCLUDE_TIPS: Record<string, string> = {
   vTaskDelete: '允许删除任务（vTaskDelete）。删除后任务资源需要回收。',
   vTaskCleanUpResources: '允许删除任务时清理任务控制块和栈资源（vTaskCleanUpResources）。',
   vTaskSuspend: '允许挂起和恢复任务（vTaskSuspend / vTaskResume）。',
-  vTaskDelayUntil: '允许绝对延时（vTaskDelayUntil），适合固定周期任务。',
+  xTaskDelayUntil: '允许绝对延时（xTaskDelayUntil），适合固定周期任务。',
   vTaskDelay: '允许相对延时（vTaskDelay），按 tick 延后执行。',
   xTaskGetSchedulerState: '允许查询调度器运行状态（xTaskGetSchedulerState）。',
   xTaskResumeFromISR: '允许在中断中恢复任务（xTaskResumeFromISR）。',
@@ -210,7 +210,7 @@ const INCLUDE_LABELS: Record<string, string> = {
   vTaskDelete: 'vTaskDelete',
   vTaskCleanUpResources: 'vTaskCleanUpResources',
   vTaskSuspend: 'vTaskSuspend',
-  vTaskDelayUntil: 'vTaskDelayUntil',
+  xTaskDelayUntil: 'xTaskDelayUntil',
   vTaskDelay: 'vTaskDelay',
   xTaskGetSchedulerState: 'xTaskGetSchedulerState',
   xTaskResumeFromISR: 'xTaskResumeFromISR',

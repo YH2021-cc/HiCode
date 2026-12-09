@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+
+const PROJECT_META_DIR = '.hicode';
+const LEGACY_META_DIR = '.mgcode';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { GeneratedFile, Ownership } from './generate.js';
@@ -312,7 +315,7 @@ export function sha256(text: string): string {
 
 export async function readManifest(root: string): Promise<Manifest> {
   try {
-    const raw = await readFile(join(root, '.mgcode', 'manifest.json'), 'utf8');
+    const raw = await readFile(join(root, PROJECT_META_DIR, 'manifest.json'), 'utf8').catch(() => readFile(join(root, LEGACY_META_DIR, 'manifest.json'), 'utf8'));
     return JSON.parse(raw) as Manifest;
   } catch {
     return { generator: '0.0.0', files: {} };
@@ -326,7 +329,7 @@ export async function writeFiles(
 ): Promise<WriteResult> {
   const manifest = await readManifest(root);
   const statuses: FileStatus[] = [];
-  const backupDir = join(root, '.mgcode', 'backup', new Date().toISOString().replace(/[:.]/g, '-'));
+  const backupDir = join(root, PROJECT_META_DIR, 'backup', new Date().toISOString().replace(/[:.]/g, '-'));
 
   for (const file of files) {
     const rel = file.path.replaceAll('\\', '/');
@@ -444,7 +447,7 @@ export async function writeFiles(
   manifest.generator = opts.generatorVersion ?? manifest.generator;
   manifest.device = opts.deviceId ?? manifest.device;
 
-  const manifestPath = join(root, '.mgcode', 'manifest.json');
+  const manifestPath = join(root, PROJECT_META_DIR, 'manifest.json');
   if (!opts.check) {
     await mkdir(dirname(manifestPath), { recursive: true });
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');

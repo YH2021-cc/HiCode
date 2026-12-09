@@ -1405,7 +1405,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
           recursiveMutexes: project.middleware?.freertos?.recursiveMutexes ?? [],
           events: project.middleware?.freertos?.events ?? [],
           options: project.middleware?.freertos?.options ?? {},
-          includeParams: project.middleware?.freertos?.includeParams ?? { vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, vTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false },
+          includeParams: project.middleware?.freertos?.includeParams ?? { vTaskPrioritySet: true, uxTaskPriorityGet: true, vTaskDelete: true, vTaskCleanUpResources: false, vTaskSuspend: true, xTaskDelayUntil: true, vTaskDelay: true, xTaskGetSchedulerState: true, xTaskResumeFromISR: true, xQueueGetMutexHolder: true, xSemaphoreGetMutexHolder: false, pcTaskGetTaskName: false, uxTaskGetStackHighWaterMark: true, xTaskGetCurrentTaskHandle: true, eTaskGetState: true, xEventGroupSetBitFromISR: false, xTimerPendFunctionCall: true, xTaskAbortDelay: false, xTaskGetHandle: false, uxTaskGetStackHighWaterMark2: false },
           userConstants: project.middleware?.freertos?.userConstants ?? [],
         },
         lvgl: normalizeLvglConfig(project.middleware?.lvgl),

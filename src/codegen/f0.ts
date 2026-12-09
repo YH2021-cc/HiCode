@@ -848,7 +848,7 @@ ${tickSource === 'systick' ? '#define xPortSysTickHandler                     Sy
 #define configUSE_CO_ROUTINES                   0
 #define configGENERATE_RUN_TIME_STATS           0
 #define INCLUDE_vTaskDelay                      1
-#define INCLUDE_vTaskDelayUntil                 1
+#define INCLUDE_xTaskDelayUntil                 1
 #define INCLUDE_vTaskDelete                     1
 #define INCLUDE_xTaskGetSchedulerState          1
 #define INCLUDE_xTaskGetCurrentTaskHandle       1
