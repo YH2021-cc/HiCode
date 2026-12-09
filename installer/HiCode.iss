@@ -46,16 +46,13 @@ VersionInfoProductVersion={#MyAppVersion}
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\HiCode"; Filename: "{app}\HiCode.exe"
 Name: "{group}\卸载 HiCode"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\HiCode"; Filename: "{app}\HiCode.exe"; Tasks: desktopicon
+Name: "{autodesktop}\HiCode"; Filename: "{app}\HiCode.exe"
 
 [Run]
 Filename: "{app}\HiCode.exe"; Description: "{cm:LaunchProgram,HiCode}"; Flags: nowait postinstall skipifsilent
