@@ -178,7 +178,7 @@ if(EXISTS "${STL_FREERTOS_ROOT}/tasks.c")
     endif()
 {% endif %}
     target_sources(${PROJECT_NAME} PRIVATE ${STL_FREERTOS_SOURCES})
-    target_include_directories(${PROJECT_NAME} PRIVATE "${STL_FREERTOS_ROOT}/include" "${STL_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}" "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2")
+    target_include_directories(${PROJECT_NAME} PRIVATE "${STL_FREERTOS_ROOT}/include" "${STL_FREERTOS_ROOT}/portable/GCC/{{ freertosPort }}")
 endif()
 {% if middleware.cmsisV2 %}
 if(EXISTS "${STL_FREERTOS_ROOT}/CMSIS_RTOS_V2/cmsis_os2.c")

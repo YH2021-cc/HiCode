@@ -230,7 +230,7 @@ const INCLUDE_LABELS: Record<string, string> = {
 const TABLE_DEFS: Record<string, { key: keyof FreeRtosConfig; title: string; columns: string[] }> = {
   tasks: { key: 'tasks', title: 'Tasks', columns: ['Task Name', 'Priority', 'Stack Size (Words)', 'Entry Function', 'Code Generation', 'Parameter', 'Allocation', 'Buffer Name', 'Control Block Name'] },
   queues: { key: 'queues', title: 'Queues', columns: ['Queue Name', 'Queue Size', 'Item Size', 'Allocation', 'Buffer Name', 'Control Block Name'] },
-  timers: { key: 'timers', title: 'Timers', columns: ['Timer Name', 'Callback', 'Type', 'Code Generation Option', 'Parameter', 'Allocation', 'Control Block Name'] },
+  timers: { key: 'timers', title: 'Timers', columns: ['Timer Name', 'Callback', 'Type', 'Period', 'Code Generation Option', 'Parameter', 'Allocation', 'Control Block Name'] },
   binarySemaphores: { key: 'binarySemaphores', title: 'Binary Semaphores', columns: ['Semaphore Name', 'Allocation', 'Control Block Name', 'Initial State'] },
   countingSemaphores: { key: 'countingSemaphores', title: 'Counting Semaphores', columns: ['Semaphore Name', 'Max Count', 'Allocation', 'Control Block Name', 'Initial Count'] },
   mutexes: { key: 'mutexes', title: 'Mutexes', columns: ['Mutex Name', 'Allocation', 'Control Block Name', 'State'] },
@@ -321,7 +321,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
     const common = { Allocation: 'Dynamic' };
     if (kind === 'tasks') return { 'Task Name': `task${n}`, Priority: config.cmsisV2 ? 'osPriorityNormal' : '1', 'Stack Size (Words)': '128', 'Entry Function': `StartTask${n}`, 'Code Generation': 'Default', Parameter: 'NULL', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL', ...common };
     if (kind === 'queues') return { 'Queue Name': `myQueue0${n}`, 'Queue Size': '16', 'Item Size': 'uint16_t', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL', ...common };
-    if (kind === 'timers') return { 'Timer Name': `myTimer0${n}`, Callback: `Callback0${n}`, Type: 'osTimerPeriodic', 'Code Generation Option': 'Default', Parameter: 'NULL', 'Control Block Name': 'NULL', ...common };
+    if (kind === 'timers') return { 'Timer Name': `myTimer0${n}`, Callback: `Callback0${n}`, Type: 'osTimerPeriodic', Period: '1000', 'Code Generation Option': 'Default', Parameter: 'NULL', 'Control Block Name': 'NULL', ...common };
     if (kind === 'binarySemaphores') return { 'Semaphore Name': `myBinarySem0${n}`, 'Control Block Name': 'NULL', 'Initial State': 'Available', ...common };
     if (kind === 'countingSemaphores') return { 'Semaphore Name': `myCountingSem0${n}`, 'Max Count': '2', 'Control Block Name': 'NULL', 'Initial Count': '0', ...common };
     if (kind === 'mutexes' || kind === 'recursiveMutexes') return { 'Mutex Name': `my${kind === 'mutexes' ? 'Mutex' : 'RecursiveMutex'}0${n}`, 'Control Block Name': 'NULL', State: 'Released', ...common };
@@ -333,23 +333,26 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
     ensured.current = true;
     const rows = config.tasks as unknown as Array<Record<string, unknown>>;
     if (!rows.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')) {
-      const defaultTask = { 'Task Name': 'defaultTask', Priority: 'osPriorityIdle', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
+      const defaultTask = { 'Task Name': 'defaultTask', Priority: config.cmsisV2 ? 'osPriorityIdle' : '0', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
       onChange({ tasks: [defaultTask, ...rows] } as unknown as Partial<FreeRtosConfig>);
     }
   }, []);
 
   useEffect(() => {
     const validCmsis = /^osPriority(Idle|Low|BelowNormal|Normal|AboveNormal|High|Realtime)[1-7]?$/;
-    const valid = new Set(config.cmsisV2
-      ? ['osPriorityIdle', 'osPriorityLow', 'osPriorityBelowNormal', 'osPriorityNormal', 'osPriorityAboveNormal', 'osPriorityHigh', 'osPriorityRealtime']
-      : Array.from({ length: Math.max(1, config.maxPriorities) }, (_, i) => String(i)));
     let changed = false;
     const rows = (config.tasks as unknown as Array<Record<string, unknown>>).map((row) => {
       const priority = String(row.Priority ?? '');
       const isDefault = String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask';
-      if (isDefault ? priority === 'osPriorityIdle' : (validCmsis.test(priority) && priority !== 'osPriorityIdle')) return row;
+      if (config.cmsisV2) {
+        if (isDefault ? priority === 'osPriorityIdle' : (validCmsis.test(priority) && priority !== 'osPriorityIdle')) return row;
+        changed = true;
+        return { ...row, Priority: isDefault ? 'osPriorityIdle' : 'osPriorityNormal' };
+      }
+      const numeric = Number(priority);
+      if (Number.isInteger(numeric) && numeric >= 0 && numeric < Math.max(1, config.maxPriorities)) return row;
       changed = true;
-      return { ...row, Priority: isDefault ? 'osPriorityIdle' : 'osPriorityLow' };
+      return { ...row, Priority: isDefault ? '0' : '1' };
     });
     if (changed) onChange({ tasks: rows } as unknown as Partial<FreeRtosConfig>);
   }, [config.cmsisV2, config.maxPriorities, config.tasks]);
@@ -553,7 +556,9 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
   const openCounting = (index: number) => { const row = (config.countingSemaphores as unknown as Array<Record<string, unknown>>)[index] ?? {}; setCountingDraft(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, String(v ?? '')]))); setEditingCounting(index); };
   const addCounting = () => { const rows = config.countingSemaphores as unknown as Array<Record<string, unknown>>; const row = defaultRow('countingSemaphores', rows.length); onChange({ countingSemaphores: [...rows, row] } as unknown as Partial<FreeRtosConfig>); setCountingDraft(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, String(v ?? '')]))); setEditingCounting(rows.length); };
   const saveCounting = () => { if (editingCounting === null) return; const rows = config.countingSemaphores as unknown as Array<Record<string, unknown>>; onChange({ countingSemaphores: rows.map((r, i) => i === editingCounting ? countingDraft : r) } as unknown as Partial<FreeRtosConfig>); setEditingCounting(null); };
-  const priorityOptions = Object.keys(cmsisPriorityTips).filter((value) => value !== 'osPriorityIdle');
+  const priorityOptions = config.cmsisV2
+    ? Object.keys(cmsisPriorityTips).filter((value) => value !== 'osPriorityIdle')
+    : Array.from({ length: Math.max(1, config.maxPriorities) }, (_, i) => String(i));
   const priorityDescriptions = config.cmsisV2
     ? cmsisPriorityTips
     : Object.fromEntries(Array.from({ length: Math.max(1, config.maxPriorities) }, (_, i) => [String(i), `FreeRTOS 原生优先级 ${i}，数值越大优先级越高`]));
@@ -674,7 +679,14 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
               </div>
               <div className="frtos2-summary">
                 <span className="frtos2-label"><HelpTip label="CMSIS-RTOS" tip={TIPS['CMSIS-RTOS']!} /></span>
-                <Dropdown disabled value="v2" options={[{ value: 'v2', label: 'v2', description: '固定使用 CMSIS-RTOS v2 API' }]} onChange={() => undefined} />
+                <Dropdown
+                  value={config.cmsisV2 ? 'v2' : 'native'}
+                  options={[
+                    { value: 'v2', label: 'CMSIS-RTOS v2', description: 'osThreadNew / osDelay / osSemaphore 等 CMSIS 封装 API' },
+                    { value: 'native', label: 'FreeRTOS native', description: 'xTaskCreate / vTaskDelay / xSemaphore 等 FreeRTOS 原生 API' },
+                  ]}
+                  onChange={(value) => onChange({ cmsisV2: value === 'v2' })}
+                />
               </div>
             </div>
 
@@ -922,6 +934,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
                 { value: 'osTimerPeriodic', label: 'osTimerPeriodic', description: '按周期重复触发' },
               ]} onChange={(value) => setTimerDraft({ ...timerDraft, Type: value })} />
             </label>
+            <label className="frtos-edit-row"><HelpTip label="Period" tip="原生 FreeRTOS 定时器周期，单位毫秒" /><input value={timerDraft.Period ?? '1000'} onChange={(e) => setTimerDraft({ ...timerDraft, Period: e.target.value })} /></label>
             <label className="frtos-edit-row"><HelpTip label="Code Generation Option" tip={TIMER_TIPS['Code Generation Option']!} />
               <Dropdown value={timerDraft['Code Generation Option'] ?? 'Default'} options={[
                 { value: 'Default', label: 'Default', description: '生成默认回调实现' },

@@ -1,15 +1,8 @@
 {
-  "version": "1.0.8",
-  "assetName": "HiCode-1.0.8-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-win32-x64.zip",
-  "sha256": "efe99fa79409e31b5bf1e2e7903f97d504997426efd5a2b5f81f0d5ced8b632e",
-  "publishedAt": "2026-12-09T11:02:39.130Z",
-  "notes": "﻿## HiCode v1.0.8\n\n修复 FreeRTOS 端口选择：\n- 不再按 F1/F4 固定端口，改为读取当前芯片的 `core.arch` 和 `core.fpu`：\n  - Cortex-M0/M0+ → `ARM_CM0`\n  - Cortex-M3 → `ARM_CM3`\n  - Cortex-M4F（有 FPU）→ `ARM_CM4F`\n  - Cortex-M4（无 FPU）→ `ARM_CM3`\n  - Cortex-M7 → `ARM_CM7`\n  - Cortex-M33 → `ARM_CM33`（包里有对应端口时）\n- 编译器决定工具链目录：ARMCC/Keil → `RVDS\\<内核端口>`，GCC/CMake → `GCC\\<内核端口>`。\n- 复制、MDK 工程、CMake 工程和预览列表使用同一个端口结果，避免“工程引用 CM4F、实际只复制 CM3”之类的错配。\n\n安装包仍默认 `D:\\HiCode`，但允许安装到任意目录；更新按实际安装目录执行。\r\n",
-  "delta": {
-    "fromVersion": "1.0.7",
-    "assetName": "HiCode-1.0.8-delta-from-1.0.7.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-delta-from-1.0.7.zip",
-    "sha256": "db61a8edef35cb9b4cf2a6c3bb67977362b95012f592b8a79ac6a98e2e439311",
-    "delete": []
-  }
+  "version": "1.0.0",
+  "assetName": "HiCode-1.0.0-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.0/HiCode-1.0.0-win32-x64.zip",
+  "sha256": "8159ed6fff78dcf58e511307d7ddea1d6fbe7b2f2579fce8d2687479c41ef5c2",
+  "publishedAt": "2026-12-09T11:24:20.320Z",
+  "notes": "﻿## HiCode v1.0.0\n\n当前最新内容，版本号重置为 1.0.0。\n\nFreeRTOS：\n- 新增 CMSIS-RTOS v2 / FreeRTOS native API 选项。\n- native 模式生成 `TaskHandle_t`、`QueueHandle_t`、`SemaphoreHandle_t`、`EventGroupHandle_t`、`TimerHandle_t` 及 `xTaskCreate` / `xQueueCreate` / `xSemaphoreCreate*` / `xEventGroupCreate` / `xTimerCreate` 等原生 API。\n- CMSIS 模式继续生成 `osThreadNew` / `osQueueNew` 等 CMSIS-RTOS v2 API。\n- native 模式下不复制 CMSIS_RTOS_V2、不生成 stl_os_tick.c，工程 include/源文件同步裁剪。\n- 静态分配同时生成 `configSUPPORT_STATIC_ALLOCATION`。\n- 端口按芯片内核和 FPU 选择，并按编译器使用 RVDS 或 GCC。\n\n其它：\n- 安装包默认 `D:\\HiCode`，可安装到任意目录；更新按实际安装路径执行。\n- 增量更新按上一版本生成小体积差分包。\n- 更新解压优先使用 tar.exe。\n- 工程元数据目录 `.hicode`。\n- 代码生成预览包含 FreeRTOS/LVGL 最终文件。\r\n"
 }
