@@ -2016,10 +2016,50 @@ void ${info.irqHandler}(void)
 `;
 }
 
+function cubeTaskFunction(entry: string, mode: string, region: number, cmsis: boolean): string {
+  const prefix = mode === 'Weak' ? 'FREERTOS_WEAK ' : '';
+  return `/* USER CODE BEGIN Header_${entry} */
+/**
+  * @brief Function implementing the ${entry} thread.
+  * @param argument: Not used
+  * @retval None
+  */
+/* USER CODE END Header_${entry} */
+${prefix}void ${entry}(void *argument)
+{
+  /* USER CODE BEGIN ${region} */
+  /* Infinite loop */
+  while (1)
+  {
+    ${cmsis ? 'osDelay(1);' : 'vTaskDelay(1);'}
+  }
+  /* USER CODE END ${region} */
+}`;
+}
+
+function cubeTimerFunction(callback: string, mode: string, region: number, cmsis: boolean): string {
+  const prefix = mode === 'Weak' ? 'FREERTOS_WEAK ' : '';
+  const argument = cmsis ? 'void *argument' : 'TimerHandle_t xTimer';
+  const unused = cmsis ? 'argument' : 'xTimer';
+  return `/* USER CODE BEGIN Header_${callback} */
+/**
+  * @brief Callback function
+  * @param ${unused}: Not used
+  * @retval None
+  */
+/* USER CODE END Header_${callback} */
+${prefix}void ${callback}(${argument})
+{
+  /* USER CODE BEGIN ${region} */
+  (void)${unused};
+  /* USER CODE END ${region} */
+}`;
+}
+
 function renderFreeRtosNative(r: ResolvedProject): { header: string; source: string } {
   const fr = r.file.middleware?.freertos;
   const configuredTasks = (fr?.tasks ?? []) as Array<Record<string, unknown>>;
-  const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: '0', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
+  const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
   const tasks = configuredTasks.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')
     ? configuredTasks
     : [defaultTask, ...configuredTasks];
@@ -2034,6 +2074,8 @@ function renderFreeRtosNative(r: ResolvedProject): { header: string; source: str
   const defines: string[] = [];
   const creates: string[] = [];
   const weak: string[] = [];
+  let weakUsed = false;
+  let functionRegion = 5;
   const prototypes = new Set<string>();
   const itemBytes: Record<string, number> = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
   const nativePriority = (value: unknown) => {
@@ -2059,12 +2101,14 @@ function renderFreeRtosNative(r: ResolvedProject): { header: string; source: str
     defines.push(`TaskHandle_t ${handle} = NULL;`);
     if (staticMode) {
       defines.push(`static StackType_t ${id}_stack[${stackWords}];`, `static StaticTask_t ${id}_cb;`);
-      creates.push(`    ${handle} = xTaskCreateStatic(${entry}, ${JSON.stringify(String(row['Task Name'] ?? id))}, ${stackWords}U, (void *)${String(row.Parameter ?? 'NULL')}, ${nativePriority(row.Priority)}U, ${id}_stack, &${id}_cb);\n`);
+      creates.push(`    /* creation of ${id} */\n    ${handle} = xTaskCreateStatic(${entry}, ${JSON.stringify(String(row['Task Name'] ?? id))}, ${stackWords}U, (void *)${String(row.Parameter ?? 'NULL')}, ${nativePriority(row.Priority)}U, ${id}_stack, &${id}_cb);\n`);
     } else {
-      creates.push(`    xTaskCreate(${entry}, ${JSON.stringify(String(row['Task Name'] ?? id))}, ${stackWords}U, (void *)${String(row.Parameter ?? 'NULL')}, ${nativePriority(row.Priority)}U, &${handle});\n`);
+      creates.push(`    /* creation of ${id} */\n    xTaskCreate(${entry}, ${JSON.stringify(String(row['Task Name'] ?? id))}, ${stackWords}U, (void *)${String(row.Parameter ?? 'NULL')}, ${nativePriority(row.Priority)}U, &${handle});\n`);
     }
-    if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
-      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n}`);
+    const generation = String(row['Code Generation'] ?? 'Default');
+    if (generation !== 'External' && !weak.some((item) => item.includes(` ${entry}(void *argument)`))) {
+      if (generation === 'Weak') weakUsed = true;
+      weak.push(cubeTaskFunction(entry, generation, functionRegion++, false));
     }
   });
 
@@ -2100,8 +2144,10 @@ function renderFreeRtosNative(r: ResolvedProject): { header: string; source: str
     } else {
       creates.push(`    ${handle} = xTimerCreate(${JSON.stringify(String(row['Timer Name'] ?? id))}, pdMS_TO_TICKS(${period}U), ${reload}, (void *)${String(row.Parameter ?? 'NULL')}, ${callback});\n`);
     }
-    if (String(row['Code Generation Option'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${callback}(`))) {
-      weak.push(`void ${callback}(TimerHandle_t xTimer)\n{\n  (void)xTimer;\n}`);
+    const generation = String(row['Code Generation Option'] ?? 'Default');
+    if (generation !== 'External' && !weak.some((item) => item.includes(` ${callback}(TimerHandle_t xTimer)`))) {
+      if (generation === 'Weak') weakUsed = true;
+      weak.push(cubeTimerFunction(callback, generation, functionRegion++, false));
     }
   });
 
@@ -2191,7 +2237,7 @@ extern "C" {
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
 
-void MX_FREERTOS_Init(void);
+void FREERTOS_Init(void);
 
 #ifdef __cplusplus
 }
@@ -2199,7 +2245,7 @@ void MX_FREERTOS_Init(void);
 
 #endif /* __FREERTOS_APP_H */
 `;
-  const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
+  const weakSection = weak.length > 0 ? `${weakUsed ? '#if defined(__CC_ARM)\n#define FREERTOS_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define FREERTOS_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define FREERTOS_WEAK __weak\n#else\n#define FREERTOS_WEAK\n#endif\n\n' : ''}${weak.join('\n\n')}\n` : '';
   const source = `/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
@@ -2235,9 +2281,24 @@ ${[...prototypes].join('\n')}
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
 
-void MX_FREERTOS_Init(void)
+void FREERTOS_Init(void)
 {
-${creates.join('')}}
+    /* USER CODE BEGIN RTOS_MUTEX */
+    /* USER CODE END RTOS_MUTEX */
+
+    /* USER CODE BEGIN RTOS_SEMAPHORES */
+    /* USER CODE END RTOS_SEMAPHORES */
+
+    /* USER CODE BEGIN RTOS_TIMERS */
+    /* USER CODE END RTOS_TIMERS */
+
+    /* USER CODE BEGIN RTOS_QUEUES */
+    /* USER CODE END RTOS_QUEUES */
+
+${creates.join('')}
+    /* USER CODE BEGIN RTOS_THREADS */
+    /* USER CODE END RTOS_THREADS */
+}
 
 ${weakSection}
 `;
@@ -2248,7 +2309,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
   const fr = r.file.middleware?.freertos;
   if (!fr?.cmsisV2) return renderFreeRtosNative(r);
   const configuredTasks = (fr?.tasks ?? []) as Array<Record<string, unknown>>;
-  const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: 'osPriorityIdle', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
+  const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
   const tasks = configuredTasks.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')
     ? configuredTasks
     : [defaultTask, ...configuredTasks];
@@ -2264,6 +2325,8 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
   const defines: string[] = [];
   const creates: string[] = [];
   const weak: string[] = [];
+  let weakUsed = false;
+  let functionRegion = 5;
   const prototypes = new Set<string>();
   const itemBytes: Record<string, number> = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
 
@@ -2276,7 +2339,7 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
     const entry = cIdent(row['Entry Function'], `Start${id}`);
     prototypes.add(`void ${entry}(void *argument);`);
     const stackWords = numberValue(row['Stack Size (Words)'], 128);
-    defines.push(`osThreadId_t ${handle} = NULL;`);
+    defines.push(`/* Definitions for ${id} */`, `osThreadId_t ${handle};`);
     const staticMode = allocationOf(row) === 'Static';
     if (staticMode) {
       attributeDefs.push(`static uint64_t ${id}_stack[${stackWords}];`, `static uint32_t ${id}_cb[24];`);
@@ -2285,15 +2348,17 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       `const osThreadAttr_t ${id}_attributes = {`,
       `  .name = ${JSON.stringify(String(row['Task Name'] ?? id))},`,
       staticMode ? `  .stack_mem = ${id}_stack,` : '',
-      staticMode ? `  .stack_size = sizeof(${id}_stack),` : `  .stack_size = ${stackWords * 4}U,`,
+      staticMode ? `  .stack_size = sizeof(${id}_stack),` : `  .stack_size = ${stackWords} * 4,`,
       staticMode ? `  .cb_mem = ${id}_cb,` : '',
       staticMode ? `  .cb_size = sizeof(${id}_cb),` : '',
       `  .priority = (osPriority_t) ${String(row.Priority ?? 'osPriorityNormal')},`,
       `};`,
     ].filter(Boolean).join('\n'));
-    creates.push(`    ${handle} = osThreadNew(${entry}, NULL, &${id}_attributes);\n`);
-    if (String(row['Code Generation'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${entry}(`))) {
-      weak.push(`void ${entry}(void *argument)\n{\n  (void)argument;\n}`);
+    creates.push(`    /* creation of ${id} */\n    ${handle} = osThreadNew(${entry}, NULL, &${id}_attributes);\n`);
+    const generation = String(row['Code Generation'] ?? 'Default');
+    if (generation !== 'External' && !weak.some((item) => item.includes(` ${entry}(void *argument)`))) {
+      if (generation === 'Weak') weakUsed = true;
+      weak.push(cubeTaskFunction(entry, generation, functionRegion++, true));
     }
   });
 
@@ -2327,8 +2392,10 @@ function renderFreeRtos(r: ResolvedProject): { header: string; source: string } 
       allocationOf(row) === 'Static' ? `    ${id}_attr.cb_mem = ${id}_cb; ${id}_attr.cb_size = sizeof(${id}_cb);\n` : '',
       `    ${handle} = osTimerNew(${callback}, ${String(row.Type ?? 'osTimerPeriodic')}, NULL, &${id}_attr);\n`,
     ].join(''));
-    if (String(row['Code Generation Option'] ?? 'Default') !== 'External' && !weak.some((item) => item.includes(`void ${callback}(`))) {
-      weak.push(`void ${callback}(void *argument)\n{\n  (void)argument;\n}`);
+    const generation = String(row['Code Generation Option'] ?? 'Default');
+    if (generation !== 'External' && !weak.some((item) => item.includes(` ${callback}(void *argument)`))) {
+      if (generation === 'Weak') weakUsed = true;
+      weak.push(cubeTimerFunction(callback, generation, functionRegion++, true));
     }
   });
 
@@ -2392,7 +2459,7 @@ extern "C" {
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
 
-void MX_FREERTOS_Init(void);
+void FREERTOS_Init(void);
 
 #ifdef __cplusplus
 }
@@ -2400,7 +2467,7 @@ void MX_FREERTOS_Init(void);
 
 #endif /* __FREERTOS_APP_H */
 `;
-  const weakSection = weak.length > 0 ? `\n#if defined(__CC_ARM)\n#define STL_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define STL_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define STL_WEAK __weak\n#else\n#define STL_WEAK\n#endif\n\n${weak.map((body) => `STL_WEAK ${body}`).join('\n\n')}\n` : '';
+  const weakSection = weak.length > 0 ? `${weakUsed ? '#if defined(__CC_ARM)\n#define FREERTOS_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define FREERTOS_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define FREERTOS_WEAK __weak\n#else\n#define FREERTOS_WEAK\n#endif\n\n' : ''}${weak.join('\n\n')}\n` : '';
   const tickSource = String(fr?.tickSource ?? 'systick');
   const tickCode = tickSource !== 'systick' ? renderTimerTickSource(r, tickSource, Number(fr?.tickRate ?? 1000)) : '';
   const deviceHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h';
@@ -2452,9 +2519,24 @@ ${[...prototypes].join('\n')}
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
 
-void MX_FREERTOS_Init(void)
+void FREERTOS_Init(void)
 {
-${creates.join('')}}
+    /* USER CODE BEGIN RTOS_MUTEX */
+    /* USER CODE END RTOS_MUTEX */
+
+    /* USER CODE BEGIN RTOS_SEMAPHORES */
+    /* USER CODE END RTOS_SEMAPHORES */
+
+    /* USER CODE BEGIN RTOS_TIMERS */
+    /* USER CODE END RTOS_TIMERS */
+
+    /* USER CODE BEGIN RTOS_QUEUES */
+    /* USER CODE END RTOS_QUEUES */
+
+${creates.join('')}
+    /* USER CODE BEGIN RTOS_THREADS */
+    /* USER CODE END RTOS_THREADS */
+}
 
 ${tickCode}${weakSection}
 `;
@@ -3352,6 +3434,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
 
   for (const file of files) {
     if (!/^Core\/(Inc|Src)\//.test(file.path) || !/\.(c|h)$/.test(file.path)) continue;
+    if (file.path === 'Core/Src/freertos.c') continue;
     if (file.path.endsWith('.h')) continue;
     if (file.content.includes('USER CODE BEGIN Extra')) continue;
     const block = '\n/* USER CODE BEGIN Extra */\n/* USER CODE END Extra */\n';

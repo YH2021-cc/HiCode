@@ -333,7 +333,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
     ensured.current = true;
     const rows = config.tasks as unknown as Array<Record<string, unknown>>;
     if (!rows.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')) {
-      const defaultTask = { 'Task Name': 'defaultTask', Priority: config.cmsisV2 ? 'osPriorityIdle' : '0', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
+      const defaultTask = { 'Task Name': 'defaultTask', Priority: config.cmsisV2 ? 'osPriorityNormal' : '1', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
       onChange({ tasks: [defaultTask, ...rows] } as unknown as Partial<FreeRtosConfig>);
     }
   }, []);
@@ -343,16 +343,15 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
     let changed = false;
     const rows = (config.tasks as unknown as Array<Record<string, unknown>>).map((row) => {
       const priority = String(row.Priority ?? '');
-      const isDefault = String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask';
       if (config.cmsisV2) {
-        if (isDefault ? priority === 'osPriorityIdle' : (validCmsis.test(priority) && priority !== 'osPriorityIdle')) return row;
+        if (validCmsis.test(priority) && priority !== 'osPriorityIdle') return row;
         changed = true;
-        return { ...row, Priority: isDefault ? 'osPriorityIdle' : 'osPriorityNormal' };
+        return { ...row, Priority: 'osPriorityNormal' };
       }
       const numeric = Number(priority);
       if (Number.isInteger(numeric) && numeric >= 0 && numeric < Math.max(1, config.maxPriorities)) return row;
       changed = true;
-      return { ...row, Priority: isDefault ? '0' : '1' };
+      return { ...row, Priority: '1' };
     });
     if (changed) onChange({ tasks: rows } as unknown as Partial<FreeRtosConfig>);
   }, [config.cmsisV2, config.maxPriorities, config.tasks]);
