@@ -150,7 +150,7 @@ export default function App() {
     setUpdateReady(false);
     setUpdateProgress({ phase: 'download', percent: 0, message: '准备下载更新包…' });
     try {
-      const result = await window.mgcode.installUpdate(prompt.assetUrl, prompt.latestVersion ?? '', prompt.assetSha256);
+      const result = await window.mgcode.installUpdate(prompt.assetUrl, prompt.latestVersion ?? '', prompt.assetSha256, prompt.deletePaths, Boolean(prompt.delta));
       setUpdating(false);
       if (!result.ok) {
         setUpdateProgress(null);

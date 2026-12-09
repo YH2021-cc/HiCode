@@ -1,8 +1,17 @@
 {
-  "version": "1.0.6",
-  "assetName": "HiCode-1.0.6-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-win32-x64.zip",
-  "sha256": "baca1710bd16c8e1d5841a791c197f36deb1000284b5194d434a34bc4e54311b",
-  "publishedAt": "2026-12-09T10:10:32.426Z",
-  "notes": "﻿## HiCode v1.0.6\n\n安装与更新：\n- 安装包固定默认目录 `D:\\HiCode`，并禁用目录选择页、禁用“沿用上次安装目录”，不会再复用 C 盘旧路径。\n- 更新包和临时解压目录改为放在安装目录所在磁盘（如 `D:\\.hicode-updates`），不再解压到 `%APPDATA%` C 盘。\n- 安装目录不可写时才退回用户数据目录；正常安装到 D 盘后不会再用 C 盘临时副本。\n- 更新解压优先使用 Windows `tar.exe`，比 `Expand-Archive` 快；失败才回退。\n\nFreeRTOS：\n- 只复制当前工程真正需要的 34 个文件：核心 `.c`、`include`、当前编译器端口、`MemMang` 堆、CMSIS-RTOS2、LICENSE。\n- ARMCC/MDK 只复制 `RVDS/ARM_CM3|ARM_CM4F`；GCC 只复制 `GCC/ARM_CM3|ARM_CM4F`，不再把全部端口和 examples 复制进工程。\n- `STL_WEAK` 按编译器生成：ARMCC5 `__weak`、ARMCC6/GCC `__attribute__((weak))`、IAR `__weak`。\n\n预览：\n- 代码生成预览会列出 FreeRTOS 实际会复制的文件（与最终工程一致），并支持查看源文件内容。\n- LVGL 仍按已安装版本和勾选目录列出最终文件。\n\n工程：\n- 元数据目录 `.mgcode` 改为 `.hicode`，重新生成时清理旧目录。\r\n"
+  "version": "1.0.7",
+  "assetName": "HiCode-1.0.7-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-win32-x64.zip",
+  "sha256": "9f1350355d26a9d769061d1aee90bbfa8f669b08e982a95f0ccf6449c233cab9",
+  "publishedAt": "2026-12-09T10:42:11.607Z",
+  "notes": "﻿## HiCode v1.0.7\n\n安装：\n- 安装包默认 `D:\\HiCode`，但允许用户安装到任意目录；升级时复用上次安装目录，更新器始终按正在运行的 exe 路径原地更新。\n- 安装/升级始终创建或覆盖桌面、开始菜单快捷方式。\n\n增量更新：\n- 发布时自动生成“上一版本 → 当前版本”的增量包，只包含变化的文件，并记录需要删除的旧文件。\n- 更新器如果检测到当前版本正好是增量包的起始版本，就下载小体积增量包；否则回退完整包。\n- 增量包不包含 `HiCode.exe`，也不动 `packages` / `workspace`，不会覆盖用户安装的中间件和工程。\n- 实测完整包约 179 MB；增量包通常只有几 MB。\n\n更新位置：\n- 更新包和临时解压目录放在安装目录所在磁盘，不固定到 C 盘。\n- 覆盖失败时保留原版本，不再启动 C 盘临时副本。\n- 解压优先使用 `tar.exe`，比 `Expand-Archive` 快。\n\n（FreeRTOS 必要文件、编译器端口、`.hicode`、预览等修复继续包含。）\r\n",
+  "delta": {
+    "fromVersion": "1.0.6",
+    "assetName": "HiCode-1.0.7-delta-from-1.0.6.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-delta-from-1.0.6.zip",
+    "sha256": "9612ad3bf480c34085bf0d68632c70cef54d4714b5186d3261af0c5968fb64c8",
+    "delete": [
+      "resources/app/app/dist/renderer/assets/index-CXdNwuf2.js"
+    ]
+  }
 }

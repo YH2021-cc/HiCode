@@ -180,6 +180,14 @@ const UPDATE_MANIFEST_URL =
   process.env.HICODE_UPDATE_URL?.trim() ||
   `https://raw.githubusercontent.com/${UPDATE_REPO}/master/update.json`;
 
+interface UpdateDelta {
+  fromVersion?: string;
+  assetUrl?: string;
+  assetName?: string;
+  sha256?: string;
+  delete?: string[];
+}
+
 interface UpdateManifest {
   version?: string;
   notes?: string;
@@ -187,6 +195,7 @@ interface UpdateManifest {
   assetUrl?: string;
   assetName?: string;
   sha256?: string;
+  delta?: UpdateDelta;
 }
 
 function versionParts(value: string): number[] {
@@ -256,6 +265,13 @@ async function checkUpdateManifest(currentVersion: string): Promise<UpdateCheckR
     const data = (await response.json()) as UpdateManifest;
     const latestVersion = String(data.version ?? '').replace(/^v/i, '');
     if (!latestVersion || !data.assetUrl) return null;
+    const current = String(currentVersion).replace(/^v/i, '');
+    const useDelta = Boolean(
+      data.delta?.fromVersion === current
+      && data.delta?.assetUrl
+      && data.delta?.sha256,
+    );
+    const chosen = useDelta ? data.delta! : data;
     return {
       ok: true,
       online: true,
@@ -264,9 +280,11 @@ async function checkUpdateManifest(currentVersion: string): Promise<UpdateCheckR
       latestVersion,
       name: `HiCode v${latestVersion}`,
       notes: data.notes,
-      assetUrl: data.assetUrl,
-      assetName: data.assetName,
-      assetSha256: data.sha256,
+      assetUrl: chosen.assetUrl,
+      assetName: chosen.assetName,
+      assetSha256: chosen.sha256,
+      deletePaths: useDelta ? (data.delta?.delete ?? []) : undefined,
+      delta: useDelta,
       publishedAt: data.publishedAt,
     };
   } catch {
@@ -382,6 +400,8 @@ async function installUpdate(
   assetUrl: string,
   version: string,
   sha256?: string,
+  deletePaths?: string[],
+  isDelta = false,
 ): Promise<UpdateInstallResult> {
   let lastSent = 0;
   const report = (phase: 'download' | 'extract' | 'verify' | 'ready', percent: number, message: string) => {
@@ -471,20 +491,30 @@ async function installUpdate(
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', extractScript], { windowsHide: true });
     await rm(zipPath, { force: true }).catch(() => undefined);
 
-    report('extract', 92, '正在准备更新…');
-    const exe = await findFileRecursive(updateRoot, 'HiCode.exe');
-    if (!exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
+    report('extract', 92, isDelta ? '正在准备增量更新…' : '正在准备更新…');
+    const exe = isDelta ? null : await findFileRecursive(updateRoot, 'HiCode.exe');
+    if (!isDelta && !exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
 
     // 原地更新：等旧进程退出后，把新版本覆盖到当前安装目录，再从同一个 exe 路径启动。
-    // 这样任务栏固定的仍是同一个 HiCode.exe，不会还指向旧版本；也不会因单实例锁导致新进程被旧进程吞掉。
-    const stagingRoot = path.dirname(exe);
+    // 增量包只带变化文件，不包含 HiCode.exe，也不会覆盖用户数据目录。
+    const stagingRoot = isDelta ? updateRoot : path.dirname(exe!);
     const installExe = app.getPath('exe');
+    const safeDeletes = (deletePaths ?? [])
+      .map((item) => String(item).replaceAll('\\', '/').replace(/^\.\//, ''))
+      .filter((item) => item
+        && !item.startsWith('/')
+        && !item.includes('..')
+        && !item.startsWith('resources/app/packages/')
+        && !item.startsWith('resources/app/workspace/'));
+    const deleteFile = path.join(app.getPath('temp'), `hicode-delete-${safeVersion}.json`);
+    await writeFile(deleteFile, JSON.stringify(safeDeletes), 'utf8');
     const applyScript = path.join(app.getPath('temp'), `hicode-apply-${safeVersion}.ps1`);
+    const stagingExe = exe ?? installExe;
     const scriptLines = [
       `$ErrorActionPreference = 'SilentlyContinue'`,
       `$src = ${psQuote(stagingRoot)}`,
       `$dst = ${psQuote(installRoot)}`,
-      `$stagingExe = ${psQuote(exe)}`,
+      `$stagingExe = ${psQuote(stagingExe)}`, `$deleteFile = ${psQuote(deleteFile)}`,
       `$installExe = ${psQuote(installExe)}`,
       `$log = Join-Path $env:TEMP 'hicode-update-${safeVersion}.log'`,
       `"start $(Get-Date -Format o)" | Set-Content -LiteralPath $log`,
@@ -503,6 +533,7 @@ async function installUpdate(
       '}',
       'if ($copied -and (Test-Path -LiteralPath $installExe)) {',
       '  "success" | Add-Content -LiteralPath $log',
+      '  if (Test-Path -LiteralPath $deleteFile) { $items = Get-Content -LiteralPath $deleteFile -Raw | ConvertFrom-Json; foreach ($rel in $items) { if ($rel) { Remove-Item -LiteralPath (Join-Path $dst $rel) -Force -ErrorAction SilentlyContinue } } }',
       '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
       '  Start-Process -FilePath $installExe',
       '} else {',
@@ -3201,7 +3232,7 @@ app.whenReady().then(async () => {
     }
   });
   ipcMain.handle('mg:check-updates', () => checkForUpdates());
-  ipcMain.handle('mg:install-update', (event, payload: { assetUrl: string; version: string; sha256?: string }) => installUpdate(event, payload.assetUrl, payload.version, payload.sha256));
+  ipcMain.handle('mg:install-update', (event, payload: { assetUrl: string; version: string; sha256?: string; deletePaths?: string[]; delta?: boolean }) => installUpdate(event, payload.assetUrl, payload.version, payload.sha256, payload.deletePaths, Boolean(payload.delta)));
   ipcMain.handle('mg:finish-update', (_event, payload: { defer?: boolean }) => finishUpdate(Boolean(payload?.defer)));
 
   ipcMain.handle('mg:take-startup-project', () => {

@@ -455,6 +455,10 @@ export interface UpdateCheckResult {
   assetName?: string;
   /** 更新包 SHA-256（用于下载后校验） */
   assetSha256?: string;
+  /** 本次使用增量包时，需删除的旧文件相对路径 */
+  deletePaths?: string[];
+  /** 是否使用增量包 */
+  delta?: boolean;
   publishedAt?: string;
   message?: string;
 }
@@ -549,7 +553,7 @@ export interface MgApi {
   previewProjectFiles(): Promise<{ ok: boolean; files: PreviewFile[]; error?: string }>;
   readPreviewFile(path: string): Promise<{ ok: boolean; content?: string; error?: string }>;
   checkForUpdates(): Promise<UpdateCheckResult>;
-  installUpdate(assetUrl: string, version: string, sha256?: string): Promise<UpdateInstallResult>;
+  installUpdate(assetUrl: string, version: string, sha256?: string, deletePaths?: string[], delta?: boolean): Promise<UpdateInstallResult>;
   onUpdateProgress(callback: (progress: UpdateProgress) => void): () => void;
   finishUpdate(defer: boolean): Promise<UpdateInstallResult>;
   ready(): void;
