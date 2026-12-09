@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
@@ -569,18 +569,32 @@ async function installUpdate(
 async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
   if (!pendingUpdate) return { ok: false, message: '没有待完成的更新' };
   const script = defer ? pendingUpdate.deferScript : pendingUpdate.nowScript;
+  const taskName = 'HiCodeUpdate';
+  const taskCommand = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}"`;
   try {
-    const child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-      { detached: true, stdio: 'ignore', windowsHide: true },
-    );
-    child.unref();
+    // 通过任务计划程序启动，进程不属于 Electron 的 Job Object，主进程退出后它不会被一起杀掉。
+    execFileSync('schtasks.exe', [
+      '/Create', '/TN', taskName, '/TR', taskCommand,
+      '/SC', 'ONCE', '/ST', '00:00', '/F', '/RL', 'LIMITED', '/IT',
+    ], { windowsHide: true, stdio: 'ignore' });
+    execFileSync('schtasks.exe', ['/Run', '/TN', taskName], { windowsHide: true, stdio: 'ignore' });
     pendingUpdate = null;
     if (!defer) setTimeout(() => app.quit(), 700);
     return { ok: true };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  } catch (taskError) {
+    try {
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
+        { detached: true, stdio: 'ignore', windowsHide: true },
+      );
+      child.unref();
+      pendingUpdate = null;
+      if (!defer) setTimeout(() => app.quit(), 700);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
   }
 }
 
