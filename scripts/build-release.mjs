@@ -16,6 +16,43 @@ const appRoot = path.join(target, 'resources', 'app');
 
 const log = (message) => console.log(`[release] ${message}`);
 
+const EXCLUDE_DELTA = [
+  'HiCode.exe',
+  'resources/app/packages',
+  'resources/app/workspace',
+];
+
+async function listFiles(dir, prefix = '') {
+  const out = [];
+  for (const entry of await (await import('node:fs/promises')).readdir(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (EXCLUDE_DELTA.some((item) => rel === item || rel.startsWith(`${item}/`))) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...await listFiles(full, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+function hashFileSync(file) {
+  return new Promise((resolve, reject) => {
+    const digest = createHash('sha256');
+    createReadStream(file)
+      .on('data', (chunk) => digest.update(chunk))
+      .on('end', () => resolve(digest.digest('hex')))
+      .on('error', reject);
+  });
+}
+
+async function fileHashes(dir) {
+  const result = new Map();
+  for (const rel of await listFiles(dir)) {
+    result.set(rel, await hashFileSync(path.join(dir, rel)));
+  }
+  return result;
+}
+
+
 if (existsSync(target)) await rm(target, { recursive: true, force: true });
 if (existsSync(zipPath)) await rm(zipPath, { force: true });
 await mkdir(appRoot, { recursive: true });
@@ -106,6 +143,60 @@ try {
 }
 
 const zipSize = (await stat(zipPath)).size;
+// 生成相对上一版本的增量包；当前包和上一版都排除 HiCode.exe 与用户数据目录。
+const versionParts = (value) => String(value).replace(/^v/i, '').split('.').map((n) => Number(n) || 0);
+const versionDirPattern = /^HiCode-(.+)-win32-x64$/;
+const previousDirs = (await (await import('node:fs/promises')).readdir(releaseRoot, { withFileTypes: true }))
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => ({ entry, version: versionDirPattern.exec(entry.name)?.[1] }))
+  .filter((item) => item.version && item.version !== version)
+  .sort((a, b) => {
+    const av = versionParts(a.version);
+    const bv = versionParts(b.version);
+    for (let i = 0; i < Math.max(av.length, bv.length); i += 1) {
+      const diff = (bv[i] ?? 0) - (av[i] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  });
+const previous = previousDirs.find((item) => {
+  const av = versionParts(item.version);
+  const cv = versionParts(version);
+  for (let i = 0; i < Math.max(av.length, cv.length); i += 1) {
+    if ((av[i] ?? 0) !== (cv[i] ?? 0)) return (av[i] ?? 0) < (cv[i] ?? 0);
+  }
+  return false;
+});
+let deltaInfo;
+if (previous) {
+  log(`生成增量包：从 ${previous.version} 到 ${version}`);
+  const previousRoot = path.join(releaseRoot, previous.entry.name);
+  const currentHashes = await fileHashes(target);
+  const previousHashes = await fileHashes(previousRoot);
+  const changed = [...currentHashes].filter(([rel, hash]) => previousHashes.get(rel) !== hash).map(([rel]) => rel);
+  const deleted = [...previousHashes.keys()].filter((rel) => !currentHashes.has(rel));
+  const deltaStage = path.join(releaseRoot, `.delta-${version}`);
+  const deltaZip = path.join(releaseRoot, `HiCode-${version}-delta-from-${previous.version}.zip`);
+  await rm(deltaStage, { recursive: true, force: true });
+  await rm(deltaZip, { force: true });
+  for (const rel of changed) {
+    const to = path.join(deltaStage, rel);
+    await mkdir(path.dirname(to), { recursive: true });
+    await cp(path.join(target, rel), to);
+  }
+  execFileSync('tar.exe', ['-a', '-c', '-f', deltaZip, '-C', deltaStage, '.'], { stdio: 'ignore' });
+  await rm(deltaStage, { recursive: true, force: true });
+  const deltaHash = await hashFileSync(deltaZip);
+  deltaInfo = {
+    fromVersion: previous.version,
+    assetName: path.basename(deltaZip),
+    assetUrl: `https://github.com/YH2021-cc/HiCode/releases/download/v${version}/${path.basename(deltaZip)}`,
+    sha256: deltaHash,
+    delete: deleted,
+  };
+  log(`增量包：${path.basename(deltaZip)}（${(await stat(deltaZip)).size / 1024 / 1024} MB，${changed.length} 个文件）`);
+}
+
 const hash = await new Promise((resolve, reject) => {
   const digest = createHash('sha256');
   createReadStream(zipPath)
@@ -122,6 +213,7 @@ const manifest = {
   sha256: hash,
   publishedAt: new Date().toISOString(),
   notes,
+  ...(deltaInfo ? { delta: deltaInfo } : {}),
 };
 await writeFile(path.join(root, 'update.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 log(`更新清单：update.json（v${version}，sha256 ${hash.slice(0, 12)}…）`);
