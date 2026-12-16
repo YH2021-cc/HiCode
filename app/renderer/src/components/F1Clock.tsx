@@ -398,7 +398,6 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   run(95, hy, 231, src === 'HSE' || sys === 'HSE' ? 2 : 1);
   joint(231, hy);
   if (cl) {
-    label(568, 370, 'HSE');
     run(568, 389, 644, sy('HSE'));
   } else line('M231 603V389H645', sy('HSE'));
   const py = cl ? 553 : 583,
