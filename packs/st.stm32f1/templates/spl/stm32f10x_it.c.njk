@@ -31,12 +31,26 @@
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 /* USER CODE END 0 */
+{% if rcc.irqEnabled %}
+void RCC_IRQHandler(void)
+{
+  /* USER CODE BEGIN RCC_IRQn 0 */
+  /* USER CODE END RCC_IRQn 0 */
+  RCC_ClearITPendingBit(RCC_IT_LSIRDY | RCC_IT_LSERDY | RCC_IT_HSIRDY |
+                        RCC_IT_HSERDY | RCC_IT_PLLRDY{% if deviceDefine == 'STM32F10X_CL' %} | RCC_IT_PLL2RDY | RCC_IT_PLL3RDY{% endif %});
+}
+{% endif %}
 
 /**
   * @brief  This function handles Non maskable interrupt.
   */
 void NMI_Handler(void)
 {
+{% if rcc.css %}
+  if (RCC_GetITStatus(RCC_IT_CSS) != RESET) {
+    RCC_ClearITPendingBit(RCC_IT_CSS);
+  }
+{% endif %}
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
   /* USER CODE END NonMaskableInt_IRQn 0 */
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */

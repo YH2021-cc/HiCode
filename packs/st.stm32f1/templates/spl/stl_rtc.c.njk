@@ -28,13 +28,7 @@ void STL_RTC_Init(void)
 {% elif rtc.params.clockSource == 'hse' %}
         RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE_Div128);
 {% else %}
-        RCC_LSEConfig(RCC_LSE_ON);
-        uint32_t timeout = 0xFFFFFU;
-        while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
-            if (--timeout == 0U) {
-                return;
-            }
-        }
+        /* LSE is configured by STL_System_Init. */
         RCC_RTCCLKConfig(RCC_RTCCLKSource_LSE);
 {% endif %}
         RCC_RTCCLKCmd(ENABLE);

@@ -317,6 +317,17 @@ export interface CodegenModel {
   clock: ClockModel;
   nvic: NvicModel;
   rcc: {
+    hseTimeoutMs: number;
+    lseTimeoutMs: number;
+    hsiTrim: number;
+    vddMv: number;
+    prefetch: boolean;
+    lseMacro: string;
+    irqEnabled: boolean;
+    irqPreempt: number;
+    irqSub: number;
+    mcoSpeed: number;
+    mcoOpenDrain: boolean;
     hseMacro: string;
     lsi?: boolean;
     lse: boolean;
@@ -1635,8 +1646,19 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     pinLabels,
     nvic,
     rcc: {
+      hseTimeoutMs: rcc.hseTimeoutMs ?? 100,
+      lseTimeoutMs: rcc.lseTimeoutMs ?? 5000,
+      hsiTrim: rcc.hsiTrim ?? 16,
+      vddMv: Math.round((rcc.vdd ?? 3.3) * 1000),
+      prefetch: r.clock.ahbDiv !== 1 || rcc.prefetch !== false,
+      lseMacro: rcc.lseBypass ? 'RCC_LSE_Bypass' : 'RCC_LSE_ON',
+      irqEnabled: !!rcc.irqEnabled,
+      irqPreempt: Math.min(rcc.irqPreempt ?? 0, 2 ** (r.file.nvic?.priorityGroup ?? 4) - 1),
+      irqSub: Math.min(rcc.irqSub ?? 0, 2 ** (4 - (r.file.nvic?.priorityGroup ?? 4)) - 1),
+      mcoSpeed: rcc.mcoSpeed ?? 50,
+      mcoOpenDrain: !!rcc.mcoOpenDrain,
       hseMacro: rcc.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON',
-      lse: rcc.lse,
+      lse: rcc.lse || !!(isF1Device && rtc && (rtc.params.clockSource ?? 'lse') === 'lse'),
       lsi: isF1Device ? r.file.rcc?.lsi : undefined,
       css: rcc.css,
       mcoMacro:
@@ -1669,7 +1691,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       usePll3: !!((r.file.peripherals?.I2S2?.mode && r.clock.i2s2Source === 'pll3') ||
         (r.file.peripherals?.I2S3?.mode && r.clock.i2s3Source === 'pll3') || rcc.mco?.startsWith('pll3')),
       tickDiv: r.file.clocks?.overrides?.tickDiv ?? 1,
-      needsHse: r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
+      needsHse: (isF1Device && rcc.hse !== 'off') || r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
         rcc.css || ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) || r.file.peripherals?.RTC?.params?.clockSource === 'hse',
       source: r.clock.source,
       inputHz: r.clock.inputHz,

@@ -5,9 +5,27 @@
 #include "misc.h"
 #include "stl_system_config.h"
 
+{% if clock.needsHse or rcc.lse %}
+/* During startup HCLK is HSI (8 MHz). Poll SysTick before starting the application tick. */
+static void STL_WaitOscillator(uint8_t flag, uint32_t timeout_ms)
+{
+    SysTick->LOAD = (HSI_VALUE / 1000U) - 1U;
+    SysTick->VAL = 0U;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+    while (RCC_GetFlagStatus(flag) == RESET) {
+        if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) && (--timeout_ms == 0U)) {
+            SysTick->CTRL = 0U;
+            NVIC_SystemReset();
+        }
+    }
+    SysTick->CTRL = 0U;
+    SysTick->VAL = 0U;
+}
+{% endif %}
 void STL_System_Init(void)
 {
     RCC_DeInit();
+    RCC_AdjustHSICalibrationValue({{ rcc.hsiTrim }}U);
 {% if rcc.lsi %}
     RCC_LSICmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
@@ -15,9 +33,7 @@ void STL_System_Init(void)
 {% endif %}
 {% if clock.needsHse %}
     RCC_HSEConfig({{ rcc.hseMacro }});
-    if (RCC_WaitForHSEStartUp() != SUCCESS) {
-        while (1) {}
-    }
+    STL_WaitOscillator(RCC_FLAG_HSERDY, {{ rcc.hseTimeoutMs }}U);
 {% endif %}
 {% if deviceDefine == 'STM32F10X_CL' and (clock.usePll2 or clock.usePll3) %}
     RCC_PREDIV2Config(RCC_PREDIV2_Div{{ clock.pll3.prediv2 }});
@@ -43,9 +59,8 @@ void STL_System_Init(void)
 {% if rcc.lse %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
-    RCC_LSEConfig(RCC_LSE_ON);
-    while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
-    }
+    RCC_LSEConfig({{ rcc.lseMacro }});
+    STL_WaitOscillator(RCC_FLAG_LSERDY, {{ rcc.lseTimeoutMs }}U);
 {% endif %}
     RCC_PLLCmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
@@ -72,7 +87,9 @@ void STL_System_Init(void)
 {% endif %}
 
     FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});
-    FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_Enable);
+{% if not ('_VL' in deviceDefine) %}
+    FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_{% if rcc.prefetch %}Enable{% else %}Disable{% endif %});
+{% endif %}
     RCC_SYSCLKConfig(RCC_SYSCLKSource_{% if clock.sysSource == "PLL" %}PLLCLK{% else %}{{ clock.sysSource }}{% endif %});
     while (RCC_GetSYSCLKSource() != {% if clock.sysSource == "HSI" %}0x00U{% elif clock.sysSource == "HSE" %}0x04U{% else %}0x08U{% endif %}) {
     }
@@ -85,14 +102,24 @@ void STL_System_Init(void)
     {
         GPIO_InitTypeDef mco;
         mco.GPIO_Pin = GPIO_Pin_8;
-        mco.GPIO_Mode = GPIO_Mode_AF_PP;
-        mco.GPIO_Speed = GPIO_Speed_50MHz;
+        mco.GPIO_Mode = GPIO_Mode_AF_{% if rcc.mcoOpenDrain %}OD{% else %}PP{% endif %};
+        mco.GPIO_Speed = GPIO_Speed_{{ rcc.mcoSpeed }}MHz;
         GPIO_Init(GPIOA, &mco);
     }
     RCC_MCOConfig({{ rcc.mcoMacro }});
 {% endif %}
 
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_{{ nvic.group }});
+{% if rcc.irqEnabled %}
+    {
+        NVIC_InitTypeDef irq;
+        irq.NVIC_IRQChannel = RCC_IRQn;
+        irq.NVIC_IRQChannelPreemptionPriority = {{ rcc.irqPreempt }}U;
+        irq.NVIC_IRQChannelSubPriority = {{ rcc.irqSub }}U;
+        irq.NVIC_IRQChannelCmd = ENABLE;
+        NVIC_Init(&irq);
+    }
+{% endif %}
     SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
 {%- for c in nvic.core %}
 {%- if c.enabled and c.irq != 'NMI_IRQn' and c.irq != 'HardFault_IRQn' %}
