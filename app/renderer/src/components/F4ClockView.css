@@ -1,0 +1,84 @@
+.f4-view {
+  --wire-0:color-mix(in srgb,var(--muted) 34%,var(--panel));
+  --wire-1:color-mix(in srgb,var(--muted) 78%,var(--panel));
+  --wire-2:var(--accent);
+  --wire-3:#36c8ac;
+  --field:color-mix(in srgb,var(--panel) 96%,var(--accent));
+  --f4-disabled:color-mix(in srgb,var(--muted) 83%,var(--text));
+  display:flex;flex-direction:column;height:100%;min-height:0;
+  background:var(--panel);color:var(--text);font-size:12px;overflow:auto;
+  font-variant-numeric:tabular-nums;
+}
+:is([data-theme='light'],[data-theme='b']) .f4-view{
+ --wire-2:#176cdd;--wire-3:#008875;--field:#fff;
+}
+.f4-top,.f4-sub,.f4-group,.f4-lock,.f4-device,.f4-legend,.f4-legend span,.f4-view button,.f4-target,.f4-status strong,.f4-metrics {
+ display:flex;align-items:center;gap:7px;white-space:nowrap;
+}
+.f4-top,.f4-sub,.f4-status {padding:10px 16px;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line)}
+.f4-device {font-size:13px;letter-spacing:.1px}
+.f4-device svg {color:var(--wire-2);height:20px;width:20px}
+.f4-view :is(.f4-btn,.f4-tool,.f4-percent) {
+ font:inherit;color:var(--text);height:31px;border:1px solid transparent;border-radius:7px;
+ background:transparent;cursor:pointer;justify-content:center;transition:background .15s;
+}
+.f4-view .f4-btn {padding:0 11px;border-color:var(--line-strong);font-weight:500}
+.f4-view .f4-tool {width:30px;padding:0}
+.f4-view .f4-percent {width:48px;padding:0;font-weight:600}
+.f4-view :is(.f4-btn,.f4-tool,.f4-percent):enabled:hover,.f4-view .f4-tool[data-selected=true]{
+ background:var(--accent-soft);color:var(--wire-2)
+}
+.f4-view .f4-btn.f4-primary {background:var(--wire-2);color:var(--panel);border-color:transparent;font-weight:600}
+.f4-view .f4-btn.f4-primary:hover {background:var(--wire-2);color:var(--panel);filter:brightness(1.08)}
+.f4-view .f4-tool:disabled {opacity:.36;cursor:default}
+.f4-group {border-left:1px solid var(--line);padding-left:12px;gap:4px}
+.f4-zoom {margin-left:auto;gap:2px}
+.f4-target {border:1px solid var(--line-strong);border-radius:7px;color:var(--muted);padding:0 10px;height:31px}
+.f4-target:focus-within {border-color:var(--wire-2);box-shadow:0 0 0 3px var(--accent-soft)}
+.f4-target input {color:var(--text);background:transparent;font:600 14px 'Segoe UI';text-align:center;width:66px;border:0;outline:0;appearance:textfield;padding:0}
+.f4-target input::-webkit-inner-spin-button {appearance:none}
+.f4-lock {margin-left:9px;cursor:pointer}
+.f4-lock input {margin:0;accent-color:var(--wire-2)}
+.f4-sub {padding-block:7px;color:var(--muted);background:var(--panel-2);gap:20px}
+.f4-route b {color:var(--wire-2);margin-left:6px}
+.f4-legend {gap:16px}
+.f4-legend i {width:22px;height:8px;clip-path:polygon(0 36%,67% 36%,67% 0,100% 50%,67% 100%,67% 64%,0 64%)}
+.f4-help {margin-left:auto}
+.f4-port {flex:1;overflow:auto;min-height:220px;cursor:grab;user-select:none;overscroll-behavior:contain;touch-action:none;
+ background:radial-gradient(color-mix(in srgb,var(--line-strong) 55%,transparent) .75px,transparent 1px) 0 0/22px 22px,var(--panel);
+ scrollbar-color:var(--line-strong) transparent}
+.f4-port:active {cursor:grabbing}
+.f4-port .f1diagram {background:transparent;color:var(--text)}
+.f4-port .f1diagram>span {font-size:13px;font-weight:500}
+.f4-port .f1diagram>span.off {color:var(--f4-disabled);opacity:1}
+.f4-port .f1diagram>svg {pointer-events:none}
+.f4-port .f1diagram svg circle {stroke:var(--panel)}
+.f4-port :is(.mux-main,.mux-branch,.pll-active,.osc-glyph rect) {
+ --signal:var(--wire-2);
+ fill:color-mix(in srgb,var(--signal) 7%,var(--panel));stroke:color-mix(in srgb,var(--signal) 38%,var(--panel));
+}
+.f4-port .mux-branch {--signal:var(--wire-3)}
+.f4-port .pll-active {fill:color-mix(in srgb,var(--wire-2) 5%,var(--panel));stroke:color-mix(in srgb,var(--wire-2) 21%,var(--panel))}
+.f4-port .osc-glyph path {stroke:var(--wire-2)}
+.f4-port :is(.mux-off,.pll-off) {fill:var(--panel-2);stroke:var(--line)}
+.f4-port .f1diagram :is(select,div>input,output) {
+ background-color:var(--field);border:1px solid color-mix(in srgb,var(--wire-2) 52%,var(--panel));color:var(--wire-2);
+ border-radius:7px;box-shadow:0 2px 4px #10264a0a;font-size:13px;
+}
+.f4-port .f1diagram>div>input {cursor:text;user-select:text;font-weight:700}
+.f4-port .f1diagram>output {background:color-mix(in srgb,var(--wire-2) 8%,var(--panel));border-color:color-mix(in srgb,var(--wire-2) 16%,var(--panel));color:color-mix(in srgb,var(--wire-2) 70%,var(--text));box-shadow:none}
+.f4-port .f1diagram>output.conflict {background:color-mix(in srgb,var(--red) 10%,var(--panel));color:var(--red);border-color:var(--red)}
+.f4-port .f1diagram>select {background-image:linear-gradient(45deg,transparent 50%,currentColor 51%),linear-gradient(135deg,currentColor 50%,transparent 51%);background-position:right 10px center,right 6px center;background-size:4px 4px}
+.f4-port .f1diagram>input[type=radio] {--dot:var(--wire-3);border-color:color-mix(in srgb,var(--dot) 55%,var(--panel));background:var(--panel);box-shadow:none}
+.f4-port .f1diagram>input.primary-dot[type=radio] {--dot:var(--wire-2)}
+.f4-port .f1diagram>input[type=radio]:checked {background:radial-gradient(circle,var(--panel) 3px,var(--dot) 3.6px);border-color:var(--dot);box-shadow:0 0 0 3px color-mix(in srgb,var(--dot) 18%,transparent)}
+.f4-port .f1diagram :is(select:disabled,output.off,input[type=radio]:disabled) {color:var(--f4-disabled);border-color:var(--line);background-color:var(--panel-2);box-shadow:none;opacity:1}
+.f4-port .f1diagram :is(select,input):enabled:is(:hover,:focus-visible){outline:2px solid var(--dot,var(--wire-2));outline-offset:2px}
+.f4-view .f4-status {border-top:1px solid var(--line);border-bottom:0;padding:9px 16px;gap:14px}
+.f4-status strong {color:var(--wire-3);min-width:0;flex:1;font-weight:600;line-height:18px}
+.f4-status strong svg {border:1.5px solid currentColor;padding:1px;border-radius:50%;flex:none}
+.f4-status strong[data-error=true] {color:var(--red);white-space:normal}
+.f4-metrics {gap:20px;color:var(--muted);flex-wrap:wrap}
+.f4-metrics b {color:var(--text);margin-left:4px}
+@media(max-width:1100px){.f4-help{display:none}.f4-top{gap:6px}.f4-group{padding-left:6px}.f4-device{display:none}}
+

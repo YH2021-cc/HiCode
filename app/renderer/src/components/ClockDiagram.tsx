@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClockOverrides, GuiState, RccConfig } from '../../../shared/types';
 
+import F4ClockView from './F4ClockView';
 import PeripheralClocks from './PeripheralClocks';
 import './F1Clock.css';
 
@@ -12,7 +13,7 @@ export type Props = {
   onPeripheral: (id: string, mode: string, params: Record<string, unknown>) => Promise<void>;
 };
 export const mhz = (hz: number) => +(hz / 1e6).toFixed(6);
-const colors = ['#cfdae6', '#90a8c4', '#1976d8', '#099989'];
+const defaultColors = ['#cfdae6', '#90a8c4', '#1976d8', '#099989'];
 const pos = (left: number, top: number, width?: number) => ({ left, top, width });
 export const row = (x: number, y: number, width: number) => pos(x, y - 12.5, width);
 export function Frequency({
@@ -52,6 +53,8 @@ export function useClockDiagram(
   height = 1086,
 ) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
+  const f4 = project.family.startsWith('STM32F4');
+  const colors = f4 ? defaultColors.map((_,i)=>'var(--wire-'+i+')') : defaultColors;
   const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
   const pc9 = state.pins.find(pin => pin.name === 'PC9');
   const pc9Busy = !!pc9?.signal && pc9.signal !== 'I2S_CKIN' || !!rcc.mco2 && rcc.mco2 !== 'none';
@@ -94,6 +97,7 @@ export function useClockDiagram(
         key={group.length}
         d={d}
         stroke={colors[k]}
+        strokeDasharray={f4 && k===0?'4 5':undefined}
         strokeWidth={k >= 2 ? 2.35 : 1.75}
         markerEnd={arrow ? 'url(#f1arr' + k + ')' : undefined}
       />,
@@ -163,6 +167,7 @@ export function useClockDiagram(
     blocks.push(
       <rect
         key={key}
+        className={!on?'mux-off':main?'mux-main':'mux-branch'}
         x={x - 16}
         y={y - 16}
         width="32"
@@ -203,6 +208,7 @@ export function useClockDiagram(
         y={y}
         width={w}
         height={h}
+        className={on?'pll-active':'pll-off'}
         rx={14}
         fill={on ? '#ecf5ff' : '#f5f8fc'}
         stroke={on ? '#c2ddf9' : '#e0e8f0'}
@@ -211,13 +217,50 @@ export function useClockDiagram(
   }
   const oscillator = (y: number) => {
     dots.push(
-      <g key={dots.length} transform={'translate(135 ' + y + ')'}>
+      <g className="osc-glyph" key={dots.length} transform={'translate(135 ' + y + ')'}>
         <rect x="-12" y="-13" width="24" height="26" rx="7" fill="#f1f7ff" stroke="#a8c9eb" />
         <path d="M-6 0q3 -10 6 0t6 0" stroke="#257acd" strokeWidth="1.8" />
       </g>,
     );
   };
-  const render = (solve: (value: number, repair?: boolean) => void) => (
+  const canvas=(scale:number)=>(
+              <div className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
+                <svg width="1514" height={height} fill="none" strokeLinejoin="round" strokeLinecap="round">
+                  <defs>
+                    {colors.map((color, j) => (
+                      <marker
+                        key={j}
+                        id={'f1arr' + j}
+                        markerWidth="10"
+                        markerHeight="10"
+                        refX="9"
+                        refY="5"
+                        orient="auto"
+                        markerUnits="userSpaceOnUse"
+                      >
+                        <path
+                          d="M1 1.5 Q0 0 2 0.9 L9 4.4 Q10 5 9 5.6 L2 9.1 Q0 10 1 8.5 L2.6 5Z"
+                          fill={color}
+                        />
+                      </marker>
+                    ))}
+                  </defs>
+                  {blocks}
+                  {lines.map((group, j) => (
+                    <g key={j}>{group}</g>
+                  ))}
+                  {dots}
+                </svg>
+                {labels}
+                {controls}
+              </div>
+  );
+  const render = (solve: (value: number, repair?: boolean) => void) => f4 ? (
+    <F4ClockView state={state} height={height} canvas={canvas} solve={solve} target={target} setTarget={setTarget}
+      lock={lock} setLock={setLock} errors={errors} message={msg}
+      undo={history.length ? ()=>{void onClock(history.at(-1)!);setHistory(history.slice(0,-1));setMsg('')} : undefined}
+      reset={()=>{setLock(0);setTarget(String(mhz(lim.deviceMax)));commit({})}}/>
+  ) : (
     <div className="f1clock">
       <div className="f1bar">
         <button className="btn" onClick={() => setTable(!table)}>
@@ -291,36 +334,7 @@ export function useClockDiagram(
           </div>
           <div ref={view} className="f1scroll">
             <div style={{ width: 1514 * scale, height: height * scale, overflow: 'hidden' }}>
-              <div className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
-                <svg width="1514" height={height} fill="none" strokeLinejoin="round" strokeLinecap="round">
-                  <defs>
-                    {colors.map((color, j) => (
-                      <marker
-                        key={j}
-                        id={'f1arr' + j}
-                        markerWidth="10"
-                        markerHeight="10"
-                        refX="9"
-                        refY="5"
-                        orient="auto"
-                        markerUnits="userSpaceOnUse"
-                      >
-                        <path
-                          d="M1 1.5 Q0 0 2 0.9 L9 4.4 Q10 5 9 5.6 L2 9.1 Q0 10 1 8.5 L2.6 5Z"
-                          fill={color}
-                        />
-                      </marker>
-                    ))}
-                  </defs>
-                  {blocks}
-                  {lines.map((group, j) => (
-                    <g key={j}>{group}</g>
-                  ))}
-                  {dots}
-                </svg>
-                {labels}
-                {controls}
-              </div>
+              {canvas(scale)}
             </div>
           </div>
         </>
