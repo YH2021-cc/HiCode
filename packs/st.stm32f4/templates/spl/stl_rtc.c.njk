@@ -11,7 +11,7 @@ void STL_RTC_Init(void)
 {% if family == 'STM32F1' %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
-    RCC_LSEConfig(RCC_LSE_ON);
+    RCC_LSEConfig({{ rcc.lseMacro }});
     uint32_t timeout = 0xFFFFFU;
         while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
             if (--timeout == 0U) {
@@ -43,7 +43,7 @@ void STL_RTC_Init(void)
         }
     RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);
 {% elif rtc.params.clockSource == 'hse' %}
-    RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE_Div32);
+    RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE_Div{{ clock.f4.rtcDiv }});
 {% else %}
     RCC_LSEConfig(RCC_LSE_ON);
     uint32_t timeout = 0xFFFFFU;

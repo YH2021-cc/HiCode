@@ -7,6 +7,7 @@ import { resolveVendorAdapter } from '../vendor/registry.js';
 import { getCodegenBackend } from './backends.js';
 import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './f0.js';
+import { f4Clocks } from '../solver/f4Profile.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
 import { renderF4UsbHs } from './f4-usb-hs.js';
 import { renderLvglConf } from '../../app/shared/lvgl.js';
@@ -265,6 +266,7 @@ export interface UartModel {
 }
 
 export interface ClockModel {
+  f4?: ReturnType<typeof f4Clocks>;
   hseHz: number;
   sysSource: string;
   prediv1Source: string;
@@ -1542,6 +1544,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
     }
   }
+  if (r.device.family.startsWith('STM32F4') && !rtc && (r.clock.sysclk>168e6 || r.file.rcc?.lse || r.file.rcc?.mco==='lse')) splSources.push('stm32f4xx_pwr.c');
   if (isF1Device && !rtc && r.file.rcc?.lse) splSources.push('stm32f10x_pwr.c');
   if (rtc) {
     splSources.push('stm32f4xx_pwr.c'.replace('stm32f4xx_pwr.c', r.device.family.startsWith('STM32F1') ? 'stm32f10x_pwr.c' : 'stm32f4xx_pwr.c'));
@@ -1658,7 +1661,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       mcoSpeed: rcc.mcoSpeed ?? 50,
       mcoOpenDrain: !!rcc.mcoOpenDrain,
       hseMacro: rcc.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON',
-      lse: rcc.lse || !!(isF1Device && rtc && (rtc.params.clockSource ?? 'lse') === 'lse'),
+      lse: rcc.lse || (r.device.family.startsWith('STM32F4') && rcc.mco==='lse') || !!(isF1Device && rtc && (rtc.params.clockSource ?? 'lse') === 'lse'),
       lsi: isF1Device ? r.file.rcc?.lsi : undefined,
       css: rcc.css,
       mcoMacro:
@@ -1683,6 +1686,8 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       },
     },
     clock: {
+      f4: r.device.family.startsWith('STM32F4') ? f4Clocks(r.device.id,r.file.clocks?.overrides??{},rcc,r.clock.vcoInHz,
+        id=>!!r.file.peripherals?.[id]?.mode,r.file.peripherals?.SAI1?.params) : undefined,
       prediv1Source: r.file.clocks?.overrides?.prediv1Source ?? 'HSE',
       hseHz: r.file.clocks?.sources?.HSE?.freq ?? 8e6,
       sysSource: r.file.clocks?.overrides?.sysSource ?? 'PLL',
@@ -1691,7 +1696,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       usePll3: !!((r.file.peripherals?.I2S2?.mode && r.clock.i2s2Source === 'pll3') ||
         (r.file.peripherals?.I2S3?.mode && r.clock.i2s3Source === 'pll3') || rcc.mco?.startsWith('pll3')),
       tickDiv: r.file.clocks?.overrides?.tickDiv ?? 1,
-      needsHse: (isF1Device && rcc.hse !== 'off') || r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
+      needsHse: rcc.mco2==='hse' || (isF1Device && rcc.hse !== 'off') || r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
         rcc.css || ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) || r.file.peripherals?.RTC?.params?.clockSource === 'hse',
       source: r.clock.source,
       inputHz: r.clock.inputHz,
@@ -1984,7 +1989,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>${includePath}</IncludePath>`)
     .replace(
       /<Define>[\s\S]*?<\/Define>/,
-      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine},HSE_VALUE=${isF1 ? model.clock.hseHz : model.clock.inputHz}UL</Define>`,
+      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine},HSE_VALUE=${isF1 || model.clock.f4 ? model.clock.hseHz : model.clock.inputHz}UL</Define>`,
     )
     .replace(/<Groups>[\s\S]*?<\/Groups>/, `<Groups>\n${groups}\n      </Groups>`)
     .replaceAll('STM32F103C8', model.mdkDevice)

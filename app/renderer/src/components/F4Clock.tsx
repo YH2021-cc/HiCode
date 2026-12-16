@@ -11,7 +11,7 @@ export default function F4Clock(props:Props){
  const {clock:c,clockOverrides:o,project,rcc,pins,objectConfigs:cfg}=state;
  const active=(id:string)=>!!cfg[id]?.mode || state.peripherals.some(p=>p.instance===id && p.active);
  const hasPin=(sig:string)=>pins.some(p=>p.candidates.includes(sig));
- const f=f4Clocks(project.deviceName,o,rcc,c.inputHz/c.pllM,active);
+ const f=f4Clocks(project.deviceName,o,rcc,c.inputHz/c.pllM,active,cfg.SAI1?.params);
  const a=f.advanced, ext=c.hseHz??8e6, source=c.source==='HSI'?'HSI':'HSE', sys=o.sysSource??'PLL';
  const vco=c.inputHz*c.pllN/c.pllM, pll=vco/c.pllP, clk48=vco/c.pllQ;
  const rtc=active('RTC'),wd=active('IWDG'),eth=active('ETH'),uses48=f.usb||f.sdio||f.rng;

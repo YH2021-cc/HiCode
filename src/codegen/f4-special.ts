@@ -91,35 +91,6 @@ export function renderF4Sai(r: ResolvedProject): string {
     : String(p.protocol) === 'spdif'
       ? 'SAI_SPDIF_Protocol'
       : 'SAI_Free_Protocol';
-  const isL4 = /STM32F427|STM32F429|STM32F437|STM32F439/.test(r.device.id);
-  const autoPll = p.autoPll !== false;
-  const audioFreq = Number(p.audioFreq ?? 48000);
-  const saiDiv = Number(p.saiDiv ?? 1);
-  let autoN = Number(p.pllN ?? 192);
-  let autoQ = Number(p.pllQ ?? 4);
-  let autoR = Number(p.pllR ?? 2);
-  if (autoPll) {
-    const pllInputHz = r.clock.vcoInHz || 1_000_000;
-    const target = audioFreq * 512 * saiDiv;
-    let best = { n: autoN, q: autoQ, r: autoR, error: Number.POSITIVE_INFINITY };
-    for (let n = 50; n <= 432; n += 1) {
-      for (let q = 2; q <= 15; q += 1) {
-        for (let rr = 2; rr <= 7; rr += 1) {
-          const out = isL4 ? (n / q) * pllInputHz : (n / rr) * pllInputHz;
-          const error = Math.abs(out - target);
-          if (error < best.error) best = { n, q, r: rr, error };
-        }
-      }
-    }
-    autoN = best.n;
-    autoQ = best.q;
-    autoR = best.r;
-  }
-  const pllConfig = /STM32F427|STM32F429|STM32F437|STM32F439/.test(r.device.id)
-    ? `RCC_PLLI2SConfig(${autoN}U, ${autoQ}U, ${autoR}U);
-    RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_PLLI2S);`
-    : `RCC_PLLI2SConfig(${autoN}U, ${autoR}U);
-    RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_PLLI2S);`;
   return `/* HiCode generated STM32F4 SAI1 initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_sai.h"\n#include "stm32f4xx_dma.h"
@@ -155,11 +126,7 @@ ${gpio.setup}
     SAI_SlotInitStructure.SAI_SlotActive = SAI_SlotActive_0 | SAI_SlotActive_1;
     SAI_InitStructure.SAI_MasterDivider = ${Number(p.mclkDiv ?? 0)}U;
     SAI_InitStructure.SAI_NoDivider = SAI_MasterDivider_Enabled;
-    RCC_PLLI2SCmd(DISABLE);
-    ${pllConfig}
-    ${isL4 ? `RCC_SAIPLLI2SClkDivConfig(${Number(p.saiDiv ?? 1)}U);` : ''}
-    RCC_PLLI2SCmd(ENABLE);
-    while (RCC_GetFlagStatus(RCC_FLAG_PLLI2SRDY) == RESET) {}
+    /* PLLI2S and PLLSAI are shared and configured in STL_System_Init. */
     SAI_Init(SAI1_Block_A, &SAI_InitStructure);
     SAI_FrameInit(SAI1_Block_A, &SAI_FrameInitStructure);
     SAI_SlotInit(SAI1_Block_A, &SAI_SlotInitStructure);

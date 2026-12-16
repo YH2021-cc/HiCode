@@ -9,31 +9,29 @@
 void STL_System_Init(void)
 {
     RCC_DeInit();
+{% set f = clock.f4 %}
+{% if clock.sysclk > 168000000 %}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
+    PWR_MainRegulatorModeConfig(PWR_Regulator_Voltage_Scale1);
+{% endif %}
 {% if rcc.lsi %}
     RCC_LSICmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
     }
 {% endif %}
 
-{% if clock.source == 'HSI' %}
-    RCC_HSICmd(ENABLE);
-    while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {
-    }
-
-    RCC_PLLConfig(RCC_PLLSource_HSI,
-                  {{ clock.pllM }}U, {{ clock.pllN }}U, {{ clock.pllP }}U, {{ clock.pllQ }}U);
-{% else %}
+{% if clock.needsHse %}
     RCC_HSEConfig({{ rcc.hseMacro }});
     if (RCC_WaitForHSEStartUp() != SUCCESS) {
-        while (1) {
-        }
+        while (1) {}
     }
-
-    RCC_PLLConfig(RCC_PLLSource_HSE,
-                  {{ clock.pllM }}U, {{ clock.pllN }}U, {{ clock.pllP }}U, {{ clock.pllQ }}U);
 {% endif %}
+    RCC_PLLConfig(RCC_PLLSource_{{ clock.source }},
+                  {{ clock.pllM }}U, {{ clock.pllN }}U, {{ clock.pllP }}U, {{ clock.pllQ }}U);
 {% if rcc.lse %}
-    RCC_LSEConfig(RCC_LSE_ON);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
+    PWR_BackupAccessCmd(ENABLE);
+    RCC_LSEConfig({{ rcc.lseMacro }});
     while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
     }
 {% endif %}
@@ -41,6 +39,34 @@ void STL_System_Init(void)
     while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
     }
 
+{% if clock.sysclk > 168000000 %}
+    PWR_OverDriveCmd(ENABLE);
+    while (PWR_GetFlagStatus(PWR_FLAG_ODRDY) == RESET) {}
+    PWR_OverDriveSWCmd(ENABLE);
+    while (PWR_GetFlagStatus(PWR_FLAG_ODSWRDY) == RESET) {}
+{% endif %}
+{% if f.useI2s %}
+    RCC_PLLI2SConfig({{ f.i2sN }}U, {% if f.advanced %}{{ f.i2sQ }}U, {% endif %}{{ f.i2sR }}U);
+    RCC_PLLI2SCmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLLI2SRDY) == RESET) {}
+{% endif %}
+{% if f.i2s %}
+    RCC_I2SCLKConfig(RCC_I2S2CLKSource_{% if f.i2sSource == 'external' %}Ext{% else %}PLLI2S{% endif %});
+{% endif %}
+{% if f.useSai %}
+    RCC_PLLSAIConfig({{ f.saiN }}U, {{ f.saiQ }}U, {{ f.saiR }}U);
+    RCC_PLLSAICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLLSAIRDY) == RESET) {}
+{% endif %}
+{% if f.sai %}
+    RCC_SAIPLLI2SClkDivConfig({{ f.i2sDiv }}U);
+    RCC_SAIPLLSAIClkDivConfig({{ f.saiDiv }}U);
+    RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_{% if f.saiA == 'external' %}Ext{% else %}{{ f.saiA | upper }}{% endif %});
+    RCC_SAIBlockBCLKConfig(RCC_SAIBCLKSource_{% if f.saiB == 'external' %}Ext{% else %}{{ f.saiB | upper }}{% endif %});
+{% endif %}
+{% if f.lcd %}
+    RCC_LTDCCLKDivConfig(RCC_PLLSAIDivR_Div{{ f.lcdDiv }});
+{% endif %}
     RCC_HCLKConfig(RCC_SYSCLK_Div{{ clock.ahbDiv }});
     RCC_PCLK1Config(RCC_HCLK_Div{{ clock.apb1Div }});
     RCC_PCLK2Config(RCC_HCLK_Div{{ clock.apb2Div }});
@@ -48,8 +74,8 @@ void STL_System_Init(void)
     FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});
     FLASH_PrefetchBufferCmd(ENABLE);
 
-    RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
-    while (RCC_GetSYSCLKSource() != 0x08U) {
+    RCC_SYSCLKConfig(RCC_SYSCLKSource_{% if clock.sysSource == "PLL" %}PLLCLK{% else %}{{ clock.sysSource }}{% endif %});
+    while (RCC_GetSYSCLKSource() != {% if clock.sysSource == "HSI" %}0x00U{% elif clock.sysSource == "HSE" %}0x04U{% else %}0x08U{% endif %}) {
     }
 
     SystemCoreClockUpdate();
@@ -57,7 +83,32 @@ void STL_System_Init(void)
     RCC_ClockSecuritySystemCmd(ENABLE);
 {% endif %}
 {% if rcc.mcoMacro %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
+    GPIO_PinAFConfig(GPIOA, GPIO_PinSource8, GPIO_AF_MCO);
+    {
+        GPIO_InitTypeDef pin;
+        GPIO_StructInit(&pin);
+        pin.GPIO_Pin = GPIO_Pin_8;
+        pin.GPIO_Mode = GPIO_Mode_AF;
+        pin.GPIO_Speed = GPIO_Speed_100MHz;
+        GPIO_Init(GPIOA, &pin);
+    }
     RCC_MCO1Config({{ rcc.mcoMacro }}, {{ rcc.mcoDivMacro }});
+{% endif %}
+{% if f.mco2 != 'none' or f.external %}
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
+    GPIO_PinAFConfig(GPIOC, GPIO_PinSource9, {% if f.external %}GPIO_AF_SPI2{% else %}GPIO_AF_MCO{% endif %});
+    {
+        GPIO_InitTypeDef pin;
+        GPIO_StructInit(&pin);
+        pin.GPIO_Pin = GPIO_Pin_9;
+        pin.GPIO_Mode = GPIO_Mode_AF;
+        pin.GPIO_Speed = GPIO_Speed_100MHz;
+        GPIO_Init(GPIOC, &pin);
+    }
+{% if f.mco2 != 'none' %}
+    RCC_MCO2Config(RCC_MCO2Source_{{ f.mco2 | upper }}{% if f.mco2 == 'plli2s' or f.mco2 == 'pll' %}CLK{% endif %}, RCC_MCO2Div_{{ f.mco2Div }});
+{% endif %}
 {% endif %}
 
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_{{ nvic.group }});
@@ -68,7 +119,12 @@ void STL_System_Init(void)
 {%- endif %}
 {%- endfor %}
 {% if sys.systick.enabled %}
+{% if clock.tickDiv == 8 %}
+    SysTick_Config(SystemCoreClock / 8U / {{ sys.systick.freq }}U);
+    SysTick_CLKSourceConfig(SysTick_CLKSource_HCLK_Div8);
+{% else %}
     SysTick_Config(SystemCoreClock / {{ sys.systick.freq }}U);
+{% endif %}
 {% if not sys.systick.interrupt %}
     SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
 {% endif %}

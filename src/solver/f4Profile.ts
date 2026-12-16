@@ -40,7 +40,7 @@ export function f4Target(id:string, source:'HSI'|'HSE', hse:number, target:numbe
   return best;
 }
 
-export function f4Clocks(id:string,o:ClockOverrides,rcc:Partial<RccConfig>,vcoIn:number,active:(id:string)=>boolean){
+export function f4Clocks(id:string,o:ClockOverrides,rcc:Partial<RccConfig>,vcoIn:number,active:(id:string)=>boolean,params:Record<string,unknown>={}){
   const profile=f4Profile(id);
   const i2s=active('I2S2')||active('I2S3');
   const sai=profile.advanced && active('SAI1');
@@ -50,7 +50,17 @@ export function f4Clocks(id:string,o:ClockOverrides,rcc:Partial<RccConfig>,vcoIn
   const useI2s=(i2s && i2sSource==='plli2s') || rcc.mco2==='plli2s' || (sai && [saiA,saiB].includes('plli2s'));
   const useSai=lcd || (sai && [saiA,saiB].includes('pllsai'));
   const external=(i2s && i2sSource==='external') || (sai && [saiA,saiB].includes('external'));
-  const i2sN=o.i2sN??192, i2sR=o.i2sR??2, i2sQ=o.i2sQ??4, i2sDiv=o.i2sDiv??1;
+  const i2sDiv=o.i2sDiv??Number(params.saiDiv??1);
+  let i2sN=o.i2sN??Number(params.pllN??192), i2sR=o.i2sR??Number(params.pllR??2), i2sQ=o.i2sQ??Number(params.pllQ??4);
+  if(sai && params.autoPll!==false && o.i2sN===undefined && o.i2sQ===undefined){
+    const target=Number(params.audioFreq??48000)*512*i2sDiv;
+    let error=Infinity;
+    for(let q=2;q<=15;q++){
+      const n=Math.round(target*q/vcoIn), hz=n*vcoIn;
+      if(n<50 || n>432 || hz<100e6 || hz>432e6 || Math.abs(hz/q-target)>=error)continue;
+      error=Math.abs(hz/q-target);i2sN=n;i2sQ=q;
+    }
+  }
   const saiN=o.saiN??192, saiR=o.saiR??4, saiQ=o.saiQ??4, saiDiv=o.saiDiv??1;
   const lcdDiv=o.lcdDiv??8, externalHz=o.externalHz??12288000;
   const i2sVco=vcoIn*i2sN,saiVco=vcoIn*saiN;

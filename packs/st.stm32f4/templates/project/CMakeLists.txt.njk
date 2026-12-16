@@ -114,7 +114,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 {% endif %}
 )
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER {{ deviceDefine }} HSE_VALUE={{ clock.inputHz }}UL)
+target_compile_definitions(${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER {{ deviceDefine }} HSE_VALUE={{ clock.hseHz }}UL)
 
 set(CPU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 
