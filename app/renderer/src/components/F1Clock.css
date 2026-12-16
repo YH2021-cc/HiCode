@@ -146,20 +146,3 @@
   background: #fff1ee;
   border-color: #e85d46;
 }
-.f1-rcc label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px;
-  border-bottom: 1px solid #ccd9e540;
-}
-.f1-rcc input {
-  accent-color: #126edc;
-  width: 18px;
-  height: 18px;
-}
-.f1-rcc p {
-  padding: 12px;
-  font-size: 12px;
-  color: var(--muted);
-}

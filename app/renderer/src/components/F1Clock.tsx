@@ -37,42 +37,11 @@ function Frequency({ value, save, label }: { value: number; save: (n: number) =>
   );
 }
 
-export function F1Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) {
-  const r = state.rcc;
-  return (
-    <div className="f1-rcc">
-      <div className="cfg-head">
-        <strong>RCC</strong>
-        <span className="badge">System Core</span>
-      </div>
-      <label>
-        HSE 外部高速时钟
-        <select value={r.hse} onChange={(e) => void onRcc({ hse: e.target.value as RccConfig['hse'] })}>
-          <option value="on">外部晶振</option>
-          <option value="bypass">外部旁路</option>
-        </select>
-      </label>
-      {(['lse', 'lsi', 'css', 'mco'] as const).map((k, i) => (
-        <label key={k}>
-          {['LSE 外部低速晶振', 'LSI 内部低速时钟', 'CSS 时钟安全系统', 'MCO 时钟输出 · PA8'][i]}
-          <input
-            type="checkbox"
-            checked={k === 'mco' ? r.mco !== 'none' : !!r[k]}
-            onChange={(e) =>
-              void onRcc(k === 'mco' ? { mco: e.target.checked ? 'hsi' : 'none' } : { [k]: e.target.checked })
-            }
-          />
-        </label>
-      ))}
-      <p>启用 MCO 后，在时钟树选择输出源。RTC 与 IWDG 使用的低速时钟由外设初始化。</p>
-    </div>
-  );
-}
-
 export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: Props) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const profile = f1Profile(project.deviceName);
   const { cl, usb: hasUsb, pre, mul } = profile;
+  const hseOff = rcc.hse === 'off';
   const hseMin = rcc.hse === 'bypass' ? 1 : profile.hseMin;
   const hseMax = rcc.hse === 'bypass' ? profile.bypassMax : profile.hseMax;
   const view = useRef<HTMLDivElement>(null);
@@ -174,7 +143,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
         if (answer) break;
       }
     }
-    if (!answer && !usb && (hz === 8e6 || hz === ext)) {
+    if (!answer && !usb && (hz === 8e6 || (!hseOff && hz === ext))) {
       patch({ sysSource: hz === 8e6 ? 'HSI' : 'HSE', ahbDiv: 1, apb1Div: 1, apb2Div: 1 });
       return;
     }
@@ -284,7 +253,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
           className={main ? 'primary-dot' : ''}
           style={pos(x, y + i * step)}
           checked={on && current === v}
-          disabled={!on}
+          disabled={!on || (hseOff && ['hse','pll2','pll3','xt1'].includes(v.toLowerCase()))}
           onChange={() => change(v)}
         />,
       ),
@@ -383,7 +352,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const hy = cl ? 724 : 603;
   label(19, hy - 33, 'HSE (MHz)');
   controls.push(
-    <div key="hse" style={row(19, hy, 76)}>
+    hseOff ? <output key="hse" style={row(19, hy, 76)}>OFF</output> : <div key="hse" style={row(19, hy, 76)}>
       <Frequency
         label="HSE"
         value={mhz(ext)}
@@ -395,7 +364,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
       />
     </div>,
   );
-  run(95, hy, 231, src === 'HSE' || sys === 'HSE' ? 2 : 1);
+  run(95, hy, 231, hseOff ? 0 : src === 'HSE' || sys === 'HSE' ? 2 : 1);
   joint(231, hy);
   if (cl) {
     run(568, 389, 644, sy('HSE'));
