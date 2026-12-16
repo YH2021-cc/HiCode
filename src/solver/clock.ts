@@ -169,10 +169,6 @@ export function solveClock(
   return { solution, diagnostics };
 }
 
-/**
- * STM32F1 PLL：PLLCLK = HSE × PLLMUL（PLLMUL 2..16），SYSCLK 最大 72 MHz。
- * F1 没有 F4 的 M/P/Q，因此单独建模；USB 由 PLLCLK/1.5 得到 48 MHz。
- */
 function solveGenericClock(
   spec: ClockSpec,
   hse: number,
@@ -343,6 +339,8 @@ function solveF0Clock(
   };
 }
 
+// PLL output is independent of the system mux: USB can still use PLLCLK
+// while the CPU is running directly from HSI or HSE.
 function solveF1Clock(
   spec: ClockSpec,
   target: number,

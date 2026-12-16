@@ -1637,7 +1637,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     rcc: {
       hseMacro: rcc.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON',
       lse: rcc.lse,
-      lsi: r.file.rcc?.lsi,
+      lsi: isF1Device ? r.file.rcc?.lsi : undefined,
       css: rcc.css,
       mcoMacro:
         rcc.mco === 'none'

@@ -47,11 +47,11 @@ function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0
   const bus = busOf(name, isF1, isF0);
   if (bus === 'APB1') {
     const timer = isTimer(name);
-    return { source: timer && clock.apb1Div > 1 ? 'PCLK1 × 2' : 'PCLK1', divider: '/ 1', hz: timer && clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1 };
+    return { source: timer && (!isF1 || clock.apb1Div > 1) ? 'PCLK1 × 2' : 'PCLK1', divider: '/ 1', hz: timer && clock.apb1Div > 1 ? clock.pclk1 * 2 : clock.pclk1 };
   }
   if (bus === 'APB2') {
     const timer = isTimer(name);
-    return { source: timer && clock.apb2Div > 1 ? 'PCLK2 × 2' : 'PCLK2', divider: '/ 1', hz: timer && clock.apb2Div > 1 ? clock.pclk2 * 2 : clock.pclk2 };
+    return { source: timer && (!isF1 || clock.apb2Div > 1) ? 'PCLK2 × 2' : 'PCLK2', divider: '/ 1', hz: timer && clock.apb2Div > 1 ? clock.pclk2 * 2 : clock.pclk2 };
   }
   return { source: 'HCLK', divider: '/ 1', hz: clock.hclk };
 }
