@@ -1,15 +1,18 @@
 {
-  "version": "1.0.3",
-  "assetName": "HiCode-1.0.3-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.3/HiCode-1.0.3-win32-x64.zip",
-  "sha256": "1e38c212083ab4509113592f99691ceb89e7b9258ce39fe1c30b47f4a8445fff",
-  "publishedAt": "2026-12-09T15:07:52.797Z",
-  "notes": "﻿## HiCode v1.0.3\n\n- 修复旧安装的 `resources\\app\\packs` 模板未随更新替换的问题。\n- 增量包从本版开始强制包含全部 `packs` 模板，避免新工程仍使用旧 `main.c` 模板。\n- 新工程 `main.c` 正确生成 `freertos_app.h` / `FREERTOS_Init()`，不再出现 `stl_freertos.h` 和旧 `STL_FreeRTOS_Init`。\n- CMSIS 模式不再生成 `xPortSysTickHandler` 映射，修复与 `cmsis_os2.c` 的 `SysTick_Handler` 重复定义。\n- 启动界面使用应用图标。\r\n",
+  "version": "1.1.7",
+  "assetName": "HiCode-1.1.7-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.7/HiCode-1.1.7-win32-x64.zip",
+  "sha256": "1e4a55bb70226a061a132190665bb5cb941f0006444d5d92173445046b3f1b02",
+  "publishedAt": "2026-12-16T09:43:21.883Z",
+  "notes": "## HiCode v1.1.7\n\n本次更新覆盖 STM32F100、F101、F102、F103、F105 和 F107 共 125 个型号。\n\n- 在时钟树上直接切换时钟源、设置分频，按目标 HCLK 自动计算 PLL 参数。蓝色表示主时钟，青绿色表示已启用的外设分支。\n- 在「芯片配置」中启用外设后，对应时钟分支才可编辑。HSE、LSE、CSS 和 MCO 集中在「System Core → RCC」。\n- 支持 F105、F107 的 PLL2、PLL3、PREDIV 和 I²S 时钟选择。修正 HSI / 2、USB 分频和工程 HSE_VALUE 的生成逻辑。\n\n### 下载与升级\n\nWindows x64 用户可下载 Setup.exe 安装，或下载 win32-x64.zip 完整包。增量包仅供 v1.0.3 的内置更新器使用。\n\n### 验证与已知问题\n\n125 个型号的时钟初始化文件均通过 Arm GCC 编译，未逐型号上板验证。原版本已有的 3 项 FreeRTOS 回归测试仍未通过，涉及 F0 任务与时基生成、F1 SysTick 中断映射。\r\n",
   "delta": {
-    "fromVersion": "1.0.2",
-    "assetName": "HiCode-1.0.3-delta-from-1.0.2.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.3/HiCode-1.0.3-delta-from-1.0.2.zip",
-    "sha256": "a2bbce23f29cea11ab85593278f92d2827f58e9ed14a61cb6b1522593f40dccc",
-    "delete": []
+    "fromVersion": "1.0.3",
+    "assetName": "HiCode-1.1.7-delta-from-1.0.3.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.1.7/HiCode-1.1.7-delta-from-1.0.3.zip",
+    "sha256": "4b233f5c474a61f8983c50c7c134be7eeaa8d5dc6ac476f0bb7d9650376042a5",
+    "delete": [
+      "resources/app/app/dist/renderer/assets/index-D3WOt0dh.js",
+      "resources/app/app/dist/renderer/assets/index-DKlni48X.css"
+    ]
   }
 }
