@@ -40,7 +40,7 @@ export default function F4Clock(props:Props){
  });
  label(412,ry-50,'RTC Clock Mux',rtc);
  label(258,ry-23,'HSE',rtc);label(378,ry-23,'HSE_RTC',rtc);
- run(258,ry,298,rt('hse'));select(298,ry,'rtcDiv',range(2,31+1),f.rtcDiv,rtc&&rtcSrc==='hse');
+ run(258,ry,298,rt('hse'));select(298,ry,'rtcDiv',range(2,31),f.rtcDiv,rtc&&rtcSrc==='hse');
  run(362,ry,451,rt('hse'));
  const ly=ry+47,iy=ry+124;
  oscillator(ly);oscillator(hy);
@@ -131,7 +131,7 @@ export default function F4Clock(props:Props){
    select(555,985,'saiN',multipliers,f.saiN,f.useSai,'×',70);
    label(575,956,'× N',f.useSai);
    for(const top of [true,false]){
-     const y=top?700:985,x=top?635:639,k=top?ak:sk,on=!!k;
+     const y=top?700:985,k=top?ak:sk,on=!!k;
      if(top)line('M635 630V700H650',k);else run(625,985,650,k);
      select(650,y,top?'i2sQ':'saiQ',qDivs,top?f.i2sQ:f.saiQ,on);
      label(666,y-30,'/ Q',on);run(714,y,821,k);

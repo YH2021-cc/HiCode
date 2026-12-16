@@ -55,7 +55,7 @@ export function f4Clocks(id:string,o:ClockOverrides,rcc:Partial<RccConfig>,vcoIn
   const lcdDiv=o.lcdDiv??8, externalHz=o.externalHz??12288000;
   const i2sVco=vcoIn*i2sN,saiVco=vcoIn*saiN;
   return {...profile,i2s,sai,lcd,useI2s,useSai,external,i2sSource,saiA,saiB,i2sN,i2sQ,i2sR,i2sDiv,saiN,saiQ,saiR,saiDiv,lcdDiv,externalHz,i2sVco,saiVco,
-    rtcDiv:o.rtcDiv??32, i2sHz:i2sSource==='external'?externalHz:i2sVco/i2sR,
+    rtcDiv:o.rtcDiv??8, i2sHz:i2sSource==='external'?externalHz:i2sVco/i2sR,
     saiHz:{external:externalHz,plli2s:i2sVco/i2sQ/i2sDiv,pllsai:saiVco/saiQ/saiDiv},
     lcdHz:saiVco/saiR/lcdDiv, mco2:rcc.mco2??'none',mco2Div:rcc.mco2Div??1,
     usb:active('USB_OTG_FS')||active('USB_OTG_HS')||active('USB'),sdio:active('SDIO'),rng:active('RNG')};

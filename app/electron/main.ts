@@ -824,6 +824,17 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
 const DEFAULT_RCC: RccConfig = { hse: 'on', lse: false, lsi: false, css: false, mco: 'none', mcoDiv: 1 };
 // Pinout changes and the RCC panel must select the same physical output.
 function syncF1Mco(project: ProjectFile, pins: ProjectFile['pins']) {
+  if (project.device.id.startsWith('st.stm32f4/')) {
+    const rcc = { ...DEFAULT_RCC, ...project.rcc };
+    for (const [pin,signal] of [['PA8','RCC_MCO_1'],['PC9','RCC_MCO_2']] as const) {
+      const enabled = pins?.[pin]?.signal === signal;
+      if ((project.pins?.[pin]?.signal === signal) === enabled) continue;
+      if (pin === 'PA8') rcc.mco = enabled ? 'hsi' : 'none';
+      else rcc.mco2 = enabled ? 'sysclk' : 'none';
+      project.rcc = rcc;
+    }
+    return;
+  }
   if (!project.device.id.startsWith('st.stm32f1/')) return;
   const wasMco = project.pins?.PA8?.signal === 'RCC_MCO';
   const isMco = pins?.PA8?.signal === 'RCC_MCO';
@@ -3407,6 +3418,17 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('mg:set-rcc', async (_event, patch: Partial<RccConfig>) => {
     const { project } = requireContext();
+    if (project.device.id.startsWith('st.stm32f4/')) {
+      const pins = {...project.pins};
+      for (const [pin,signal,source] of [['PA8','RCC_MCO_1',patch.mco],['PC9','RCC_MCO_2',patch.mco2]] as const) {
+        if (source === undefined) continue;
+        if (source !== 'none') {
+          if (pins[pin] && pins[pin].signal !== signal) throw new Error(pin+' 已分配给 '+pins[pin].signal);
+          pins[pin] = {...pins[pin],signal};
+        } else if (pins[pin]?.signal === signal) delete pins[pin];
+      }
+      project.pins = pins;
+    }
     if (project.device.id.startsWith('st.stm32f1/') && patch.mco !== undefined) {
       const pins = project.pins ??= {};
       if (patch.mco !== 'none') {
@@ -3627,6 +3649,15 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('mg:set-clock', async (_event, overrides: ClockOverrides | null) => {
     const { project } = requireContext();
+    if (project.device.id.startsWith('st.stm32f4/')) {
+      const pins = project.pins ??= {};
+      const external = (project.peripherals?.I2S2?.mode || project.peripherals?.I2S3?.mode) && overrides?.i2sSource==='external' ||
+        project.peripherals?.SAI1?.mode && (overrides?.saiA==='external'||overrides?.saiB==='external');
+      if (external) {
+        if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
+        pins.PC9 = {...pins.PC9,signal:'I2S_CKIN'};
+      } else if (pins.PC9?.signal==='I2S_CKIN' && (project.clocks?.overrides?.i2sSource==='external'||project.clocks?.overrides?.saiA==='external'||project.clocks?.overrides?.saiB==='external')) delete pins.PC9;
+    }
     if (overrides === null) {
       if (project.clocks) delete project.clocks.overrides;
     } else {
