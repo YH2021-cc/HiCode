@@ -38,8 +38,8 @@ export default function F4ClockView({state,height,canvas,solve,target,setTarget,
  const [zoom,setZoom]=useState<Zoom>('width');
  const [size,setSize]=useState({w:width,h:height});
  const view=useRef<HTMLDivElement>(null);
- const drag=useRef<{x:number;y:number;id:number}>();
- const anchor=useRef<{x:number;y:number;left:number;top:number}>();
+ const drag=useRef<{x:number;y:number;id:number}|undefined>(undefined);
+ const anchor=useRef<{x:number;y:number;left:number;top:number}|undefined>(undefined);
  const scale=typeof zoom==='number'?zoom:Math.min(size.w/width,zoom==='fit'?size.h/height:Infinity);
  useLayoutEffect(()=>{
     const el=view.current;

@@ -12,7 +12,7 @@
 :is([data-theme='light'],[data-theme='b']) .f4-view{
  --wire-2:#176cdd;--wire-3:#008875;--field:#fff;
 }
-.f4-top,.f4-sub,.f4-group,.f4-lock,.f4-device,.f4-legend,.f4-legend span,.f4-view button,.f4-target,.f4-status strong,.f4-metrics {
+.f4-top,.f4-sub,.f4-group,.f4-lock,.f4-device,.f4-legend,.f4-legend span,.f4-view :is(.f4-tool,.f4-btn,.f4-percent),.f4-target,.f4-status strong,.f4-metrics {
  display:flex;align-items:center;gap:7px;white-space:nowrap;
 }
 .f4-top,.f4-sub,.f4-status {padding:10px 16px;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line)}
