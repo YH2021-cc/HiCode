@@ -53,6 +53,7 @@ export default function F4Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
             Master Clock Output 2 · {mco2.name}
             <input
               type="checkbox"
+              disabled={!!mco2.signal && mco2.signal !== 'RCC_MCO_2' && (!r.mco2 || r.mco2 === 'none')}
               checked={!!r.mco2 && r.mco2 !== 'none'}
               onChange={(e) => void onRcc({ mco2: e.target.checked ? 'sysclk' : 'none' })}
             />
@@ -63,7 +64,7 @@ export default function F4Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
           <input type="checkbox" checked={r.css} onChange={(e) => void onRcc({ css: e.target.checked })} />
         </label>
       </section>
-      <p>在时钟树中选择输出源和分频。MCO2 与 I2S_CKIN 共用 PC9。</p>
+      <p>在时钟树中选择输出源和分频。{mco2 && 'MCO2 与 I2S_CKIN 共用 PC9。'}</p>
     </div>
   );
 }

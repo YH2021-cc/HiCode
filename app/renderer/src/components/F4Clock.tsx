@@ -56,14 +56,18 @@ export default function F4Clock(props: Props) {
       ...p,
     });
   }
-  function solve(value: number) {
+  function solve(value: number, repair = false) {
     const hz = Math.round(value * 1e6);
     if (lock && hz !== lock) return setMsg('请先解除 HCLK 锁定');
     const next = f4Target(project.deviceName, source, ext, hz, f.usb, uses48);
     if (next) return commit({ ...o, ...next });
+    if (repair && !lock && f.usb && hz > 168e6) {
+      const usbPlan = f4Target(project.deviceName, source, ext, 168e6, true, true);
+      if (usbPlan) return commit({ ...o, ...usbPlan });
+    }
     if (!f.usb && (hz === 16e6 || hz === ext))
       return patch({ sysSource: hz === 16e6 ? 'HSI' : 'HSE', ahbDiv: 1, apb1Div: 1, apb2Div: 1 });
-    setMsg(f.usb ? '当前频率无法同时满足 USB 48 MHz，请调整 HCLK' : '当前输入源无法精确达到目标 HCLK');
+    setMsg(f.usb ? '当前频率无法满足 USB 48 MHz，请调整 HCLK 或使用解决时钟冲突' : '当前输入源无法精确达到目标 HCLK');
   }
   function input(x: number, y: number, key: string, hz: number, save: (v: number) => void, w = 76) {
     controls.push(
@@ -238,8 +242,9 @@ export default function F4Clock(props: Props) {
   select(ix, ay, 'i2sN', multipliers, f.i2sN, f.useI2s, '×', 72);
   label(ix + 14, ay - 31, '× N', f.useI2s);
   run(ix + 72, ay, rx, ak);
-  select(rx, ay, 'i2sR', rDivs, f.i2sR, f.useI2s);
-  label(rx + 14, ay - 31, '/ R', f.useI2s);
+  const useR = (f.i2s && f.i2sSource === 'plli2s') || f.mco2 === 'plli2s';
+  select(rx, ay, 'i2sR', rDivs, f.i2sR, useR);
+  label(rx + 14, ay - 31, '/ R', useR);
   if (ck) {
     const cy = a ? 580 : 680;
     const pick = mux(
@@ -272,15 +277,15 @@ export default function F4Clock(props: Props) {
   }
   if (a) {
     zone(546, 949, 184, 150, f.useSai);
-    joint(490, 630, sk);
+    joint(490, 630, ak || sk);
     line('M490 630V985H555', sk);
     label(556, 922, 'PLLSAI', f.useSai);
     select(555, 985, 'saiN', multipliers, f.saiN, f.useSai, '×', 70);
     label(575, 956, '× N', f.useSai);
     for (const top of [true, false]) {
       const y = top ? 700 : 985,
-        k = top ? ak : sk,
-        on = !!k;
+        on = f.sai && [f.saiA,f.saiB].includes(top ? 'plli2s' : 'pllsai'),
+        k = on ? 3 : 0;
       if (top) line('M635 630V700H650', k);
       else run(625, 985, 650, k);
       select(650, y, top ? 'i2sQ' : 'saiQ', qDivs, top ? f.i2sQ : f.saiQ, on);

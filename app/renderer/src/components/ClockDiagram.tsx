@@ -53,6 +53,8 @@ export function useClockDiagram(
 ) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
+  const pc9 = state.pins.find(pin => pin.name === 'PC9');
+  const pc9Busy = !!pc9?.signal && pc9.signal !== 'I2S_CKIN' || !!rcc.mco2 && rcc.mco2 !== 'none';
   const hseOff = rcc.hse === 'off';
   const view = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1),
@@ -184,6 +186,7 @@ export function useClockDiagram(
           disabled={
             !on ||
             (v === 'lse' && !hasLse) ||
+            (v === 'external' && pc9Busy) ||
             (hseOff && ['hse', 'pll2', 'pll3', 'xt1'].includes(v.toLowerCase()))
           }
           onChange={() => change(v)}
@@ -214,7 +217,7 @@ export function useClockDiagram(
       </g>,
     );
   };
-  const render = (solve: (value: number) => void) => (
+  const render = (solve: (value: number, repair?: boolean) => void) => (
     <div className="f1clock">
       <div className="f1bar">
         <button className="btn" onClick={() => setTable(!table)}>
@@ -329,7 +332,7 @@ export function useClockDiagram(
         <span>
           HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
         </span>
-        <button className="btn" disabled={!errors.length} onClick={() => solve(lock ? mhz(lock) : +target)}>
+        <button className="btn" disabled={!errors.length} onClick={() => solve(lock ? mhz(lock) : +target, true)}>
           解决时钟冲突
         </button>
       </div>
