@@ -111,7 +111,7 @@ export function useClockDiagram(
   }
   function label(x: number, y: number, t: ReactNode, on = true) {
     labels.push(
-      <span key={labels.length} className={on ? '' : 'off'} style={pos(x, y)}>
+      <span key={labels.length} className={!on ? 'off' : f4 && typeof t==='string' && /Mux$/.test(t) ? 'f4-mux-title' : ''} style={pos(x, y)}>
         {t}
       </span>,
     );
@@ -122,6 +122,15 @@ export function useClockDiagram(
         {on ? (typeof v === 'string' ? v : mhz(v)) : '—'}
       </output>,
     );
+  }
+  function disabledHint(id: string) {
+    if (/^mco/i.test(id)) return '请先在芯片配置的 RCC 中启用 '+(id.includes('2')?'MCO2':'MCO1');
+    if (id==='q') return '启用 USB、SDIO 或 RNG 后可配置 PLLQ';
+    if (id==='rtcDiv') return 'RTC 选择 HSE 后可配置分频';
+    if (id==='RTC') return '请先在芯片配置中启用 RTC';
+    if (id==='lcdDiv'||id==='saiR') return 'LCD-TFT 时钟未启用';
+    if (/^sai|^i2s(Q|Div)/i.test(id)) return '对应的 SAI 时钟路径未启用';
+    return '请在芯片配置中启用对应外设，并选择此时钟源';
   }
   function select(
     x: number,
@@ -138,7 +147,7 @@ export function useClockDiagram(
       <select
         key={id}
         aria-label={id}
-        title={id}
+        title={f4 ? (!on ? disabledHint(id) : id+' · '+prefix+current) : id}
         style={row(x, y, w)}
         value={current}
         disabled={!on}
@@ -184,7 +193,7 @@ export function useClockDiagram(
           type="radio"
           name={key}
           aria-label={key + ' ' + v}
-          title={v}
+          title={!f4 ? v : v==='external' && pc9Busy ? 'PC9 已占用，不能使用 I2S_CKIN' : !on ? disabledHint(key) : key+' ← '+v.toUpperCase()}
           className={main ? 'primary-dot' : ''}
           style={pos(x, y + i * step)}
           checked={on && current === v}

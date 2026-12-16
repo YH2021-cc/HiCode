@@ -50,6 +50,7 @@
 .f4-port:active {cursor:grabbing}
 .f4-port .f1diagram {background:transparent;color:var(--text)}
 .f4-port .f1diagram>span {font-size:13px;font-weight:500}
+.f4-port .f1diagram>span.f4-mux-title {font-weight:650;color:var(--text)}
 .f4-port .f1diagram>span.off {color:var(--f4-disabled);opacity:1}
 .f4-port .f1diagram>svg {pointer-events:none}
 .f4-port .f1diagram svg circle {stroke:var(--panel)}
@@ -61,18 +62,18 @@
 .f4-port .pll-active {fill:color-mix(in srgb,var(--wire-2) 5%,var(--panel));stroke:color-mix(in srgb,var(--wire-2) 21%,var(--panel))}
 .f4-port .osc-glyph path {stroke:var(--wire-2)}
 .f4-port :is(.mux-off,.pll-off) {fill:var(--panel-2);stroke:var(--line)}
-.f4-port .f1diagram :is(select,div>input,output) {
+.f4-port .f1diagram>select,.f4-port .f1diagram>div>input {
  background-color:var(--field);border:1px solid color-mix(in srgb,var(--wire-2) 52%,var(--panel));color:var(--wire-2);
  border-radius:7px;box-shadow:0 2px 4px #10264a0a;font-size:13px;
 }
 .f4-port .f1diagram>div>input {cursor:text;user-select:text;font-weight:700}
-.f4-port .f1diagram>output {background:color-mix(in srgb,var(--wire-2) 8%,var(--panel));border-color:color-mix(in srgb,var(--wire-2) 16%,var(--panel));color:color-mix(in srgb,var(--wire-2) 70%,var(--text));box-shadow:none}
+.f4-port .f1diagram>output {font-size:13px;border-radius:7px;background:color-mix(in srgb,var(--wire-2) 8%,var(--panel));border-color:color-mix(in srgb,var(--wire-2) 16%,var(--panel));color:color-mix(in srgb,var(--wire-2) 70%,var(--text));box-shadow:none}
 .f4-port .f1diagram>output.conflict {background:color-mix(in srgb,var(--red) 10%,var(--panel));color:var(--red);border-color:var(--red)}
-.f4-port .f1diagram>select {background-image:linear-gradient(45deg,transparent 50%,currentColor 51%),linear-gradient(135deg,currentColor 50%,transparent 51%);background-position:right 10px center,right 6px center;background-size:4px 4px}
-.f4-port .f1diagram>input[type=radio] {--dot:var(--wire-3);border-color:color-mix(in srgb,var(--dot) 55%,var(--panel));background:var(--panel);box-shadow:none}
+.f4-port .f1diagram>select:enabled {background-repeat:no-repeat;background-image:linear-gradient(45deg,transparent 50%,currentColor 51%),linear-gradient(135deg,currentColor 50%,transparent 51%);background-position:right 10px center,right 6px center;background-size:4px 4px}
+.f4-port .f1diagram>input[type=radio] {border-radius:50%;--dot:var(--wire-3);border-color:color-mix(in srgb,var(--dot) 55%,var(--panel));background:var(--panel);box-shadow:none}
 .f4-port .f1diagram>input.primary-dot[type=radio] {--dot:var(--wire-2)}
 .f4-port .f1diagram>input[type=radio]:checked {background:radial-gradient(circle,var(--panel) 3px,var(--dot) 3.6px);border-color:var(--dot);box-shadow:0 0 0 3px color-mix(in srgb,var(--dot) 18%,transparent)}
-.f4-port .f1diagram :is(select:disabled,output.off,input[type=radio]:disabled) {color:var(--f4-disabled);border-color:var(--line);background-color:var(--panel-2);box-shadow:none;opacity:1}
+.f4-port .f1diagram :is(select:disabled,output.off,input[type=radio]:disabled) {color:var(--f4-disabled);border-color:var(--line);background:var(--panel-2);box-shadow:none;opacity:1}
 .f4-port .f1diagram :is(select,input):enabled:is(:hover,:focus-visible){outline:2px solid var(--dot,var(--wire-2));outline-offset:2px}
 .f4-view .f4-status {border-top:1px solid var(--line);border-bottom:0;padding:9px 16px;gap:14px}
 .f4-status strong {color:var(--wire-3);min-width:0;flex:1;font-weight:600;line-height:18px}

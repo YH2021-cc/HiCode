@@ -100,7 +100,8 @@ export default function F4Clock(props: Props) {
   oscillator(hy);
   label(19, ly - 33, 'LSE (kHz)');
   out(19, ly, '32.768', rcc.lse || rcc.mco === 'lse' || (rtc && rtcSrc === 'lse'));
-  run(148, ly, 451, rt('lse'));
+  line('M93 '+ly+'H123',rt('lse'),false);
+  run(147, ly, 451, rt('lse'));
   label(409, ly - 22, 'LSE', rtc);
   label(147, iy - 33, 'LSI RC (kHz)');
   out(148, iy, '32', wd || (rtc && rtcSrc === 'lsi') || !!rcc.lsi, 64);
@@ -139,8 +140,10 @@ export default function F4Clock(props: Props) {
   label(251, hy - 103, 'PLL Source Mux');
   label(147, sy - 83, 'HSI RC (MHz)');
   out(148, sy - 50, 16e6, true, 60);
-  run(208, sy - 50, 637, sm('HSI'));
-  joint(234, sy - 50, pm('HSI'));
+  const hsiPath = Math.max(sm('HSI'),pm('HSI'));
+  line('M208 '+(sy-50)+'H234',hsiPath,false);
+  run(234, sy - 50, 637, sm('HSI'));
+  joint(234, sy - 50, hsiPath);
   line('M234 ' + (sy - 50) + 'V' + (hy - 51) + 'H267', pm('HSI'));
   label(19, hy - 33, 'HSE (MHz)');
   input(19, hy, 'HSE', ext, (v) => {
@@ -149,8 +152,11 @@ export default function F4Clock(props: Props) {
     setMsg('');
     void onHse(Math.round(v * 1e6));
   });
-  run(148, hy, 267, pm('HSE'));
-  joint(220, hy, pm('HSE'));
+  const hsePath = Math.max(sm('HSE'),pm('HSE'));
+  line('M95 '+hy+'H123',hsePath,false);
+  line('M147 '+hy+'H220',hsePath,false);
+  run(220, hy, 267, pm('HSE'));
+  joint(220, hy, hsePath);
   line('M220 ' + hy + 'V' + sy + 'H637', sm('HSE'));
   ['HSI', 'HSE', 'PLLCLK'].forEach((t, i) => label(584, sy - 72 + i * 50, t));
   label(243, hy - 73, 'HSI');
@@ -310,7 +316,7 @@ export default function F4Clock(props: Props) {
       run(1050, y, 1217, f.sai ? 3 : 0);
       sink(y, 'SAI-' + (first ? 'A' : 'B') + ' clocks (MHz)', f.saiHz[s], f.sai);
     }
-    if (f.lcd || /F4[23]9/.test(project.deviceName)) {
+    if (/F4[23]9/.test(project.deviceName)) {
       line('M639 985V1062H650', f.lcd ? 3 : 0);
       select(650, 1062, 'saiR', rDivs, f.saiR, f.lcd);
       label(661, 1030, '/ R', f.lcd);
