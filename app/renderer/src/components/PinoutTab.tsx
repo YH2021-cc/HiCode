@@ -1,3 +1,4 @@
+import {Icon} from './PackageDrawing';
 import { f0Branches } from '../../../../src/solver/f0Profile';
 import F0Rcc from './F0Rcc';
 import F4Rcc from './F4Rcc';
@@ -42,6 +43,7 @@ import LvglPanel from './LvglPanel';
 import { propertyTip as explainProperty } from '../propertyTips';
 
 interface Props {
+  undo?:()=>void;
   state: GuiState;
   busy: boolean;
   onAssign: (pin: string, signal: string | null) => void | Promise<void>;
@@ -295,6 +297,7 @@ const CATALOG: Record<string, string[]> = {
 };
 
 export default function PinoutTab({
+  undo,
   state,
   busy,
   onAssign,
@@ -312,7 +315,7 @@ export default function PinoutTab({
   const family = state.project.pack.startsWith('st.stm32f1')
     ? 'STM32F1'
     : state.project.family;
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core','Connectivity']));
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -352,7 +355,7 @@ export default function PinoutTab({
     if (pinConflictCount > 0) setPinConflictOpen(true);
   }, [pinConflictCount]);
 
-  const [leftWidth, setLeftWidth] = useState(330);
+  const [leftWidth, setLeftWidth] = useState(Math.max(212,Math.min(288,Math.round(window.innerWidth*.172))));
   const [treeFilter, setTreeFilter] = useState('');
   const layout = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
@@ -500,8 +503,9 @@ export default function PinoutTab({
       },
       { name: 'Display', items: display },
     ];
-  }, [state.peripherals, state.pins, state.objectConfigs]);
+  }, [state]);
 
+  const names:Record<string,string>={'System Core':'内核与系统',Connectivity:'通信接口',Analog:'模拟外设',Timers:'定时器',Middleware:'中间件',Display:'显示',Computing:'计算',Multimedia:'多媒体'};
   const visibleGroups = treeFilter.trim()
     ? groups
         .map((group) => ({ ...group, items: group.items.filter((item) => item.label.toLowerCase().includes(treeFilter.trim().toLowerCase())) }))
@@ -512,7 +516,7 @@ export default function PinoutTab({
     const move = (event: MouseEvent) => {
       if (!dragging.current || !layout.current) return;
       const left = layout.current.getBoundingClientRect().left;
-      setLeftWidth(Math.min(640, Math.max(300, event.clientX - left)));
+      setLeftWidth(Math.min(window.innerWidth*.34, Math.max(196, event.clientX - left)));
     };
     const up = () => {
       dragging.current = false;
@@ -597,11 +601,18 @@ export default function PinoutTab({
     });
   };
 
+  const allItems=groups.flatMap(g=>g.items);
+  const open=(id:string)=>{
+    const item=allItems.find(t=>t.key===id)??allItems.find(t=>id.startsWith(t.key+'_'))??allItems.find(t=>t.key==='GPIO')
+    if(!item)return
+    if(item.unsupported){setUnavailable(item.key);return}
+    setSelection({kind:item.kind,id:item.key});setModalOpen(true)
+  }
   return (
-    <div className="pinout-layout" ref={layout}>
+    <div className="pinout-layout"  ref={layout}>
       <aside className="pinout-left" style={{ width: leftWidth }}>
-        <div className="pinout-pane-head"><strong>芯片配置</strong><span>{state.project.deviceName}</span></div>
-        <div className="pinout-pane-search"><svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="m12.7 12.7 4 4" stroke="currentColor" strokeWidth="1.6"/></svg><input value={treeFilter} onChange={(event) => setTreeFilter(event.target.value)} placeholder="筛选外设…" /></div>
+        <div className="pinout-pane-head"><strong>外设配置</strong><span>{allItems.filter(t=>t.active||t.peripheral?.active).length} 项已启用</span></div>
+        <div className="pinout-pane-search"><svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="m12.7 12.7 4 4" stroke="currentColor" strokeWidth="1.6"/></svg><input value={treeFilter} onChange={(event) => setTreeFilter(event.target.value)} placeholder="搜索外设" /></div>
         <div
           className="pinout-tree"
           onMouseOver={(event) => {
@@ -624,13 +635,15 @@ export default function PinoutTab({
                 onClick={() => toggle(group.name)}
               >
                 <span className={`caret ${expanded.has(group.name) ? 'open' : ''}`}>›</span>
-                {group.name}
+                <Icon n={group.name==='Connectivity'?'link':group.name==='Timers'?'clock':group.name==='Analog'?'wave':group.name==='System Core'?'cpu':'layers'}/>{names[group.name]??group.name}
                 <span className="tree-count">{group.items.length}</span>
               </button>
-              {expanded.has(group.name) && (
+              {(treeFilter.trim()||expanded.has(group.name)) && (
                 <div className="tree-items">
-                  {group.items.map((item) => (
-                    <button
+                   {group.items.map((item) => {
+                    const dev=item.peripheral
+                    const quick=dev?.configurable&&!item.unsupported&&(dev.kind==='serial'||dev.modes.length===1)
+                    return <div className="device-row" key={item.key}><button
                       key={`${group.name}-${item.key}`}
                       data-tip={treeTip(item.key)}
                       aria-label={`${item.label}：${treeTip(item.key)}`}
@@ -672,7 +685,8 @@ export default function PinoutTab({
                         <span className={`tree-item-tag ${item.tagClass ?? ''}`}>{item.tag}</span>
                       )}
                     </button>
-                  ))}
+                    {quick&&dev&&<button className="device-switch" role="switch" aria-checked={dev.active} aria-label={item.label+' 启用'} disabled={busy} onClick={()=>void onPeripheral(item.key,dev.active?null:dev.modes.find(m=>m==='Asynchronous')??dev.modes[0]??'Enabled')}/>}
+                    </div>})}
                   {group.items.length === 0 && <p className="tree-empty">无</p>}
                 </div>
               )}
@@ -696,13 +710,7 @@ export default function PinoutTab({
             <span>查看详情与解决方法</span>
           </button>
         )}
-        <ChipView
-          pins={state.pins}
-          deviceName={state.project.deviceName}
-          packageName={state.project.packageName}
-          coreLabel={state.project.family.startsWith('STM32F4') ? 'CORTEX-M4' : state.project.family.startsWith('STM32F1') ? 'CORTEX-M3' : state.project.family.startsWith('STM32F0') ? 'CORTEX-M0' : 'CORTEX-M'}
-          clockHz={state.clock.sysclk}
-          selected={pinName}
+        <ChipView state={state} selected={pinName} open={open} undo={undo}
           related={selectedPeripheral?.pins ?? (selection?.id === 'Debug' ? state.pins.filter((p) => /^SYS_(JT|NJTRST)/.test(p.signal ?? '')).map((p) => p.name) : [])}
           onSelect={setPinName}
           onPinConfig={onPinConfig}

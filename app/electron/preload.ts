@@ -12,6 +12,7 @@ const api: MgApi = {
     ipcRenderer.on('mg:open-project', handler);
     return () => ipcRenderer.removeListener('mg:open-project', handler);
   },
+  undoPin: () => ipcRenderer.invoke('mg:undo-pin'),
   assign: (pin, signal) => ipcRenderer.invoke('mg:assign', { pin, signal }),
   assignMany: (entries) => ipcRenderer.invoke('mg:assign-many', { entries }),
   setLabel: (pin, label) => ipcRenderer.invoke('mg:set-label', { pin, label }),

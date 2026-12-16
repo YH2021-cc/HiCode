@@ -131,6 +131,11 @@ interface ProjectContext {
 let ctx: ProjectContext | null = null;
 let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
+const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
+function lastPinEdit(project:ProjectFile){
+ const last=pinHistory.at(-1);
+ return last?.project===project && last.after===JSON.stringify(project.pins)?last:undefined;
+}
 let mainWindow: BrowserWindow | null = null;
 let startupProjectPath: string | null = (() => {
   const arg = process.argv.slice(1).find((item) => item.toLowerCase().endsWith('.mgproj'));
@@ -1581,6 +1586,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       apb1: apb1Node?.div ?? [1],
       apb2: apb2Node?.div ?? [1],
     },
+    canUndoPin:!!lastPinEdit(project),
     packagePins:resolved.pkg.pins.map(p=>({name:p.name,number:p.number,io:p.type==='io'})),
     pins,
     uarts: resolved.uarts.map((u) => ({
@@ -3329,6 +3335,18 @@ app.whenReady().then(async () => {
     },
   );
 
+  ipcMain.handle('mg:undo-pin', async () => {
+    const {project}=requireContext();
+    const last=lastPinEdit(project);
+    if(!last)throw new Error('引脚已更改，无法撤销');
+    await resolveProject({...project,pins:last.before},{packsRoot});
+    syncF1Mco(project,last.before);
+    project.pins=last.before;
+    pinHistory.pop();
+    await saveProject();
+    return getState();
+  });
+
   ipcMain.handle('mg:assign', async (_event, payload: { pin: string; signal: string | null }) => {
     const { project } = requireContext();
     const candidate = structuredClone(project);
@@ -3337,7 +3355,13 @@ app.whenReady().then(async () => {
       for (const [name, cfg] of Object.entries(candidate.pins)) {
         if (name !== payload.pin && cfg.signal === payload.signal && !payload.signal.startsWith('GPIO_')) delete candidate.pins[name];
       }
-      candidate.pins[payload.pin] = { ...candidate.pins[payload.pin], signal: payload.signal };
+      const next = { ...candidate.pins[payload.pin], signal: payload.signal };
+      if (next.signal !== project.pins?.[payload.pin]?.signal) {
+        delete next.extiLine;
+        delete next.extiMode;
+        delete next.extiEdge;
+      }
+      candidate.pins[payload.pin] = next;
     } else {
       delete candidate.pins[payload.pin];
     }
@@ -3346,6 +3370,9 @@ app.whenReady().then(async () => {
     } catch (error) {
       throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
     }
+    if(!lastPinEdit(project))pinHistory.length=0;
+    pinHistory.push({project,before:structuredClone(project.pins),after:JSON.stringify(candidate.pins)});
+    if(pinHistory.length>20)pinHistory.shift();
     syncF1Mco(project, candidate.pins);
     project.pins = candidate.pins;
     await saveProject();

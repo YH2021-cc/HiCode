@@ -288,6 +288,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
           <PinoutTab
             state={state}
             busy={busy}
+            undo={state.canUndoPin ? ()=>void window.mgcode.undoPin().then(onState).catch(reportError) : undefined}
             onAssign={assign}
             onAssignMany={assignMany}
             onLabel={setLabel}

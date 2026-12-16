@@ -251,6 +251,7 @@ export interface GuiState {
     apb1: number[];
     apb2: number[];
   };
+  canUndoPin?: boolean;
   packagePins?: {name:string; number?:number; io:boolean}[];
   pins: GuiPin[];
   uarts: GuiUart[];
@@ -526,6 +527,7 @@ export interface MgApi {
   openRecent(path: string): Promise<GuiState>;
   takeStartupProject(): Promise<string | null>;
   onOpenProject(callback: (path: string) => void): () => void;
+  undoPin(): Promise<GuiState>;
   assign(pin: string, signal: string | null): Promise<GuiState>;
   assignMany(entries: { pin: string; signal: string | null }[]): Promise<GuiState>;
   setLabel(pin: string, label: string): Promise<GuiState>;
