@@ -148,10 +148,11 @@
         "lse": { "type": "boolean" },
         "lsi": { "type": "boolean" },
         "css": { "type": "boolean" },
-        "mco": { "enum": ["none", "lse", "hsi", "hse", "pll", "sysclk", "pll2", "pll3", "pll3div2", "xt1"] },
+        "mcoPllDiv": { "enum": [1, 2] },
+        "mco": { "enum": ["none", "lsi", "hsi14", "hsi48", "lse", "hsi", "hse", "pll", "sysclk", "pll2", "pll3", "pll3div2", "xt1"] },
         "mco2": { "enum": ["none", "sysclk", "hse", "pll", "plli2s"] },
         "mco2Div": { "type": "integer", "minimum": 1, "maximum": 5 },
-        "mcoDiv": { "type": "integer", "minimum": 1, "maximum": 5 }
+        "mcoDiv": { "enum": [1, 2, 3, 4, 5, 8, 16, 32, 64, 128] }
       }
     },
     "sys": {

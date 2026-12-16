@@ -1,10 +1,10 @@
-/* HiCode 3-theme workspace: Aurora / Porcelain / Graphite */
+/* HiCode Porcelain */
 [data-theme='b'] {
   --accent:#1867ff; --accent-2:#3c8cff; --accent-soft:rgba(24,103,255,.09); --logo-ink:#06111f;
 }
 [data-theme='b'] .config-body { background:#eef3fa; }
 
-/* app logo + theme switcher */
+/* app logo */
 .app-logo { flex:0 0 auto; filter:drop-shadow(0 7px 16px var(--accent-soft)); }
 
 /* ================= HOME ================= */

@@ -225,7 +225,13 @@ export interface ClockOverrides {
   saiA?: 'plli2s' | 'external' | 'pllsai';
   saiB?: 'plli2s' | 'external' | 'pllsai';
   lcdDiv?: number;
-  sysSource?: 'PLL' | 'HSI' | 'HSE';
+  sysSource?: 'PLL' | 'HSI' | 'HSE' | 'HSI48';
+  adcSource?: 'hsi14' | 'pclk';
+  i2c1Source?: 'hsi' | 'sysclk';
+  cecSource?: 'hsi' | 'lse';
+  usart1Source?: 'pclk' | 'hsi' | 'lse' | 'sysclk';
+  usart2Source?: 'pclk' | 'hsi' | 'lse' | 'sysclk';
+  usart3Source?: 'pclk' | 'hsi' | 'lse' | 'sysclk';
   prediv1Source?: 'HSE' | 'PLL2';
   pll2Mul?: number;
   tickDiv?: 1 | 8;
@@ -265,7 +271,8 @@ export interface RccConfig {
   hse: 'on' | 'bypass' | 'off';
   lse: boolean;
   css: boolean;
-  mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll' | 'sysclk' | 'pll2' | 'pll3' | 'pll3div2' | 'xt1';
+  mcoPllDiv?: 1 | 2;
+  mco: 'none' | 'lsi' | 'hsi14' | 'hsi48' | 'lse' | 'hsi' | 'hse' | 'pll' | 'sysclk' | 'pll2' | 'pll3' | 'pll3div2' | 'xt1';
   mcoDiv: number;
 }
 
