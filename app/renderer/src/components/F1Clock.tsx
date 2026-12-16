@@ -1,42 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ClockOverrides, GuiState, RccConfig } from '../../../shared/types';
+import type { ClockOverrides, RccConfig } from '../../../shared/types';
 import { f1Ahb, f1Apb, f1Aux, f1Pre, f1Profile, f1Target } from '../../../../src/solver/f1Profile';
-import PeripheralClocks from './PeripheralClocks';
-import './F1Clock.css';
-
-type Props = {
-  state: GuiState;
-  onClock: (o: ClockOverrides) => Promise<void>;
-  onHse: (hz: number) => Promise<void>;
-  onRcc: (r: Partial<RccConfig>) => Promise<void>;
-  onPeripheral: (id: string, mode: string, params: Record<string, unknown>) => Promise<void>;
-};
-const mhz = (hz: number) => +(hz / 1e6).toFixed(6);
-const colors = ['#cfdae6', '#90a8c4', '#1976d8', '#099989'];
-const pos = (left: number, top: number, width?: number) => ({ left, top, width });
-const row = (x: number, y: number, width: number) => pos(x, y - 12.5, width);
-function Frequency({ value, save, label }: { value: number; save: (n: number) => void; label: string }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  return (
-    <input
-      type="number"
-      step="any"
-      aria-label={label}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') setDraft(String(value));
-      }}
-      onBlur={() => {
-        if (+draft !== value) save(+draft);
-        setDraft(String(value));
-      }}
-    />
-  );
-}
-
+import { useClockDiagram, Frequency, mhz, row, type Props } from './ClockDiagram';
 export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: Props) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const profile = f1Profile(project.deviceName);
@@ -45,23 +9,6 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const hseOff = rcc.hse === 'off';
   const hseMin = rcc.hse === 'bypass' ? 1 : profile.hseMin;
   const hseMax = rcc.hse === 'bypass' ? profile.bypassMax : profile.hseMax;
-  const view = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1),
-    [zoom, setZoom] = useState(0),
-    [table, setTable] = useState(false);
-  const [target, setTarget] = useState(String(mhz(c.hclk))),
-    [lock, setLock] = useState(0),
-    [msg, setMsg] = useState('');
-  const [history, setHistory] = useState<ClockOverrides[]>([]);
-  useEffect(() => {
-    const el = view.current;
-    if (!el) return;
-    const resize = new ResizeObserver(() => setFit(Math.max(0.72, (el.clientWidth - 2) / 1514)));
-    resize.observe(el);
-    return () => resize.disconnect();
-  }, [table]);
-  useEffect(() => setTarget(String(mhz(c.hclk))), [c.hclk]);
-  const scale = zoom || fit;
   const active = (id: string) =>
     (id === 'FSMC' &&
       Object.entries(state.objectConfigs).some(
@@ -95,15 +42,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
       [2, 3].some((i) => active('I2S' + i) && (i === 2 ? o.i2s2Source : o.i2s3Source) === 'pll3'));
   const adcDiv = o.adcDiv ?? c.adcDiv ?? 6,
     tick = o.tickDiv ?? 1;
-  const errors = state.diagnostics
-    .filter((d) => d.severity === 'error' && d.code.startsWith('CLOCK'))
-    .map((d) => d.message);
-  if (lock && lock !== c.hclk) errors.push('HCLK 已锁定为 ' + mhz(lock) + ' MHz');
-  const commit = (next: ClockOverrides) => {
-    setHistory((h) => [...h.slice(-19), o]);
-    setMsg('');
-    void onClock(next);
-  };
+  const {commit,setMsg,setTarget,lock,render,line,run,joint,label,out,select,mux,zone,oscillator,controls} = useClockDiagram({state,onClock,onHse,onRcc,onPeripheral},p=>patch(p),cl);
   const patch = (p: ClockOverrides) =>
     commit({
       ...o,
@@ -611,125 +550,5 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
       label(1296, y - 7, 'To ' + id + ' (MHz)', enabled);
     });
   }
-  return (
-    <div className="f1clock">
-      <div className="f1bar">
-        <button className="btn" onClick={() => setTable(!table)}>
-          {table ? '返回时钟树' : '外设时钟'}
-        </button>
-        <b>HCLK</b>
-        <input
-          type="number"
-          step="any"
-          aria-label="目标 HCLK"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') solve(+target);
-          }}
-        />{' '}
-        MHz
-        <button className="btn primary" onClick={() => solve(+target)}>
-          自动配置
-        </button>
-        <label>
-          <input type="checkbox" checked={!!lock} onChange={() => setLock(lock ? 0 : c.hclk)} /> 锁定 HCLK
-        </label>
-        <button
-          className="btn"
-          disabled={!history.length}
-          onClick={() => {
-            void onClock(history.at(-1)!);
-            setHistory(history.slice(0, -1));
-            setMsg('');
-          }}
-        >
-          撤销参数
-        </button>
-        <button
-          className="btn"
-          onClick={() => {
-            setLock(0);
-            setTarget(String(mhz(lim.deviceMax)));
-            commit({});
-          }}
-        >
-          恢复默认
-        </button>
-      </div>
-      {table ? (
-        <PeripheralClocks state={state} />
-      ) : (
-        <>
-          <div className="f1bar">
-            <b>{project.deviceName}</b>　MHz
-            {['主时钟', '外设分支', '备用', '未启用'].map((t, j) => (
-              <span key={t}>
-                <i style={{ color: colors[[2, 3, 1, 0][j]!] }}>━▶</i> {t}
-              </span>
-            ))}
-            <button
-              className="btn"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => setZoom(Math.max(0.55, scale - 0.1))}
-            >
-              −
-            </button>
-            {Math.round(scale * 100)}%
-            <button className="btn" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
-              ＋
-            </button>
-            <button className="btn" onClick={() => setZoom(0)}>
-              适应宽度
-            </button>
-          </div>
-          <div ref={view} className="f1scroll">
-            <div style={{ width: 1514 * scale, height: 1086 * scale, overflow: 'hidden' }}>
-              <div className="f1diagram" style={{ transform: 'scale(' + scale + ')' }}>
-                <svg width="1514" height="1086" fill="none" strokeLinejoin="round" strokeLinecap="round">
-                  <defs>
-                    {colors.map((color, j) => (
-                      <marker
-                        key={j}
-                        id={'f1arr' + j}
-                        markerWidth="10"
-                        markerHeight="10"
-                        refX="9"
-                        refY="5"
-                        orient="auto"
-                        markerUnits="userSpaceOnUse"
-                      >
-                        <path
-                          d="M1 1.5 Q0 0 2 0.9 L9 4.4 Q10 5 9 5.6 L2 9.1 Q0 10 1 8.5 L2.6 5Z"
-                          fill={color}
-                        />
-                      </marker>
-                    ))}
-                  </defs>
-                  {blocks}
-                  {lines.map((group, j) => (
-                    <g key={j}>{group}</g>
-                  ))}
-                  {dots}
-                </svg>
-                {labels}
-                {controls}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-      <div className="f1bar" role="status">
-        <b style={{ color: errors.length || msg ? '#bf4829' : '#087c69' }}>
-          {msg || errors.join(' · ') || '✓ 时钟配置有效'}
-        </b>
-        <span>
-          HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
-        </span>
-        <button className="btn" disabled={!errors.length} onClick={() => solve(lock ? mhz(lock) : +target)}>
-          解决时钟冲突
-        </button>
-      </div>
-    </div>
-  );
+  return render(solve);
 }
