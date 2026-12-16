@@ -121,6 +121,7 @@ export default function F4ClockView({
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   }, [scale, zoom, table]);
+  const sysSource=state.clockOverrides.sysSource??(c.source==='HSI48'?'HSI48':'PLL');
   const issue = message || errors.join(' · ');
   const tool = (name: keyof typeof icons, title: string, action?: () => void, selected = false) => (
     <button
@@ -193,9 +194,9 @@ export default function F4ClockView({
         <>
           <div className="f4-sub">
             <div className="f4-route">
-              {(state.clockOverrides.sysSource ?? 'PLL') === 'PLL'
+              {sysSource === 'PLL'
                 ? c.source + '  →  PLL'
-                : state.clockOverrides.sysSource}
+                : sysSource}
               　→　SYSCLK <b>{mhz(c.sysclk)} MHz</b>
             </div>
             <div className="f4-legend">

@@ -192,7 +192,7 @@ export async function resolveProject(
     if(f.pll&&(clock.vcoOutHz>48e6||clock.vcoOutHz<16e6||clock.inputHz<1e6||clock.inputHz>24e6)&&!clockRes.diagnostics.length)invalid('PLL 输入应为 1–24 MHz，输出应为 16–48 MHz');
     if(f.adc && o.adcSource==='pclk' && (![2,4].includes(clock.adcDiv??0)|| (clock.adcHz??0)>14e6))invalid('ADC 必须使用 PCLK /2、/4 且不能超过 14 MHz');
     if(f.hse && r?.hse==='off')invalid('当前时钟路径需要 HSE，请在 RCC 启用或切换时钟源');
-    if(f.hse && (hseHz<(r?.hse==='bypass'?1e6:4e6)||hseHz>(r?.hse==='bypass'?32e6:32e6)))invalid('HSE 输入频率超出范围');
+    if(f.hse && (hseHz<(r?.hse==='bypass'?1e6:4e6)||hseHz>32e6))invalid('HSE 输入频率超出范围');
     if(f.use48&&!f.hsi48)invalid('此型号没有 HSI48');
     const hasSignal=(signal:string)=>pkg.pins.some(p=>p.mux?.some(m=>m.signal===signal));
     if(f.lse&&!hasSignal('RCC_OSC32_IN'))invalid('当前封装没有 LSE 引脚，请切换低速时钟源');

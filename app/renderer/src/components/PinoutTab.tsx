@@ -1,3 +1,5 @@
+import { f0Branches } from '../../../../src/solver/f0Profile';
+import F0Rcc from './F0Rcc';
 import F4Rcc from './F4Rcc';
 import { F1Rcc } from './F1Rcc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -460,7 +462,7 @@ export default function PinoutTab({
       return { key: name, label: name, kind: 'system', active };
     });
 
-    if (family === 'STM32F1' || isF4Baseline) system.unshift({key:'RCC', label:'RCC', kind:'system', active:true});
+    if (family === 'STM32F1' || family.startsWith('STM32F0') || isF4Baseline) system.unshift({key:'RCC', label:'RCC', kind:'system', active:true});
     const middleware = (CATALOG.Middleware ?? []).map<TreeItem>((item) => ({
       key: item,
       label: item,
@@ -535,7 +537,8 @@ export default function PinoutTab({
     if (state.rcc.hse !== 'off') add('RCC_OSC_IN');
     if (state.rcc.hse === 'on' || (family === 'STM32F1' && state.rcc.hse === 'bypass')) add('RCC_OSC_OUT');
     const rtcLse = (family === 'STM32F1' || family.startsWith('STM32F4')) && state.objectConfigs.RTC?.mode && (state.objectConfigs.RTC.params?.clockSource ?? 'lse') === 'lse';
-    if (state.rcc.lse || rtcLse || (family.startsWith('STM32F4') && state.rcc.mco==='lse')) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
+    const f0Lse = family.startsWith('STM32F0') && f0Branches(state.project.deviceName,state.clockOverrides,state.rcc,state.objectConfigs.RTC?.params?.clockSource,id=>!!state.objectConfigs[id]?.mode).lse;
+    if (f0Lse || state.rcc.lse || rtcLse || (family.startsWith('STM32F4') && state.rcc.mco==='lse')) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
     const debug = state.sys.debug ?? 'swd';
     const debugSignals =
       debug === 'jtag5' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO', 'SYS_NJTRST'] :
@@ -555,7 +558,7 @@ export default function PinoutTab({
       if (pin && pin.signal !== signal) changes.push({ pin: pinName, signal });
     }
     if (changes.length > 0) void onAssignMany(changes);
-  }, [state.rcc.hse, state.rcc.lse, state.rcc.mco, state.sys.debug, state.pins, family, state.objectConfigs.RTC]);
+  }, [state.rcc.hse, state.rcc.lse, state.rcc.mco, state.sys.debug, state.pins, family, state.objectConfigs, state.clockOverrides]);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -1004,6 +1007,8 @@ export default function PinoutTab({
                   dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                   onPeripheral={onPeripheral}
                 />
+              ) : selection.id === 'RCC' && family.startsWith('STM32F0') ? (
+                <F0Rcc state={state} onRcc={onRcc}/>
               ) : selection.id === 'RCC' && family.startsWith('STM32F4') ? (
                 <F4Rcc state={state} onRcc={onRcc}/>
               ) : selection.id === 'RCC' && family === 'STM32F1' ? (

@@ -14,7 +14,7 @@ export function f0Profile(id:string){
  const die448=/F07[128]/i.test(id);
  const hsi48=!id||die448||/F04[28]/i.test(id)||/F09[18]/i.test(id);
  return {hsi48,prediv:hsi48||die442||/F070/i.test(id),mcoDiv:!die440,
-   usb:/F0(4[28]|7[028])/i.test(id),usarts:die442?3:die448?2:1};
+   usb:/F0(4[28]|7[028])/i.test(id),usarts:/F09[18]/i.test(id)?3:die448?2:1};
 }
 export const f0Sys=(o:ClockOverrides)=>o.sysSource??(o.source==='HSI48'?'HSI48':'PLL');
 export const f0Usb=(o:ClockOverrides)=>o.usbSource??(o.source==='HSI48'?'hsi48':'pll');
