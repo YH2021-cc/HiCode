@@ -163,6 +163,75 @@ describe('F1 时钟树与 SPL 一致性', () => {
     expect(codes).toContain('CLOCK_USB_REQUIRED');
   });
 
+  it('RCC 参数、RTC 旁路和 PA8 输出写入标准库工程', async () => {
+    const p = await sample();
+    p.clocks = { targets: { SYSCLK: 72e6 } };
+    p.peripherals = { RTC: { mode: 'Enabled', params: { clockSource: 'lse' } } };
+    p.rcc = {
+      hse: 'bypass',
+      lse: true,
+      lseBypass: true,
+      hseTimeoutMs: 250,
+      lseTimeoutMs: 3200,
+      css: true,
+      hsiTrim: 21,
+      vdd: 3.15,
+      prefetch: false,
+      mco: 'hsi',
+      mcoDiv: 1,
+      mcoOpenDrain: true,
+      mcoSpeed: 10,
+      irqEnabled: true,
+      irqPreempt: 2,
+      irqSub: 1,
+    };
+    p.nvic = { priorityGroup: 2 };
+    const { renderProject } = await import('../src/codegen/generate.js');
+    const files = renderProject(await resolveProject(p));
+    const read = (name: string) => files.find((f) => f.path.endsWith(name))!.content;
+    const system = read('stl_system_config.c');
+    for (const fragment of [
+      'RCC_AdjustHSICalibrationValue(21U)',
+      'RCC_HSEConfig(RCC_HSE_Bypass)',
+      'RCC_FLAG_HSERDY, 250U',
+      'RCC_FLAG_LSERDY, 3200U',
+      'RCC_LSEConfig(RCC_LSE_Bypass)',
+      'FLASH_PrefetchBuffer_Disable',
+      'GPIO_Mode_AF_OD',
+      'GPIO_Speed_10MHz',
+      'NVIC_IRQChannel = RCC_IRQn',
+      'PreemptionPriority = 2U',
+      'SubPriority = 1U',
+    ])
+      expect(system).toContain(fragment);
+    expect(read('stl_system_config.h')).toContain('STL_VDD_MV 3150U');
+    expect(read('stl_rtc.c')).not.toContain('RCC_LSEConfig');
+    expect(read('stm32f10x_it.c')).toContain('void RCC_IRQHandler(void)');
+  });
+
+  it('关闭 HSE 后不再生成依赖外部输入的时钟路径', async () => {
+    const p = await sample('STM32F107VCTx');
+    p.clocks = { targets: { SYSCLK: 72e6 }, overrides: { sysSource: 'HSE', prediv1Source: 'PLL2' } };
+    p.rcc = { hse: 'off', css: true, lse: false, mco: 'pll3', mcoDiv: 1 };
+    const r = await resolveProject(p);
+    expect(r.clock.sysclk).toBe(8e6);
+    const { renderProject } = await import('../src/codegen/generate.js');
+    const sys = renderProject(r).find((f) => f.path.endsWith('stl_system_config.c'))!.content;
+    expect(sys).not.toMatch(/RCC_HSEConfig|RCC_PLL[23]Config|RCC_ClockSecuritySystemCmd/);
+    expect(sys).toContain('RCC_SYSCLKConfig(RCC_SYSCLKSource_HSI)');
+    expect(sys).toContain('RCC_MCOConfig(RCC_MCO_HSI)');
+  });
+
+  it('无 LSE 引脚的封装及晶振脚复用冲突会阻止生成', async () => {
+    const p = await sample('STM32F103T8Ux');
+    p.device.package = 'VFQFPN36';
+    p.rcc = { hse: 'on', lse: true, css: false, mco: 'none', mcoDiv: 1 };
+    p.pins = { PD0: { signal: 'GPIO_Output' } };
+    const codes = (await resolveProject(p)).diagnostics.map((d) => d.code);
+    expect(codes).toContain('CLOCK_OSC_PIN_MISSING');
+    expect(codes).toContain('CLOCK_OSC_CONFLICT');
+  });
+
   it('目标频率反算符合 USB 约束和各子系列的倍频范围', async () => {
     const { f1Target } = await import('../src/solver/f1Profile.js');
     expect(f1Target('STM32F103C8', 'HSE', 8e6, 36e6, 72e6, true)).toMatchObject({

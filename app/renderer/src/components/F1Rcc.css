@@ -29,12 +29,19 @@
   border-radius: 4px;
   background: var(--accent);
 }
-.f1-rcc h3 span,.f1-rcc small,.f1-rcc output,.f1-rcc p {
+.f1-rcc h3 span,
+.f1-rcc small,
+.f1-rcc output,
+.f1-rcc p {
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
 }
-.f1-rcc small { display:block; margin-top:3px; font-size:11px }
+.f1-rcc small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+}
 .f1-rcc section {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -42,83 +49,130 @@
   flex: none;
   background: var(--panel);
 }
-.f1-rcc section:first-of-type { margin-bottom: 19px }
+.f1-rcc section:first-of-type {
+  margin-bottom: 19px;
+}
 .f1-rcc section:last-child {
   border-radius: 0 0 10px 10px;
   overflow: auto;
   min-height: 132px;
   flex: 1;
 }
-.f1-rcc .rcc-field,.f1-rcc .rcc-pin {
-  display:grid;
-  grid-template-columns: minmax(0,1fr) minmax(200px,42%);
-  align-items:center;
-  gap:10px;
+.f1-rcc .rcc-field,
+.f1-rcc .rcc-pin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 42%);
+  align-items: center;
+  gap: 10px;
   padding: 5px 15px;
   min-height: 41px;
 }
-.f1-rcc .rcc-pin { grid-template-columns: 18% 35% 1fr }
-.f1-rcc .rcc-field + .rcc-field,.f1-rcc .rcc-pin {border-top: 1px solid var(--line)}
-.f1-rcc .rcc-field:hover { background: color-mix(in srgb,var(--accent-soft) 45%,transparent) }
-.f1-rcc .rcc-conflict { color:var(--red) }
-.f1-rcc .rcc-field :is(input,select) {
+.f1-rcc .rcc-pin {
+  grid-template-columns: 18% 35% 1fr;
+}
+.f1-rcc .rcc-field + .rcc-field,
+.f1-rcc .rcc-pin {
+  border-top: 1px solid var(--line);
+}
+.f1-rcc .rcc-field:hover {
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.f1-rcc .rcc-conflict {
+  color: var(--red);
+}
+.f1-rcc .rcc-field :is(input, select) {
   background: var(--panel);
-  color:var(--text);
-  border:1px solid var(--line-strong);
-  border-radius:7px;
-  height:30px;
-  min-width:0;
-  width:100%;
-  padding:0 9px;
-  font:inherit;
-  font-variant-numeric:tabular-nums;
-  transition:border-color .15s,box-shadow .15s;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  height: 30px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 9px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.f1-rcc .rcc-field select {cursor:pointer; padding-left:6px}
-.f1-rcc .rcc-field :is(input,select):enabled:hover {border-color:var(--accent)}
-.f1-rcc .rcc-field :focus-visible {outline:0;box-shadow:0 0 0 3px var(--accent-soft); border-color:var(--accent)}
-.f1-rcc .rcc-field :disabled {opacity:.6;cursor:default}
-.f1-rcc .rcc-field input:invalid {border-color:var(--red)}
-.f1-rcc .rcc-field input[type=checkbox] {
-  appearance:none;
-  width:18px;
-  height:18px;
-  border-radius:5px;
-  margin:0;
-  padding:0;
-  cursor:pointer;
-  display:grid;
-  place-items:center;
+.f1-rcc .rcc-field select {
+  cursor: pointer;
+  padding-left: 6px;
 }
-.f1-rcc .rcc-field input:checked {background:var(--accent);border-color:var(--accent)}
+.f1-rcc .rcc-field :is(input, select):enabled:hover {
+  border-color: var(--accent);
+}
+.f1-rcc .rcc-field :focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--accent);
+}
+.f1-rcc .rcc-field :disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.f1-rcc .rcc-field input:invalid {
+  border-color: var(--red);
+}
+.f1-rcc .rcc-field input[type='checkbox'] {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.f1-rcc .rcc-field input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
 .f1-rcc input:checked::after {
-  content:'';
-  width:4px;
-  height:9px;
+  content: '';
+  width: 4px;
+  height: 9px;
   border: solid var(--panel);
-  border-width:0 2px 2px 0;
-  transform:translateY(-1px) rotate(45deg);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
 }
-.f1-rcc nav {display:flex;flex:none;gap:4px}
+.f1-rcc nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
 .f1-rcc nav button {
-  font:inherit;
-  font-weight:500;
-  color:var(--muted);
-  padding:9px 13px;
-  background:transparent;
-  border:0;
-  border-bottom:2px solid transparent;
-  border-radius:7px 7px 0 0;
-  cursor:pointer;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 9px 13px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 7px 7px 0 0;
+  cursor: pointer;
 }
-.f1-rcc nav button:is(:hover,[aria-pressed=true]) {background:var(--accent-soft);color:var(--accent)}
-.f1-rcc nav button[aria-pressed=true] {border-bottom-color:var(--accent)}
-.f1-rcc summary,.f1-rcc .rcc-strip {
-  background:var(--panel-2);
-  font-weight:600;
-  padding:8px 13px;
-  font-size:12px;
+.f1-rcc nav button:is(:hover, [aria-pressed='true']) {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
-.f1-rcc summary {cursor:pointer}
-.f1-rcc summary::marker {color:var(--accent)}
-.f1-rcc p {margin:14px}
+.f1-rcc nav button[aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+}
+.f1-rcc summary,
+.f1-rcc .rcc-strip {
+  background: var(--panel-2);
+  font-weight: 600;
+  padding: 8px 13px;
+  font-size: 12px;
+}
+.f1-rcc summary {
+  cursor: pointer;
+}
+.f1-rcc summary::marker {
+  color: var(--accent);
+}
+.f1-rcc p {
+  margin: 14px;
+}
