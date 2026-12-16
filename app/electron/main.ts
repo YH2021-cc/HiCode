@@ -3550,6 +3550,15 @@ app.whenReady().then(async () => {
           if (pinCfg.signal?.startsWith(`${other}_`)) delete project.pins?.[pinName];
         }
       }
+      if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
+        const o = project.clocks.overrides;
+        const audio = project.peripherals.I2S2?.mode || project.peripherals.I2S3?.mode;
+        const sai = project.peripherals.SAI1?.mode;
+        if (!audio && o.i2sSource === 'external') {
+          delete o.i2sSource;
+          if (project.pins?.PC9?.signal === 'I2S_CKIN' && !(sai && (o.saiA==='external' || o.saiB==='external'))) delete project.pins.PC9;
+        }
+      }
       try {
         const state = await getState();
         await saveProject();

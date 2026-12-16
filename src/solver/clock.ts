@@ -64,7 +64,8 @@ export function solveClock(
   const apb2Divs = apb2Node.div ?? [1];
 
   if (opts.overrides && Object.keys(opts.overrides).length) {
-    const base = solveClock(spec,{...opts,overrides:undefined}).solution?.pll;
+    const base = opts.overrides.m && opts.overrides.n && opts.overrides.p && opts.overrides.q
+      ? undefined : solveClock(spec,{...opts,overrides:undefined}).solution?.pll;
     return buildManual({
       spec,
       hse,
