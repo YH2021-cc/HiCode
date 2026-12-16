@@ -144,7 +144,7 @@ export async function resolveProject(
   if (!clockSpec) throw new ResolveError(`时钟描述未找到: ${device.clock}`);
 
   const hseHz = project.clocks?.sources?.HSE?.freq ?? 8_000_000;
-  const requestedHz = project.clocks?.targets?.SYSCLK ?? 168_000_000;
+  const requestedHz = project.clocks?.targets?.SYSCLK ?? (clockSpec.solver === 'stm32f0-pll' ? device.core.maxClockHz : 168_000_000);
   const maxClockHz = device.core.maxClockHz;
   const targetHz = Math.min(requestedHz, maxClockHz);
   if (requestedHz > maxClockHz) {
@@ -171,6 +171,9 @@ export async function resolveProject(
       } },
     };
   }
+  if (clockSpec.solver === 'stm32f0-pll' && !project.rcc && project.clocks?.sources?.LSE?.enabled) {
+    project = { ...project, rcc: { hse: 'on', lse: true, lsi: false, css: false, mco: 'none', mcoDiv: 1 } };
+  }
   const clockRes = solveClock(clockSpec, {
     deviceId: device.id,
     deviceMax: maxClockHz,
@@ -188,8 +191,9 @@ export async function resolveProject(
     const o=project.clocks?.overrides??{},r=project.rcc;
     const f=f0Branches(device.id,o,r??{},project.peripherals?.RTC?.params?.clockSource,id=>!!project.peripherals?.[id]?.mode);
     const invalid=(message:string)=>diagnostics.push(err('CLOCK_F0_INVALID',message,'RCC'));
+    if(!f.usb)clock.usbHz=null;
     if(f.usb&&!clock.usbHz)invalid('USB 需要准确的 48 MHz');
-    if(f.pll&&(clock.vcoOutHz>48e6||clock.vcoOutHz<16e6||clock.inputHz<1e6||clock.inputHz>24e6)&&!clockRes.diagnostics.length)invalid('PLL 输入应为 1–24 MHz，输出应为 16–48 MHz');
+    if(f.pll&&(clock.vcoOutHz>48e6||clock.vcoOutHz<16e6||clock.inputHz<1e6||clock.inputHz>24e6)&&!clockRes.diagnostics.some(d=>d.severity==='error'))invalid('PLL 输入应为 1–24 MHz，输出应为 16–48 MHz');
     if(f.adc && o.adcSource==='pclk' && (![2,4].includes(clock.adcDiv??0)|| (clock.adcHz??0)>14e6))invalid('ADC 必须使用 PCLK /2、/4 且不能超过 14 MHz');
     if(f.hse && r?.hse==='off')invalid('当前时钟路径需要 HSE，请在 RCC 启用或切换时钟源');
     if(f.hse && (hseHz<(r?.hse==='bypass'?1e6:4e6)||hseHz>32e6))invalid('HSE 输入频率超出范围');

@@ -143,7 +143,7 @@ export default function PeripheralClocks({ state }: { state: GuiState }) {
           <tbody>
             {groups.map((group) => (
               <Fragment key={group.bus}>
-                <tr className="clock-peripheral-group" key={`g-${group.bus}`}><td colSpan={7}>{group.bus} · {group.bus === 'APB1' ? mhz(state.clock.pclk1) : group.bus === 'APB2' ? mhz(state.clock.pclk2) : mhz(state.clock.hclk)}</td></tr>
+                <tr className="clock-peripheral-group" key={`g-${group.bus}`}><td colSpan={7}>{group.bus} · {group.bus === 'APB1' ? mhz(state.clock.pclk1) : group.bus === 'APB2' ? mhz(isF0 ? state.clock.pclk1 : state.clock.pclk2) : mhz(state.clock.hclk)}</td></tr>
                 {group.rows.map((row) => (
                   <tr key={row.name}>
                     <td><b>{row.name}</b></td><td className="mono">{row.bus}</td><td>{row.source}</td><td>{row.divider}</td><td className="freq">{mhz(row.hz)}</td><td className="mono gate">{row.gate}</td><td className="ok">{row.state}</td>

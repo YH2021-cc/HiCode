@@ -52,7 +52,7 @@ export default function F0Clock(props:Props){
  line('M305 253V'+sy+'H706',sm('HSI'));joint(305,sy);
  if(f.prediv)line('M305 '+sy+'V'+py+'H350',pm('HSI'));
  else {line('M305 '+sy+'V'+py+'H310',pm('HSI'),false);out(310,py,'/2',true,34);run(344,py,350,pm('HSI'))}
- label(313,py-23,'HSI');
+ label(313,py-30,'HSI');
  if(f.hsi48){
   label(140,sy+step-31,'HSI48 RC (MHz)');out(148,sy+step,48e6,true,66);run(214,sy+step,706,sm('HSI48'));
   joint(269,sy+step,pm('HSI48'));line('M269 '+(sy+step)+'V'+(py+ps)+'H350',pm('HSI48'));label(293,py+ps-22,'HSI48');
@@ -69,7 +69,7 @@ export default function F0Clock(props:Props){
  if(!f.prediv){
   run(230,hy,258,pm('HSE'));select(258,hy,'xtpre',f0Pre,c.pllM,source==='HSE');run(322,hy,350,pm('HSE'));
  }else run(230,hy,350,pm('HSE'));
- label(317,hy-23,'HSE',r.hse!=='off');
+ label(317,hy-27,'HSE',r.hse!=='off');
  line('M656 '+syHse+'V479H677',r.css?3:0);label(681,471,r.css?'☑ CSS':'☐ CSS',r.css);line('M724 466V450',r.css?3:0);
  const y=557;
  zone(475,509,169,90,f.pll);

@@ -240,8 +240,9 @@ export default function F4ClockView({
         <div className="f4-metrics">
           {[
             ['HCLK', c.hclk],
-            ['PCLK1', c.pclk1],
-            ['PCLK2', c.pclk2],
+            ...(project.family.startsWith('STM32F0')
+              ? [['PCLK', c.pclk1]]
+              : [['PCLK1', c.pclk1], ['PCLK2', c.pclk2]]),
           ].map(([id, hz]) => (
             <span key={id}>
               {id} <b>{mhz(Number(hz))}</b> MHz
