@@ -1,3 +1,4 @@
+import { F1Rcc } from './F1Clock';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -74,6 +75,7 @@ interface Props {
       irqs?: { name: string; irq: string; enabled: boolean; preempt: number; sub: number }[];
     },
   ) => void | Promise<void>;
+  onRcc: (patch: Partial<import('../../../shared/types').RccConfig>) => Promise<void>;
   onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
   onMiddleware: (patch: Partial<import('../../../shared/types').MiddlewareConfig>) => void | Promise<void>;
   onManagePacks: () => void;
@@ -299,6 +301,7 @@ export default function PinoutTab({
   onPeripheral,
   onConfig,
   onNvic,
+  onRcc,
   onSys,
   onMiddleware,
   onManagePacks,
@@ -456,6 +459,7 @@ export default function PinoutTab({
       return { key: name, label: name, kind: 'system', active };
     });
 
+    if (family === 'STM32F1') system.unshift({key:'RCC', label:'RCC', kind:'system', active:true});
     const middleware = (CATALOG.Middleware ?? []).map<TreeItem>((item) => ({
       key: item,
       label: item,
@@ -997,6 +1001,8 @@ export default function PinoutTab({
                   dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                   onPeripheral={onPeripheral}
                 />
+              ) : selection.id === 'RCC' && family === 'STM32F1' ? (
+                <F1Rcc state={state} onRcc={onRcc}/>
               ) : selection.id === 'RTC' ? (
                 <RtcPanel
                   config={state.objectConfigs.RTC}
