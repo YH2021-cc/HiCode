@@ -211,6 +211,10 @@ export interface PeripheralConfig {
 }
 
 export interface ClockOverrides {
+  sysSource?: 'PLL' | 'HSI' | 'HSE';
+  prediv1Source?: 'HSE' | 'PLL2';
+  pll2Mul?: number;
+  tickDiv?: 1 | 8;
   source?: 'HSE' | 'HSI' | 'HSI48';
   usbSource?: 'hsi48' | 'pll';
   m?: number;
@@ -220,7 +224,7 @@ export interface ClockOverrides {
   ahbDiv?: number;
   apb1Div?: number;
   apb2Div?: number;
-  xtpre?: 1 | 2;
+  xtpre?: number;
   adcDiv?: 2 | 4 | 6 | 8;
   usbDiv?: 1 | 1.5;
   pll3Prediv2?: number;
@@ -230,10 +234,11 @@ export interface ClockOverrides {
 }
 
 export interface RccConfig {
+  lsi?: boolean;
   hse: 'on' | 'bypass';
   lse: boolean;
   css: boolean;
-  mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll';
+  mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll' | 'sysclk' | 'pll2' | 'pll3' | 'pll3div2' | 'xt1';
   mcoDiv: number;
 }
 
@@ -322,7 +327,7 @@ export interface ClockSolution {
   usbSource?: 'hsi48' | 'pll';
   adcHz?: number;
   rtcHz?: number;
-  xtpre?: 1 | 2;
+  xtpre?: number;
   adcDiv?: number;
   usbDiv?: number;
   ahbDiv: number;

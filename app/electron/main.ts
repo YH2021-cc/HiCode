@@ -1499,6 +1499,10 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     },
     clock: {
       source: resolved.clock.source,
+      hseHz: project.clocks?.sources?.HSE?.freq ?? 8_000_000,
+      pll3: resolved.clock.pll3,
+      i2s2Hz: resolved.clock.i2s2Hz,
+      i2s3Hz: resolved.clock.i2s3Hz,
       inputHz: resolved.clock.inputHz,
       sysclk: resolved.clock.sysclk,
       hclk: resolved.clock.hclk,
@@ -3600,8 +3604,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('mg:set-hse-frequency', async (_event, payload: { freqHz: number }) => {
     const { project } = requireContext();
     const freq = Math.round(payload.freqHz);
-    if (freq < 4_000_000 || freq > 16_000_000) {
-      throw new Error('HSE 输入频率必须在 4–16 MHz');
+    const max = /STM32F10[57]/.test(project.device.id) ? 25 : 16;
+    if (!Number.isFinite(freq) || freq < 4_000_000 || freq > max * 1e6) {
+      throw new Error(`HSE 输入频率必须在 4–${max} MHz`);
     }
     project.clocks = {
       ...project.clocks,

@@ -153,6 +153,8 @@ export async function resolveProject(
     });
   }
   const clockRes = solveClock(clockSpec, {
+    deviceId: device.id,
+    deviceMax: maxClockHz,
     hseHz,
     targetHz,
     overrides: project.clocks?.overrides,
@@ -162,6 +164,15 @@ export async function resolveProject(
     throw new ResolveError('时钟求解失败', diagnostics);
   }
   const clock = clockRes.solution;
+  if (clockSpec.solver === 'stm32f1-pll') {
+    const active = Object.entries(project.peripherals ?? {}).filter(([,p]) => !!p.mode).map(([id]) => id);
+    if (active.some(id => /^USB(_OTG_FS)?$/.test(id)) && !clock.usbHz) {
+      diagnostics.push(err('CLOCK_USB_REQUIRED', '已启用 USB，需要精确的 48 MHz 时钟'));
+    }
+    if (active.some(id => /^ADC/.test(id)) && (clock.adcHz ?? 0) > 14e6) {
+      diagnostics.push(err('CLOCK_ADC_OVER_MAX', 'ADC 时钟超过 14 MHz'));
+    }
+  }
 
   const pinByName = new Map(pkg.pins.map((p) => [p.name, p]));
   const resolved = new Map<string, ResolvedPin>();
