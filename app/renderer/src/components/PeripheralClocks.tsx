@@ -1,3 +1,4 @@
+import { f4Clocks } from '../../../../src/solver/f4Profile';
 import { Fragment, useMemo, useState } from 'react';
 import type { GuiPeripheral, GuiState } from '../../../shared/types';
 
@@ -29,6 +30,19 @@ function busOf(name: string, isF1: boolean, isF0: boolean): Bus {
 function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
   const clock = state.clock;
   const name = peripheral.instance;
+  if (state.project.family.startsWith('STM32F4')) {
+    const f=f4Clocks(state.project.deviceName,state.clockOverrides,state.rcc,clock.inputHz/clock.pllM,
+      id=>!!state.objectConfigs[id]?.mode,state.objectConfigs.SAI1?.params);
+    if(name==='RTC'){
+      const source=String(state.objectConfigs.RTC?.params?.clockSource??'lse').toUpperCase();
+      return { source, divider:source==='HSE'?'/ '+f.rtcDiv:'/ 1',hz:source==='HSE'?(clock.hseHz??8e6)/f.rtcDiv:source==='LSI'?32000:32768 };
+    }
+    if (/^I2S[23]$/.test(name)) return {source:f.i2sSource==='external'?'I2S_CKIN':'PLLI2S',divider:'/ '+(f.i2sSource==='external'?1:f.i2sR),hz:f.i2sHz};
+    if (/^USB|^SDIO$|^RNG$/.test(name)) return {source:'PLL VCO',divider:'/ '+clock.pllQ,hz:clock.inputHz*clock.pllN/clock.pllM/clock.pllQ};
+    if (name==='LTDC') return {source:'PLLSAI R',divider:'/ '+f.lcdDiv,hz:f.lcdHz};
+    if (name==='SAI1') return {source:f.saiA.toUpperCase(),divider:'/ '+(f.saiA==='external'?1:f.saiA==='plli2s'?f.i2sQ*f.i2sDiv:f.saiQ*f.saiDiv),hz:f.saiHz[f.saiA]};
+    if (name==='WWDG') return {source:'PCLK1',divider:'/ 4096',hz:clock.pclk1/4096};
+  }
   if (isF1 && name === 'RTC') {
     const source = String(state.objectConfigs.RTC?.params?.clockSource ?? 'lse').toUpperCase();
     return { source, divider: source === 'HSE' ? '/ 128' : '/ 1', hz: source === 'HSE' ? (clock.hseHz ?? 8e6)/128 : source === 'LSI' ? 40000 : 32768 };

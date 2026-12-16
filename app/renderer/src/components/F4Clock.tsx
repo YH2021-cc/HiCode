@@ -25,7 +25,7 @@ export default function F4Clock(props:Props){
    if(lock && hz!==lock)return setMsg('请先解除 HCLK 锁定');
    const next=f4Target(project.deviceName,source,ext,hz,f.usb,uses48);
    if(next)return commit({...o,...next});
-   if(hz===16e6 || hz===ext)return patch({sysSource:hz===16e6?'HSI':'HSE',ahbDiv:1,apb1Div:1,apb2Div:1});
+   if(!f.usb && (hz===16e6 || hz===ext))return patch({sysSource:hz===16e6?'HSI':'HSE',ahbDiv:1,apb1Div:1,apb2Div:1});
    setMsg(f.usb?'当前频率无法同时满足 USB 48 MHz，请调整 HCLK':'当前输入源无法精确达到目标 HCLK');
  }
  function input(x:number,y:number,key:string,hz:number,save:(v:number)=>void,w=76){
@@ -54,7 +54,7 @@ export default function F4Clock(props:Props){
  run(212,iy,529,wd?3:0);out(529,iy,'32',wd);label(611,iy-8,'To IWDG (kHz)',wd);
  const sm=mux(653,sy-50,50,'SYSCLK',['HSI','HSE','PLL'],sys,true,v=>patch({sysSource:v as ClockOverrides['sysSource']}),true);
  const pm=mux(283,hy-51,51,'PLL',['HSI','HSE'],source,true,v=>patch({source:v as 'HSI'|'HSE'}),true);
- label(596,sy-100,'System Clock Mux');label(233,hy-103,'PLL Source Mux');
+ label(596,sy-100,'System Clock Mux');label(251,hy-103,'PLL Source Mux');
  label(147,sy-83,'HSI RC (MHz)');out(148,sy-50,16e6,true,60);
  run(208,sy-50,637,sm('HSI'));joint(234,sy-50,pm('HSI'));
  line('M234 '+(sy-50)+'V'+(hy-51)+'H267',pm('HSI'));
@@ -66,7 +66,7 @@ export default function F4Clock(props:Props){
  run(148,hy,267,pm('HSE'));joint(220,hy,pm('HSE'));
  line('M220 '+hy+'V'+sy+'H637',sm('HSE'));
  ['HSI','HSE','PLLCLK'].forEach((t,i)=>label(584,sy-72+i*50,t));
- label(231,hy-73,'HSI');label(231,hy-24,'HSE');
+ label(243,hy-73,'HSI');label(231,hy-24,'HSE');
  zone(409,py-34,175,149,true);
  run(299,py,319);select(319,py,'m',range(2,63),c.pllM,true,'/',70);
  label(327,py-30,'PLLM');run(389,py,419);joint(403,py);
@@ -105,8 +105,8 @@ export default function F4Clock(props:Props){
  const ck=hasPin('I2S_CKIN');
  zone(a?542:568,ay-42,a?184:270,a?154:90,f.useI2s);
  const ix=a?551:643,rx=a?651:748;
- line('M403 '+py+'V'+ay+'H'+ix,ak||sk);
- label(a?551:576,ay-68,'PLLI2S',f.useI2s);
+ line('M403 '+py+'V'+ay+'H490',ak||sk,false);run(490,ay,ix,ak);
+ label(a?551:582,ay-65,'PLLI2S',f.useI2s);
  select(ix,ay,'i2sN',multipliers,f.i2sN,f.useI2s,'×',72);
  label(ix+14,ay-31,'× N',f.useI2s);run(ix+72,ay,rx,ak);
  select(rx,ay,'i2sR',rDivs,f.i2sR,f.useI2s);

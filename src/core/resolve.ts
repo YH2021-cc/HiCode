@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { readValidated } from './json.js';
 import { loadPack } from './pack.js';
+import { f4Clocks } from '../solver/f4Profile.js';
 import { solveClock } from '../solver/clock.js';
 import { solvePins, type PinRequirement } from '../solver/pins.js';
 import { repoRoot } from './paths.js';
@@ -177,11 +178,39 @@ export async function resolveProject(
     targetHz,
     overrides: project.clocks?.overrides,
   });
-  diagnostics.push(...clockRes.diagnostics);
+  diagnostics.push(...clockRes.diagnostics.filter(d => clockSpec.solver !== 'stm32f4-pll' || d.code !== 'CLOCK_USB_INEXACT'));
   if (!clockRes.solution) {
     throw new ResolveError('时钟求解失败', diagnostics);
   }
   const clock = clockRes.solution;
+  if (clockSpec.solver === 'stm32f4-pll') {
+    const o = project.clocks?.overrides ?? {};
+    const peripherals = project.peripherals ?? {};
+    const active = (id:string) => !!peripherals[id]?.mode;
+    const f = f4Clocks(device.id,o,project.rcc??{},clock.vcoInHz,active,peripherals.SAI1?.params);
+    const invalid = (message:string) => diagnostics.push(err('CLOCK_F4_INVALID',message,'RCC'));
+    const range = (value:number,min:number,max:number) => Number.isInteger(value) && value>=min && value<=max;
+    if (f.usb && !clock.usbHz) invalid('USB 需要 48 MHz，请调整 PLLQ 或降低 HCLK');
+    if ((f.sdio || f.rng) && clock.vcoOutHz / clock.pll.q > 48e6+1) invalid('SDIO/RNG 时钟不能超过 48 MHz');
+    if (f.useI2s && (!range(f.i2sN,50,432) || !range(f.i2sR,2,7) || !range(f.i2sQ,2,15) ||
+        f.i2sVco<100e6 || f.i2sVco>432e6)) invalid('PLLI2S 参数无效，VCO 应为 100–432 MHz');
+    if (f.useSai && (!range(f.saiN,50,432) || !range(f.saiR,2,7) || !range(f.saiQ,2,15) ||
+        f.saiVco<100e6 || f.saiVco>432e6)) invalid('PLLSAI 参数无效，VCO 应为 100–432 MHz');
+    if (f.sai && (!range(f.i2sDiv,1,32) || !range(f.saiDiv,1,32))) invalid('SAI 分频应为 1–32');
+    if (f.lcd && ![2,4,8,16].includes(f.lcdDiv)) invalid('LCD 分频应为 2、4、8 或 16');
+    if (active('RTC') && peripherals.RTC?.params?.clockSource==='hse' && (!range(f.rtcDiv,2,31) || hseHz/f.rtcDiv>1e6))
+      invalid('RTC 的 HSE 分频应为 2–31，分频后不超过 1 MHz');
+    if (f.external && !range(f.externalHz,1,192e6)) invalid('外部音频时钟超出范围');
+    if (f.external && f.mco2!=='none') invalid('PC9 不能同时用于 I2S_CKIN 和 MCO2');
+    for (const [pin,signal,enabled] of [
+      ['PA8','RCC_MCO_1',!!project.rcc?.mco && project.rcc.mco!=='none'],
+      ['PC9','RCC_MCO_2',f.mco2!=='none'],['PC9','I2S_CKIN',f.external],
+    ] as const) {
+      if (!enabled) continue;
+      if (!pkg.pins.some(p=>p.name===pin && p.mux?.some(m=>m.signal===signal))) invalid('当前封装不支持 '+signal);
+      if (project.pins?.[pin] && project.pins[pin]!.signal!==signal) invalid(signal+' 与 '+pin+' 的现有分配冲突');
+    }
+  }
   if (clockSpec.solver === 'stm32f1-pll') {
     const rtc = project.peripherals?.RTC;
     const lse = project.rcc?.lse || (rtc?.mode && (rtc.params?.clockSource ?? 'lse') === 'lse');

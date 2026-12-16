@@ -1,5 +1,8 @@
 #ifndef STM32F4XX_CONF_H
 #define STM32F4XX_CONF_H
+{% if clock.f4.external and clock.f4.i2sSource == 'external' %}
+#define I2S_EXTERNAL_CLOCK_VAL {{ clock.f4.externalHz }}U
+{% endif %}
 
 #include "stm32f4xx_adc.h"
 #include "stm32f4xx_can.h"
