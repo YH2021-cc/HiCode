@@ -1581,6 +1581,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       apb1: apb1Node?.div ?? [1],
       apb2: apb2Node?.div ?? [1],
     },
+    packagePins:resolved.pkg.pins.map(p=>({name:p.name,number:p.number,io:p.type==='io'})),
     pins,
     uarts: resolved.uarts.map((u) => ({
       instance: u.instance,

@@ -251,6 +251,7 @@ export interface GuiState {
     apb1: number[];
     apb2: number[];
   };
+  packagePins?: {name:string; number?:number; io:boolean}[];
   pins: GuiPin[];
   uarts: GuiUart[];
   peripherals: GuiPeripheral[];
