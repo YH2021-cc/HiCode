@@ -155,6 +155,7 @@ export async function resolveProject(
   const clockRes = solveClock(clockSpec, {
     deviceId: device.id,
     deviceMax: maxClockHz,
+    mco: project.rcc?.mco,
     hseHz,
     targetHz,
     overrides: project.clocks?.overrides,
@@ -165,6 +166,9 @@ export async function resolveProject(
   }
   const clock = clockRes.solution;
   if (clockSpec.solver === 'stm32f1-pll') {
+    if (project.rcc?.mco && project.rcc.mco !== 'none' && project.pins?.PA8 && project.pins.PA8.signal !== 'RCC_MCO') {
+      diagnostics.push(err('CLOCK_MCO_CONFLICT','MCO 输出与 PA8 的现有分配冲突','PA8'));
+    }
     const active = Object.entries(project.peripherals ?? {}).filter(([,p]) => !!p.mode).map(([id]) => id);
     if (active.some(id => /^USB(_OTG_FS)?$/.test(id)) && !clock.usbHz) {
       diagnostics.push(err('CLOCK_USB_REQUIRED', '已启用 USB，需要精确的 48 MHz 时钟', 'USB'));

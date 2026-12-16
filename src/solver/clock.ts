@@ -4,6 +4,7 @@ import { f1Profile, f1Aux, f1Apb, f1Ahb } from './f1Profile.js';
 
 export interface ClockSolveOptions {
   deviceId?: string;
+  mco?: string;
   deviceMax?: number;
   hseHz?: number;
   targetHz?: number;
@@ -32,7 +33,7 @@ export function solveClock(
   }
 
   if (spec.solver === 'stm32f1-pll') {
-    return solveF1Clock(spec, target, hse, opts.overrides, opts.deviceId, opts.deviceMax);
+    return solveF1Clock(spec, target, hse, opts.overrides, opts.deviceId, opts.deviceMax, opts.mco);
   }
 
   if (spec.solver === 'generic') {
@@ -349,6 +350,7 @@ function solveF1Clock(
   overrides?: ClockOverrides,
   deviceId = '',
   deviceMax?: number,
+  mco?: string,
 ): { solution?: ClockSolution; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const specMax = Number(spec.nodes.find((node) => node.id === 'SYSCLK')?.max ?? 72_000_000);
@@ -363,7 +365,7 @@ function solveF1Clock(
   const pre2 = overrides?.pll3Prediv2 ?? (profile.cl ? Math.max(1,Math.ceil(hse / 5e6)) : 1);
   const mul2 = overrides?.pll2Mul ?? 8;
   const ext = pll2 ? hse / pre2 * mul2 : hse;
-  if (pll2 && (!f1Aux.includes(mul2) || hse/pre2 < 3e6 || hse/pre2 > 5e6 || ext < 40e6 || ext > 74e6)) invalid('PLL2 输入须在 3–5 MHz，输出须在 40–74 MHz');
+  if ((pll2 || mco === 'pll2') && (!f1Aux.includes(mul2) || hse/pre2 < 3e6 || hse/pre2 > 5e6 || hse/pre2*mul2 < 40e6 || hse/pre2*mul2 > 74e6)) invalid('PLL2 输入须在 3–5 MHz，输出须在 40–74 MHz');
   const desired = Math.min(target, maxSysclk);
   let xtpre = overrides?.xtpre ?? 1;
   let multiplier = overrides?.n ?? profile.mul[0]!;
@@ -412,7 +414,7 @@ function solveF1Clock(
   const i2s3Source = overrides?.i2s3Source ?? 'sysclk';
   const i2s2Hz = i2s2Source === 'pll3' ? pll3I2sHz : sysclk;
   const i2s3Hz = i2s3Source === 'pll3' ? pll3I2sHz : sysclk;
-  if ((i2s2Source === 'pll3' || i2s3Source === 'pll3') && (pll3VcoHz < 40e6 || pll3VcoHz > 74e6 || hse / pre2 < 3e6 || hse / pre2 > 5e6)) {
+  if ((i2s2Source === 'pll3' || i2s3Source === 'pll3' || mco?.startsWith('pll3')) && (pll3VcoHz < 40e6 || pll3VcoHz > 74e6 || hse / pre2 < 3e6 || hse / pre2 > 5e6)) {
     diagnostics.push({
       severity: 'error',
       code: 'CLOCK_PLL3_VCO',

@@ -50,7 +50,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
   },[table]);
   useEffect(()=>setTarget(String(mhz(c.hclk))),[c.hclk]);
   const scale=zoom||fit;
-  const active=(id:string)=>!!state.objectConfigs[id]?.mode || state.peripherals.some(p=>p.instance===id&&p.active);
+  const active=(id:string)=>(id==='FSMC'&&Object.entries(state.objectConfigs).some(([key,cfg])=>key.startsWith('FSMC_')&&cfg.mode==='Enabled')) || !!state.objectConfigs[id]?.mode || state.peripherals.some(p=>p.instance===id&&p.active);
   const exists=(id:string)=>state.peripherals.some(p=>p.instance===id)||active(id);
   const usb=hasUsb&&(active('USB')||active('USB_OTG_FS')),adc=['ADC','ADC1','ADC2','ADC3'].some(active);
   const rtc=active('RTC'),wd=active('IWDG'),mco=rcc.mco!=='none';
@@ -74,6 +74,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
     if(lock&&lock!==hz)return setMsg('请先解除 HCLK 锁定');
     let answer=f1Target(project.deviceName,src,cl&&pd==='PLL2'?pll2:ext,hz,lim.deviceMax,usb,c.ahbDiv);
     let extra:ClockOverrides={};
+    if(cl&&pd==='PLL2'&&(pll2<40e6||pll2>74e6))answer=undefined;
     if(!answer&&cl&&src==='HSE'){
       for(const divisor of f1Pre){
         if(ext/divisor<3e6||ext/divisor>5e6)continue;
@@ -89,6 +90,8 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
     if(!answer)return setMsg('当前 PLL 输入及 USB 约束下没有精确解');
     setTarget(String(value));commit({...o,...answer,...extra});
   }
+  // Geometry uses the approved 1514 × 1086 diagram. Coordinates are wire
+  // centerlines, so zoom never changes the relative position of controls.
   const labels:ReactNode[]=[],controls:ReactNode[]=[],blocks:ReactNode[]=[],dots:ReactNode[]=[];
   const lines:ReactNode[][]=[[],[],[],[]];
   function line(d:string,k=2,arrow=true){
@@ -113,6 +116,13 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
     return (v:string)=>!on?0:current===v?main?2:3:1;
   }
   function zone(x:number,y:number,w:number,h:number,on:boolean){blocks.push(<rect key={blocks.length} x={x} y={y} width={w} height={h} rx={14} fill={on?'#ecf5ff':'#f5f8fc'} stroke={on?'#c2ddf9':'#e0e8f0'}/>)}
+  const oscillator=(y:number)=>{
+    dots.push(<g key={dots.length} transform={'translate(135 '+y+')'}>
+      <rect x="-12" y="-13" width="24" height="26" rx="7" fill="#f1f7ff" stroke="#a8c9eb"/>
+      <path d="M-6 0q3 -10 6 0t6 0" stroke="#257acd" strokeWidth="1.8"/>
+    </g>);
+  };
+  oscillator(113);oscillator(cl?724:603);
   const sy=mux(cl?662:663,341,48,'SYSCLK',['HSI','HSE','PLL'],sys,true,v=>patch({sysSource:v as ClockOverrides['sysSource']}),true);
   const ps=mux(373,cl?527:558,51,'PLL',['HSI','HSE'],src,true,v=>patch({source:v as 'HSI'|'HSE'}),true);
   const rs=mux(cl?470:469,cl?71:73,47,'RTC',['hse','lse','lsi'],rtcSrc,rtc,v=>{
@@ -137,7 +147,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
     setMsg('');void onHse(Math.round(v*1e6));
   }}/></div>);
   run(95,hy,231,src==='HSE'||sys==='HSE'?2:1);joint(231,hy);
-  if(cl)run(568,389,644,sy('HSE'));else line('M231 603V389H645',sy('HSE'));
+  if(cl){label(568,370,'HSE');run(568,389,644,sy('HSE'))}else line('M231 603V389H645',sy('HSE'));
   const py=cl?553:583,iy=cl?527:558;
   label(318,iy-47,'PLL Source Mux');label(319,iy-21,'HSI');label(318,iy+29,cl?'PREDIV1':'HSE');
   line('M270 341V'+iy+'H'+(cl?271:276),ps('HSI'),false);out(cl?271:276,iy,'/2',true,42);run(cl?313:318,iy,355,ps('HSI'));
@@ -251,7 +261,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
         </div>
       </div></div></>}
     <div className="f1bar" role="status">
-      <b style={{color:errors.length||msg?'#bf4829':'#087c69'}}>{msg||errors[0]||'✓ 时钟配置有效'}</b>
+      <b style={{color:errors.length||msg?'#bf4829':'#087c69'}}>{msg||errors.join(' · ')||'✓ 时钟配置有效'}</b>
       <span>HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS</span>
       <button className="btn" disabled={!errors.length} onClick={()=>solve(lock?mhz(lock):+target)}>解决时钟冲突</button>
     </div>

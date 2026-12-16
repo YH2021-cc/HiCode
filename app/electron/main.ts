@@ -821,6 +821,16 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
 }
 
 const DEFAULT_RCC: RccConfig = { hse: 'on', lse: false, lsi: false, css: false, mco: 'none', mcoDiv: 1 };
+// Pinout changes and the RCC panel must select the same physical output.
+function syncF1Mco(project: ProjectFile, pins: ProjectFile['pins']) {
+  if (!project.device.id.startsWith('st.stm32f1/')) return;
+  const wasMco = project.pins?.PA8?.signal === 'RCC_MCO';
+  const isMco = pins?.PA8?.signal === 'RCC_MCO';
+  if (wasMco === isMco) return;
+  const rcc = { ...DEFAULT_RCC, ...project.rcc };
+  project.rcc = { ...rcc, mco: isMco ? (rcc.mco === 'none' ? 'hsi' : rcc.mco) : 'none' };
+}
+
 const DEFAULT_SYS: SysConfig = { vectorTable: 'flash', vectorOffset: '0x0000', debug: 'swd' };
 
 const DEFAULT_NVIC_CORE: NvicEntry[] = [
@@ -3299,6 +3309,7 @@ app.whenReady().then(async () => {
       } catch (error) {
         throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
       }
+      syncF1Mco(project, candidate.pins);
       project.pins = candidate.pins;
       await saveProject();
       return getState();
@@ -3322,6 +3333,7 @@ app.whenReady().then(async () => {
     } catch (error) {
       throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
     }
+    syncF1Mco(project, candidate.pins);
     project.pins = candidate.pins;
     await saveProject();
     return getState();

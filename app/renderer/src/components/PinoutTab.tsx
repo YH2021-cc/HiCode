@@ -533,7 +533,8 @@ export default function PinoutTab({
     };
     add('RCC_OSC_IN');
     if (state.rcc.hse === 'on') add('RCC_OSC_OUT');
-    if (state.rcc.lse) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
+    const rtcLse = family === 'STM32F1' && state.objectConfigs.RTC?.mode && (state.objectConfigs.RTC.params?.clockSource ?? 'lse') === 'lse';
+    if (state.rcc.lse || rtcLse) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
     const debug = state.sys.debug ?? 'swd';
     const debugSignals =
       debug === 'jtag5' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO', 'SYS_NJTRST'] :
@@ -553,7 +554,7 @@ export default function PinoutTab({
       if (pin && pin.signal !== signal) changes.push({ pin: pinName, signal });
     }
     if (changes.length > 0) void onAssignMany(changes);
-  }, [state.rcc.hse, state.rcc.lse, state.sys.debug, state.pins]);
+  }, [state.rcc.hse, state.rcc.lse, state.sys.debug, state.pins, family, state.objectConfigs.RTC]);
 
   useEffect(() => {
     if (!modalOpen) return;
