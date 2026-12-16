@@ -1,6 +1,10 @@
 import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
 
+import { f1Profile, f1Aux, f1Apb, f1Ahb } from './f1Profile.js';
+
 export interface ClockSolveOptions {
+  deviceId?: string;
+  deviceMax?: number;
   hseHz?: number;
   targetHz?: number;
   overrides?: ClockOverrides;
@@ -28,7 +32,7 @@ export function solveClock(
   }
 
   if (spec.solver === 'stm32f1-pll') {
-    return solveF1Clock(spec, target, hse, opts.overrides);
+    return solveF1Clock(spec, target, hse, opts.overrides, opts.deviceId, opts.deviceMax);
   }
 
   if (spec.solver === 'generic') {
@@ -343,35 +347,46 @@ function solveF1Clock(
   target: number,
   hse: number,
   overrides?: ClockOverrides,
+  deviceId = '',
+  deviceMax?: number,
 ): { solution?: ClockSolution; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const specMax = Number(spec.nodes.find((node) => node.id === 'SYSCLK')?.max ?? 72_000_000);
-  const maxSysclk = Math.min(specMax, target || specMax);
+  const maxSysclk = Math.min(specMax, deviceMax ?? specMax);
   const maxApb1 = Number(spec.nodes.find((node) => node.id === 'APB1')?.max ?? 36_000_000);
   const maxApb2 = Number(spec.nodes.find((node) => node.id === 'APB2')?.max ?? 72_000_000);
   const hsi = Number(spec.sources.find((source) => source.id === 'HSI')?.freq ?? 8_000_000);
   const source = overrides?.source ?? 'HSE';
+  const profile = f1Profile(deviceId);
+  const invalid = (message: string) => diagnostics.push({severity:'error', code:'CLOCK_F1_INVALID', message});
+  const pll2 = profile.cl && overrides?.prediv1Source === 'PLL2' && source === 'HSE';
+  const pre2 = overrides?.pll3Prediv2 ?? 1;
+  const mul2 = overrides?.pll2Mul ?? 8;
+  const ext = pll2 ? hse / pre2 * mul2 : hse;
+  if (pll2 && (!f1Aux.includes(mul2) || hse/pre2 < 3e6 || hse/pre2 > 5e6 || ext < 40e6 || ext > 74e6)) invalid('PLL2 输入须在 3–5 MHz，输出须在 40–74 MHz');
   const desired = Math.min(target, maxSysclk);
   let xtpre = overrides?.xtpre ?? 1;
-  let multiplier = 2;
-  if (overrides?.n !== undefined) {
-    multiplier = overrides.n === 6.5 ? 6.5 : Math.max(2, Math.min(16, Math.round(overrides.n)));
-  } else if (source === 'HSE') {
-    let best: { xtpre: 1 | 2; multiplier: number; sysclk: number } = { xtpre: 1, multiplier: 2, sysclk: -1 };
-    for (const pre of [1, 2]) {
-      const input = hse / pre;
-      for (const mul of [2, 3, 4, 5, 6, 6.5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
+  let multiplier = overrides?.n ?? profile.mul[0]!;
+  if (!profile.pre.includes(xtpre) || !profile.mul.includes(multiplier) || source === 'HSI48') invalid('当前器件不支持所选 PLL 参数');
+  const validInput = (hz: number) => hz >= (profile.cl ? 3e6 : 4e6) && hz <= (profile.cl ? 12e6 : 16e6);
+  if (overrides?.n === undefined) {
+    let best = -1;
+    for (const pre of source === 'HSI' ? [1] : overrides?.xtpre ? [xtpre] : profile.pre) {
+      const input = source === 'HSI' ? hsi / 2 : ext / pre;
+      if (!validInput(input)) continue;
+      for (const mul of profile.mul) {
         const value = input * mul;
-        if (value <= desired + 0.5 && value <= maxSysclk + 0.5 && value > best.sysclk) {
-          best = { xtpre: pre as 1 | 2, multiplier: mul, sysclk: value };
+        if (value <= desired + 0.5 && value > best) {
+          xtpre = pre; multiplier = mul; best = value;
         }
       }
     }
-    xtpre = best.xtpre;
-    multiplier = best.multiplier;
   }
-  const input = source === 'HSI' ? hsi : hse / xtpre;
-  const sysclk = input * multiplier;
+  const input = source === 'HSI' ? hsi / 2 : ext / xtpre;
+  const pllHz = input * multiplier;
+  const sysclk = overrides?.sysSource === 'HSI' ? hsi : overrides?.sysSource === 'HSE' ? hse : pllHz;
+  if (!validInput(input)) invalid('PLL 输入超出范围');
+  if (pllHz > maxSysclk && pllHz !== sysclk) invalid('PLL 输出超过器件上限');
   const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
   const hclk = sysclk / ahbDiv;
   const apb1Div = Math.max(
@@ -381,11 +396,12 @@ function solveF1Clock(
   const apb2Div = Math.max(1, Math.trunc(overrides?.apb2Div ?? 1));
   const pclk1 = hclk / apb1Div;
   const pclk2 = hclk / apb2Div;
+  if (!f1Ahb.includes(ahbDiv) || !f1Apb.includes(apb1Div) || !f1Apb.includes(apb2Div)) invalid('不支持的总线分频');
   const adcDiv = overrides?.adcDiv ?? 6;
-  const usbDiv = overrides?.usbDiv ?? (Math.abs(sysclk - 48_000_000) < 1 ? 1 : 1.5);
-  const usbHz = Math.abs(sysclk / usbDiv - 48_000_000) < 1 ? 48_000_000 : null;
+  const usbDiv = overrides?.usbDiv ?? (Math.abs(pllHz - 48_000_000) < 1 ? 1 : 1.5);
+  const usbHz = Math.abs(pllHz / usbDiv - 48_000_000) < 1 ? 48_000_000 : null;
   const pll3Prediv2 = Math.max(1, Math.min(16, Math.trunc(overrides?.pll3Prediv2 ?? 1)));
-  const allowedPll3Mul = [8, 9, 10, 11, 12, 13, 14, 16, 20];
+  const allowedPll3Mul = f1Aux;
   const pll3Mul = allowedPll3Mul.includes(Number(overrides?.pll3Mul))
     ? Number(overrides?.pll3Mul)
     : 16;
@@ -438,14 +454,14 @@ function solveF1Clock(
       message: `APB2 ${formatHz(pclk2)} 超过最大 ${formatHz(maxApb2)}`,
     });
   }
-  if (sysclk !== target) {
+  if (sysclk !== target && !overrides?.sysSource) {
     diagnostics.push({
       severity: 'warning',
       code: 'CLOCK_APPROXIMATED',
       message: `F1 PLL 无法精确达到 ${formatHz(target)}，使用 ${formatHz(sysclk)}`,
     });
   }
-  if (usbHz === null) {
+  if (usbHz === null && !deviceId) {
     diagnostics.push({
       severity: 'warning',
       code: 'CLOCK_USB_INEXACT',
@@ -458,7 +474,8 @@ function solveF1Clock(
       inputHz: input,
       pll: { m: 1, n: multiplier, p: 1, q: 0 },
       vcoInHz: input,
-      vcoOutHz: sysclk,
+      vcoOutHz: pllHz,
+      xtpre, adcDiv, usbDiv, adcHz: pclk2 / adcDiv,
       sysclk,
       hclk,
       pclk1,
