@@ -174,6 +174,12 @@ export async function resolveProject(
   if (clockSpec.solver === 'stm32f0-pll' && !project.rcc && project.clocks?.sources?.LSE?.enabled) {
     project = { ...project, rcc: { hse: 'on', lse: true, lsi: false, css: false, mco: 'none', mcoDiv: 1 } };
   }
+  if (clockSpec.solver === 'stm32f0-pll' && project.rcc?.hse === 'off' && !project.clocks?.overrides?.source) {
+    const overrides = project.clocks?.overrides;
+    project = { ...project, clocks: { ...project.clocks, overrides: {
+      ...overrides, source: 'HSI', sysSource: overrides?.sysSource ?? 'HSI', xtpre: 2, n: overrides?.n ?? 12,
+    } } };
+  }
   const clockRes = solveClock(clockSpec, {
     deviceId: device.id,
     deviceMax: maxClockHz,
@@ -187,9 +193,13 @@ export async function resolveProject(
     throw new ResolveError('时钟求解失败', diagnostics);
   }
   const clock = clockRes.solution;
+  const f0UartClocks = new Map<string, number>();
   if(clockSpec.solver==='stm32f0-pll'){
     const o=project.clocks?.overrides??{},r=project.rcc;
     const f=f0Branches(device.id,o,r??{},project.peripherals?.RTC?.params?.clockSource,id=>!!project.peripherals?.[id]?.mode);
+    for (const uart of f.serial) {
+      f0UartClocks.set(uart.name, { pclk: clock.pclk1, sysclk: clock.sysclk, lse: 32768, hsi: 8e6 }[uart.source]);
+    }
     const invalid=(message:string)=>diagnostics.push(err('CLOCK_F0_INVALID',message,'RCC'));
     if(!f.usb)clock.usbHz=null;
     if(f.usb&&!clock.usbHz)invalid('USB 需要准确的 48 MHz');
@@ -518,7 +528,9 @@ export async function resolveProject(
     }
 
     const params = resolveParams(ip, mode, pcfg.params);
-    const clockHz = dev.bus === 'APB2' ? clock.pclk2 : clock.pclk1;
+    const clockHz = clockSpec.solver === 'stm32f0-pll'
+      ? f0UartClocks.get(instance) ?? clock.pclk1
+      : dev.bus === 'APB2' ? clock.pclk2 : clock.pclk1;
     const baudRate = Number(params.baudRate ?? 115200);
     const baudError = calcBaudError(clockHz, baudRate, params.overSampling === '8' ? 8 : 16);
     if (baudError > 0.03) {

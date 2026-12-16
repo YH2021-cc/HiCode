@@ -110,6 +110,19 @@ describe('F0 时钟路径和标准库生成', () => {
     expect(system(on)).toContain('RCC_RTCCLKConfig(RCC_RTCCLKSource_HSE');
   });
 
+  it('关闭 HSE 后重置时钟回退到 HSI，串口使用独立时钟源',async()=>{
+    const project=await makeProject();
+    project.rcc={hse:'off',css:false,lse:false,lsi:false,mco:'none',mcoDiv:1};
+    project.clocks!.overrides={};
+    expect((await resolveProject(project)).clock.sysclk).toBe(8e6);
+    project.clocks!.overrides={source:'HSI',sysSource:'PLL',xtpre:2,n:12,apb1Div:2,usart1Source:'hsi'};
+    project.pins={PA9:{signal:'USART1_TX'},PA10:{signal:'USART1_RX'}};
+    project.peripherals={USART1:{mode:'Asynchronous',params:{baudRate:115200}}};
+    const r=await resolveProject(project);
+    expect(r.clock.pclk1).toBe(24e6);
+    expect(r.uarts[0]?.clockHz).toBe(8e6);
+  });
+
   it('ADC 仅在启用后检查 PCLK 分频',async()=>{
     const project=await makeProject();
     project.clocks!.overrides={adcDiv:2,adcSource:'pclk'};

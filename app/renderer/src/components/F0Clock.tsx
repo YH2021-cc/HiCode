@@ -12,7 +12,7 @@ export default function F0Clock(props:Props){
  const f=f0Branches(project.deviceName,o,r,cfg.RTC?.params?.clockSource,active);
  const source=c.source as 'HSI'|'HSI48'|'HSE';
  const {commit,setMsg,lock,render,line,run,joint,label,out,select,mux,zone,oscillator,controls}=useClockDiagram(props,patch);
- function patch(p:ClockOverrides){commit({...o,source,sysSource:sys,n:c.pllN,xtpre:c.pllM,ahbDiv:c.ahbDiv,apb1Div:c.apb1Div,...p})}
+ function patch(p:ClockOverrides){commit({...o,source,usbSource:usb,sysSource:sys,n:c.pllN,xtpre:c.pllM,ahbDiv:c.ahbDiv,apb1Div:c.apb1Div,...p})}
  function solve(value:number){
    const hz=Math.round(value*1e6);
    if(lock&&lock!==hz)return setMsg('请先解除 HCLK 锁定');

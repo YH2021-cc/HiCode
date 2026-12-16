@@ -1907,7 +1907,7 @@ void BSP_DelayMs(uint32_t ms)
 }
 `;
   }
-  const delay = Boolean(r.file.sys?.systick?.delay);
+  const delay = Boolean(r.file.sys?.systick?.enabled && r.file.sys.systick.delay);
   if (!delay) {
     return `/* HiCode generated file: BSP/bsp_delay.c */
 #include "stm32f0xx.h"
@@ -1931,7 +1931,8 @@ void BSP_DelayMs(uint32_t ms)
 
 void BSP_DelayUs(uint32_t us)
 {
-    uint32_t ticks = us * (SystemCoreClock / 1000000U);
+    uint32_t ticks = (uint32_t)(((uint64_t)us * SystemCoreClock + 999999U) / 1000000U);
+    if ((SysTick->CTRL & SysTick_CTRL_CLKSOURCE_Msk) == 0U) ticks = (ticks + 7U) / 8U;
     uint32_t last;
     uint32_t elapsed = 0U;
 
