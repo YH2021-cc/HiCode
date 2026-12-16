@@ -54,10 +54,10 @@ export function useClockDiagram(
 ) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const f4 = project.family.startsWith('STM32F4');
-  const colors = f4 ? defaultColors.map((_,i)=>'var(--wire-'+i+')') : defaultColors;
+  const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
   const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
-  const pc9 = state.pins.find(pin => pin.name === 'PC9');
-  const pc9Busy = !!pc9?.signal && pc9.signal !== 'I2S_CKIN' || !!rcc.mco2 && rcc.mco2 !== 'none';
+  const pc9 = state.pins.find((pin) => pin.name === 'PC9');
+  const pc9Busy = (!!pc9?.signal && pc9.signal !== 'I2S_CKIN') || (!!rcc.mco2 && rcc.mco2 !== 'none');
   const hseOff = rcc.hse === 'off';
   const view = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1),
@@ -97,7 +97,7 @@ export function useClockDiagram(
         key={group.length}
         d={d}
         stroke={colors[k]}
-        strokeDasharray={f4 && k===0?'4 5':undefined}
+        strokeDasharray={f4 && k === 0 ? '4 5' : undefined}
         strokeWidth={k >= 2 ? 2.35 : 1.75}
         markerEnd={arrow ? 'url(#f1arr' + k + ')' : undefined}
       />,
@@ -111,7 +111,11 @@ export function useClockDiagram(
   }
   function label(x: number, y: number, t: ReactNode, on = true) {
     labels.push(
-      <span key={labels.length} className={!on ? 'off' : f4 && typeof t==='string' && /Mux$/.test(t) ? 'f4-mux-title' : ''} style={pos(x, y)}>
+      <span
+        key={labels.length}
+        className={!on ? 'off' : f4 && typeof t === 'string' && /Mux$/.test(t) ? 'f4-mux-title' : ''}
+        style={pos(x, y)}
+      >
         {t}
       </span>,
     );
@@ -124,11 +128,11 @@ export function useClockDiagram(
     );
   }
   function disabledHint(id: string) {
-    if (/^mco/i.test(id)) return '请先在芯片配置的 RCC 中启用 '+(id.includes('2')?'MCO2':'MCO1');
-    if (id==='q') return '启用 USB、SDIO 或 RNG 后可配置 PLLQ';
-    if (id==='rtcDiv') return 'RTC 选择 HSE 后可配置分频';
-    if (id==='RTC') return '请先在芯片配置中启用 RTC';
-    if (id==='lcdDiv'||id==='saiR') return 'LCD-TFT 时钟未启用';
+    if (/^mco/i.test(id)) return '请先在芯片配置的 RCC 中启用 ' + (id.includes('2') ? 'MCO2' : 'MCO1');
+    if (id === 'q') return '启用 USB、SDIO 或 RNG 后可配置 PLLQ';
+    if (id === 'rtcDiv') return 'RTC 选择 HSE 后可配置分频';
+    if (id === 'RTC') return '请先在芯片配置中启用 RTC';
+    if (id === 'lcdDiv' || id === 'saiR') return 'LCD-TFT 时钟未启用';
     if (/^sai|^i2s(Q|Div)/i.test(id)) return '对应的 SAI 时钟路径未启用';
     return '请在芯片配置中启用对应外设，并选择此时钟源';
   }
@@ -147,7 +151,7 @@ export function useClockDiagram(
       <select
         key={id}
         aria-label={id}
-        title={f4 ? (!on ? disabledHint(id) : id+' · '+prefix+current) : id}
+        title={f4 ? (!on ? disabledHint(id) : id + ' · ' + prefix + current) : id}
         style={row(x, y, w)}
         value={current}
         disabled={!on}
@@ -176,7 +180,7 @@ export function useClockDiagram(
     blocks.push(
       <rect
         key={key}
-        className={!on?'mux-off':main?'mux-main':'mux-branch'}
+        className={!on ? 'mux-off' : main ? 'mux-main' : 'mux-branch'}
         x={x - 16}
         y={y - 16}
         width="32"
@@ -193,7 +197,15 @@ export function useClockDiagram(
           type="radio"
           name={key}
           aria-label={key + ' ' + v}
-          title={!f4 ? v : v==='external' && pc9Busy ? 'PC9 已占用，不能使用 I2S_CKIN' : !on ? disabledHint(key) : key+' ← '+v.toUpperCase()}
+          title={
+            !f4
+              ? v
+              : v === 'external' && pc9Busy
+                ? 'PC9 已占用，不能使用 I2S_CKIN'
+                : !on
+                  ? disabledHint(key)
+                  : key + ' ← ' + v.toUpperCase()
+          }
           className={main ? 'primary-dot' : ''}
           style={pos(x, y + i * step)}
           checked={on && current === v}
@@ -217,7 +229,7 @@ export function useClockDiagram(
         y={y}
         width={w}
         height={h}
-        className={on?'pll-active':'pll-off'}
+        className={on ? 'pll-active' : 'pll-off'}
         rx={14}
         fill={on ? '#ecf5ff' : '#f5f8fc'}
         stroke={on ? '#c2ddf9' : '#e0e8f0'}
@@ -232,135 +244,159 @@ export function useClockDiagram(
       </g>,
     );
   };
-  const canvas=(scale:number)=>(
-              <div className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
-                <svg width="1514" height={height} fill="none" strokeLinejoin="round" strokeLinecap="round">
-                  <defs>
-                    {colors.map((color, j) => (
-                      <marker
-                        key={j}
-                        id={'f1arr' + j}
-                        markerWidth="10"
-                        markerHeight="10"
-                        refX="9"
-                        refY="5"
-                        orient="auto"
-                        markerUnits="userSpaceOnUse"
-                      >
-                        <path
-                          d="M1 1.5 Q0 0 2 0.9 L9 4.4 Q10 5 9 5.6 L2 9.1 Q0 10 1 8.5 L2.6 5Z"
-                          fill={color}
-                        />
-                      </marker>
-                    ))}
-                  </defs>
-                  {blocks}
-                  {lines.map((group, j) => (
-                    <g key={j}>{group}</g>
-                  ))}
-                  {dots}
-                </svg>
-                {labels}
-                {controls}
-              </div>
-  );
-  const render = (solve: (value: number, repair?: boolean) => void) => f4 ? (
-    <F4ClockView state={state} height={height} canvas={canvas} solve={solve} target={target} setTarget={setTarget}
-      lock={lock} setLock={setLock} errors={errors} message={msg}
-      undo={history.length ? ()=>{void onClock(history.at(-1)!);setHistory(history.slice(0,-1));setMsg('')} : undefined}
-      reset={()=>{setLock(0);setTarget(String(mhz(lim.deviceMax)));commit({})}}/>
-  ) : (
-    <div className="f1clock">
-      <div className="f1bar">
-        <button className="btn" onClick={() => setTable(!table)}>
-          {table ? '返回时钟树' : '外设时钟'}
-        </button>
-        <b>HCLK</b>
-        <input
-          type="number"
-          step="any"
-          aria-label="目标 HCLK"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') solve(+target);
-          }}
-        />{' '}
-        MHz
-        <button className="btn primary" onClick={() => solve(+target)}>
-          自动配置
-        </button>
-        <label>
-          <input type="checkbox" checked={!!lock} onChange={() => setLock(lock ? 0 : c.hclk)} /> 锁定 HCLK
-        </label>
-        <button
-          className="btn"
-          disabled={!history.length}
-          onClick={() => {
-            void onClock(history.at(-1)!);
-            setHistory(history.slice(0, -1));
-            setMsg('');
-          }}
-        >
-          撤销参数
-        </button>
-        <button
-          className="btn"
-          onClick={() => {
-            setLock(0);
-            setTarget(String(mhz(lim.deviceMax)));
-            commit({});
-          }}
-        >
-          恢复默认
-        </button>
-      </div>
-      {table ? (
-        <PeripheralClocks state={state} />
-      ) : (
-        <>
-          <div className="f1bar">
-            <b>{project.deviceName}</b>　MHz
-            {['主时钟', '外设分支', '备用', '未启用'].map((t, j) => (
-              <span key={t}>
-                <i style={{ color: colors[[2, 3, 1, 0][j]!] }}>━▶</i> {t}
-              </span>
-            ))}
-            <button
-              className="btn"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => setZoom(Math.max(0.55, scale - 0.1))}
+  const canvas = (scale: number) => (
+    <div className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
+      <svg width="1514" height={height} fill="none" strokeLinejoin="round" strokeLinecap="round">
+        <defs>
+          {colors.map((color, j) => (
+            <marker
+              key={j}
+              id={'f1arr' + j}
+              markerWidth="10"
+              markerHeight="10"
+              refX="9"
+              refY="5"
+              orient="auto"
+              markerUnits="userSpaceOnUse"
             >
-              −
-            </button>
-            {Math.round(scale * 100)}%
-            <button className="btn" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
-              ＋
-            </button>
-            <button className="btn" onClick={() => setZoom(0)}>
-              适应宽度
-            </button>
-          </div>
-          <div ref={view} className="f1scroll">
-            <div style={{ width: 1514 * scale, height: height * scale, overflow: 'hidden' }}>
-              {canvas(scale)}
-            </div>
-          </div>
-        </>
-      )}
-      <div className="f1bar" role="status">
-        <b style={{ color: errors.length || msg ? '#bf4829' : '#087c69' }}>
-          {msg || errors.join(' · ') || '✓ 时钟配置有效'}
-        </b>
-        <span>
-          HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
-        </span>
-        <button className="btn" disabled={!errors.length} onClick={() => solve(lock ? mhz(lock) : +target, true)}>
-          解决时钟冲突
-        </button>
-      </div>
+              <path d="M1 1.5 Q0 0 2 0.9 L9 4.4 Q10 5 9 5.6 L2 9.1 Q0 10 1 8.5 L2.6 5Z" fill={color} />
+            </marker>
+          ))}
+        </defs>
+        {blocks}
+        {lines.map((group, j) => (
+          <g key={j}>{group}</g>
+        ))}
+        {dots}
+      </svg>
+      {labels}
+      {controls}
     </div>
   );
+  const render = (solve: (value: number, repair?: boolean) => void) =>
+    f4 ? (
+      <F4ClockView
+        state={state}
+        height={height}
+        canvas={canvas}
+        solve={solve}
+        target={target}
+        setTarget={setTarget}
+        lock={lock}
+        setLock={setLock}
+        errors={errors}
+        message={msg}
+        undo={
+          history.length
+            ? () => {
+                void onClock(history.at(-1)!);
+                setHistory(history.slice(0, -1));
+                setMsg('');
+              }
+            : undefined
+        }
+        reset={() => {
+          setLock(0);
+          setTarget(String(mhz(lim.deviceMax)));
+          commit({});
+        }}
+      />
+    ) : (
+      <div className="f1clock">
+        <div className="f1bar">
+          <button className="btn" onClick={() => setTable(!table)}>
+            {table ? '返回时钟树' : '外设时钟'}
+          </button>
+          <b>HCLK</b>
+          <input
+            type="number"
+            step="any"
+            aria-label="目标 HCLK"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') solve(+target);
+            }}
+          />{' '}
+          MHz
+          <button className="btn primary" onClick={() => solve(+target)}>
+            自动配置
+          </button>
+          <label>
+            <input type="checkbox" checked={!!lock} onChange={() => setLock(lock ? 0 : c.hclk)} /> 锁定 HCLK
+          </label>
+          <button
+            className="btn"
+            disabled={!history.length}
+            onClick={() => {
+              void onClock(history.at(-1)!);
+              setHistory(history.slice(0, -1));
+              setMsg('');
+            }}
+          >
+            撤销参数
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              setLock(0);
+              setTarget(String(mhz(lim.deviceMax)));
+              commit({});
+            }}
+          >
+            恢复默认
+          </button>
+        </div>
+        {table ? (
+          <PeripheralClocks state={state} />
+        ) : (
+          <>
+            <div className="f1bar">
+              <b>{project.deviceName}</b>　MHz
+              {['主时钟', '外设分支', '备用', '未启用'].map((t, j) => (
+                <span key={t}>
+                  <i style={{ color: colors[[2, 3, 1, 0][j]!] }}>━▶</i> {t}
+                </span>
+              ))}
+              <button
+                className="btn"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => setZoom(Math.max(0.55, scale - 0.1))}
+              >
+                −
+              </button>
+              {Math.round(scale * 100)}%
+              <button className="btn" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
+                ＋
+              </button>
+              <button className="btn" onClick={() => setZoom(0)}>
+                适应宽度
+              </button>
+            </div>
+            <div ref={view} className="f1scroll">
+              <div style={{ width: 1514 * scale, height: height * scale, overflow: 'hidden' }}>
+                {canvas(scale)}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="f1bar" role="status">
+          <b style={{ color: errors.length || msg ? '#bf4829' : '#087c69' }}>
+            {msg || errors.join(' · ') || '✓ 时钟配置有效'}
+          </b>
+          <span>
+            HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
+          </span>
+          <button
+            className="btn"
+            disabled={!errors.length}
+            onClick={() => solve(lock ? mhz(lock) : +target, true)}
+          >
+            解决时钟冲突
+          </button>
+        </div>
+      </div>
+    );
   return {
     commit,
     setMsg,

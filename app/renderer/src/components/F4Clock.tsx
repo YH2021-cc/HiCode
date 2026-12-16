@@ -67,7 +67,11 @@ export default function F4Clock(props: Props) {
     }
     if (!f.usb && (hz === 16e6 || hz === ext))
       return patch({ sysSource: hz === 16e6 ? 'HSI' : 'HSE', ahbDiv: 1, apb1Div: 1, apb2Div: 1 });
-    setMsg(f.usb ? '当前频率无法满足 USB 48 MHz，请调整 HCLK 或使用解决时钟冲突' : '当前输入源无法精确达到目标 HCLK');
+    setMsg(
+      f.usb
+        ? '当前频率无法满足 USB 48 MHz，请调整 HCLK 或使用解决时钟冲突'
+        : '当前输入源无法精确达到目标 HCLK',
+    );
   }
   function input(x: number, y: number, key: string, hz: number, save: (v: number) => void, w = 76) {
     controls.push(
@@ -100,7 +104,7 @@ export default function F4Clock(props: Props) {
   oscillator(hy);
   label(19, ly - 33, 'LSE (kHz)');
   out(19, ly, '32.768', rcc.lse || rcc.mco === 'lse' || (rtc && rtcSrc === 'lse'));
-  line('M93 '+ly+'H123',rt('lse'),false);
+  line('M93 ' + ly + 'H123', rt('lse'), false);
   run(147, ly, 451, rt('lse'));
   label(409, ly - 22, 'LSE', rtc);
   label(147, iy - 33, 'LSI RC (kHz)');
@@ -140,8 +144,8 @@ export default function F4Clock(props: Props) {
   label(251, hy - 103, 'PLL Source Mux');
   label(147, sy - 83, 'HSI RC (MHz)');
   out(148, sy - 50, 16e6, true, 60);
-  const hsiPath = Math.max(sm('HSI'),pm('HSI'));
-  line('M208 '+(sy-50)+'H234',hsiPath,false);
+  const hsiPath = Math.max(sm('HSI'), pm('HSI'));
+  line('M208 ' + (sy - 50) + 'H234', hsiPath, false);
   run(234, sy - 50, 637, sm('HSI'));
   joint(234, sy - 50, hsiPath);
   line('M234 ' + (sy - 50) + 'V' + (hy - 51) + 'H267', pm('HSI'));
@@ -152,9 +156,9 @@ export default function F4Clock(props: Props) {
     setMsg('');
     void onHse(Math.round(v * 1e6));
   });
-  const hsePath = Math.max(sm('HSE'),pm('HSE'));
-  line('M95 '+hy+'H123',hsePath,false);
-  line('M147 '+hy+'H220',hsePath,false);
+  const hsePath = Math.max(sm('HSE'), pm('HSE'));
+  line('M95 ' + hy + 'H123', hsePath, false);
+  line('M147 ' + hy + 'H220', hsePath, false);
   run(220, hy, 267, pm('HSE'));
   joint(220, hy, hsePath);
   line('M220 ' + hy + 'V' + sy + 'H637', sm('HSE'));
@@ -290,7 +294,7 @@ export default function F4Clock(props: Props) {
     label(575, 956, '× N', f.useSai);
     for (const top of [true, false]) {
       const y = top ? 700 : 985,
-        on = f.sai && [f.saiA,f.saiB].includes(top ? 'plli2s' : 'pllsai'),
+        on = f.sai && [f.saiA, f.saiB].includes(top ? 'plli2s' : 'pllsai'),
         k = on ? 3 : 0;
       if (top) line('M635 630V700H650', k);
       else run(625, 985, 650, k);
