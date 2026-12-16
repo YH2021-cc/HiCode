@@ -5,6 +5,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const profile = f1Profile(project.deviceName);
   const { cl, usb: hasUsb, pre, mul } = profile;
+  const hasLse = state.pins.some(p => p.candidates.includes('RCC_OSC32_IN'));
   const hseOff = rcc.hse === 'off';
   const hseMin = rcc.hse === 'bypass' ? 1 : profile.hseMin;
   const hseMax = rcc.hse === 'bypass' ? profile.bypassMax : profile.hseMax;

@@ -107,7 +107,7 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
   function select(
     x: number,
     y: number,
-    id: keyof ClockOverrides,
+    id: keyof ClockOverrides | 'mcoDiv' | 'mco2Div',
     values: readonly number[],
     current: number,
     on = true,

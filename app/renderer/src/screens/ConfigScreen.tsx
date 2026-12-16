@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/types';
 import PinoutTab from '../components/PinoutTab';
 import ProjectManager from '../components/ProjectManager';
+import F4Clock from '../components/F4Clock';
 import F1Clock from '../components/F1Clock';
 import ClockConfig from '../components/ClockConfig';
 import AppLogo from '../components/AppLogo';
@@ -302,6 +303,8 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
 
         {tab === 'clock' && (state.project.family.startsWith('STM32F1') || state.project.pack.startsWith('st.stm32f1') ?
           <F1Clock key={state.project.deviceId} state={state} onClock={setClock} onRcc={setRcc} onPeripheral={setPeripheral} onHse={setHse} /> :
+          state.project.family.startsWith('STM32F4') ?
+          <F4Clock key={state.project.deviceId} state={state} onClock={setClock} onRcc={setRcc} onPeripheral={setPeripheral} onHse={setHse} /> :
           <ClockConfig state={state} onRcc={setRcc} onClock={setClock} onHse={setHse} />
         )}
 

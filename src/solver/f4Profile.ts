@@ -11,6 +11,35 @@ export function f4Profile(id:string) {
     apb1:advanced?45e6:42e6,apb2:advanced?90e6:84e6};
 }
 
+export function f4Target(id:string, source:'HSI'|'HSE', hse:number, target:number, usb:boolean, limit48:boolean): ClockOverrides | undefined {
+  const {max,apb1,apb2}=f4Profile(id);
+  const input=source==='HSI'?16e6:hse;
+  if (!(target>0 && target<=max)) return;
+  const apb1Div=f4Apb.find(d=>target/d<=apb1),apb2Div=f4Apb.find(d=>target/d<=apb2);
+  let best:ClockOverrides|undefined,score=Infinity;
+  for(const ahbDiv of f4Ahb){
+    if(target*ahbDiv>max) break;
+    for(const p of [2,4,6,8]){
+      const vco=target*ahbDiv*p;
+      if(vco<100e6 || vco>432e6) continue;
+      const q=Math.max(2,(limit48?Math.ceil:Math.round)(vco/48e6));
+      const exact=Math.abs(vco/q-48e6)<1;
+      if(usb&&!exact)continue;
+      for(let m=2;m<=63;m++){
+        if(input/m<1e6 || input/m>2e6)continue;
+        const n=Math.round(vco*m/input);
+        if(Math.abs(input*n/m-vco)>.5 || n<50 || n>432)continue;
+        const cost=(exact?0:100)+ahbDiv*4+p+Math.abs(input/m-1e6)/1e6;
+        if(cost<score){
+          score=cost;
+          best={source,sysSource:'PLL',m,n,p,q,ahbDiv,apb1Div,apb2Div};
+        }
+      }
+    }
+  }
+  return best;
+}
+
 export function f4Clocks(id:string,o:ClockOverrides,rcc:Partial<RccConfig>,vcoIn:number,active:(id:string)=>boolean){
   const profile=f4Profile(id);
   const i2s=active('I2S2')||active('I2S3');
