@@ -5,7 +5,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const profile = f1Profile(project.deviceName);
   const { cl, usb: hasUsb, pre, mul } = profile;
-  const hasLse = state.pins.some(p => p.candidates.includes('RCC_OSC32_IN'));
+  const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
   const hseOff = rcc.hse === 'off';
   const hseMin = rcc.hse === 'bypass' ? 1 : profile.hseMin;
   const hseMax = rcc.hse === 'bypass' ? profile.bypassMax : profile.hseMax;
@@ -42,7 +42,23 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
       [2, 3].some((i) => active('I2S' + i) && (i === 2 ? o.i2s2Source : o.i2s3Source) === 'pll3'));
   const adcDiv = o.adcDiv ?? c.adcDiv ?? 6,
     tick = o.tickDiv ?? 1;
-  const {commit,setMsg,setTarget,lock,render,line,run,joint,label,out,select,mux,zone,oscillator,controls} = useClockDiagram({state,onClock,onHse,onRcc,onPeripheral},p=>patch(p),cl);
+  const {
+    commit,
+    setMsg,
+    setTarget,
+    lock,
+    render,
+    line,
+    run,
+    joint,
+    label,
+    out,
+    select,
+    mux,
+    zone,
+    oscillator,
+    controls,
+  } = useClockDiagram({ state, onClock, onHse, onRcc, onPeripheral }, (p) => patch(p), cl);
   const patch = (p: ClockOverrides) =>
     commit({
       ...o,
@@ -163,17 +179,23 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const hy = cl ? 724 : 603;
   label(19, hy - 33, 'HSE (MHz)');
   controls.push(
-    hseOff ? <output key="hse" style={row(19, hy, 76)}>OFF</output> : <div key="hse" style={row(19, hy, 76)}>
-      <Frequency
-        label="HSE"
-        value={mhz(ext)}
-        save={(v) => {
-          if (v < hseMin || v > hseMax) return setMsg('HSE 应为 ' + hseMin + '–' + hseMax + ' MHz');
-          setMsg('');
-          void onHse(Math.round(v * 1e6));
-        }}
-      />
-    </div>,
+    hseOff ? (
+      <output key="hse" style={row(19, hy, 76)}>
+        OFF
+      </output>
+    ) : (
+      <div key="hse" style={row(19, hy, 76)}>
+        <Frequency
+          label="HSE"
+          value={mhz(ext)}
+          save={(v) => {
+            if (v < hseMin || v > hseMax) return setMsg('HSE 应为 ' + hseMin + '–' + hseMax + ' MHz');
+            setMsg('');
+            void onHse(Math.round(v * 1e6));
+          }}
+        />
+      </div>
+    ),
   );
   run(95, hy, 231, hseOff ? 0 : src === 'HSE' || sys === 'HSE' ? 2 : 1);
   joint(231, hy);

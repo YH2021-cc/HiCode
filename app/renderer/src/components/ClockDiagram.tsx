@@ -15,7 +15,15 @@ export const mhz = (hz: number) => +(hz / 1e6).toFixed(6);
 const colors = ['#cfdae6', '#90a8c4', '#1976d8', '#099989'];
 const pos = (left: number, top: number, width?: number) => ({ left, top, width });
 export const row = (x: number, y: number, width: number) => pos(x, y - 12.5, width);
-export function Frequency({ value, save, label }: { value: number; save: (n: number) => void; label: string }) {
+export function Frequency({
+  value,
+  save,
+  label,
+}: {
+  value: number;
+  save: (n: number) => void;
+  label: string;
+}) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   return (
@@ -37,9 +45,14 @@ export function Frequency({ value, save, label }: { value: number; save: (n: num
   );
 }
 
-export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=>void, cl=false, height=1086) {
+export function useClockDiagram(
+  { state, onClock }: Props,
+  patch: (p: ClockOverrides) => void,
+  cl = false,
+  height = 1086,
+) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
-  const hasLse = state.pins.some(p => p.candidates.includes('RCC_OSC32_IN'));
+  const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
   const hseOff = rcc.hse === 'off';
   const view = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1),
@@ -113,7 +126,7 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
     on = true,
     prefix = '/',
     w = 64,
-    save?: (v:number)=>void,
+    save?: (v: number) => void,
   ) {
     controls.push(
       <select
@@ -123,7 +136,7 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
         style={row(x, y, w)}
         value={current}
         disabled={!on}
-        onChange={(e) => save ? save(+e.target.value) : patch({ [id]: +e.target.value })}
+        onChange={(e) => (save ? save(+e.target.value) : patch({ [id]: +e.target.value }))}
       >
         {values.map((n) => (
           <option key={n} value={n}>
@@ -168,7 +181,11 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
           className={main ? 'primary-dot' : ''}
           style={pos(x, y + i * step)}
           checked={on && current === v}
-          disabled={!on || (v === 'lse' && !hasLse) || (hseOff && ['hse','pll2','pll3','xt1'].includes(v.toLowerCase()))}
+          disabled={
+            !on ||
+            (v === 'lse' && !hasLse) ||
+            (hseOff && ['hse', 'pll2', 'pll3', 'xt1'].includes(v.toLowerCase()))
+          }
           onChange={() => change(v)}
         />,
       ),
@@ -197,7 +214,7 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
       </g>,
     );
   };
-  const render = (solve:(value:number)=>void) => (
+  const render = (solve: (value: number) => void) => (
     <div className="f1clock">
       <div className="f1bar">
         <button className="btn" onClick={() => setTable(!table)}>
@@ -318,5 +335,21 @@ export function useClockDiagram({state,onClock}:Props, patch:(p:ClockOverrides)=
       </div>
     </div>
   );
-  return {commit,setMsg,setTarget,lock,render,line,run,joint,label,out,select,mux,zone,oscillator,controls};
+  return {
+    commit,
+    setMsg,
+    setTarget,
+    lock,
+    render,
+    line,
+    run,
+    joint,
+    label,
+    out,
+    select,
+    mux,
+    zone,
+    oscillator,
+    controls,
+  };
 }
