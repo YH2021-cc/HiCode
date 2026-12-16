@@ -152,6 +152,23 @@ export async function resolveProject(
       message: `SYSCLK ${requestedHz / 1_000_000} MHz 超过 ${device.id} 最大 ${maxClockHz / 1_000_000} MHz`,
     });
   }
+  if (clockSpec.solver === 'stm32f1-pll' && project.rcc?.hse === 'off') {
+    const o = project.clocks?.overrides;
+    const rtc = project.peripherals?.RTC;
+    if (rtc?.mode && rtc.params?.clockSource === 'hse') {
+      diagnostics.push(err('CLOCK_RTC_HSE', 'RTC 需要 HSE，请先在 RCC 启用高速时钟或切换 RTC 时钟源', 'RTC'));
+    }
+    const rcc = project.rcc;
+    project = {
+      ...project,
+      rcc: { ...rcc, css: false, mco: ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) ? 'hsi' : rcc.mco },
+      clocks: { ...project.clocks, overrides: {
+        ...o, source: 'HSI', sysSource: o?.sysSource === 'PLL' ? 'PLL' : 'HSI',
+        n: o?.source === 'HSI' ? o.n : undefined, xtpre: 1, prediv1Source: 'HSE',
+        i2s2Source: 'sysclk', i2s3Source: 'sysclk',
+      } },
+    };
+  }
   const clockRes = solveClock(clockSpec, {
     deviceId: device.id,
     deviceMax: maxClockHz,

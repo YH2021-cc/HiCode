@@ -144,7 +144,18 @@ export interface GuiPeripheral {
 }
 
 export interface RccConfig {
-  hse: 'on' | 'bypass';
+  lseBypass?: boolean;
+  hseTimeoutMs?: number;
+  lseTimeoutMs?: number;
+  hsiTrim?: number;
+  vdd?: number;
+  prefetch?: boolean;
+  irqEnabled?: boolean;
+  irqPreempt?: number;
+  irqSub?: number;
+  mcoSpeed?: 2 | 10 | 50;
+  mcoOpenDrain?: boolean;
+  hse: 'on' | 'bypass' | 'off';
   lse: boolean;
   lsi?: boolean;
   css: boolean;

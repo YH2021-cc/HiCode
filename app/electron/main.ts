@@ -3413,6 +3413,14 @@ app.whenReady().then(async () => {
         pins.PA8 = { ...pins.PA8, signal:'RCC_MCO' };
       } else if (pins.PA8?.signal === 'RCC_MCO') delete pins.PA8;
     }
+    if (project.device.id.startsWith('st.stm32f1/') && patch.hse === 'off') {
+      patch.css = false;
+      if (['hse','xt1','pll2','pll3','pll3div2'].includes(project.rcc?.mco ?? 'none')) patch.mco = 'hsi';
+      project.clocks = { ...project.clocks, overrides: {
+        ...project.clocks?.overrides, source: 'HSI', sysSource: 'HSI', n: undefined, xtpre: 1,
+        prediv1Source: 'HSE', i2s2Source: 'sysclk', i2s3Source: 'sysclk',
+      } };
+    }
     project.rcc = { ...DEFAULT_RCC, ...(project.rcc ?? {}), ...patch };
     await saveProject();
     return getState();

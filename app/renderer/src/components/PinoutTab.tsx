@@ -1,4 +1,4 @@
-import { F1Rcc } from './F1Clock';
+import { F1Rcc } from './F1Rcc';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -531,8 +531,8 @@ export default function PinoutTab({
         state.pins.find((item) => !item.signal && item.candidates.includes(signal));
       if (pin) desired.set(signal, pin.name);
     };
-    add('RCC_OSC_IN');
-    if (state.rcc.hse === 'on') add('RCC_OSC_OUT');
+    if (state.rcc.hse !== 'off') add('RCC_OSC_IN');
+    if (state.rcc.hse === 'on' || (family === 'STM32F1' && state.rcc.hse === 'bypass')) add('RCC_OSC_OUT');
     const rtcLse = family === 'STM32F1' && state.objectConfigs.RTC?.mode && (state.objectConfigs.RTC.params?.clockSource ?? 'lse') === 'lse';
     if (state.rcc.lse || rtcLse) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
     const debug = state.sys.debug ?? 'swd';

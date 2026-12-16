@@ -433,7 +433,7 @@ function solveF1Clock(
       message: 'PLL3 倍频只能是 8、9、10、11、12、13、14、16 或 20',
     });
   }
-  const flashLatency = hclk <= 24_000_000 ? 0 : hclk <= 48_000_000 ? 1 : 2;
+  const flashLatency = sysclk <= 24_000_000 ? 0 : sysclk <= 48_000_000 ? 1 : 2;
   if (sysclk > maxSysclk) {
     diagnostics.push({
       severity: 'error',

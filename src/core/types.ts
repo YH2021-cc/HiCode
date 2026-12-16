@@ -234,8 +234,19 @@ export interface ClockOverrides {
 }
 
 export interface RccConfig {
+  lseBypass?: boolean;
+  hseTimeoutMs?: number;
+  lseTimeoutMs?: number;
+  hsiTrim?: number;
+  vdd?: number;
+  prefetch?: boolean;
+  irqEnabled?: boolean;
+  irqPreempt?: number;
+  irqSub?: number;
+  mcoSpeed?: 2 | 10 | 50;
+  mcoOpenDrain?: boolean;
   lsi?: boolean;
-  hse: 'on' | 'bypass';
+  hse: 'on' | 'bypass' | 'off';
   lse: boolean;
   css: boolean;
   mco: 'none' | 'lse' | 'hsi' | 'hse' | 'pll' | 'sysclk' | 'pll2' | 'pll3' | 'pll3div2' | 'xt1';
