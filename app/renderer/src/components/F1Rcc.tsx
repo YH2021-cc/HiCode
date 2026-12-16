@@ -13,7 +13,8 @@ export function F1Rcc({state, onRcc}:Props){
  const {value,cl} = f1Profile(project.deviceName);
  const rtc = objectConfigs.RTC;
  const rtcSource = rtc?.mode ? rtc.params?.clockSource ?? 'lse' : '';
- const lse = r.lse || rtcSource === 'lse';
+ const hasLse = pins.some(p=>p.candidates.includes('RCC_OSC32_IN'));
+ const lse = hasLse && (r.lse || rtcSource === 'lse');
  const group = nvic.priorityGroup;
  const latency = clock.flashLatency;
  const prefetchLocked = clock.ahbDiv !== 1;
@@ -34,7 +35,7 @@ export function F1Rcc({state, onRcc}:Props){
  <h3>Mode <span>模式</span></h3>
  <section>
  {row('High Speed Clock (HSE)',select(r.hse,modes,hse=>void onRcc({hse:hse as RccConfig['hse']}),false,rtcSource==='hse'),rtcSource==='hse'?'RTC 正在使用 HSE / 128':r.hse!=='off'?'禁用时系统时钟将切换至 HSI':undefined)}
- {row('Low Speed Clock (LSE)',select(!lse?'off':r.lseBypass?'bypass':'on',modes,v=>void onRcc({lse:v!=='off',lseBypass:v==='bypass'}),false,rtcSource==='lse'),rtcSource==='lse'?'RTC 正在使用 LSE':undefined)}
+ {row('Low Speed Clock (LSE)',select(!lse?'off':r.lseBypass?'bypass':'on',modes,v=>void onRcc({lse:v!=='off',lseBypass:v==='bypass'}),!hasLse&&!r.lse,rtcSource==='lse' && hasLse),!hasLse?'当前封装没有 OSC32 引脚':rtcSource==='lse'?'RTC 正在使用 LSE':undefined)}
  {row('Master Clock Output',toggle(r.mco!=='none',v=>void onRcc({mco:v?'hsi':'none'})),r.mco!=='none'?'PA8 · 输出源在时钟树中选择':undefined)}
  </section>
  <h3>Configuration <span>配置</span></h3>
@@ -68,7 +69,7 @@ export function F1Rcc({state, onRcc}:Props){
  const signal='RCC_'+k;
  const pin=pins.find(p=>p.signal===signal)??pins.find(p=>p.candidates.includes(signal));
  const conflict=pin?.signal && pin.signal!==signal;
- return <div className="rcc-pin" key={k}><b>{pin?.name??'—'}</b><span>{signal}</span><span className={conflict?'rcc-conflict':''}>{conflict?'已占用 · '+pin.signal:k==='MCO'?'Alternate Function':'System'}</span></div>
+ return <div className="rcc-pin" key={k}><b>{pin?.name??k}</b><span>{signal}</span><span className={conflict?'rcc-conflict':''}>{conflict?'已占用 · '+pin.signal:k==='MCO'?'Alternate Function':'System'}</span></div>
  })}
  {!lines.length && <p>当前模式未使用 GPIO。</p>}
  {r.mco!=='none' && <>

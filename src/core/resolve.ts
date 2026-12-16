@@ -183,6 +183,20 @@ export async function resolveProject(
   }
   const clock = clockRes.solution;
   if (clockSpec.solver === 'stm32f1-pll') {
+    const rtc = project.peripherals?.RTC;
+    const lse = project.rcc?.lse || (rtc?.mode && (rtc.params?.clockSource ?? 'lse') === 'lse');
+    const signals = [
+      ...(project.rcc?.hse !== 'off' ? ['RCC_OSC_IN', 'RCC_OSC_OUT'] : []),
+      ...(lse ? ['RCC_OSC32_IN', 'RCC_OSC32_OUT'] : []),
+    ];
+    for (const signal of signals) {
+      const pin = pkg.pins.find(p => p.mux?.some(m => m.signal === signal));
+      if (!pin) {
+        diagnostics.push(err('CLOCK_OSC_PIN_MISSING', '当前封装没有 ' + signal + ' 引脚', 'RCC'));
+      } else if (project.pins?.[pin.name] && project.pins[pin.name]!.signal !== signal) {
+        diagnostics.push(err('CLOCK_OSC_CONFLICT', signal + ' 与 ' + pin.name + ' 的现有分配冲突', pin.name));
+      }
+    }
     if (project.rcc?.mco && project.rcc.mco !== 'none' && project.pins?.PA8 && project.pins.PA8.signal !== 'RCC_MCO') {
       diagnostics.push(err('CLOCK_MCO_CONFLICT','MCO 输出与 PA8 的现有分配冲突','PA8'));
     }

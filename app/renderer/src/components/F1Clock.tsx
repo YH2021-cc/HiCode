@@ -41,6 +41,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const profile = f1Profile(project.deviceName);
   const { cl, usb: hasUsb, pre, mul } = profile;
+  const hasLse = state.pins.some(p => p.candidates.includes('RCC_OSC32_IN'));
   const hseOff = rcc.hse === 'off';
   const hseMin = rcc.hse === 'bypass' ? 1 : profile.hseMin;
   const hseMax = rcc.hse === 'bypass' ? profile.bypassMax : profile.hseMax;
@@ -253,7 +254,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
           className={main ? 'primary-dot' : ''}
           style={pos(x, y + i * step)}
           checked={on && current === v}
-          disabled={!on || (hseOff && ['hse','pll2','pll3','xt1'].includes(v.toLowerCase()))}
+          disabled={!on || (v === 'lse' && !hasLse) || (hseOff && ['hse','pll2','pll3','xt1'].includes(v.toLowerCase()))}
           onChange={() => change(v)}
         />,
       ),
@@ -321,7 +322,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   run(258, 71, 299, rs('hse'));
   run(341, 71, 451, rs('hse'));
   label(19, 80, 'LSE (kHz)');
-  out(19, 113, '32.768', rcc.lse || (rtc && rtcSrc === 'lse'), 76);
+  out(19, 113, hasLse ? '32.768' : '—', hasLse && (rcc.lse || (rtc && rtcSrc === 'lse')), 76);
   label(412, 97, 'LSE', rtc);
   run(95, 113, 451, rs('lse'));
   label(412, 145, 'LSI', rtc);

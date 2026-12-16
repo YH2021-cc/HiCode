@@ -15,7 +15,7 @@ static void STL_WaitOscillator(uint8_t flag, uint32_t timeout_ms)
     while (RCC_GetFlagStatus(flag) == RESET) {
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) && (--timeout_ms == 0U)) {
             SysTick->CTRL = 0U;
-            NVIC_SystemReset();
+            while (1) { /* Oscillator startup timed out. */ }
         }
     }
     SysTick->CTRL = 0U;
@@ -59,7 +59,10 @@ void STL_System_Init(void)
 {% if rcc.lse %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
-    RCC_LSEConfig({{ rcc.lseMacro }});
+    if (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET ||
+        (RCC->BDCR & RCC_BDCR_LSEBYP) != {% if rcc.lseMacro == 'RCC_LSE_Bypass' %}RCC_BDCR_LSEBYP{% else %}0U{% endif %}) {
+        RCC_LSEConfig({{ rcc.lseMacro }});
+    }
     STL_WaitOscillator(RCC_FLAG_LSERDY, {{ rcc.lseTimeoutMs }}U);
 {% endif %}
     RCC_PLLCmd(ENABLE);

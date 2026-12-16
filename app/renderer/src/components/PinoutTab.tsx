@@ -949,6 +949,7 @@ export default function PinoutTab({
                   />
                 ) : selectedPeripheral.kind === 'rtc' ? (
                   <RtcPanel
+                    state={state}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     family={family}
                     onPeripheral={onPeripheral}
@@ -1006,6 +1007,7 @@ export default function PinoutTab({
                 <F1Rcc state={state} onRcc={onRcc}/>
               ) : selection.id === 'RTC' ? (
                 <RtcPanel
+                  state={state}
                   config={state.objectConfigs.RTC}
                   family={family}
                   onPeripheral={onPeripheral}

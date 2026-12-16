@@ -1534,7 +1534,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       usbDiv: resolved.clock.usbDiv ?? 1.5,
       usbHz: resolved.clock.usbHz,
     },
-    clockOverrides: project.clocks?.overrides ?? {},
+    clockOverrides: resolved.file.clocks?.overrides ?? {},
     clockLimits: {
       sysclk: Math.min(
         Number(resolved.clockSpec.nodes.find((node) => node.id === 'SYSCLK')?.max ?? 72_000_000),
@@ -1581,7 +1581,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         return saved ? { ...entry, ...saved, enabled: true } : entry;
       }),
     },
-    rcc: { ...DEFAULT_RCC, ...(project.rcc ?? {}) },
+    rcc: { ...DEFAULT_RCC, ...(resolved.file.rcc ?? {}) },
     sys: { ...DEFAULT_SYS, ...(project.sys ?? {}) },
     diagnostics: resolved.diagnostics.map((d) => ({
       severity: d.severity,

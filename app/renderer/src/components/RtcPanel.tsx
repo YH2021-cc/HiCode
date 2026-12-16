@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import Dropdown from './Dropdown';
-import type { NvicEntry } from '../../../shared/types';
+import type { GuiState, NvicEntry } from '../../../shared/types';
 import { INTERRUPT_SOURCES, groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
 
 interface Props {
+  state?: Pick<GuiState,'clock'|'pins'|'rcc'>;
   config?: { mode?: string; params?: Record<string, unknown> };
   family?: string;
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
@@ -257,11 +258,13 @@ function AlarmFields({
 
 type Section = 'clock' | 'datetime' | 'alarmA' | 'alarmB' | 'wakeup' | 'output' | 'nvic';
 
-export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs = [] }: Props) {
+export default function RtcPanel({ state, config, family, onPeripheral, onConfig, irqs = [] }: Props) {
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
   const enabled = config?.mode === 'Enabled';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const hasLse = !isF1 || !state || state.pins.some(pin => pin.candidates.includes('RCC_OSC32_IN'));
+  const hasHse = !isF1 || state?.rcc.hse !== 'off';
+  const params: Record<string, unknown> = { ...DEFAULTS, ...(!hasLse ? {clockSource:'lsi', prescaler:39999} : {}), ...(config?.params ?? {}) };
   const [section, setSection] = useState<Section>('clock');
   const setValue = (key: string, value: unknown) =>
     onPeripheral('RTC', 'Enabled', { [key]: value });
@@ -354,12 +357,15 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
           <Dropdown
             value={String(params.clockSource)}
             options={[
-              { value: 'lse', label: 'LSE · 32.768 kHz' },
-              { value: 'lsi', label: `LSI · ${isF0 ? '40' : '32'} kHz` },
-              ...(!isF0 ? [{ value: 'hse', label: 'HSE' }] : []),
+              ...(hasLse ? [{ value: 'lse', label: 'LSE · 32.768 kHz' }] : []),
+              { value: 'lsi', label: `LSI · ${isF0 || isF1 ? '40' : '32'} kHz` },
+              ...(!isF0 && hasHse ? [{ value: 'hse', label: 'HSE' }] : []),
             ]}
             disabled={!enabled}
-            onChange={(value) => setValue('clockSource', value)}
+            onChange={(value) => isF1 ? onPeripheral('RTC', 'Enabled', {
+              clockSource: value,
+              prescaler: Math.round(value === 'lse' ? 32768 : value === 'lsi' ? 40000 : (state?.clock.hseHz ?? 8e6) / 128) - 1,
+            }) : setValue('clockSource', value)}
           />
         </label>
         {!isF1 && (
@@ -685,7 +691,7 @@ export default function RtcPanel({ config, family, onPeripheral, onConfig, irqs 
 
       {!isF1 && (
         <div className="rtc-summary">
-          <div><small>CLOCK</small><b>{String(params.clockSource).toUpperCase()}</b><span>{params.clockSource === 'lse' ? '32.768 kHz' : params.clockSource === 'lsi' ? (isF0 ? '40 kHz' : '32 kHz') : 'HSE'}</span></div>
+          <div><small>CLOCK</small><b>{String(params.clockSource).toUpperCase()}</b><span>{params.clockSource === 'lse' ? '32.768 kHz' : params.clockSource === 'lsi' ? (isF0 || isF1 ? '40 kHz' : '32 kHz') : 'HSE'}</span></div>
           <div><small>TIME</small><b>{String(params.timeHour).padStart(2, '0')}:{String(params.timeMinute).padStart(2, '0')}:{String(params.timeSecond).padStart(2, '0')}</b><span>{params.hourFormat === '12' ? '12-hour' : '24-hour'}</span></div>
           <div><small>DATE</small><b>20{String(params.dateYear).padStart(2, '0')}-{String(params.dateMonth).padStart(2, '0')}-{String(params.dateDay).padStart(2, '0')}</b><span>weekday {String(params.dateWeekDay)}</span></div>
           <div><small>ALARMS</small><b>{[params.alarmAEnable, ...(isF0 ? [] : [params.alarmBEnable])].filter(Boolean).length} active</b><span>Wakeup {params.wakeupEnable ? 'ON' : 'OFF'}</span></div>
