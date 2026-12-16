@@ -1,3 +1,4 @@
+import { f0RtcParams } from '../../../../src/solver/f0Profile';
 import { useState } from 'react';
 import Dropdown from './Dropdown';
 import type { GuiState, NvicEntry } from '../../../shared/types';
@@ -262,9 +263,9 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
   const enabled = config?.mode === 'Enabled';
-  const hasLse = !isF1 || !state || state.pins.some(pin => pin.candidates.includes('RCC_OSC32_IN'));
-  const hasHse = !isF1 || state?.rcc.hse !== 'off';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(!hasLse ? {clockSource:'lsi', prescaler:39999} : {}), ...(config?.params ?? {}) };
+  const hasLse = (!isF1 && !isF0) || !state || state.pins.some(pin => pin.candidates.includes('RCC_OSC32_IN'));
+  const hasHse = (!isF1 && !isF0) || state?.rcc.hse !== 'off';
+  const params: Record<string, unknown> = { ...DEFAULTS, ...(!hasLse ? isF0 ? f0RtcParams('lsi',8e6) : {clockSource:'lsi', prescaler:39999} : {}), ...(config?.params ?? {}) };
   const [section, setSection] = useState<Section>('clock');
   const setValue = (key: string, value: unknown) =>
     onPeripheral('RTC', 'Enabled', { [key]: value });
@@ -359,10 +360,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             options={[
               ...(hasLse ? [{ value: 'lse', label: 'LSE · 32.768 kHz' }] : []),
               { value: 'lsi', label: `LSI · ${isF0 || isF1 ? '40' : '32'} kHz` },
-              ...(!isF0 && hasHse ? [{ value: 'hse', label: 'HSE' }] : []),
+              ...(hasHse ? [{ value: 'hse', label: 'HSE' }] : []),
             ]}
             disabled={!enabled}
-            onChange={(value) => isF1 ? onPeripheral('RTC', 'Enabled', {
+            onChange={(value) => isF0 ? onPeripheral('RTC','Enabled',f0RtcParams(value,state?.clock.hseHz??8e6)) : isF1 ? onPeripheral('RTC', 'Enabled', {
               clockSource: value,
               prescaler: Math.round(value === 'lse' ? 32768 : value === 'lsi' ? 40000 : (state?.clock.hseHz ?? 8e6) / 128) - 1,
             }) : setValue('clockSource', value)}

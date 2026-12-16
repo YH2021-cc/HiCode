@@ -53,7 +53,7 @@ export function useClockDiagram(
   height = 1086,
 ) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
-  const f4 = project.family.startsWith('STM32F4');
+  const f4 = /^STM32F[04]/.test(project.family);
   const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
   const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
   const pc9 = state.pins.find((pin) => pin.name === 'PC9');
@@ -128,6 +128,12 @@ export function useClockDiagram(
     );
   }
   function disabledHint(id: string) {
+    if(project.family.startsWith('STM32F0')){
+      if(/^mco/i.test(id))return '请先在芯片配置的 RCC 中启用 MCO，并选择相应的输出源';
+      if(id==='adcDiv')return '启用 ADC 并选择 PCLK 后可调节分频';
+      if(id==='xtpre')return '选择可预分频的 PLL 输入源后可调节';
+      return '请先在芯片配置中启用 '+id.toUpperCase();
+    }
     if (/^mco/i.test(id)) return '请先在芯片配置的 RCC 中启用 ' + (id.includes('2') ? 'MCO2' : 'MCO1');
     if (id === 'q') return '启用 USB、SDIO 或 RNG 后可配置 PLLQ';
     if (id === 'rtcDiv') return 'RTC 选择 HSE 后可配置分频';
@@ -139,7 +145,7 @@ export function useClockDiagram(
   function select(
     x: number,
     y: number,
-    id: keyof ClockOverrides | 'mcoDiv' | 'mco2Div',
+    id: keyof ClockOverrides | 'mcoDiv' | 'mco2Div' | 'mcoPllDiv',
     values: readonly number[],
     current: number,
     on = true,

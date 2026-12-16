@@ -19,6 +19,13 @@ export function f0Profile(id:string){
 export const f0Sys=(o:ClockOverrides)=>o.sysSource??(o.source==='HSI48'?'HSI48':'PLL');
 export const f0Usb=(o:ClockOverrides)=>o.usbSource??(o.source==='HSI48'?'hsi48':'pll');
 
+export function f0RtcParams(source:string,hse:number){
+ const hz=source==='hse'?hse/32:source==='lsi'?40000:32768;
+ let div=128;
+ while(div>1 && !Number.isInteger(hz/div))div--;
+ return {clockSource:source,asyncPrescaler:div-1,syncPrescaler:Math.min(32767,Math.round(hz/div)-1)};
+}
+
 export function f0Branches(id:string,o:ClockOverrides,r:Partial<RccConfig>,rtcSource:unknown,active:(name:string)=>boolean){
  const profile=f0Profile(id);
  const rtc=active('RTC'),wd=active('IWDG'),cec=active('HDMI_CEC')||active('CEC');

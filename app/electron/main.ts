@@ -835,6 +835,12 @@ function syncF1Mco(project: ProjectFile, pins: ProjectFile['pins']) {
     }
     return;
   }
+  if (project.device.id.startsWith('st.stm32f0/')){
+    const before = Object.values(project.pins??{}).some(p=>p.signal==='RCC_MCO');
+    const after = Object.values(pins??{}).some(p=>p.signal==='RCC_MCO');
+    if(before!==after)project.rcc={...DEFAULT_RCC,...project.rcc,mco:after?'hsi':'none'};
+    return;
+  }
   if (!project.device.id.startsWith('st.stm32f1/')) return;
   const wasMco = project.pins?.PA8?.signal === 'RCC_MCO';
   const isMco = pins?.PA8?.signal === 'RCC_MCO';
@@ -3423,6 +3429,22 @@ app.whenReady().then(async () => {
       }
       project.pins = pins;
     }
+    if(project.device.id.startsWith('st.stm32f0/')){
+      if(patch.mco!==undefined){
+        const pins=project.pins??={};
+        if(patch.mco==='none'){
+          for(const pin of ['PA8','PA9'])if(pins[pin]?.signal==='RCC_MCO')delete pins[pin];
+        }else if(pins.PA9?.signal!=='RCC_MCO'){
+          if(pins.PA8 && pins.PA8.signal!=='RCC_MCO')throw new Error('PA8 已分配给 '+pins.PA8.signal);
+          pins.PA8={...pins.PA8,signal:'RCC_MCO'};
+        }
+      }
+      if(patch.hse==='off'){
+        patch.css=false;
+        if(project.rcc?.mco==='hse')patch.mco='hsi';
+        project.clocks={...project.clocks,overrides:{...project.clocks?.overrides,source:'HSI',sysSource:'HSI',xtpre:2,n:12}};
+      }
+    }
     if (project.device.id.startsWith('st.stm32f1/') && patch.mco !== undefined) {
       const pins = project.pins ??= {};
       if (patch.mco !== 'none') {
@@ -3676,9 +3698,10 @@ app.whenReady().then(async () => {
     const f1 = project.device.id.startsWith('st.stm32f1/');
     const profile = f1Profile(project.device.id);
     const f4 = project.device.id.startsWith('st.stm32f4/');
-    const bypass = (f1 || f4) && project.rcc?.hse === 'bypass';
+    const f0 = project.device.id.startsWith('st.stm32f0/');
+    const bypass = (f0 || f1 || f4) && project.rcc?.hse === 'bypass';
     const min = bypass ? 1 : profile.hseMin;
-    const max = f4 ? (bypass ? 50 : 26) : bypass ? profile.bypassMax : profile.hseMax;
+    const max = f0 ? 32 : f4 ? (bypass ? 50 : 26) : bypass ? profile.bypassMax : profile.hseMax;
     if (!Number.isFinite(freq) || freq < min * 1e6 || freq > max * 1e6) {
       throw new Error(`HSE 输入频率必须在 ${min}–${max} MHz`);
     }

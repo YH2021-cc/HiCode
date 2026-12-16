@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { readValidated } from './json.js';
 import { loadPack } from './pack.js';
+import { f0Branches, f0McoDiv } from '../solver/f0Profile.js';
 import { f4Clocks } from '../solver/f4Profile.js';
 import { solveClock } from '../solver/clock.js';
 import { solvePins, type PinRequirement } from '../solver/pins.js';
@@ -183,6 +184,25 @@ export async function resolveProject(
     throw new ResolveError('时钟求解失败', diagnostics);
   }
   const clock = clockRes.solution;
+  if(clockSpec.solver==='stm32f0-pll'){
+    const o=project.clocks?.overrides??{},r=project.rcc;
+    const f=f0Branches(device.id,o,r??{},project.peripherals?.RTC?.params?.clockSource,id=>!!project.peripherals?.[id]?.mode);
+    const invalid=(message:string)=>diagnostics.push(err('CLOCK_F0_INVALID',message,'RCC'));
+    if(f.usb&&!clock.usbHz)invalid('USB 需要准确的 48 MHz');
+    if(f.pll&&(clock.vcoOutHz>48e6||clock.vcoOutHz<16e6||clock.inputHz<1e6||clock.inputHz>24e6)&&!clockRes.diagnostics.length)invalid('PLL 输入应为 1–24 MHz，输出应为 16–48 MHz');
+    if(f.adc && o.adcSource==='pclk' && (![2,4].includes(clock.adcDiv??0)|| (clock.adcHz??0)>14e6))invalid('ADC 必须使用 PCLK /2、/4 且不能超过 14 MHz');
+    if(f.hse && r?.hse==='off')invalid('当前时钟路径需要 HSE，请在 RCC 启用或切换时钟源');
+    if(f.hse && (hseHz<(r?.hse==='bypass'?1e6:4e6)||hseHz>(r?.hse==='bypass'?32e6:32e6)))invalid('HSE 输入频率超出范围');
+    if(f.use48&&!f.hsi48)invalid('此型号没有 HSI48');
+    const hasSignal=(signal:string)=>pkg.pins.some(p=>p.mux?.some(m=>m.signal===signal));
+    if(f.lse&&!hasSignal('RCC_OSC32_IN'))invalid('当前封装没有 LSE 引脚，请切换低速时钟源');
+    if(r?.mco && r.mco!=='none'){
+      if(!hasSignal('RCC_MCO'))invalid('当前封装没有 MCO 引脚');
+      if(!f0McoDiv.includes(r.mcoDiv)||(!f.mcoDiv&&r.mcoDiv!==1))invalid('此型号不支持所选 MCO 分频');
+      if(project.pins?.PA8 && project.pins.PA8.signal!=='RCC_MCO' && project.pins?.PA9?.signal!=='RCC_MCO')invalid('MCO 与 PA8 当前分配冲突');
+    }
+    clock.rtcHz=f.rtcSrc==='hse'?hseHz/32:f.rtcSrc==='lsi'?40000:32768;
+  }
   if (clockSpec.solver === 'stm32f4-pll') {
     const o = project.clocks?.overrides ?? {};
     const peripherals = project.peripherals ?? {};

@@ -364,7 +364,7 @@ export default function F1Clock({ state, onClock, onHse, onRcc, onPeripheral }: 
   });
   const myOut = cl ? 931 : 889;
   run(mx - 16, myOut, 243, mco ? 3 : 0);
-  out(169, myOut, sources[rcc.mco], mco);
+  out(169, myOut, sources[rcc.mco as keyof typeof sources] ?? 0, mco);
   run(169, myOut, 136, mco ? 3 : 0);
   label(44, myOut - 7, '(MHz) MCO', mco);
   if (cl) {
