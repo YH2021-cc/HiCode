@@ -84,3 +84,66 @@ describe('STM32F1 时钟上限', () => {
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
   });
 });
+
+describe('F1 时钟树与 SPL 一致性', () => {
+  async function sample(chip = 'STM32F103C8Tx') {
+    const p = await loadProjectFile(baseFile);
+    p.device.id = 'st.stm32f1/' + chip;
+    p.device.package = chip === 'STM32F107VCTx' ? 'LQFP100' : 'LQFP48';
+    p.pins = {};
+    p.peripherals = {};
+    return p;
+  }
+
+  it('HSI 直连 SYSCLK 时主 PLL 仍然使用 HSI/2，USB 与系统时钟独立', async () => {
+    const p = await sample();
+    p.clocks = {targets:{SYSCLK:72e6}, overrides:{source:'HSI',sysSource:'HSI',n:12,usbDiv:1}};
+    const {clock} = await resolveProject(p);
+    expect(clock).toMatchObject({inputHz:4e6,sysclk:8e6,usbHz:48e6});
+  });
+
+  it('F103 USB 48 MHz 使用 /1，保留 ADC 和 AHB 分频',async()=>{
+    const p = await sample();
+    p.clocks = {targets:{SYSCLK:72e6},overrides:{n:6,xtpre:1,usbDiv:1,adcDiv:4,ahbDiv:2}};
+    p.peripherals={USB:{mode:'Enabled'}};
+    const r = await resolveProject(p);
+    expect(r.clock).toMatchObject({sysclk:48e6,hclk:24e6,adcHz:6e6,usbHz:48e6});
+    const {renderProject}=await import('../src/codegen/generate.js');
+    const files=renderProject(r);
+    for(const file of ['stl_system_config.c','hw_config.c']){
+      expect(files.find(f=>f.path.endsWith('/'+file))?.content).toContain('RCC_USBCLKSource_PLLCLK_Div1');
+    }
+  });
+
+  it('F107 外部 25 MHz 经 PLL2 和 PREDIV1 得到 72 MHz，工程保留实际 HSE',async()=>{
+    const p=await sample('STM32F107VCTx');
+    p.clocks={sources:{HSE:{enabled:true,freq:25e6}},targets:{SYSCLK:72e6},
+      overrides:{source:'HSE',prediv1Source:'PLL2',pll3Prediv2:5,pll2Mul:8,xtpre:5,n:9,adcDiv:6,usbDiv:1.5}};
+    const r=await resolveProject(p);
+    expect(r.clock).toMatchObject({inputHz:8e6,sysclk:72e6,usbHz:48e6,xtpre:5});
+    expect(r.diagnostics.filter(d=>d.severity==='error')).toEqual([]);
+    const {renderProject}=await import('../src/codegen/generate.js');
+    const files=renderProject(r);
+    const sys=files.find(f=>f.path.endsWith('stl_system_config.c'))!.content;
+    expect(sys).toContain('RCC_PLL2Config(RCC_PLL2Mul_8)');
+    expect(sys).toContain('RCC_PREDIV1Config(RCC_PREDIV1_Source_PLL2, RCC_PREDIV1_Div5)');
+    expect(files.find(f=>f.path.endsWith('.uvprojx'))!.content).toContain('HSE_VALUE=25000000UL');
+  });
+
+  it('未开启的 USB、ADC 不拦截时钟调整，启用后校验',async()=>{
+    const p=await sample();
+    p.clocks={targets:{SYSCLK:72e6},overrides:{n:8,adcDiv:2,usbDiv:1}};
+    expect((await resolveProject(p)).diagnostics.filter(d=>d.code.startsWith('CLOCK_') && d.severity==='error')).toEqual([]);
+    p.peripherals={USB:{mode:'Enabled'},ADC1:{mode:'Enabled'}};
+    const codes=(await resolveProject(p)).diagnostics.map(d=>d.code);
+    expect(codes).toContain('CLOCK_ADC_OVER_MAX');
+    expect(codes).toContain('CLOCK_USB_REQUIRED');
+  });
+
+  it('目标频率反算符合 USB 约束和各子系列的倍频范围',async()=>{
+    const {f1Target}=await import('../src/solver/f1Profile.js');
+    expect(f1Target('STM32F103C8','HSE',8e6,36e6,72e6,true)).toMatchObject({ahbDiv:2,n:9,usbDiv:1.5});
+    expect(f1Target('STM32F107VC','HSI',8e6,72e6,72e6,false)).toBeUndefined();
+    expect(f1Target('STM32F100C8','HSE',24e6,24e6,24e6,false)).toMatchObject({xtpre:2,n:2});
+  });
+});
