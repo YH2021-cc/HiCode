@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 
 interface Props {
   version: string;
-  theme: 'a' | 'b' | 'c';
-  onTheme: (theme: 'a' | 'b' | 'c') => void;
   onPackages: () => void;
   onCheckUpdate: () => void;
   availableVersion?: string;
@@ -11,27 +9,10 @@ interface Props {
   showPackages?: boolean;
 }
 
-const THEMES = [
-  { id: 'b', name: '轻瓷白', sub: 'Porcelain', className: 'theme-b' },
-  { id: 'a', name: '深空蓝', sub: 'Aurora', className: 'theme-a' },
-  { id: 'c', name: '石墨', sub: 'Graphite', className: 'theme-c' },
-] as const;
-
-export default function WindowControls({ version, theme, onTheme, onPackages, onCheckUpdate, availableVersion, onUpdateNow, showPackages = true }: Props) {
-  const [open, setOpen] = useState(false);
+export default function WindowControls({ version, onPackages, onCheckUpdate, availableVersion, onUpdateNow, showPackages = true }: Props) {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [autoCheck, setAutoCheck] = useState(() => window.localStorage.getItem('mgcode.autoUpdate') === '1');
-  const menuRef = useRef<HTMLDivElement>(null);
   const updateRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
 
   useEffect(() => {
     if (!updateOpen) return;
@@ -98,36 +79,6 @@ export default function WindowControls({ version, theme, onTheme, onPackages, on
           <path d="m3 6.2 7 4.2 7-4.2M10 10.4V18" />
         </svg>
       </button>}
-      <div className="theme-menu" ref={menuRef}>
-        <button className="wc theme-menu-trigger" data-tip="切换主题" aria-label="切换主题" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="10" cy="10" r="7" />
-            <path d="M10 3a3 3 0 0 0 0 6 2 2 0 0 1 0 4 3 3 0 0 0 0 4" />
-            <circle cx="7" cy="7" r=".8" fill="currentColor" stroke="none" />
-            <circle cx="13" cy="10" r=".8" fill="currentColor" stroke="none" />
-            <circle cx="8" cy="13.5" r=".8" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
-        {open && (
-          <div className="theme-popover">
-            <div className="theme-popover-title"><b>界面主题</b><span>选择工作台配色</span></div>
-            {THEMES.map((item) => (
-              <button
-                key={item.id}
-                className={`theme-card ${item.className} ${theme === item.id ? 'on' : ''}`}
-                onClick={() => { onTheme(item.id); setOpen(false); }}
-              >
-                <span className="theme-preview">
-                  <span className="theme-preview-top" />
-                  <span className="theme-preview-body"><i /><i /><i /></span>
-                </span>
-                <span className="theme-card-text"><b>{item.name}</b><small>{item.sub}</small></span>
-                {theme === item.id && <span className="theme-check">✓</span>}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
       <span className="wc-sep" />
       <button className="wc" data-tip="最小化" aria-label="最小化" onClick={() => window.mgcode.windowControl('minimize')}>
         <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">

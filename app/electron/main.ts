@@ -1610,7 +1610,6 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
 
 async function createWindow(): Promise<void> {
   const shotPath = process.env.MGCODE_SHOT;
-  const theme = process.env.MGCODE_SHOT_THEME;
 
   mainWindow = new BrowserWindow({
     width: 1500,
@@ -2106,10 +2105,6 @@ async function createWindow(): Promise<void> {
           ) {
             document.querySelector('.home-device, .device-card')?.click();
             await sleep(900);
-          }
-          if ('${flow}' === 'theme-menu') {
-            document.querySelector('.theme-menu-trigger')?.click();
-            await sleep(400);
           }
           if ('${flow}' === 'project') {
             document.querySelectorAll('.config-tab')[2]?.click();
@@ -3186,7 +3181,6 @@ async function createWindow(): Promise<void> {
 
   await mainWindow.loadFile(path.join(__dirname, '../dist/renderer/index.html'), {
     query: {
-      ...(theme ? { theme } : {}),
       ...(process.env.MGCODE_OPEN_PROJECT ? { open: process.env.MGCODE_OPEN_PROJECT } : {}),
     },
   });

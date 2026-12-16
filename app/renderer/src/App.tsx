@@ -8,19 +8,8 @@ import PackageManager from './components/PackageManager';
 import WindowControls from './components/WindowControls';
 
 type Screen = 'splash' | 'start' | 'select' | 'config';
-type Theme = 'a' | 'b' | 'c';
-
-function initialTheme(): Theme {
-  const q = new URLSearchParams(window.location.search).get('theme');
-  if (q === 'a' || q === 'b' || q === 'c') return q;
-  const saved = window.localStorage.getItem('mgcode.theme.v2');
-  if (saved === 'a' || saved === 'b' || saved === 'c') return saved;
-  return 'b';
-}
-
 export default function App() {
   const [screen, setScreen] = useState<Screen>('splash');
-  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
   const [state, setState] = useState<GuiState | null>(null);
@@ -36,11 +25,6 @@ export default function App() {
   useEffect(() => {
     return window.mgcode.onUpdateProgress((progress) => setUpdateProgress(progress));
   }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem('mgcode.theme.v2', theme);
-  }, [theme]);
 
   useEffect(() => {
     let timer = 0;
@@ -339,7 +323,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <WindowControls version={info.version} theme={theme} onTheme={setTheme} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} showPackages={screen !== 'config'} />
+      <WindowControls version={info.version} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} showPackages={screen !== 'config'} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>}
     </div>
   );
