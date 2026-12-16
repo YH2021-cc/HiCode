@@ -10,21 +10,25 @@ export function f1Profile(device: string) {
     cl, value, usb: /STM32F10[2357]/i.test(device),
     pre: cl || value ? f1Pre : [1, 2],
     mul: cl ? [4, 5, 6, 6.5, 7, 8, 9] : f1Pre.slice(1),
-    hseMax: cl ? 25 : 16,
+    hseMax: cl ? 25 : value ? 24 : 16,
+    hseMin: cl ? 3 : 4,
+    bypassMax: cl ? 50 : value ? 24 : 25,
+    inputMin: cl ? 3e6 : 1e6, inputMax: cl ? 12e6 : value ? 24e6 : 25e6,
+    pllMin: cl ? 18e6 : 16e6,
   };
 }
 
 export function f1Target(device: string, source: 'HSI' | 'HSE', external: number,
   target: number, max: number, usb: boolean, currentDiv = 1) {
-  const {pre, mul} = f1Profile(device);
+  const {pre, mul, inputMin, inputMax, pllMin} = f1Profile(device);
   if (!(target > 0 && target <= max)) return;
   const dividers = [currentDiv, ...f1Ahb.filter(d => d !== currentDiv)];
   for (const ahbDiv of dividers) {
     const sys = target * ahbDiv;
-    if (sys > max || (usb && sys !== 48e6 && sys !== 72e6)) continue;
+    if (sys > max || sys < pllMin || (usb && sys !== 48e6 && sys !== 72e6)) continue;
     for (const xtpre of source === 'HSI' ? [1] : pre) {
       const input = source === 'HSI' ? 4e6 : external / xtpre;
-      if (input < (f1Profile(device).cl ? 3e6 : 4e6) || input > (f1Profile(device).cl ? 12e6 : 16e6)) continue;
+      if (input < inputMin || input > inputMax) continue;
       const n = mul.find(m => Math.abs(input * m - sys) < 0.001);
       if (n !== undefined) return {
         sysSource: 'PLL' as const, source, xtpre, n, ahbDiv,

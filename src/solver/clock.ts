@@ -360,7 +360,7 @@ function solveF1Clock(
   const profile = f1Profile(deviceId);
   const invalid = (message: string) => diagnostics.push({severity:'error', code:'CLOCK_F1_INVALID', message});
   const pll2 = profile.cl && overrides?.prediv1Source === 'PLL2' && source === 'HSE';
-  const pre2 = overrides?.pll3Prediv2 ?? 1;
+  const pre2 = overrides?.pll3Prediv2 ?? (profile.cl ? Math.max(1,Math.ceil(hse / 5e6)) : 1);
   const mul2 = overrides?.pll2Mul ?? 8;
   const ext = pll2 ? hse / pre2 * mul2 : hse;
   if (pll2 && (!f1Aux.includes(mul2) || hse/pre2 < 3e6 || hse/pre2 > 5e6 || ext < 40e6 || ext > 74e6)) invalid('PLL2 输入须在 3–5 MHz，输出须在 40–74 MHz');
@@ -368,7 +368,7 @@ function solveF1Clock(
   let xtpre = overrides?.xtpre ?? 1;
   let multiplier = overrides?.n ?? profile.mul[0]!;
   if (!profile.pre.includes(xtpre) || !profile.mul.includes(multiplier) || source === 'HSI48') invalid('当前器件不支持所选 PLL 参数');
-  const validInput = (hz: number) => hz >= (profile.cl ? 3e6 : 4e6) && hz <= (profile.cl ? 12e6 : 16e6);
+  const validInput = (hz: number) => hz >= profile.inputMin && hz <= profile.inputMax;
   if (overrides?.n === undefined) {
     let best = -1;
     for (const pre of source === 'HSI' ? [1] : overrides?.xtpre ? [xtpre] : profile.pre) {
@@ -385,6 +385,7 @@ function solveF1Clock(
   const input = source === 'HSI' ? hsi / 2 : ext / xtpre;
   const pllHz = input * multiplier;
   const sysclk = overrides?.sysSource === 'HSI' ? hsi : overrides?.sysSource === 'HSE' ? hse : pllHz;
+  if (pllHz < profile.pllMin) invalid('PLL 输出低于器件下限');
   if (!validInput(input)) invalid('PLL 输入超出范围');
   if (pllHz > maxSysclk && pllHz !== sysclk) invalid('PLL 输出超过器件上限');
   const ahbDiv = Math.max(1, Math.trunc(overrides?.ahbDiv ?? 1));
@@ -400,7 +401,7 @@ function solveF1Clock(
   const adcDiv = overrides?.adcDiv ?? 6;
   const usbDiv = overrides?.usbDiv ?? (Math.abs(pllHz - 48_000_000) < 1 ? 1 : 1.5);
   const usbHz = Math.abs(pllHz / usbDiv - 48_000_000) < 1 ? 48_000_000 : null;
-  const pll3Prediv2 = Math.max(1, Math.min(16, Math.trunc(overrides?.pll3Prediv2 ?? 1)));
+  const pll3Prediv2 = Math.max(1, Math.min(16, Math.trunc(pre2)));
   const allowedPll3Mul = f1Aux;
   const pll3Mul = allowedPll3Mul.includes(Number(overrides?.pll3Mul))
     ? Number(overrides?.pll3Mul)
@@ -411,11 +412,11 @@ function solveF1Clock(
   const i2s3Source = overrides?.i2s3Source ?? 'sysclk';
   const i2s2Hz = i2s2Source === 'pll3' ? pll3I2sHz : sysclk;
   const i2s3Hz = i2s3Source === 'pll3' ? pll3I2sHz : sysclk;
-  if ((i2s2Source === 'pll3' || i2s3Source === 'pll3') && (pll3VcoHz < 100_000_000 || pll3VcoHz > 432_000_000)) {
+  if ((i2s2Source === 'pll3' || i2s3Source === 'pll3') && (pll3VcoHz < 40e6 || pll3VcoHz > 74e6 || hse / pre2 < 3e6 || hse / pre2 > 5e6)) {
     diagnostics.push({
       severity: 'error',
       code: 'CLOCK_PLL3_VCO',
-      message: `PLL3 VCO ${formatHz(pll3VcoHz)} 超出 100–432 MHz 范围`,
+      message: `PLL3 输入须在 3–5 MHz，输出须在 40–74 MHz`,
     });
   }
   if (source !== 'HSE' && (i2s2Source === 'pll3' || i2s3Source === 'pll3')) {

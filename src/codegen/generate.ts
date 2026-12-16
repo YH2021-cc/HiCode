@@ -265,6 +265,7 @@ export interface UartModel {
 }
 
 export interface ClockModel {
+  hseHz: number;
   sysSource: string;
   prediv1Source: string;
   pll2Mul: number;
@@ -1530,6 +1531,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
     }
   }
+  if (isF1Device && !rtc && r.file.rcc?.lse) splSources.push('stm32f10x_pwr.c');
   if (rtc) {
     splSources.push('stm32f4xx_pwr.c'.replace('stm32f4xx_pwr.c', r.device.family.startsWith('STM32F1') ? 'stm32f10x_pwr.c' : 'stm32f4xx_pwr.c'));
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_rtc.c' : 'stm32f4xx_rtc.c');
@@ -1660,10 +1662,12 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     },
     clock: {
       prediv1Source: r.file.clocks?.overrides?.prediv1Source ?? 'HSE',
+      hseHz: r.file.clocks?.sources?.HSE?.freq ?? 8e6,
       sysSource: r.file.clocks?.overrides?.sysSource ?? 'PLL',
       pll2Mul: r.file.clocks?.overrides?.pll2Mul ?? 8,
       usePll2: (r.clock.source === 'HSE' && r.file.clocks?.overrides?.prediv1Source === 'PLL2') || rcc.mco === 'pll2',
-      usePll3: r.clock.i2s2Source === 'pll3' || r.clock.i2s3Source === 'pll3' || rcc.mco.startsWith('pll3'),
+      usePll3: !!((r.file.peripherals?.I2S2?.mode && r.clock.i2s2Source === 'pll3') ||
+        (r.file.peripherals?.I2S3?.mode && r.clock.i2s3Source === 'pll3') || rcc.mco?.startsWith('pll3')),
       tickDiv: r.file.clocks?.overrides?.tickDiv ?? 1,
       needsHse: r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
         rcc.css || ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) || r.file.peripherals?.RTC?.params?.clockSource === 'hse',
@@ -1958,7 +1962,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     .replace(/<IncludePath>[\s\S]*?<\/IncludePath>/g, `<IncludePath>${includePath}</IncludePath>`)
     .replace(
       /<Define>[\s\S]*?<\/Define>/,
-      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine},HSE_VALUE=${model.clock.inputHz}UL</Define>`,
+      `<Define>USE_STDPERIPH_DRIVER,${model.deviceDefine},HSE_VALUE=${isF1 ? model.clock.hseHz : model.clock.inputHz}UL</Define>`,
     )
     .replace(/<Groups>[\s\S]*?<\/Groups>/, `<Groups>\n${groups}\n      </Groups>`)
     .replaceAll('STM32F103C8', model.mdkDevice)
@@ -3475,6 +3479,8 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
   const clockPattern = /^[ \t]*(RCC_[A-Z0-9]+PeriphClockCmd\([^;]+?,\s*ENABLE\);)[ \t]*\r?\n?/gm;
   for (const file of files) {
     if (!file.path.startsWith('Core/Src/')) continue;
+    // F1 needs backup-domain and MCO GPIO clocks before STL_Clock_Init runs.
+    if (model.family === 'STM32F1' && file.path === 'Core/Src/stl_system_config.c') continue;
     file.content = file.content.replace(clockPattern, (_match, call: string) => {
       clockCalls.add(call.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').trim());
       return '';

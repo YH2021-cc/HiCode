@@ -1,3 +1,4 @@
+import { f1Profile } from '../../src/solver/f1Profile.js';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
@@ -3393,6 +3394,13 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('mg:set-rcc', async (_event, patch: Partial<RccConfig>) => {
     const { project } = requireContext();
+    if (project.device.id.startsWith('st.stm32f1/') && patch.mco !== undefined) {
+      const pins = project.pins ??= {};
+      if (patch.mco !== 'none') {
+        if (pins.PA8 && pins.PA8.signal !== 'RCC_MCO') throw new Error('PA8 已分配给 ' + pins.PA8.signal);
+        pins.PA8 = { ...pins.PA8, signal:'RCC_MCO' };
+      } else if (pins.PA8?.signal === 'RCC_MCO') delete pins.PA8;
+    }
     project.rcc = { ...DEFAULT_RCC, ...(project.rcc ?? {}), ...patch };
     await saveProject();
     return getState();
@@ -3438,6 +3446,10 @@ app.whenReady().then(async () => {
       if (!project.peripherals) project.peripherals = {};
       if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
         delete project.peripherals[payload.instance];
+        if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
+          if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
+          if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
+        }
         for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
           if (pinCfg.signal?.startsWith(`${payload.instance}_`)) delete project.pins?.[pinName];
         }
@@ -3606,9 +3618,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('mg:set-hse-frequency', async (_event, payload: { freqHz: number }) => {
     const { project } = requireContext();
     const freq = Math.round(payload.freqHz);
-    const max = /STM32F10[57]/.test(project.device.id) ? 25 : 16;
-    if (!Number.isFinite(freq) || freq < 4_000_000 || freq > max * 1e6) {
-      throw new Error(`HSE 输入频率必须在 4–${max} MHz`);
+    const f1 = project.device.id.startsWith('st.stm32f1/');
+    const profile = f1Profile(project.device.id);
+    const bypass = f1 && project.rcc?.hse === 'bypass';
+    const min = bypass ? 1 : profile.hseMin;
+    const max = bypass ? profile.bypassMax : profile.hseMax;
+    if (!Number.isFinite(freq) || freq < min * 1e6 || freq > max * 1e6) {
+      throw new Error(`HSE 输入频率必须在 ${min}–${max} MHz`);
     }
     project.clocks = {
       ...project.clocks,

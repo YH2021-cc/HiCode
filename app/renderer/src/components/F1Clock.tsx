@@ -35,7 +35,10 @@ export function F1Rcc({state,onRcc}:Pick<Props,'state'|'onRcc'>){
 
 export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
   const {clock:c,clockOverrides:o,project,clockLimits:lim,rcc}=state;
-  const {cl,usb:hasUsb,pre,mul,hseMax}=f1Profile(project.deviceName);
+  const profile=f1Profile(project.deviceName);
+  const {cl,usb:hasUsb,pre,mul}=profile;
+  const hseMin=rcc.hse==='bypass'?1:profile.hseMin;
+  const hseMax=rcc.hse==='bypass'?profile.bypassMax:profile.hseMax;
   const view=useRef<HTMLDivElement>(null);
   const [fit,setFit]=useState(1),[zoom,setZoom]=useState(0),[table,setTable]=useState(false);
   const [target,setTarget]=useState(String(mhz(c.hclk))),[lock,setLock]=useState(0),[msg,setMsg]=useState('');
@@ -45,6 +48,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
     const resize=new ResizeObserver(()=>setFit(Math.max(.72,(el.clientWidth-2)/1514)));
     resize.observe(el);return ()=>resize.disconnect();
   },[table]);
+  useEffect(()=>setTarget(String(mhz(c.hclk))),[c.hclk]);
   const scale=zoom||fit;
   const active=(id:string)=>!!state.objectConfigs[id]?.mode || state.peripherals.some(p=>p.instance===id&&p.active);
   const exists=(id:string)=>state.peripherals.some(p=>p.instance===id)||active(id);
@@ -54,7 +58,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
   const rtcSrc=String(rtcCfg?.params?.clockSource??'lse');
   const sys=o.sysSource??'PLL',src=c.source==='HSI'?'HSI':'HSE',pd=o.prediv1Source??'HSE';
   const ext=c.hseHz??8e6,pll=c.inputHz*c.pllN,div=o.usbDiv??c.usbDiv??1.5;
-  const pd2=o.pll3Prediv2??1,m2=o.pll2Mul??8,m3=o.pll3Mul??16;
+  const pd2=o.pll3Prediv2??(cl?Math.max(1,Math.ceil(ext/5e6)):1),m2=o.pll2Mul??8,m3=o.pll3Mul??16;
   const pll2=ext/pd2*m2,pll3=ext/pd2*m3;
   const aux2=cl&&((src==='HSE'&&pd==='PLL2')||rcc.mco==='pll2');
   const aux3=cl&&(rcc.mco.startsWith('pll3')||[2,3].some(i=>active('I2S'+i)&&(i===2?o.i2s2Source:o.i2s3Source)==='pll3'));
@@ -64,7 +68,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
   const commit=(next:ClockOverrides)=>{
     setHistory(h=>[...h.slice(-19),o]);setMsg('');void onClock(next);
   };
-  const patch=(p:ClockOverrides)=>commit({...o,n:c.pllN,xtpre:c.xtpre,ahbDiv:c.ahbDiv,apb1Div:c.apb1Div,apb2Div:c.apb2Div,...p});
+  const patch=(p:ClockOverrides)=>commit({...o,...(cl?{pll3Prediv2:pd2}:{}),n:c.pllN,xtpre:c.xtpre,ahbDiv:c.ahbDiv,apb1Div:c.apb1Div,apb2Div:c.apb2Div,...p});
   function solve(value:number){
     const hz=Math.round(value*1e6);
     if(lock&&lock!==hz)return setMsg('请先解除 HCLK 锁定');
@@ -129,7 +133,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
   const hy=cl?724:603;
   label(19,hy-33,'HSE (MHz)');
   controls.push(<div key="hse" style={row(19,hy,76)}><Frequency label="HSE" value={mhz(ext)} save={v=>{
-    if(v<4||v>hseMax)return setMsg('HSE 应为 4–'+hseMax+' MHz');
+    if(v<hseMin||v>hseMax)return setMsg('HSE 应为 '+hseMin+'–'+hseMax+' MHz');
     setMsg('');void onHse(Math.round(v*1e6));
   }}/></div>);
   run(95,hy,231,src==='HSE'||sys==='HSE'?2:1);joint(231,hy);

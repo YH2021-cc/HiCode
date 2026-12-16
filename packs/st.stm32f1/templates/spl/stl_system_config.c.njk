@@ -81,6 +81,14 @@ void STL_System_Init(void)
     RCC_ClockSecuritySystemCmd(ENABLE);
 {% endif %}
 {% if rcc.mcoMacro %}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+    {
+        GPIO_InitTypeDef mco;
+        mco.GPIO_Pin = GPIO_Pin_8;
+        mco.GPIO_Mode = GPIO_Mode_AF_PP;
+        mco.GPIO_Speed = GPIO_Speed_50MHz;
+        GPIO_Init(GPIOA, &mco);
+    }
     RCC_MCOConfig({{ rcc.mcoMacro }});
 {% endif %}
 
