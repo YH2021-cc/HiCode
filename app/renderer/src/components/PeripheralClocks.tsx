@@ -32,21 +32,55 @@ function busOf(name: string, isF1: boolean, isF0: boolean): Bus {
 function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
   const clock = state.clock;
   const name = peripheral.instance;
-  if(isF0){
-    const o=state.clockOverrides;
-    const f=f0Branches(state.project.deviceName,o,state.rcc,state.objectConfigs.RTC?.params?.clockSource,id=>!!state.objectConfigs[id]?.mode);
-    const serial=f.serial.find(u=>u.name===name);
-    if(serial)return {source:serial.source.toUpperCase(),divider:'/ 1',hz:{pclk:clock.pclk1,hsi:8e6,lse:32768,sysclk:clock.sysclk}[serial.source]};
-    if(name==='USB')return {source:f0Usb(o).toUpperCase(),divider:'/ 1',hz:f0Usb(o)==='pll'?clock.inputHz*clock.pllN:48e6};
-    if(name==='I2C1')return {source:o.i2c1Source==='sysclk'?'SYSCLK':'HSI',divider:'/ 1',hz:o.i2c1Source==='sysclk'?clock.sysclk:8e6};
-    if(name==='RTC')return {source:f.rtcSrc.toUpperCase(),divider:f.rtcSrc==='hse'?'/ 32':'/ 1',hz:f.rtcSrc==='lse'?32768:f.rtcSrc==='lsi'?40000:(clock.hseHz??8e6)/32};
-    if(name.endsWith('CEC'))return {source:o.cecSource==='lse'?'LSE':'HSI',divider:o.cecSource==='lse'?'/ 1':'/ 244',hz:o.cecSource==='lse'?32768:8e6/244};
-    if(name.startsWith('ADC'))return o.adcSource==='pclk'?{source:'PCLK',divider:'/ '+clock.adcDiv,hz:clock.pclk1/(clock.adcDiv??4)}:{source:'HSI14',divider:'/ 1',hz:14e6};
-    if(name.startsWith('I2S'))return {source:'SYSCLK',divider:'/ 1',hz:clock.sysclk};
-    if(name==='WWDG')return {source:'PCLK',divider:'/ 4096',hz:clock.pclk1/4096};
-    if(name!=='IWDG'&&busOf(name,false,true)!=='AHB'){
-      const twice=isTimer(name)&&clock.apb1Div>1;
-      return {source:twice?'PCLK × 2':'PCLK',divider:'/ 1',hz:clock.pclk1*(twice?2:1)};
+  if (isF0) {
+    const o = state.clockOverrides;
+    const f = f0Branches(
+      state.project.deviceName,
+      o,
+      state.rcc,
+      state.objectConfigs.RTC?.params?.clockSource,
+      (id) => !!state.objectConfigs[id]?.mode,
+    );
+    const serial = f.serial.find((u) => u.name === name);
+    if (serial)
+      return {
+        source: serial.source.toUpperCase(),
+        divider: '/ 1',
+        hz: { pclk: clock.pclk1, hsi: 8e6, lse: 32768, sysclk: clock.sysclk }[serial.source],
+      };
+    if (name === 'USB')
+      return {
+        source: f0Usb(o).toUpperCase(),
+        divider: '/ 1',
+        hz: f0Usb(o) === 'pll' ? clock.inputHz * clock.pllN : 48e6,
+      };
+    if (name === 'I2C1')
+      return {
+        source: o.i2c1Source === 'sysclk' ? 'SYSCLK' : 'HSI',
+        divider: '/ 1',
+        hz: o.i2c1Source === 'sysclk' ? clock.sysclk : 8e6,
+      };
+    if (name === 'RTC')
+      return {
+        source: f.rtcSrc.toUpperCase(),
+        divider: f.rtcSrc === 'hse' ? '/ 32' : '/ 1',
+        hz: f.rtcSrc === 'lse' ? 32768 : f.rtcSrc === 'lsi' ? 40000 : (clock.hseHz ?? 8e6) / 32,
+      };
+    if (name.endsWith('CEC'))
+      return {
+        source: o.cecSource === 'lse' ? 'LSE' : 'HSI',
+        divider: o.cecSource === 'lse' ? '/ 1' : '/ 244',
+        hz: o.cecSource === 'lse' ? 32768 : 8e6 / 244,
+      };
+    if (name.startsWith('ADC'))
+      return o.adcSource === 'pclk'
+        ? { source: 'PCLK', divider: '/ ' + clock.adcDiv, hz: clock.pclk1 / (clock.adcDiv ?? 4) }
+        : { source: 'HSI14', divider: '/ 1', hz: 14e6 };
+    if (name.startsWith('I2S')) return { source: 'SYSCLK', divider: '/ 1', hz: clock.sysclk };
+    if (name === 'WWDG') return { source: 'PCLK', divider: '/ 4096', hz: clock.pclk1 / 4096 };
+    if (name !== 'IWDG' && busOf(name, false, true) !== 'AHB') {
+      const twice = isTimer(name) && clock.apb1Div > 1;
+      return { source: twice ? 'PCLK × 2' : 'PCLK', divider: '/ 1', hz: clock.pclk1 * (twice ? 2 : 1) };
     }
   }
   if (state.project.family.startsWith('STM32F4')) {

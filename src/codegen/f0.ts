@@ -417,77 +417,106 @@ ${calls.map((name) => `    ${name}();\n`).join('')}
 `;
 }
 
-function renderConfig(r:ResolvedProject):string {
- const o=r.file.clocks?.overrides??{},c=r.clock,rcc=r.file.rcc;
- const f=f0Branches(r.device.id,o,rcc??{},r.file.peripherals?.RTC?.params?.clockSource,id=>!!r.file.peripherals?.[id]?.mode);
- const sys=f0Sys(o), lines:string[]=[];
- const emit=(s:string)=>lines.push('    '+s);
- const ready=(name:string)=>emit('while (RCC_GetFlagStatus(RCC_FLAG_'+name+'RDY) == RESET) { }');
- emit('RCC_DeInit();');
- if(f.hse){
-   emit('RCC_HSEConfig('+(rcc?.hse==='bypass'?'RCC_HSE_Bypass':'RCC_HSE_ON')+');');
-   emit('if (RCC_WaitForHSEStartUp() != SUCCESS) { while (1) { } }');
- }
- if(f.use48){emit('RCC_HSI48Cmd(ENABLE);');ready('HSI48')}
- if(f.hsi14){emit('RCC_HSI14Cmd(ENABLE);');ready('HSI14')}
- if(f.lsi){emit('RCC_LSICmd(ENABLE);');ready('LSI')}
- if(f.lse||f.rtc){
-   emit('RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);');
-   emit('PWR_BackupAccessCmd(ENABLE);');
- }
- if(f.lse){
-   emit('RCC_LSEConfig('+(rcc?.lseBypass?'RCC_LSE_Bypass':'RCC_LSE_ON')+');');ready('LSE');
- }
- if(f.rtc){
-   const src=f.rtcSrc==='hse'?'HSE_Div32':f.rtcSrc==='lsi'?'LSI':'LSE';
-   emit('RCC_RTCCLKConfig(RCC_RTCCLKSource_'+src+');');
-   emit('RCC_RTCCLKCmd(ENABLE);');
- }
- if(f.pll){
-   const fixed=c.source==='HSI'&&!f.prediv;
-   if(!fixed)emit('RCC_PREDIV1Config(RCC_PREDIV1_Div'+c.pll.m+');');
-   emit('RCC_PLLConfig(RCC_PLLSource_'+(fixed?'HSI_Div2':c.source)+', RCC_PLLMul_'+c.pll.n+');');
-   emit('RCC_PLLCmd(ENABLE);');ready('PLL');
- }
- emit('FLASH_SetLatency(FLASH_Latency_'+c.flashLatency+');');
- emit('FLASH_PrefetchBufferCmd(ENABLE);');
- emit('RCC_HCLKConfig(RCC_SYSCLK_Div'+c.ahbDiv+');');
- emit('RCC_PCLKConfig(RCC_HCLK_Div'+c.apb1Div+');');
- emit('RCC_SYSCLKConfig(RCC_SYSCLKSource_'+(sys==='PLL'?'PLLCLK':sys)+');');
- const status={HSI:'0x00',HSE:'0x04',PLL:'0x08',HSI48:'0x0C'}[sys];
- emit('while (RCC_GetSYSCLKSource() != '+status+'U) { }');
- // Older CMSIS system_stm32f0xx.c assumes HSE for all variable predividers.
- emit('SystemCoreClock = '+Math.round(c.hclk)+'U;');
- if(rcc?.css)emit('RCC_ClockSecuritySystemCmd(ENABLE);');
- if(f.usb&&f.hsi48)emit('RCC_USBCLKConfig(RCC_USBCLK_'+(f0Usb(o)==='pll'?'PLLCLK':'HSI48')+');');
- if(f.i2c)emit('RCC_I2CCLKConfig(RCC_I2C1CLK_'+(o.i2c1Source==='sysclk'?'SYSCLK':'HSI')+');');
- if(f.cec)emit('RCC_CECCLKConfig(RCC_CECCLK_'+(o.cecSource==='lse'?'LSE':'HSI_Div244')+');');
- for(const u of f.serial)if(u.on)emit('RCC_USARTCLKConfig(RCC_'+u.name+'CLK_'+u.source.toUpperCase()+');');
- if(rcc && rcc.mco!=='none'){
-   const pin=r.file.pins?.PA9?.signal==='RCC_MCO'?9:8;
-   const pllDiv=f.mcoDiv && rcc.mcoPllDiv===1?'PLLCLK':'PLLCLK_Div2';
-   const src=rcc.mco==='pll'?pllDiv:rcc.mco.toUpperCase();
-   const div=f0DeviceMacro(r.device.id)==='STM32F051'?'':', RCC_MCOPrescaler_'+(f.mcoDiv?rcc.mcoDiv:1);
-   emit('RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA, ENABLE);');
-   emit('GPIO_PinAFConfig(GPIOA, GPIO_PinSource'+pin+', GPIO_AF_'+(pin===8?0:5)+');');
-   emit('{');
-   emit('    GPIO_InitTypeDef mco;');
-   emit('    GPIO_StructInit(&mco);');
-   emit('    mco.GPIO_Pin = GPIO_Pin_'+pin+';');
-   emit('    mco.GPIO_Mode = GPIO_Mode_AF;');
-   emit('    mco.GPIO_Speed = GPIO_Speed_50MHz;');
-   emit('    GPIO_Init(GPIOA, &mco);');
-   emit('}');
-   emit('RCC_MCOConfig(RCC_MCOSource_'+src+div+');');
- }
- const tick=r.file.sys?.systick,rtos=r.file.middleware?.freertos;
- if(tick?.enabled && !(rtos?.enabled && (rtos.tickSource??'systick')==='systick')){
-   emit('SysTick_Config(SystemCoreClock / '+(o.tickDiv===8?'8U / ':'')+Math.max(1,Number(tick.freq??1000))+'U);');
-   if(o.tickDiv===8)emit('SysTick_CLKSourceConfig(SysTick_CLKSource_HCLK_Div8);');
-   if(tick.interrupt===false)emit('SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;');
-   emit('NVIC_SetPriority(SysTick_IRQn, '+Math.max(0,Math.min(3,Number(tick.preempt??0)))+'U);');
- }
- return `/* HiCode generated STM32F0 clock tree */
+function renderConfig(r: ResolvedProject): string {
+  const o = r.file.clocks?.overrides ?? {},
+    c = r.clock,
+    rcc = r.file.rcc;
+  const f = f0Branches(
+    r.device.id,
+    o,
+    rcc ?? {},
+    r.file.peripherals?.RTC?.params?.clockSource,
+    (id) => !!r.file.peripherals?.[id]?.mode,
+  );
+  const sys = f0Sys(o),
+    lines: string[] = [];
+  const emit = (s: string) => lines.push('    ' + s);
+  const ready = (name: string) => emit('while (RCC_GetFlagStatus(RCC_FLAG_' + name + 'RDY) == RESET) { }');
+  emit('RCC_DeInit();');
+  if (f.hse) {
+    emit('RCC_HSEConfig(' + (rcc?.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON') + ');');
+    emit('if (RCC_WaitForHSEStartUp() != SUCCESS) { while (1) { } }');
+  }
+  if (f.use48) {
+    emit('RCC_HSI48Cmd(ENABLE);');
+    ready('HSI48');
+  }
+  if (f.hsi14) {
+    emit('RCC_HSI14Cmd(ENABLE);');
+    ready('HSI14');
+  }
+  if (f.lsi) {
+    emit('RCC_LSICmd(ENABLE);');
+    ready('LSI');
+  }
+  if (f.lse || f.rtc) {
+    emit('RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);');
+    emit('PWR_BackupAccessCmd(ENABLE);');
+  }
+  if (f.lse) {
+    emit('RCC_LSEConfig(' + (rcc?.lseBypass ? 'RCC_LSE_Bypass' : 'RCC_LSE_ON') + ');');
+    ready('LSE');
+  }
+  if (f.rtc) {
+    const src = f.rtcSrc === 'hse' ? 'HSE_Div32' : f.rtcSrc === 'lsi' ? 'LSI' : 'LSE';
+    emit('RCC_RTCCLKConfig(RCC_RTCCLKSource_' + src + ');');
+    emit('RCC_RTCCLKCmd(ENABLE);');
+  }
+  if (f.pll) {
+    const fixed = c.source === 'HSI' && !f.prediv;
+    if (!fixed) emit('RCC_PREDIV1Config(RCC_PREDIV1_Div' + c.pll.m + ');');
+    emit('RCC_PLLConfig(RCC_PLLSource_' + (fixed ? 'HSI_Div2' : c.source) + ', RCC_PLLMul_' + c.pll.n + ');');
+    emit('RCC_PLLCmd(ENABLE);');
+    ready('PLL');
+  }
+  emit('FLASH_SetLatency(FLASH_Latency_' + c.flashLatency + ');');
+  emit('FLASH_PrefetchBufferCmd(ENABLE);');
+  emit('RCC_HCLKConfig(RCC_SYSCLK_Div' + c.ahbDiv + ');');
+  emit('RCC_PCLKConfig(RCC_HCLK_Div' + c.apb1Div + ');');
+  emit('RCC_SYSCLKConfig(RCC_SYSCLKSource_' + (sys === 'PLL' ? 'PLLCLK' : sys) + ');');
+  const status = { HSI: '0x00', HSE: '0x04', PLL: '0x08', HSI48: '0x0C' }[sys];
+  emit('while (RCC_GetSYSCLKSource() != ' + status + 'U) { }');
+  // Older CMSIS system_stm32f0xx.c assumes HSE for all variable predividers.
+  emit('SystemCoreClock = ' + Math.round(c.hclk) + 'U;');
+  if (rcc?.css) emit('RCC_ClockSecuritySystemCmd(ENABLE);');
+  if (f.usb && f.hsi48)
+    emit('RCC_USBCLKConfig(RCC_USBCLK_' + (f0Usb(o) === 'pll' ? 'PLLCLK' : 'HSI48') + ');');
+  if (f.i2c) emit('RCC_I2CCLKConfig(RCC_I2C1CLK_' + (o.i2c1Source === 'sysclk' ? 'SYSCLK' : 'HSI') + ');');
+  if (f.cec) emit('RCC_CECCLKConfig(RCC_CECCLK_' + (o.cecSource === 'lse' ? 'LSE' : 'HSI_Div244') + ');');
+  for (const u of f.serial)
+    if (u.on) emit('RCC_USARTCLKConfig(RCC_' + u.name + 'CLK_' + u.source.toUpperCase() + ');');
+  if (rcc && rcc.mco !== 'none') {
+    const pin = r.file.pins?.PA9?.signal === 'RCC_MCO' ? 9 : 8;
+    const pllDiv = f.mcoDiv && rcc.mcoPllDiv === 1 ? 'PLLCLK' : 'PLLCLK_Div2';
+    const src = rcc.mco === 'pll' ? pllDiv : rcc.mco.toUpperCase();
+    const div =
+      f0DeviceMacro(r.device.id) === 'STM32F051' ? '' : ', RCC_MCOPrescaler_' + (f.mcoDiv ? rcc.mcoDiv : 1);
+    emit('RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA, ENABLE);');
+    emit('GPIO_PinAFConfig(GPIOA, GPIO_PinSource' + pin + ', GPIO_AF_' + (pin === 8 ? 0 : 5) + ');');
+    emit('{');
+    emit('    GPIO_InitTypeDef mco;');
+    emit('    GPIO_StructInit(&mco);');
+    emit('    mco.GPIO_Pin = GPIO_Pin_' + pin + ';');
+    emit('    mco.GPIO_Mode = GPIO_Mode_AF;');
+    emit('    mco.GPIO_Speed = GPIO_Speed_50MHz;');
+    emit('    GPIO_Init(GPIOA, &mco);');
+    emit('}');
+    emit('RCC_MCOConfig(RCC_MCOSource_' + src + div + ');');
+  }
+  const tick = r.file.sys?.systick,
+    rtos = r.file.middleware?.freertos;
+  if (tick?.enabled && !(rtos?.enabled && (rtos.tickSource ?? 'systick') === 'systick')) {
+    emit(
+      'SysTick_Config(SystemCoreClock / ' +
+        (o.tickDiv === 8 ? '8U / ' : '') +
+        Math.max(1, Number(tick.freq ?? 1000)) +
+        'U);',
+    );
+    if (o.tickDiv === 8) emit('SysTick_CLKSourceConfig(SysTick_CLKSource_HCLK_Div8);');
+    if (tick.interrupt === false) emit('SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;');
+    emit('NVIC_SetPriority(SysTick_IRQn, ' + Math.max(0, Math.min(3, Number(tick.preempt ?? 0))) + 'U);');
+  }
+  return `/* HiCode generated STM32F0 clock tree */
 #include "stm32f0xx.h"
 #include "stm32f0xx_misc.h"
 #include "stm32f0xx_flash.h"
