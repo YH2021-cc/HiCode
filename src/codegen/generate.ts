@@ -265,6 +265,13 @@ export interface UartModel {
 }
 
 export interface ClockModel {
+  sysSource: string;
+  prediv1Source: string;
+  pll2Mul: number;
+  usePll2: boolean;
+  usePll3: boolean;
+  tickDiv: number;
+  needsHse: boolean;
   source: string;
   inputHz: number;
   sysclk: number;
@@ -310,6 +317,7 @@ export interface CodegenModel {
   nvic: NvicModel;
   rcc: {
     hseMacro: string;
+    lsi?: boolean;
     lse: boolean;
     css: boolean;
     mcoMacro?: string;
@@ -1591,6 +1599,11 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     pll: 'RCC_MCO1Source_PLLCLK',
   };
   const f1McoSources: Record<string, string> = {
+    sysclk: 'RCC_MCO_SYSCLK',
+    pll2: 'RCC_MCO_PLL2CLK',
+    pll3: 'RCC_MCO_PLL3CLK',
+    pll3div2: 'RCC_MCO_PLL3CLK_Div2',
+    xt1: 'RCC_MCO_XT1',
     hsi: 'RCC_MCO_HSI',
     hse: 'RCC_MCO_HSE',
     pll: 'RCC_MCO_PLLCLK_Div2',
@@ -1622,6 +1635,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     rcc: {
       hseMacro: rcc.hse === 'bypass' ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON',
       lse: rcc.lse,
+      lsi: r.file.rcc?.lsi,
       css: rcc.css,
       mcoMacro:
         rcc.mco === 'none'
@@ -1645,6 +1659,14 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       },
     },
     clock: {
+      prediv1Source: r.file.clocks?.overrides?.prediv1Source ?? 'HSE',
+      sysSource: r.file.clocks?.overrides?.sysSource ?? 'PLL',
+      pll2Mul: r.file.clocks?.overrides?.pll2Mul ?? 8,
+      usePll2: (r.clock.source === 'HSE' && r.file.clocks?.overrides?.prediv1Source === 'PLL2') || rcc.mco === 'pll2',
+      usePll3: r.clock.i2s2Source === 'pll3' || r.clock.i2s3Source === 'pll3' || rcc.mco.startsWith('pll3'),
+      tickDiv: r.file.clocks?.overrides?.tickDiv ?? 1,
+      needsHse: r.clock.source === 'HSE' || r.file.clocks?.overrides?.sysSource === 'HSE' ||
+        rcc.css || ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) || r.file.peripherals?.RTC?.params?.clockSource === 'hse',
       source: r.clock.source,
       inputHz: r.clock.inputHz,
       sysclk: r.clock.sysclk,
@@ -4328,7 +4350,7 @@ ${resetCode}
       { path: 'Core/Inc/usb_pwr.h', ownership: 'generated', content: renderUsbStatic('usb_pwr.h', r.templatesRoot) },
       { path: 'Core/Src/usb_pwr.c', ownership: 'generated', content: renderUsbStatic('usb_pwr.c', r.templatesRoot) },
       { path: 'Core/Inc/hw_config.h', ownership: 'generated', content: '/* HiCode generated USB hardware configuration */\n#ifndef __HW_CONFIG_H\n#define __HW_CONFIG_H\n\n#include "stm32f10x.h"\n\nvoid Set_System(void);\nvoid Set_USBClock(void);\nvoid Enter_LowPowerMode(void);\nvoid Leave_LowPowerMode(void);\nvoid USB_Cable_Config(FunctionalState NewState);\nvoid Get_SerialNum(void);\n\n#endif\n' },
-      { path: 'Core/Src/hw_config.c', ownership: 'generated', content: hwConfig },
+      { path: 'Core/Src/hw_config.c', ownership: 'generated', content: model.clock.usbDiv === 1 ? hwConfig.replace('RCC_USBCLKSource_PLLCLK_1Div5', 'RCC_USBCLKSource_PLLCLK_Div1') : hwConfig },
       { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
       { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: usbInit },
       { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: usbIrq },

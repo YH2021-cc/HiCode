@@ -13,23 +13,36 @@ void STL_System_Init(void)
     while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
     }
 {% endif %}
-{% if clock.source == 'HSI' %}
-    RCC_HSICmd(ENABLE);
-    while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {
-    }
-    RCC_PLLConfig(RCC_PLLSource_HSI_Div2, RCC_PLLMul_{{ clock.pllN }});
-{% else %}
+{% if clock.needsHse %}
     RCC_HSEConfig({{ rcc.hseMacro }});
     if (RCC_WaitForHSEStartUp() != SUCCESS) {
-        while (1) {
-        }
+        while (1) {}
     }
-{% if deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}
-    RCC_PREDIV1Config(RCC_PREDIV1_Source_HSE, {% if clock.xtpre == 2 %}RCC_PREDIV1_Div2{% else %}RCC_PREDIV1_Div1{% endif %});
 {% endif %}
-    RCC_PLLConfig({% if deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}RCC_PLLSource_PREDIV1{% elif clock.xtpre == 2 %}RCC_PLLSource_HSE_Div2{% else %}RCC_PLLSource_HSE_Div1{% endif %}, RCC_PLLMul_{% if clock.pllN == 6.5 %}6_5{% else %}{{ clock.pllN }}{% endif %});
+{% if deviceDefine == 'STM32F10X_CL' and (clock.usePll2 or clock.usePll3) %}
+    RCC_PREDIV2Config(RCC_PREDIV2_Div{{ clock.pll3.prediv2 }});
+{% if clock.usePll2 %}
+    RCC_PLL2Config(RCC_PLL2Mul_{{ clock.pll2Mul }});
+    RCC_PLL2Cmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_PLL2RDY) == RESET) {}
 {% endif %}
+{% endif %}
+{% if clock.source == 'HSI' %}
+    RCC_HSICmd(ENABLE);
+    while (RCC_GetFlagStatus(RCC_FLAG_HSIRDY) == RESET) {}
+{% set pllSource = 'RCC_PLLSource_HSI_Div2' %}
+{% elif deviceDefine == 'STM32F10X_LD_VL' or deviceDefine == 'STM32F10X_MD_VL' or deviceDefine == 'STM32F10X_HD_VL' or deviceDefine == 'STM32F10X_CL' %}
+    RCC_PREDIV1Config(RCC_PREDIV1_Source_{% if clock.prediv1Source == 'PLL2' %}PLL2{% else %}HSE{% endif %}, RCC_PREDIV1_Div{{ clock.xtpre }});
+{% set pllSource = 'RCC_PLLSource_PREDIV1' %}
+{% elif clock.xtpre == 2 %}
+{% set pllSource = 'RCC_PLLSource_HSE_Div2' %}
+{% else %}
+{% set pllSource = 'RCC_PLLSource_HSE_Div1' %}
+{% endif %}
+    RCC_PLLConfig({{ pllSource }}, RCC_PLLMul_{% if clock.pllN == 6.5 %}6_5{% else %}{{ clock.pllN }}{% endif %});
 {% if rcc.lse %}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
+    PWR_BackupAccessCmd(ENABLE);
     RCC_LSEConfig(RCC_LSE_ON);
     while (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET) {
     }
@@ -38,8 +51,7 @@ void STL_System_Init(void)
     while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
     }
 
-{% if deviceDefine == 'STM32F10X_CL' and clock.source == 'HSE' and clock.pll3 and (clock.i2s2Source == 'pll3' or clock.i2s3Source == 'pll3') %}
-    RCC_PREDIV2Config(RCC_PREDIV2_Div{{ clock.pll3.prediv2 }});
+{% if deviceDefine == 'STM32F10X_CL' and clock.usePll3 %}
     RCC_PLL3Config(RCC_PLL3Mul_{{ clock.pll3.mul }});
     RCC_PLL3Cmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_PLL3RDY) == RESET) {
@@ -53,16 +65,16 @@ void STL_System_Init(void)
     RCC_ADCCLKConfig(RCC_PCLK2_Div{{ clock.adcDiv }});
 {% if usb %}
 {% if deviceDefine == 'STM32F10X_CL' %}
-    RCC_OTGFSCLKConfig(RCC_OTGFSCLKSource_PLLVCO_Div3);
+    RCC_OTGFSCLKConfig(RCC_OTGFSCLKSource_PLLVCO_Div{% if clock.usbDiv == 1 %}2{% else %}3{% endif %});
 {% else %}
-    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);
+    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_{% if clock.usbDiv == 1 %}Div1{% else %}1Div5{% endif %});
 {% endif %}
 {% endif %}
 
     FLASH_SetLatency(FLASH_Latency_{{ clock.flashLatency }});
     FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_Enable);
-    RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
-    while (RCC_GetSYSCLKSource() != 0x08U) {
+    RCC_SYSCLKConfig(RCC_SYSCLKSource_{% if clock.sysSource == "PLL" %}PLLCLK{% else %}{{ clock.sysSource }}{% endif %});
+    while (RCC_GetSYSCLKSource() != {% if clock.sysSource == "HSI" %}0x00U{% elif clock.sysSource == "HSE" %}0x04U{% else %}0x08U{% endif %}) {
     }
     SystemCoreClockUpdate();
 {% if rcc.css %}
@@ -80,7 +92,12 @@ void STL_System_Init(void)
 {%- endif %}
 {%- endfor %}
 {% if sys.systick.enabled %}
+{% if clock.tickDiv == 8 %}
+    SysTick_Config(SystemCoreClock / 8U / {{ sys.systick.freq }}U);
+    SysTick_CLKSourceConfig(SysTick_CLKSource_HCLK_Div8);
+{% else %}
     SysTick_Config(SystemCoreClock / {{ sys.systick.freq }}U);
+{% endif %}
 {% if not sys.systick.interrupt %}
     SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
 {% endif %}
