@@ -245,7 +245,7 @@ export default function F1Clock({state,onClock,onHse,onRcc,onPeripheral}:Props){
             {blocks}{lines.map((group,j)=><g key={j}>{group}</g>)}{dots}
           </svg>{labels}{controls}
         </div>
-      </div></>}
+      </div></div></>}
     <div className="f1bar" role="status">
       <b style={{color:errors.length||msg?'#bf4829':'#087c69'}}>{msg||errors[0]||'✓ 时钟配置有效'}</b>
       <span>HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS</span>

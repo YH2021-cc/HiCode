@@ -1501,6 +1501,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       source: resolved.clock.source,
       hseHz: project.clocks?.sources?.HSE?.freq ?? 8_000_000,
       pll3: resolved.clock.pll3,
+      i2s2Source: resolved.clock.i2s2Source,
+      i2s3Source: resolved.clock.i2s3Source,
       i2s2Hz: resolved.clock.i2s2Hz,
       i2s3Hz: resolved.clock.i2s3Hz,
       inputHz: resolved.clock.inputHz,

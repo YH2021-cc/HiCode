@@ -29,6 +29,16 @@ function busOf(name: string, isF1: boolean, isF0: boolean): Bus {
 function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0: boolean): Omit<Row, 'name' | 'bus' | 'gate' | 'state'> {
   const clock = state.clock;
   const name = peripheral.instance;
+  if (isF1 && name === 'RTC') {
+    const source = String(state.objectConfigs.RTC?.params?.clockSource ?? 'lse').toUpperCase();
+    return { source, divider: source === 'HSE' ? '/ 128' : '/ 1', hz: source === 'HSE' ? (clock.hseHz ?? 8e6)/128 : source === 'LSI' ? 40000 : 32768 };
+  }
+  if (isF1 && /^USB/.test(name)) return {source:'PLLCLK', divider:'/ '+clock.usbDiv, hz:clock.inputHz*clock.pllN/(clock.usbDiv ?? 1.5)};
+  if (isF1 && /^I2S[23]$/.test(name)) {
+    const source = name === 'I2S2' ? clock.i2s2Source : clock.i2s3Source;
+    return {source:source === 'pll3' ? 'PLL3 VCO' : 'SYSCLK', divider:'/ 1', hz:(name === 'I2S2' ? clock.i2s2Hz : clock.i2s3Hz) ?? clock.sysclk};
+  }
+  if (isF1 && name === 'WWDG') return {source:'PCLK1',divider:'/ 4096',hz:clock.pclk1/4096};
   if (/^RTC$/.test(name)) return { source: state.rcc.lse ? 'LSE' : 'LSI', divider: '/ 1', hz: state.rcc.lse ? 32_768 : (isF1 || isF0 ? 40_000 : 32_000) };
   if (/^IWDG$|^WWDG$/.test(name)) return { source: 'LSI', divider: '/ 1', hz: isF1 || isF0 ? 40_000 : 32_000 };
   if (/^USB/.test(name)) return { source: isF0 ? 'HSI48 / PLL' : 'PLLQ', divider: '/ 1', hz: clock.usbHz ?? 0 };
@@ -83,7 +93,7 @@ export default function PeripheralClocks({ state }: { state: GuiState }) {
       })
       .filter((row) => !query || `${row.name} ${row.bus} ${row.source} ${row.gate}`.toLowerCase().includes(query.toLowerCase()))
       .sort((a, b) => BUS_ORDER.indexOf(a.bus) - BUS_ORDER.indexOf(b.bus) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  }, [state.peripherals, state.clock, state.rcc.lse, state.clockOverrides.adcDiv, onlyEnabled, query, isF1, isF0]);
+  }, [state.peripherals, state.clock, state.objectConfigs, state.rcc.lse, state.clockOverrides.adcDiv, onlyEnabled, query, isF1, isF0]);
 
   const groups = BUS_ORDER.map((bus) => ({ bus, rows: rows.filter((row) => row.bus === bus) })).filter((group) => group.rows.length > 0);
 
