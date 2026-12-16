@@ -149,6 +149,8 @@
         "lsi": { "type": "boolean" },
         "css": { "type": "boolean" },
         "mco": { "enum": ["none", "lse", "hsi", "hse", "pll", "sysclk", "pll2", "pll3", "pll3div2", "xt1"] },
+        "mco2": { "enum": ["none", "sysclk", "hse", "pll", "plli2s"] },
+        "mco2Div": { "type": "integer", "minimum": 1, "maximum": 5 },
         "mcoDiv": { "type": "integer", "minimum": 1, "maximum": 5 }
       }
     },

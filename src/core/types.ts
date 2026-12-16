@@ -211,6 +211,20 @@ export interface PeripheralConfig {
 }
 
 export interface ClockOverrides {
+  rtcDiv?: number;
+  i2sSource?: 'plli2s' | 'external';
+  externalHz?: number;
+  i2sN?: number;
+  i2sQ?: number;
+  i2sR?: number;
+  i2sDiv?: number;
+  saiN?: number;
+  saiQ?: number;
+  saiR?: number;
+  saiDiv?: number;
+  saiA?: 'plli2s' | 'external' | 'pllsai';
+  saiB?: 'plli2s' | 'external' | 'pllsai';
+  lcdDiv?: number;
   sysSource?: 'PLL' | 'HSI' | 'HSE';
   prediv1Source?: 'HSE' | 'PLL2';
   pll2Mul?: number;
@@ -234,6 +248,8 @@ export interface ClockOverrides {
 }
 
 export interface RccConfig {
+  mco2?: 'none' | 'sysclk' | 'hse' | 'pll' | 'plli2s';
+  mco2Div?: number;
   lseBypass?: boolean;
   hseTimeoutMs?: number;
   lseTimeoutMs?: number;

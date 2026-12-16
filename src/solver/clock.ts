@@ -1,5 +1,6 @@
 import type { ClockOverrides, ClockSolution, ClockSpec, Diagnostic } from '../core/types.js';
 
+import { f4Profile } from './f4Profile.js';
 import { f1Profile, f1Aux, f1Apb, f1Ahb } from './f1Profile.js';
 
 export interface ClockSolveOptions {
@@ -53,20 +54,22 @@ export function solveClock(
   }
 
   const hsi = Number(spec.sources.find((s) => s.id === 'HSI')?.freq ?? 16_000_000);
-  const maxSysclk = Number(spec.nodes.find((n) => n.id === 'SYSCLK')?.max ?? 168_000_000);
-  const maxAhb = Number(ahbNode.max ?? maxSysclk);
-  const maxApb1 = Number(apb1Node.max ?? 42_000_000);
-  const maxApb2 = Number(apb2Node.max ?? 84_000_000);
+  const profile = opts.deviceId ? f4Profile(opts.deviceId) : undefined;
+  const maxSysclk = Math.min(opts.deviceMax ?? Infinity, profile?.max ?? Infinity, Number(spec.nodes.find((n) => n.id === 'SYSCLK')?.max ?? 168_000_000));
+  const maxAhb = Math.min(maxSysclk, Number(ahbNode.max ?? maxSysclk));
+  const maxApb1 = profile?.apb1 ?? Number(apb1Node.max ?? 42_000_000);
+  const maxApb2 = profile?.apb2 ?? Number(apb2Node.max ?? 84_000_000);
   const ahbDivs = ahbNode.div ?? [1];
   const apb1Divs = apb1Node.div ?? [1];
   const apb2Divs = apb2Node.div ?? [1];
 
-  if (opts.overrides) {
+  if (opts.overrides && Object.keys(opts.overrides).length) {
+    const base = solveClock(spec,{...opts,overrides:undefined}).solution?.pll;
     return buildManual({
       spec,
       hse,
       hsi,
-      overrides: opts.overrides,
+      overrides: { ...base, ...opts.overrides },
       maxSysclk,
       maxAhb,
       maxApb1,
@@ -521,9 +524,13 @@ function buildManual(args: ManualArgs): { solution: ClockSolution; diagnostics: 
 
   const vcoIn = inputHz / m;
   const vcoOut = vcoIn * n;
-  const sysclk = vcoOut / p;
+  const sysclk = overrides.sysSource === 'HSI' ? args.hsi : overrides.sysSource === 'HSE' ? args.hse : vcoOut / p;
 
   const diagnostics: Diagnostic[] = [];
+  if (![m,n,p,q].every(Number.isInteger) || m<2 || m>63 || n<50 || n>432 || ![2,4,6,8].includes(p) || q<2 || q>15 ||
+      !args.ahbDivs.includes(overrides.ahbDiv ?? 1) || !args.apb1Divs.includes(overrides.apb1Div ?? 1) || !args.apb2Divs.includes(overrides.apb2Div ?? 1)) {
+    diagnostics.push({severity:'error',code:'CLOCK_F4_DIV',message:'PLL 或总线分频参数超出允许范围'});
+  }
   if (vcoIn < 1_000_000 || vcoIn > 2_000_000) {
     diagnostics.push({
       severity: 'error',

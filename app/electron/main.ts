@@ -1,3 +1,4 @@
+import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -1544,11 +1545,11 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         Number(resolved.clockSpec.nodes.find((node) => node.id === 'AHB')?.max ?? 72_000_000),
         resolved.device.core.maxClockHz,
       ),
-      pclk1: Math.min(
+      pclk1: resolved.device.family.startsWith('STM32F4') ? f4Profile(resolved.device.id).apb1 : Math.min(
         Number(resolved.clockSpec.nodes.find((node) => node.id === 'APB1')?.max ?? 36_000_000),
         resolved.device.core.maxClockHz,
       ),
-      pclk2: Math.min(
+      pclk2: resolved.device.family.startsWith('STM32F4') ? f4Profile(resolved.device.id).apb2 : Math.min(
         Number(resolved.clockSpec.nodes.find((node) => node.id === 'APB2')?.max ?? 72_000_000),
         resolved.device.core.maxClockHz,
       ),
@@ -3640,9 +3641,10 @@ app.whenReady().then(async () => {
     const freq = Math.round(payload.freqHz);
     const f1 = project.device.id.startsWith('st.stm32f1/');
     const profile = f1Profile(project.device.id);
-    const bypass = f1 && project.rcc?.hse === 'bypass';
+    const f4 = project.device.id.startsWith('st.stm32f4/');
+    const bypass = (f1 || f4) && project.rcc?.hse === 'bypass';
     const min = bypass ? 1 : profile.hseMin;
-    const max = bypass ? profile.bypassMax : profile.hseMax;
+    const max = f4 ? (bypass ? 50 : 26) : bypass ? profile.bypassMax : profile.hseMax;
     if (!Number.isFinite(freq) || freq < min * 1e6 || freq > max * 1e6) {
       throw new Error(`HSE 输入频率必须在 ${min}–${max} MHz`);
     }
