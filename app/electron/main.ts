@@ -1649,7 +1649,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     dmaMemory:project.dmaMemory??[],
     objectConfigs: (project.peripherals ?? {}) as Record<string, { mode?: string; params?: Record<string, unknown> }>,
     nvic: {
-      handlers:project.nvic?.handlers,
+      handlers:project.nvic?.handlers,initEnabled:project.nvic?.initEnabled,order:project.nvic?.order,usesRtos:project.nvic?.usesRtos,
       priorityGroup: project.nvic?.priorityGroup ?? 4,
       forceDma: project.nvic?.forceDma ?? false,
       core: DEFAULT_NVIC_CORE.filter(e=>!resolved.device.family.startsWith("STM32F0")||/^(NMI|HardFault|SVCall|PendSV)_IRQn$/.test(e.irq)).map((entry) => {
@@ -3558,10 +3558,13 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     'mg:set-nvic',
-    async (_event, patch: { handlers?:Record<string,boolean>; priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
+    async (_event, patch: { handlers?:Record<string,boolean>; initEnabled?:Record<string,boolean>; order?:string[]; usesRtos?:Record<string,boolean>; priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
       const { project } = requireContext();
       if (!project.nvic) project.nvic = {};
       if(patch.handlers)project.nvic.handlers=patch.handlers;
+      if(patch.initEnabled)project.nvic.initEnabled=patch.initEnabled;
+      if(patch.order)project.nvic.order=[...new Set(patch.order)];
+      if(patch.usesRtos)project.nvic.usesRtos=patch.usesRtos;
       if (patch.priorityGroup !== undefined){
         project.nvic.priorityGroup=Math.max(0,Math.min(4,patch.priorityGroup));
         const max=limits(project.device.id,project.nvic.priorityGroup);

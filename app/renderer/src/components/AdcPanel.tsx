@@ -369,21 +369,6 @@ export default function AdcPanel({
     pin.signal?.startsWith(`${peripheral.instance}_IN`),
   );
 
-  const adcIrq = family?.startsWith('STM32F1')
-    ? peripheral.instance === 'ADC3'
-      ? 'ADC3_IRQn'
-      : deviceName?.startsWith('STM32F100')
-        ? 'ADC1_IRQn'
-        : 'ADC1_2_IRQn'
-    : 'ADC_IRQn';
-  const irqs = (() => {
-    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
-    if (!rows.some((row) => row.irq === adcIrq)) {
-      rows.unshift({ name: `${peripheral.instance} global interrupt`, irq: adcIrq, enabled: false, preempt: 0, sub: 0 });
-    }
-    return rows;
-  })();
-
   return (
     <div className="adc-config">
       <div className="uart-tabs">

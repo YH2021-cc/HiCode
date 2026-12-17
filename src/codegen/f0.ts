@@ -2003,6 +2003,9 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const structure = r.file.codegen?.structure ?? 'legacy';
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
+  const order=r.file.nvic?.order??[];
+  const rank=(irq:string)=>order.indexOf(irq);
+  const initIrqs=irqs.filter(x=>r.file.nvic?.initEnabled?.[x.irq]!==false).sort((a,b)=>rank(a.irq)-rank(b.irq));
   const calls = [
     ...(gpio.length > 0 ? ['STL_GPIO_Init'] : []),
     ...r.uarts.map((u) => `STL_${u.instance}_Init`),
@@ -2085,7 +2088,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
-    { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(irqs) },
+    { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },

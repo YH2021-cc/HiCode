@@ -139,6 +139,10 @@ int main(void)
     STL_CRC_Init();
 {%- endif %}
 
+{% for line in nvic.deferred %}
+    NVIC_SetPriority({{ line.irq }}, ({{ line.preempt }}U << (4U - {{ nvic.group }}U)) | {{ line.sub }}U);
+    NVIC_EnableIRQ({{ line.irq }});
+{% endfor %}
     /* USER CODE BEGIN 2 */
     /* USER CODE END 2 */
 

@@ -303,6 +303,7 @@ export interface ClockModel {
 }
 
 export interface NvicModel {
+  deferred:{irq:string;preempt:number;sub:number}[];
   group: number;
   forceDma: boolean;
   core: { irq: string; enabled: boolean; preempt: number; sub: number }[];
@@ -1418,7 +1419,17 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     }
   }
 
+  const order=r.file.nvic?.order??[];
+  const init=r.file.nvic?.initEnabled??{};
+  const deferred=order.flatMap(irq=>{
+    const row=Object.values(nvicByInstance).flat().find(x=>x.irq===irq)
+    return row&&init[irq]!==false?[row]:[]
+  })
+  for(const [id,entries] of Object.entries(nvicByInstance)){
+    nvicByInstance[id]=entries.filter(x=>init[x.irq]!==false&&!order.includes(x.irq))
+  }
   const nvic: NvicModel = {
+    deferred,
     group: r.file.nvic?.priorityGroup ?? 4,
     forceDma,
     core: (r.file.nvic?.core ?? [])
