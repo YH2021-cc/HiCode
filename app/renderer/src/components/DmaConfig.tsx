@@ -224,7 +224,6 @@ export default function DmaConfig({ state, busy, scope, onConfig }: Props) {
           key={focus.key}
           row={focus.row}
           hideBuffers={memory}
-          hideInterrupts={memory}
           family={family}
           busy={busy}
           fixedBothWord={focus.owner === 'SDIO'}

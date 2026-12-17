@@ -424,7 +424,7 @@ export default function PinoutTab({
         (p) =>
           p.nvic?.enabled ||
           p.irqs?.some((irq) => irq.enabled) ||
-          p.dma?.some((row) => row.irqTc || row.irqHt || row.irqTe),
+          (state.nvic.forceDma && !!p.active && !!p.dma?.length),
       ) ||
       state.pins.some((pin) => pin.extiMode === 'interrupt') ||
       state.sys.systick?.enabled === true ||

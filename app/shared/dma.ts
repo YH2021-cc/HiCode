@@ -21,9 +21,6 @@ export const DMA_DEFAULTS = {
   periphBurst: 'single',
   memBurst: 'single',
   channel: 0,
-  irqTc: false,
-  irqHt: false,
-  irqTe: false,
 };
 
 export const DMA_PRIORITIES = [

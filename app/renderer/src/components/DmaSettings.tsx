@@ -11,7 +11,6 @@ interface Props {
   memoryWordWhenNoFifo?: boolean;
   bursts?: { value: string; label: string }[];
   hideBuffers?: boolean;
-  hideInterrupts?: boolean;
   showPriority?: boolean;
   onChange: (patch: Partial<DmaRow>) => void;
 }
@@ -38,7 +37,6 @@ export default function DmaSettings({
   memoryWordWhenNoFifo,
   bursts,
   hideBuffers,
-  hideInterrupts,
   showPriority = true,
   onChange,
 }: Props) {
@@ -98,7 +96,7 @@ export default function DmaSettings({
       <div className="dma-settings-row">
         <span>Increment Address</span>
         <label className="dma-check">
-          <span>Peripheral</span>
+          <span>{memory ? 'Src Memory' : 'Peripheral'}</span>
           <input
             type="checkbox"
             checked={row.periphInc ?? DMA_DEFAULTS.periphInc}
@@ -107,7 +105,7 @@ export default function DmaSettings({
           />
         </label>
         <label className="dma-check">
-          <span>Memory</span>
+          <span>{memory ? 'Dst Memory' : 'Memory'}</span>
           <input
             type="checkbox"
             checked={row.memInc ?? DMA_DEFAULTS.memInc}
@@ -119,7 +117,7 @@ export default function DmaSettings({
       <div className="dma-settings-row">
         <span>Data Width</span>
         <div className="dma-field">
-          <span className="dma-field-label">Peripheral</span>
+          <span className="dma-field-label">{memory ? 'Src Memory' : 'Peripheral'}</span>
           <Dropdown
             value={fixedWord ? 'word' : (row.periphDataWidth ?? DMA_DEFAULTS.periphDataWidth)}
             options={WIDTHS}
@@ -128,7 +126,7 @@ export default function DmaSettings({
           />
         </div>
         <div className="dma-field">
-          <span className="dma-field-label">Memory</span>
+          <span className="dma-field-label">{memory ? 'Dst Memory' : 'Memory'}</span>
           <Dropdown
             value={
               fixedBothWord || (memoryWordWhenNoFifo && !useFifo)
@@ -141,38 +139,6 @@ export default function DmaSettings({
           />
         </div>
       </div>
-      {!hideInterrupts && (
-        <div className="dma-settings-row dma-interrupts">
-          <span>Interrupts</span>
-          <label className="dma-check">
-            <span>TC</span>
-            <input
-              type="checkbox"
-              checked={row.irqTc ?? false}
-              disabled={busy}
-              onChange={(e) => onChange({ irqTc: e.target.checked })}
-            />
-          </label>
-          <label className="dma-check">
-            <span>HT</span>
-            <input
-              type="checkbox"
-              checked={row.irqHt ?? false}
-              disabled={busy}
-              onChange={(e) => onChange({ irqHt: e.target.checked })}
-            />
-          </label>
-          <label className="dma-check">
-            <span>TE</span>
-            <input
-              type="checkbox"
-              checked={row.irqTe ?? false}
-              disabled={busy}
-              onChange={(e) => onChange({ irqTe: e.target.checked })}
-            />
-          </label>
-        </div>
-      )}
       {!legacyDma && (
         <>
           <div className="dma-settings-row">
@@ -248,7 +214,7 @@ export default function DmaSettings({
           <div className="dma-settings-row">
             <span>Burst Size</span>
             <div className="dma-field">
-              <span className="dma-field-label">Peripheral</span>
+              <span className="dma-field-label">{memory ? 'Src Memory' : 'Peripheral'}</span>
               <Dropdown
                 value={row.periphBurst ?? DMA_DEFAULTS.periphBurst}
                 options={burstOptions}
@@ -257,7 +223,7 @@ export default function DmaSettings({
               />
             </div>
             <div className="dma-field">
-              <span className="dma-field-label">Memory</span>
+              <span className="dma-field-label">{memory ? 'Dst Memory' : 'Memory'}</span>
               <Dropdown
                 value={row.memBurst ?? DMA_DEFAULTS.memBurst}
                 options={BURSTS}

@@ -258,9 +258,18 @@ export default function NvicConfig({
 
   const enabled = (row: Row) =>
     row.core || row.enabled || (forceDma && row.owners.length > 0 && /^DMA[12]_/.test(row.irq));
+  const requestsByIrq = new Map<string, string[]>();
+  for (const p of state.peripherals) {
+    if (!p.active || (scope && p.instance !== scope)) continue;
+    for (const d of p.dma ?? []) {
+      const irq = profile?.slots[d.stream];
+      if (irq) requestsByIrq.set(irq, [...(requestsByIrq.get(irq) ?? []), d.request]);
+    }
+  }
+  const detail = (irq: string) => [irq, ...(requestsByIrq.get(irq) ?? [])].join(' · ');
   const filtered = rows.filter((row) => {
     if (scope && !row.owners.includes(scope)) return false;
-    if (!scope && search && !(row.name + ' ' + row.irq).toLowerCase().includes(search.trim().toLowerCase()))
+    if (!scope && search && !(row.name + ' ' + detail(row.irq)).toLowerCase().includes(search.trim().toLowerCase()))
       return false;
     if (!scope && (page === 'Code generation' || show === 'enabled')) return enabled(row);
     return scope || show === 'all' || row.core || row.owners.length > 0;
@@ -477,7 +486,7 @@ export default function NvicConfig({
             >
               <div className="route-vector">
                 <span>{row.name}</span>
-                <small>{row.irq}</small>
+                <small>{detail(row.irq)}</small>
               </div>
               {code ? (
                 <>

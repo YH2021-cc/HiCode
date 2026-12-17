@@ -1,4 +1,4 @@
-import {routing,planDma,limits,vectorNames} from '../../src/core/routes';
+import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
 import { planActivation } from '../shared/activation';
@@ -1479,7 +1479,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
   const profile = routing(resolved.device.id);
   if(profile) for(const p of peripherals){
     p.dmaControllers=[...new Set(Object.keys(profile.slots).map(s=>s.split(' ')[0]!))];
-    const saved=project.peripherals?.[p.instance]?.irqs??[];
+    const saved=dmaVectors(project,p.instance,p.dma);
     const names=vectorNames(resolved.device.id,p.instance,p.dma);
     const rows=names.flatMap(({irq,name})=>{
       const entries=saved.filter(x=>x.irq===irq);
@@ -3724,21 +3724,8 @@ app.whenReady().then(async () => {
         if(patch.nvic)cfg.nvic=patch.nvic;
         if(patch.irqs)cfg.irqs=patch.irqs;
         if(dma){
+          cfg.irqs=dmaVectors(project,instance,dma);
           cfg.dma=dma;
-          const previous=cfg.irqs??[];
-          const rows=previous.filter(r=>!/^DMA[12]_/.test(r.irq));
-          const profile=routing(project.device.id);
-          for(const row of dma){
-            const irq=profile?.slots[row.stream];
-            if(!irq)continue;
-            let entry=rows.find(e=>e.irq===irq);
-            if(!entry){
-              entry=previous.find(e=>e.irq===irq)??{irq,name:profile?.vectors[irq]?.[0]??irq,enabled:false,preempt:0,sub:0};
-              rows.push(entry);
-            }
-            if(row.irqTc||row.irqHt||row.irqTe)entry.enabled=true;
-          }
-          cfg.irqs=rows;
         }
         if(patch.irqs){
           const max=limits(project.device.id,project.nvic?.priorityGroup??4);

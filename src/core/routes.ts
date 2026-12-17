@@ -76,3 +76,26 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     return { ...row, channel };
   });
 }
+
+// A shared hardware vector has one enable bit and one priority across all owners.
+export function dmaVectors(project: ProjectFile, instance: string, dma: DmaConfig[]) {
+  const cfg = project.peripherals?.[instance];
+  const profile = routing(project.device.id);
+  const previous = cfg?.irqs ?? [];
+  if (!profile) return previous;
+  const result = previous.filter(r => !/^DMA[12]_/.test(r.irq));
+  for (const row of dma) {
+    const irq = profile.slots[row.stream];
+    if (!irq || result.some(entry => entry.irq === irq)) continue;
+    const peer = Object.entries(project.peripherals ?? {}).find(([id, other]) =>
+      id !== instance && other.mode && other.mode !== 'Disabled' &&
+      other.dma?.some(d => profile.slots[d.stream] === irq) && other.irqs?.some(r => r.irq === irq)
+    )?.[1].irqs?.find(r => r.irq === irq);
+    const old = cfg?.dma?.find(d => d.request === row.request);
+    const saved = peer ?? previous.find(r => r.irq === irq) ??
+      (old && previous.find(r => r.irq === profile.slots[old.stream]));
+    result.push({irq, name: profile.vectors[irq]?.[0] ?? irq, enabled: saved?.enabled ?? false,
+      preempt: saved?.preempt ?? 0, sub: saved?.sub ?? 0});
+  }
+  return result;
+}

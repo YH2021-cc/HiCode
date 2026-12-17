@@ -239,9 +239,6 @@
     font-size: 13px;
     color: var(--muted);
   }
-  & .dma-settings-row.dma-interrupts {
-    grid-template-columns: minmax(140px, 25%) repeat(3, minmax(0, 1fr));
-  }
   & .dma-span2 {
     grid-column: 2/-1;
   }
