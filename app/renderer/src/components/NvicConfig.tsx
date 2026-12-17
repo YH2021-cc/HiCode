@@ -454,7 +454,7 @@ export default function NvicConfig({
           )}
         </>
       )}
-      <div className={'route-grid ' + (code ? 'code' + (rtos && !isF0 ? ' rtos' : '') : isF0 ? 'm0' : '')}>
+      <div className={'route-grid ' + (code ? 'code' : isF0 ? 'm0' : rtos ? 'rtos' : '')}>
         <div className="route-line heading">
           <span>{code ? 'Enabled interrupt table' : 'NVIC Interrupt Table'}</span>
           {code ? (
@@ -462,13 +462,13 @@ export default function NvicConfig({
               <span>Generate Enable in Init</span>
               <span>Generate IRQ handler</span>
               <span>Init sequence</span>
-              {rtos && !isF0 && <span>Uses FreeRTOS functions</span>}
             </>
           ) : (
             <>
               <span>Enable</span>
               <span>Preemption Priority</span>
               {!isF0 && <span>Sub Priority</span>}
+              {rtos && !isF0 && <span>Uses FreeRTOS functions</span>}
             </>
           )}
         </div>
@@ -478,7 +478,7 @@ export default function NvicConfig({
           const locked = busy || row.fixed || !enabled(row);
           const init = !row.core && row.owners.some((x) => !x.startsWith('__')) && row.irq !== 'SysTick_IRQn';
           const initEnabled = state.nvic.initEnabled?.[row.irq] !== false;
-          const uses = state.nvic.usesRtos?.[row.irq] && rtos && !isF0;
+          const uses = maxPreempt >= 5 && state.nvic.usesRtos?.[row.irq] && rtos && !isF0;
           return (
             <div
               key={row.key}
@@ -528,20 +528,7 @@ export default function NvicConfig({
                       }
                     />
                   </label>
-                  {rtos && !isF0 && (
-                    <label title="调用 FreeRTOS API 的中断抢占优先级数值不能小于 5">
-                      <input
-                        type="checkbox"
-                        disabled={!init || busy}
-                        checked={!!uses}
-                        onChange={async (e) => {
-                          const next = e.target.checked;
-                          if (next && item.preempt < 5) await updatePeripheral(row, { preempt: 5 });
-                          void onNvic({ usesRtos: { ...state.nvic.usesRtos, [row.irq]: next } });
-                        }}
-                      />
-                    </label>
-                  )}
+
                 </>
               ) : (
                 <>
@@ -573,6 +560,21 @@ export default function NvicConfig({
                         onChange={(v) => apply(row, { sub: Number(v) })}
                       />
                     ))}
+                  {rtos && !isF0 && (
+                    <label title="调用 FreeRTOS API 的中断抢占优先级数值不能小于 5">
+                      <input
+                        type="checkbox"
+                        aria-label={'FreeRTOS ' + row.irq}
+                        disabled={!init || locked || maxPreempt < 5}
+                        checked={!!uses}
+                        onChange={async (e) => {
+                          const next = e.target.checked;
+                          if (next && item.preempt < 5) await updatePeripheral(row, { preempt: 5 });
+                          void onNvic({ usesRtos: { ...state.nvic.usesRtos, [row.irq]: next } });
+                        }}
+                      />
+                    </label>
+                  )}
                 </>
               )}
             </div>

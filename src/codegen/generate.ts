@@ -871,6 +871,8 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
             .map((row) => {
               const item = row as Record<string, unknown>;
               return {
+                ...item,
+                channel: Number(item.channel) || 0,
                 request: String(item.request ?? ''),
                 stream: String(item.stream ?? ''),
                 direction: String(item.direction ?? 'm2p'),
@@ -1158,6 +1160,13 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
     }
   }
 
+  // I2S uses the SPI block's initialization template and physical IRQ.
+  for (const i2s of ['I2S2', 'I2S3']) {
+    if (r.file.peripherals?.[i2s]?.mode !== 'Enabled') continue;
+    const spi = i2s.replace('I2S','SPI');
+    nvicByInstance[spi] = nvicByInstance[i2s] ?? [];
+    dmaClockByInstance[spi] = dmaClockByInstance[i2s] ?? [];
+  }
   const dmaOwners = new Map<string, string[]>();
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     for (const row of Array.isArray(cfg.dma) ? cfg.dma : []) {

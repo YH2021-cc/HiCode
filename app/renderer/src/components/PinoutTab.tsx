@@ -1,4 +1,5 @@
-import {RouteContext} from './RouteTab';
+import {requests} from '../../../../src/core/routes';
+import {RouteTab, RouteContext} from './RouteTab';
 import BooleanField from './BooleanField';
 import { routes } from '../../../shared/pinRoutes';
 import { Empty } from './PinFlow';
@@ -1180,7 +1181,7 @@ export default function PinoutTab({
                     id={selectedPeripheral.instance}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     family={family}
-                    chip={state.project.deviceName}
+                    chip={state.project.deviceId}
                     flashKB={state.project.flashKB}
                     dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                     peripheral={selectedPeripheral}
@@ -1220,7 +1221,7 @@ export default function PinoutTab({
                     onAssignMany={onAssignMany}
                   />
                 ) : (
-                  <GenericPanel
+                  <GenericPanel key={selection.id}
                     id={selectedPeripheral.instance}
                     state={state}
                     onPeripheral={onPeripheral}
@@ -1242,7 +1243,7 @@ export default function PinoutTab({
                   id={selection.id}
                   config={state.objectConfigs[selection.id]}
                   family={family}
-                  chip={state.project.deviceName}
+                  chip={state.project.deviceId}
                   flashKB={state.project.flashKB}
                   dacRemap={Boolean(state.objectConfigs.DAC?.params?.tim67DacDmaRemap)}
                   onPeripheral={onPeripheral}
@@ -1290,7 +1291,7 @@ export default function PinoutTab({
                   onAssignMany={onAssignMany}
                 />
               ) : (
-                <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
+                <GenericPanel key={selection.id} id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
               )}
               </RouteContext.Provider>
             </div>
@@ -2552,62 +2553,20 @@ function GenericPanel({
   const params = config?.params ?? {};
   const defaults = Object.fromEntries(fields.map((field) => [field.key, field.default]));
   const device = state.peripherals.find((item) => item.instance === id);
-
+  const [tab, setTab] = useState('params');
+  const hasDma = requests(state.project.deviceId, id).length > 0;
   return (
-    <div>
-      <div className="cfg-head">
-        <strong>{id}</strong>
-        <span className="badge">Object</span>
+    <div className="adc-config">
+      <div className="uart-tabs">
+        <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>Parameter Settings</button>
+        {!!device?.irqs.length && <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>NVIC Settings</button>}
+        {hasDma && <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>DMA Settings</button>}
       </div>
-
-      <label className="generic-enable">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) =>
-            onPeripheral(id, e.target.checked ? 'Enabled' : null, e.target.checked ? defaults : undefined)
-          }
-        />
-        <span>Enable</span>
-      </label>
-
-      {device && device.irqs.length > 0 && (
-        <div className="nvic-block">
-          <div className="nvic-head">
-            <strong>中断</strong>
-          </div>
-          {device.irqs.map((irq) => (
-            <label className="dma-check" key={irq.irq}>
-              <input
-                type="checkbox"
-                checked={irq.enabled}
-                onChange={(event) =>
-                  onConfig(id, {
-                    irqs: device.irqs.map((item) =>
-                      item.irq === irq.irq ? { ...item, enabled: event.target.checked } : item,
-                    ),
-                  })
-                }
-              />
-              <span>{irq.name}</span>
-            </label>
-          ))}
-        </div>
-      )}
-      {device && device.dma.length > 0 && (
-        <div className="nvic-block">
-          <div className="nvic-head">
-            <strong>DMA</strong>
-          </div>
-          {device.dma.map((row) => (
-            <p className="hint" key={`${row.request}-${row.stream}`}>
-              {row.request} → {row.stream} Channel {row.channel ?? '-'} · {row.direction} · {row.priority}
-            </p>
-          ))}
-        </div>
-      )}
+      {tab === 'nvic' && <RouteTab type="nvic" />}
+      {tab === 'dma' && <RouteTab type="dma" />}
+      {tab === 'params' && <>
       {fields.length === 0 ? (
-        <p className="hint">该对象还没有可编辑参数；补器件 IP 定义后可继续扩展。</p>
+        <p className="hint">No additional parameters.</p>
       ) : (
         fields.map((field) => (
           <div className="uart-row" key={field.key}>
@@ -2643,6 +2602,7 @@ function GenericPanel({
           </div>
         ))
       )}
+      </>}
     </div>
   );
 }

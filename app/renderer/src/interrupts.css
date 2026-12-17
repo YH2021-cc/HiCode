@@ -269,8 +269,8 @@
   }
 }
 
-#root .review .editor .config-modal-body .route-nvic .code.rtos .route-line {
-  grid-template-columns: minmax(185px, 1fr) 120px 120px 90px 136px;
+#root .review .editor .config-modal-body .route-nvic .rtos .route-line {
+  grid-template-columns: minmax(185px, 1fr) 76px 130px 115px 136px;
   min-width: 766px;
 }
 #root .review .editor .route-order {
