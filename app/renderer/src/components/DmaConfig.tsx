@@ -1,304 +1,61 @@
-import { useMemo, useState } from 'react';
-import type { DmaRow, GuiState } from '../../../shared/types';
-import {
-  DMA_DEFAULTS,
-  DMA_PRIORITIES,
-  controllerOfStream,
-  directionLabel,
-  requestSpec,
-  requestsForInstance,
-} from '../../../shared/dma';
-import Dropdown from './Dropdown';
+import {useState} from 'react'
+import type {GuiState,DmaRow} from '../../../shared/types'
+import {DMA_DEFAULTS,DMA_PRIORITIES,directionLabel} from '../../../shared/dma'
+import {routing,requests} from '../../../../src/core/routes'
+import DmaSettings from './DmaSettings'
+import Dropdown from './Dropdown'
 
-interface Props {
-  state: GuiState;
-  busy: boolean;
-  onConfig: (instance: string, patch: { dma?: DmaRow[] }) => void | Promise<void>;
+interface Props{
+ state:GuiState; busy:boolean;scope?:string;
+ onConfig:(instance:string,patch:{dma?:DmaRow[]})=>void|Promise<void>
 }
-
-interface RowRef {
-  key: string;
-  owner: string;
-  row: DmaRow;
-}
-
-const WIDTHS = [
-  { value: 'byte', label: 'Byte' },
-  { value: 'halfword', label: 'Half Word' },
-  { value: 'word', label: 'Word' },
-];
-
-const BURSTS = [
-  { value: 'single', label: 'Single' },
-  { value: 'inc4', label: '4 Beats' },
-  { value: 'inc8', label: '8 Beats' },
-  { value: 'inc16', label: '16 Beats' },
-];
-
-const THRESHOLDS = [
-  { value: 'quarter', label: '1/4' },
-  { value: 'half', label: '1/2' },
-  { value: 'threeQuarter', label: '3/4' },
-  { value: 'full', label: 'Full' },
-];
-
-export default function DmaConfig({ state, busy, onConfig }: Props) {
-  const family = state.project.pack.startsWith('st.stm32f1')
-    ? 'STM32F1'
-    : state.project.family;
-  const isF1 = family.startsWith('STM32F1');
-  const isF0 = family.startsWith('STM32F0');
-  const legacyDma = isF1 || isF0;
-  const chipName = state.project.deviceName;
-  const capacityCode = /^STM32F10[0-9][A-Z]([0-9A-Z])/.exec(chipName)?.[1] ?? '';
-  const capacityKb: Record<string, number> = {
-    '4': 16,
-    '6': 32,
-    '8': 64,
-    B: 128,
-    C: 256,
-    D: 384,
-    E: 512,
-    F: 768,
-    G: 1024,
-  };
-  const hasDma2 =
-    !legacyDma ||
-    /^STM32F10[57]/.test(chipName) ||
-    (capacityKb[capacityCode] ?? 0) >= 256;
-  const [controller, setController] = useState('DMA1');
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [addRequest, setAddRequest] = useState('');
-
-  const rows = useMemo<RowRef[]>(
-    () =>
-      state.peripherals.filter((peripheral) => peripheral.active).flatMap((peripheral) =>
-        (peripheral.dma ?? []).map((row) => ({
-          key: `${peripheral.instance}:${row.request}`,
-          owner: peripheral.instance,
-          row,
-        })),
-      ),
-    [state.peripherals],
-  );
-
-  const visible = controller === 'MemToMem'
-    ? []
-    : rows.filter((item) => controllerOfStream(item.row.stream) === controller);
-
-  const selected = visible.find((item) => item.key === selectedKey) ?? null;
-
-  const available = useMemo(() => {
-    if (controller === 'MemToMem') return [];
-    const used = new Set(rows.map((item) => item.row.request));
-    return state.peripherals
-      .filter(
-        (peripheral) =>
-          peripheral.active &&
-          ['serial', 'adc', 'dac', 'tim', 'spi', 'i2c', 'sdio'].includes(peripheral.kind),
-      )
-      .flatMap((peripheral) => requestsForInstance(peripheral.instance, family, peripheral.dmaControllers))
-      .filter(
-        (spec) =>
-          !used.has(spec.request) &&
-          spec.streams.some((stream) => controllerOfStream(stream) === controller),
-      );
-  }, [state.peripherals, rows, controller, family]);
-
-  const update = (patch: Partial<DmaRow>) => {
-    if (!selected) return;
-    const owner = state.peripherals.find((item) => item.instance === selected.owner);
-    if (!owner?.dma) return;
-    const dma = owner.dma.map((row) =>
-      row.request === selected.row.request ? { ...row, ...patch } : row,
-    );
-    void onConfig(selected.owner, { dma });
-  };
-
-  const remove = () => {
-    if (!selected) return;
-    const owner = state.peripherals.find((item) => item.instance === selected.owner);
-    if (!owner?.dma) return;
-    const dma = owner.dma.filter((row) => row.request !== selected.row.request);
-    void onConfig(selected.owner, { dma });
-    setSelectedKey(null);
-  };
-
-  const beginAdd = () => {
-    setAdding(true);
-    setAddRequest(available[0]?.request ?? '');
-  };
-
-  const confirmAdd = async () => {
-    const spec = requestSpec(addRequest, family);
-    if (!spec) return;
-    const owner = state.peripherals.find((item) => item.instance === spec.instance);
-    if (!owner) return;
-    const used = new Set(rows.map((item) => item.row.stream));
-    const preferred = spec.streams.find(
-      (stream) => controllerOfStream(stream) === controller && !used.has(stream),
-    );
-    const stream = preferred ?? spec.streams.find((item) => !used.has(item)) ?? spec.streams[0]!;
-    const row: DmaRow = {
-      request: spec.request,
-      stream,
-      direction: spec.direction,
-      priority: 'low',
-      ...DMA_DEFAULTS,
-      channel: spec.channel,
-    };
-    await onConfig(spec.instance, { dma: [...(owner.dma ?? []), row] });
-    setAdding(false);
-    setSelectedKey(`${spec.instance}:${spec.request}`);
-  };
-
-  const rowStreamOptions = (item: RowRef) => {
-    const otherUsed = new Set(
-      rows.filter((other) => other.key !== item.key).map((other) => other.row.stream),
-    );
-    const spec = requestSpec(item.row.request, family);
-    const options = (spec?.streams ?? [item.row.stream])
-      .filter((stream) => !otherUsed.has(stream))
-      .map((stream) => ({ value: stream, label: stream }));
-    if (!options.some((option) => option.value === item.row.stream) && !legacyDma) {
-      options.unshift({ value: item.row.stream, label: item.row.stream });
-    }
-    return options;
-  };
-
-  const streamCounts = new Map<string, number>();
-  for (const item of rows) {
-    streamCounts.set(item.row.stream, (streamCounts.get(item.row.stream) ?? 0) + 1);
-  }
-  const conflictingStreams = [...streamCounts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([stream]) => stream);
-  const invalidDma2 = legacyDma && !hasDma2 && rows.some((item) => item.row.stream.startsWith('DMA2'));
-
-  return (
-    <div className="dma-config">
-      <div className="dma-tabs">
-        {(legacyDma
-          ? ['DMA1', ...(hasDma2 ? ['DMA2'] : [])]
-          : ['DMA1', 'DMA2', 'MemToMem']
-        ).map((tab) => (
-          <button
-            key={tab}
-            className={controller === tab ? 'active' : ''}
-            onClick={() => {
-              setController(tab);
-              setSelectedKey(null);
-              setAdding(false);
-            }}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      {invalidDma2 && (
-        <div className="dma-conflict">
-          当前 F1 型号没有 DMA2，请把 DMA2 请求改为 DMA1 通道。
-        </div>
-      )}
-
-      {conflictingStreams.length > 0 && (
-        <div className="dma-conflict">
-          DMA 通道冲突：{conflictingStreams.join('、')}，生成前必须修改。
-        </div>
-      )}
-
-      {adding && (
-        <div className="dma-add-bar">
-          <Dropdown
-            value={addRequest}
-            options={available.map((spec) => ({ value: spec.request, label: spec.request }))}
-            onChange={setAddRequest}
-          />
-          <button className="btn" disabled={busy || !addRequest} onClick={() => void confirmAdd()}>
-            Add
-          </button>
-          <button className="btn" onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
-
-      <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
-        <div className="dma-head dma-head-row">
-          <span>DMA Request</span>
-          <span>{legacyDma ? 'Channel' : 'Stream'}</span>
-          <span>Direction</span>
-          <span>Priority</span>
-          <span />
-        </div>
-        {visible.map((item) => (
-          <div
-            className={`dma-row ${selectedKey === item.key ? 'selected' : ''}`}
-            key={item.key}
-            onClick={() => setSelectedKey(item.key)}
-          >
-            <span className="dma-cell">{item.row.request}</span>
-            <Dropdown
-              value={item.row.stream}
-              options={rowStreamOptions(item)}
-              disabled={busy}
-              onChange={(stream) => {
-                const owner = state.peripherals.find((p) => p.instance === item.owner);
-                if (!owner?.dma) return;
-                const dma = owner.dma.map((row) =>
-                  row.request === item.row.request ? { ...row, stream } : row,
-                );
-                void onConfig(item.owner, { dma });
-              }}
-            />
-            <span className="dma-cell">{directionLabel(item.row.direction)}</span>
-            <Dropdown
-              value={item.row.priority}
-              options={DMA_PRIORITIES.map((priority) => ({ ...priority, description: ({ low: '低优先级：多个 DMA 请求竞争时最后仲裁', medium: '中优先级：低于高优先级请求', high: '高优先级：优先于低/中优先级', veryhigh: '最高优先级：最先获得总线' } as Record<string, string>)[priority.value] ?? '' }))}
-              context="dma-priority"
-              disabled={busy}
-              onChange={(priority) => {
-                const owner = state.peripherals.find((p) => p.instance === item.owner);
-                if (!owner?.dma) return;
-                const dma = owner.dma.map((row) =>
-                  row.request === item.row.request ? { ...row, priority } : row,
-                );
-                void onConfig(item.owner, { dma });
-              }}
-            />
-            <button
-              className="icon-btn"
-              title="删除"
-              disabled={busy}
-              onClick={(event) => {
-                event.stopPropagation();
-                const owner = state.peripherals.find((p) => p.instance === item.owner);
-                if (!owner?.dma) return;
-                const dma = owner.dma.filter((row) => row.request !== item.row.request);
-                void onConfig(item.owner, { dma });
-                if (selectedKey === item.key) setSelectedKey(null);
-              }}
-            ><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
-          </div>
-        ))}
-        {visible.length === 0 && <div className="dma-empty" />}
-      </div>
-
-      <div className="form-actions">
-        <button
-          className="btn"
-          disabled={busy || adding || controller === 'MemToMem' || available.length === 0}
-          onClick={beginAdd}
-        >
-          Add
-        </button>
-        <button className="btn" disabled={busy || !selected} onClick={remove}>
-          Delete
-        </button>
-      </div>
-
-    </div>
-  );
+export default function DmaConfig({state,busy,scope,onConfig}:Props){
+ const [tab,setTab]=useState('DMA1'),[selected,setSelected]=useState(''),[adding,setAdding]=useState(false),[choice,setChoice]=useState('')
+ const {deviceId:id,family}=state.project,profile=routing(id)
+ if(!profile)return <div>DMA unavailable</div>
+ const stream=family.startsWith('STM32F4'),memory=!scope&&tab==='MemToMem'
+ const tabs=[...new Set(Object.keys(profile.slots).map(k=>k.split(' ')[0]!)),...(profile.routes.MEMTOMEM?['MemToMem']:[])]
+ const active=state.peripherals.filter(p=>p.active)
+ const sources=[...active.map(p=>({owner:p.instance,rows:p.dma})),{owner:'MEMTOMEM',rows:state.dmaMemory??[]}]
+ const all=sources.flatMap(source=>source.rows.map((row,index)=>({...source,row,index,key:source.owner+':'+index})))
+ type Item=typeof all[number]
+ const visible=all.filter(i=>scope?i.owner===scope:memory?i.owner==='MEMTOMEM':i.owner!=='MEMTOMEM'&&i.row.stream.startsWith(tab+' '))
+ const focus=visible.find(i=>i.key===selected)??visible[0]
+ const specs=sources.filter(s=>scope?s.owner===scope:memory===(s.owner==='MEMTOMEM')).flatMap(s=>requests(id,s.owner))
+ const free=(slot:string,current?:Item)=>!all.some(i=>i.key!==current?.key&&i.row.stream===slot)
+ const slots=(s:typeof specs[number])=>Object.keys(s.slots).filter(x=>(scope||memory||x.startsWith(tab+' '))&&free(x))
+ const available=specs.filter(s=>slots(s).length&&(memory||!all.some(i=>i.row.request===s.request)))
+ const spec=available.find(x=>x.request===choice)??available[0]
+ function add(){
+ if(!spec)return
+ const source=sources.find(x=>x.owner===spec.instance)!
+ const target=slots(spec)[0]!
+ const word=/^ADC|^DAC/.test(spec.request)?'halfword':/SDIO|DCMI/.test(spec.request)?'word':'byte'
+ const row:DmaRow={...DMA_DEFAULTS,request:spec.request,stream:target,channel:spec.slots[target],direction:memory?'m2m':spec.direction,priority:'low',memDataWidth:word,periphDataWidth:word,periphInc:memory,useFifo:memory&&stream}
+ void onConfig(source.owner,{dma:[...source.rows,row]})
+ setSelected(source.owner+':'+source.rows.length);setAdding(false)
+ }
+ function change(i:Item,patch?:Partial<DmaRow>){
+ const dma=i.rows.flatMap((row,j)=>i.index!==j?[row]:patch?[{...row,...patch}]:[])
+ void onConfig(i.owner,{dma})
+ }
+ const count=(t:string)=>all.filter(i=>t==='MemToMem'?i.owner==='MEMTOMEM':i.owner!=='MEMTOMEM'&&i.row.stream.startsWith(t+' ')).length
+ return <section className="route-dma">
+ {!scope&&<div className="route-tabs">{tabs.map(t=><button key={t} className={t===tab?'active':''} onClick={()=>{setTab(t);setSelected('');setAdding(false);setChoice('')}}>{t}<small>{count(t)}</small></button>)}</div>}
+ <div className="route-bar"><strong>DMA Requests</strong><span className="route-metric">{visible.length} assigned</span><div className="route-space"/>
+ <button className="btn" disabled={!focus||busy} onClick={()=>focus&&change(focus)}>Delete</button>
+ <button className="btn primary" disabled={busy||!available.length||adding} onClick={()=>memory?add():setAdding(true)}>＋ Add</button></div>
+ {adding&&<div className="route-bar route-pick"><Dropdown options={available.map(s=>({value:s.request,label:s.request,description:slots(s).join(' / ')}))} value={spec?.request??''} onChange={setChoice}/><button className="btn" onClick={()=>setAdding(false)}>Cancel</button><button className="btn primary" disabled={!spec||busy} onClick={add}>Add request</button></div>}
+ <div className="route-grid"><div className="route-line heading"><span>DMA Request</span><span>{stream?'Stream':'Channel'}</span><span>Direction</span><span>Priority</span></div>
+ {visible.map(i=>{
+ const row=i.row,choices=profile.routes[row.request]??{},options=Object.keys(choices).filter(k=>free(k,i))
+ return <div key={i.key} className={'route-line '+(i===focus?'current':'')} onClickCapture={()=>setSelected(i.key)}>
+ <button className="route-name" onClick={()=>setSelected(i.key)}>{row.request}{stream&&<small>CH{choices[row.stream]??row.channel}</small>}</button>
+ <Dropdown value={row.stream} disabled={busy} options={[...new Set([...options,row.stream])].map(value=>({value,label:value}))} onChange={value=>change(i,{stream:value,channel:choices[value],remap:undefined})}/>
+ <span>{memory?'Memory To Memory':directionLabel(row.direction)}</span>
+ <Dropdown value={row.priority} options={DMA_PRIORITIES} disabled={busy} onChange={priority=>change(i,{priority})}/>
+ </div>})}
+ {!visible.length&&<div className="route-empty"><strong>{available.length?'No requests assigned':'No available DMA requests'}</strong><span>{available.length?'Select Add to assign a request.':scope?'Check the peripheral mode and channel availability.':'Enable a compatible peripheral or free a channel.'}</span></div>}</div>
+ {focus&&<DmaSettings key={focus.key} row={focus.row} family={family} busy={busy} fixedBothWord={focus.owner==='SDIO'} fixedWord={focus.owner==='DCMI'} showPriority={false} onChange={patch=>change(focus,patch)}/>}
+ </section>
 }
