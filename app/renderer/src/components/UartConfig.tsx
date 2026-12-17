@@ -1,3 +1,4 @@
+import {Icon} from './PackageDrawing';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -8,6 +9,7 @@ import DmaRemapField from './DmaRemapField';
 
 interface Props {
   compact?:boolean;
+  jumpToPin?:(name:string)=>void;
   peripheral: GuiPeripheral;
   pins: GuiPin[];
   family: string;
@@ -159,7 +161,7 @@ const streamLabel = (stream: string) => stream.replace(/Stream(\d+)/, 'stream$1'
 const streamIrq = (stream: string) => `${stream.replace(' ', '_')}_IRQn`;
 
 export default function UartConfig({
-  compact,
+  compact,jumpToPin,
   peripheral,
   pins,
   family,
@@ -339,15 +341,15 @@ export default function UartConfig({
   };
 
   if(compact)return <>
-    <div className="row heading"><h2>{peripheral.instance}</h2><span className="grow"/>
+    <div className="row heading"><div className="square"><Icon n="sliders" s={22}/></div><div><h2>{peripheral.instance}</h2><small>{active?"已启用":"未启用"}</small></div><span className="grow"/>
     <button className="device-switch" role="switch" aria-label="启用串口" aria-checked={active} disabled={busy} onClick={()=>void setUartEnabled(!active)}/></div>
-    <label className="field">模式<select disabled={!active||busy} value={mode||modeChoices[0]} onChange={e=>void onPeripheral(peripheral.instance,e.target.value,params)}>{modeChoices.map(x=><option key={x}>{x}</option>)}</select></label>
+    <h4>参数设置</h4><label className="field">模式<select disabled={!active||busy} value={mode||modeChoices[0]} onChange={e=>void onPeripheral(peripheral.instance,e.target.value,params)}>{modeChoices.map(x=><option key={x} value={x}>{x==='Asynchronous'?'异步':x==='Synchronous'?'同步':x}</option>)}</select></label>
     <label className="field">波特率<input disabled={!active||busy} type="number" value={baud} onChange={e=>setBaud(e.target.value)} onBlur={()=>commitBaud(baud)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
     {Object.entries({wordLength:'字长',stopBits:'停止位',parity:'校验'}).map(([key,label])=>{
       const values=peripheral.paramSpecs[key]?.values
       return values?.length?<label key={key} className="field">{label}<select disabled={!active||busy} value={String(params[key])} onChange={e=>setParam(key,values[e.target.selectedIndex])}>{values.map(v=><option key={String(v)}>{String(v)}</option>)}</select></label>:null
     })}
-    <h4>关联引脚</h4>{pins.map(p=><p key={p.name}>{p.name}　{p.signal}</p>)}
+    <hr/><h4>关联引脚</h4><div className="wrap">{pins.map(p=><button key={p.name} title={p.signal??p.name} onClick={()=>jumpToPin?.(p.name)}>{p.name}</button>)}</div>
   </>
   return (
     <div className="uart-config"  key={mode || 'disabled'}>

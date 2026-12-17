@@ -67,8 +67,7 @@ export default function ChipView({
   const q = query.trim().toLowerCase(),
     { x, y, z } = view;
   const pad =
-    pads[pos] ??
-    pads.find((p) => p.name === selected) ??
+    (pads[pos]?.name===selected?pads[pos]:pads.find((p) => p.name === selected)) ??
     pads.find((p) => p.name === 'PA9') ??
     pads.find((p) => p.pin) ??
     pads[0];
@@ -288,7 +287,7 @@ export default function ChipView({
                 </div>
                 {tab === 0 ? (
                   <>
-                    <h4>引脚功能</h4>
+                    <h4>引脚功能</h4><div className="pin-options">
                     {[...p.candidates]
                       .sort(
                         (a, b) =>
@@ -305,7 +304,7 @@ export default function ChipView({
                           {s}
                           {v === s && <Icon n="check" s={15} />}
                         </button>
-                      ))}
+                      ))}</div>
                   </>
                 ) : !v ? (
                   <p>请先分配引脚功能。</p>

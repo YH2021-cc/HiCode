@@ -621,3 +621,12 @@ body .config-modal .dropdown-item.active .dd-label {
     right: 8px;
   }
 }
+
+#root .ref-ui .pin-options{display:flow-root}
+@media(min-height:900px){
+ #root .ref-ui .pin-options{min-height:294px}
+}
+#root .ref-ui .pin-options .option:last-child{margin-bottom:0}
+#root .ref-ui .wrap button{justify-content:center}
+#root .ref-ui .pin-panel .heading .device-switch{padding:2px;min-width:27px}
+

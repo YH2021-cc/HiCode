@@ -618,7 +618,7 @@ export default function PinoutTab({
       <aside className="pinout-left ref-ui" style={{ width: leftWidth??'clamp(220px,17.2vw,288px)' }}>
         <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
         <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
-        <div className="scroll peripheral-list pinout-tree"
+        <div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
@@ -706,7 +706,7 @@ export default function PinoutTab({
         <ChipView state={state} selected={pinName} open={open} undo={undo}
           related={selectedPeripheral?.pins ?? (selection?.id === 'Debug' ? state.pins.filter((p) => /^SYS_(JT|NJTRST)/.test(p.signal ?? '')).map((p) => p.name) : [])}
           panel={compact&&selectedPeripheral?.kind==='serial'?<aside className="pin-panel"><div className="bar"><h3>外设详情</h3><span className="grow"/><button onClick={()=>setCompact(false)}>×</button></div>
-          <div className="scroll details"><UartConfig compact key={selectedPeripheral.instance} peripheral={selectedPeripheral} pins={state.pins.filter(pin=>pin.signal?.startsWith(selectedPeripheral.instance+'_'))} family={family} busy={busy} onPeripheral={onPeripheral} onConfig={onConfig} onPinConfig={onPinConfig} onLabel={onLabel} onAssignMany={onAssignMany}/></div>
+          <div className="scroll details"><UartConfig compact jumpToPin={name=>{setPinName(name);setCompact(false);setSelection(null)}} key={selectedPeripheral.instance} peripheral={selectedPeripheral} pins={state.pins.filter(pin=>pin.signal?.startsWith(selectedPeripheral.instance+'_'))} family={family} busy={busy} onPeripheral={onPeripheral} onConfig={onConfig} onPinConfig={onPinConfig} onLabel={onLabel} onAssignMany={onAssignMany}/></div>
           <div className="bottom"><button className="primary" onClick={()=>setModalOpen(true)}>完整配置 · DMA / NVIC</button></div></aside>:undefined}
           onSelect={name=>{setPinName(name);setCompact(false);setSelection(null)}}
           onPinConfig={onPinConfig}
