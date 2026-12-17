@@ -81,10 +81,10 @@ function autoElectrical(signal: string, family = 'STM32F4'): {
   if (/^DCMI_.*(HSYNC|VSYNC|PIXCLK|D\d)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^FSMC_.*(NWAIT)/.test(signal)) {
+  if (/^F(?:S)?MC_.*(NWAIT)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^FSMC_/.test(signal)) {
+  if (/^F(?:S)?MC_/.test(signal)) {
     return output();
   }
   if (/^TIM\d+_(ETR|BKIN)$/.test(signal)) {
@@ -439,6 +439,18 @@ export async function resolveProject(
   for (const [instance, pcfg] of Object.entries(project.peripherals ?? {})) {
     const dev = device.peripherals.find((p) => p.instance === instance);
     if (!dev) {
+      // Memory banks are logical configurations of a single FSMC/FMC controller.
+      const bank = /^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/.exec(instance)?.[1];
+      if (bank) {
+        const n = bank.slice(-1);
+        const select = bank.startsWith('NOR') ? 'NE' + n : bank.startsWith('SDRAM') ? 'SDNE' + (Number(n) - 1)
+          : bank === 'CF' ? 'NCE4_1' : 'NCE' + n;
+        if (device.peripherals.some(({ instance: controller }) =>
+          (controller === 'FSMC' || controller === 'FMC') &&
+          pkg.pins.some(pin => pin.mux?.some(m => m.signal === controller + '_' + select)))) continue;
+        diagnostics.push(err('PERIPHERAL_NOT_PRESENT', device.id + ' does not support ' + instance, instance));
+        continue;
+      }
       if (device.family.startsWith('STM32F4')) {
         diagnostics.push(err('PERIPHERAL_NOT_PRESENT', `${device.id} 没有外设 ${instance}，不能生成初始化代码`, instance));
       }

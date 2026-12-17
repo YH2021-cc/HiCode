@@ -3354,7 +3354,7 @@ app.whenReady().then(async () => {
       for (const entry of payload.entries) {
         if (entry.signal) {
           const used=candidate.pins[entry.pin]?.signal;
-          if(used&&used!==entry.signal&&!payload.entries.some(x=>x.pin===entry.pin&&!x.signal))throw new Error(entry.pin+" 已用于 "+used+"，请先解除占用");
+          if(used&&used!==entry.signal&&!payload.entries.some(x=>x.pin===entry.pin&&!x.signal))throw new Error("引脚冲突："+entry.pin+" 已用于 "+used+"，请先解除占用");
           for (const [name, cfg] of Object.entries(candidate.pins)) {
             if (name !== entry.pin && cfg.signal === entry.signal && !entry.signal.startsWith('GPIO_')) delete candidate.pins[name];
           }
