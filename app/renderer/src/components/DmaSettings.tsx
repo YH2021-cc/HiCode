@@ -31,6 +31,7 @@ const BURSTS = [
 ];
 
 export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWord, memoryWordWhenNoFifo, bursts, hideBuffers, hideInterrupts, showPriority = true, onChange }: Props) {
+  const memory=row.request==='MEMTOMEM';
   const useFifo = row.useFifo ?? DMA_DEFAULTS.useFifo;
   const burstOptions = bursts ?? BURSTS;
   const isF1 = family?.startsWith('STM32F1') === true;
@@ -44,7 +45,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
   return (
     <div className="dma-settings">
       <div className="dma-settings-title">DMA Request Settings</div>
-      {!legacyDma && !hideBuffers && (
+      {!hideBuffers && (
         <div className="dma-settings-row">
           <span>Buffer Size</span>
           <input
@@ -52,26 +53,13 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
             min={1}
             max={65535}
             value={row.bufferSize ?? ''}
-            placeholder="默认"
+            placeholder="64"
             disabled={busy}
             onChange={(event) =>
               onChange({ bufferSize: Math.max(1, Math.min(65535, Number(event.target.value) || 1)) })
             }
           />
           <span />
-        </div>
-      )}
-      {isF0 && remapOptions.length > 0 && (
-        <div className="dma-settings-row">
-          <span>Remap</span>
-          <div className="dma-span2">
-            <Dropdown
-              value={row.remap ?? defaultRemap}
-              options={remapOptions}
-              disabled={busy}
-              onChange={(remap) => onChange({ remap })}
-            />
-          </div>
         </div>
       )}
       {showPriority && <div className="dma-settings-row">
@@ -94,7 +82,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
               { value: 'normal', label: 'Normal' },
               { value: 'circular', label: 'Circular' },
             ]}
-            disabled={busy}
+            disabled={busy||memory}
             onChange={(mode) => onChange({ mode })}
           />
         </div>
@@ -134,7 +122,7 @@ export default function DmaSettings({ row, family, busy, fixedWord, fixedBothWor
             <input
               type="checkbox"
               checked={row.useFifo ?? DMA_DEFAULTS.useFifo}
-              disabled={busy}
+              disabled={busy||memory}
               onChange={(e) =>
                 onChange(
                   e.target.checked

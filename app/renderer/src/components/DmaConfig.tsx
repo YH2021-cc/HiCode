@@ -21,7 +21,17 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  type Item=typeof all[number]
  const visible=all.filter(i=>scope?i.owner===scope:memory?i.owner==='MEMTOMEM':i.owner!=='MEMTOMEM'&&i.row.stream.startsWith(tab+' '))
  const focus=visible.find(i=>i.key===selected)??visible[0]
- const specs=sources.filter(s=>scope?s.owner===scope:memory===(s.owner==='MEMTOMEM')).flatMap(s=>requests(id,s.owner))
+ const specs=sources.filter(s=>scope?s.owner===scope:memory===(s.owner==='MEMTOMEM')).flatMap(s=>requests(id,s.owner).filter(spec=>{
+ const p=active.find(a=>a.instance===s.owner)
+ if(!p)return true
+ if(s.owner.startsWith('I2S'))return spec.request.endsWith(String(p.params.i2sMode??'').includes('-rx-')?'_RX':'_TX')
+ if(s.owner==='DAC')return spec.request.endsWith('2')?!!p.params.out2:p.params.out1!==false
+ if(/^(USART|UART)/.test(s.owner)){
+ if(p.params.dataDirection==='tx')return spec.request.endsWith('_TX')
+ if(p.params.dataDirection==='rx')return spec.request.endsWith('_RX')
+ }
+ return true
+ }))
  const free=(slot:string,current?:Item)=>!all.some(i=>i.key!==current?.key&&i.row.stream===slot)
  const slots=(s:typeof specs[number])=>Object.keys(s.slots).filter(x=>(scope||memory||x.startsWith(tab+' '))&&free(x))
  const available=specs.filter(s=>slots(s).length&&(memory||!all.some(i=>i.row.request===s.request)))
@@ -56,6 +66,6 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  <Dropdown value={row.priority} options={DMA_PRIORITIES} disabled={busy} onChange={priority=>change(i,{priority})}/>
  </div>})}
  {!visible.length&&<div className="route-empty"><strong>{available.length?'No requests assigned':'No available DMA requests'}</strong><span>{available.length?'Select Add to assign a request.':scope?'Check the peripheral mode and channel availability.':'Enable a compatible peripheral or free a channel.'}</span></div>}</div>
- {focus&&<DmaSettings key={focus.key} row={focus.row} family={family} busy={busy} fixedBothWord={focus.owner==='SDIO'} fixedWord={focus.owner==='DCMI'} showPriority={false} onChange={patch=>change(focus,patch)}/>}
+ {focus&&<DmaSettings key={focus.key} row={focus.row} hideBuffers={memory} hideInterrupts={memory} family={family} busy={busy} fixedBothWord={focus.owner==='SDIO'} fixedWord={focus.owner==='DCMI'} showPriority={false} onChange={patch=>change(focus,patch)}/>}
  </section>
 }

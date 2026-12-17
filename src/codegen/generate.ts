@@ -1,3 +1,4 @@
+import {routing} from '../core/routes.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -3129,7 +3130,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
   };
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
     for (const row of cfg.irqs ?? []) {
-      if (!row.enabled || row.source) continue;
+      if (!row.enabled || row.source || /^DMA[12]_/.test(row.irq)) continue;
       const irq = String(row.irq);
       if (/^(USART|UART)\d+$/.test(instance)) add(cfg, irq, ['USART_IT_RXNE']);
       else if (/^SPI\d+$/.test(instance)) add(cfg, irq, ['SPI_I2S_IT_RXNE']);
@@ -3143,7 +3144,37 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
   }
 }
 
-export function renderProject(r: ResolvedProject, extras: RenderExtras = {}): GeneratedFile[] {
+export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
+ const file=structuredClone(input.file);
+ const profile=routing(input.device.id);
+ if(file.nvic?.forceDma&&profile){
+   for(const cfg of Object.values(file.peripherals??{})){
+     for(const row of cfg.dma??[]){
+       const irq=profile.slots[row.stream];
+       if(!irq)continue;
+       const saved=(cfg.irqs??=[]).find(x=>x.irq===irq);
+       if(saved)saved.enabled=true;
+       else cfg.irqs.push({name:irq,irq,enabled:true,preempt:0,sub:0});
+     }
+   }
+ }
+ const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)
+ const handlers=file.nvic?.handlers??{};
+ for(const item of files){
+   if(!item.path.endsWith('.c'))continue
+   for(const [irq,allowed] of Object.entries(handlers)){
+     if(allowed||!/^\w+_IRQn$/.test(irq))continue;
+     const handler=irq.replace(/_IRQn$/,'_IRQHandler')
+     // Retain managed user sections even when the application supplies its own ISR.
+     const signature=new RegExp('^void\\\\s+'+handler+'\\\\s*\\\\(void\\\\)\\\\s*\\\\{[\\\\s\\\\S]*?^\\\\}', 'gm')
+     item.content=item.content.replace(signature,body=>'#if 0 /* IRQ handler supplied by application */\n'+body+'\n#endif')
+   }
+   if(item.path==='Core/Src/main.c'&&file.dmaMemory?.length)item.content+=memoryDma(file.dmaMemory,input.device.family)
+ }
+ return files
+}
+
+function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   if (!adapter) {
     throw new GenerateError(

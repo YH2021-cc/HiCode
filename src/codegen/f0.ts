@@ -319,11 +319,22 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
   ).join('\n');
   const inits = rows.map((row, index) => {
     const request = String(row.request ?? '');
-    const channel = Number(/DMA1[ _]Channel(\d+)/.exec(String(row.stream ?? ''))?.[1] ?? 1);
+    const slot=/^(DMA[12])[ _]Channel(\d+)/.exec(String(row.stream));
+    const unit=slot?.[1]??'DMA1',channel=Number(slot?.[2]??1);
     const it = [row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : ''].filter(Boolean).join(' | ');
-    const inferredRemap = `DMA1_CH${channel}_${request}`;
-    const remap = String(row.remap ?? inferredRemap);
-    return `${remap && !remap.endsWith('_DEFAULT') ? `    DMA_RemapConfig(DMA1, ${remap});\n` : ''}    DMA_DeInit(DMA1_Channel${channel});
+    const selector=/STM32F(09|030[CR]C)/.test(r.device.id);
+    const remap=String(row.remap??(unit+'_CH'+channel+'_'+request.split('/')[0]));
+    const syscfg:Record<string,string>={'ADC:2':'ADC1','USART1_RX:5':'USART1Rx','USART1_TX:4':'USART1Tx'};
+    const alt=syscfg[request+':'+channel]??(/^USART3_/.test(request)&&[2,3].includes(channel)?'USART3':
+      /^(SPI2|I2C1|USART2)_/.test(request)&&channel>=6?request.split('_')[0]:
+      request.startsWith('TIM17')?(channel===7?'TIM17_2':channel===2?'TIM17':''):
+      request.startsWith('TIM16')?(channel===6?'TIM16_2':channel===4?'TIM16':''):
+      request.startsWith('TIM1_')&&channel===6?'TIM1':
+      request.startsWith('TIM2_')&&channel===7?'TIM2':
+      request.startsWith('TIM3_')&&channel===6?'TIM3':'');
+    const setup=selector||row.remap?(!remap.endsWith('_DEFAULT')?'    DMA_RemapConfig('+unit+', '+remap+');\n':''):
+      alt?'    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);\n    SYSCFG_DMAChannelRemapConfig(SYSCFG_DMARemap_'+alt+', ENABLE);\n':'';
+    return `${setup}    DMA_DeInit(${unit}_Channel${channel});
     DMA_StructInit(&DMA_InitStructure);
     DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
     DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)STL_${instance}_DMA_BUFFER_${index};
@@ -336,17 +347,15 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
     DMA_InitStructure.DMA_Mode = ${String(row.mode ?? 'normal') === 'circular' ? 'DMA_Mode_Circular' : 'DMA_Mode_Normal'};
     DMA_InitStructure.DMA_Priority = ${dmaPriority(row.priority)};
     DMA_InitStructure.DMA_M2M = DMA_M2M_Disable;
-    DMA_Init(DMA1_Channel${channel}, &DMA_InitStructure);${it ? `\n    DMA_ITConfig(DMA1_Channel${channel}, ${it}, ENABLE);` : ''}
-    DMA_Cmd(DMA1_Channel${channel}, ENABLE);`;
+    DMA_Init(${unit}_Channel${channel}, &DMA_InitStructure);${it ? `\n    DMA_ITConfig(${unit}_Channel${channel}, ${it}, ENABLE);` : ''}
+    DMA_Cmd(${unit}_Channel${channel}, ENABLE);`;
   }).join('\n');
-  let result = source;
-  if (!result.includes('stm32f0xx_dma.h')) {
-    result = result.replace('#include "stm32f0xx.h"', '#include "stm32f0xx.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_syscfg.h"');
-  }
+  let result = '#include "stm32f0xx_dma.h"\n#include "stm32f0xx_syscfg.h"\n'+source;
+
   result = result.replace(/(void STL_[A-Za-z0-9_]+_Init\(void\)\n\{)/, `${buffers}\n$1`);
   return result.replace(/\n}\s*$/, `
     DMA_InitTypeDef DMA_InitStructure;
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    RCC_AHBPeriphClockCmd(${[...new Set(rows.map(row=>String(row.stream).startsWith("DMA2")?"RCC_AHBPeriph_DMA2":"RCC_AHBPeriph_DMA1"))].join(" | ")}, ENABLE);
 ${inits}
 }
 `);
@@ -1839,7 +1848,7 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
   if (r.file.peripherals?.USB?.mode) add('USB_IRQn', 1);
   if (r.file.peripherals?.TSC?.mode || r.file.peripherals?.TOUCHSENSING?.mode) add('TSC_IRQn', 1);
   for (const pin of r.pins) {
-    if (!pin.extiMode || pin.extiLine === undefined) continue;
+    if (pin.extiMode !== 'interrupt' || pin.extiLine === undefined) continue;
     const line = Number(pin.extiLine);
     if (line <= 1) add('EXTI0_1_IRQn', Number(pin.extiPreempt ?? 0));
     else if (line <= 3) add('EXTI2_3_IRQn', Number(pin.extiPreempt ?? 0));
