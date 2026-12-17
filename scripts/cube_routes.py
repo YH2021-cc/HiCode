@@ -48,7 +48,7 @@ def profile(chip):
     dual = not f1 or chip.startswith(("STM32F105", "STM32F107")) or chip[10] in "CDEFG"
     vectors, slots = {}, {}
     for x in modes("NVIC", ips["NVIC"]).findall('.//{*}RefParameter[@Name="IRQn"]/{*}PossibleValue'):
-        if x.get("Diagnostic") == "static" and not supported(x.get("Condition"), chip, ips):
+        if (x.get("Diagnostic") == "static" or x.get("Condition","").startswith("static:")) and not supported(x.get("Condition"), chip, ips):
             continue
         irq, flags, names, controllers, ranges, *_ = (x.get("Value") + "::::").split(":")
         owners = names.split(",") if names else []
