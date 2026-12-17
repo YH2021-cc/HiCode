@@ -21,7 +21,7 @@ describe('FreeRTOS 系统时基', () => {
     project.sys = { vectorTable: 'flash', vectorOffset: '0x0', systick: { enabled: true, delay: true } };
     const resolved = await resolveProject(project, { packsRoot: 'packs' });
     const files = renderProject(resolved);
-    const source = files.find((file) => file.path === 'Core/Src/stl_freertos.c')?.content ?? '';
+    const source = files.find((file) => file.path === 'Core/Src/freertos.c')?.content ?? '';
     const config = files.find((file) => file.path === 'Core/Inc/FreeRTOSConfig.h')?.content ?? '';
     const delay = files.find((file) => file.path === 'BSP/bsp_delay.c')?.content ?? '';
     expect(source).toContain('void vPortSetupTimerInterrupt(void)');
@@ -32,7 +32,7 @@ describe('FreeRTOS 系统时基', () => {
     expect(delay).toContain('(void)us;');
   });
 
-  it('F1 使用 SysTick 时映射三中断，且 stl_delay 为空实现', async () => {
+  it('F1 CMSIS v2 由 cmsis_os2.c 接管 SysTick，且 stl_delay 为空实现', async () => {
     const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
     project.middleware = { rtos: 'cmsis-rtos-v2', freertos: { enabled: true, cmsisV2: true, tickSource: 'systick', tickRate: 1000 } };
     project.sys = { vectorTable: 'flash', vectorOffset: '0x0', systick: { enabled: true, delay: true } };
@@ -41,7 +41,13 @@ describe('FreeRTOS 系统时基', () => {
     const files = renderProject(resolved);
     const config = files.find((file) => file.path === 'Core/Inc/FreeRTOSConfig.h')?.content ?? '';
     const source = files.find((file) => file.path === 'Core/Src/stl_delay.c')?.content ?? '';
-    expect(config).toContain('#define xPortSysTickHandler SysTick_Handler');
+    // CMSIS-RTOS v2 supplies SysTick_Handler and calls the unaliased port handler.
+    expect(config).not.toContain('#define xPortSysTickHandler');
+    expect(files.find(f => f.path.endsWith('/stl_os_tick.c'))?.content).toContain('SysTick->LOAD');
+    project.middleware.freertos!.cmsisV2 = false;
+    const native = renderProject(await resolveProject(project, { packsRoot: 'packs' }));
+    expect(native.find(f => f.path.endsWith('/FreeRTOSConfig.h'))?.content)
+      .toContain('#define xPortSysTickHandler SysTick_Handler');
     expect(config).toContain('#define vPortSVCHandler SVC_Handler');
     expect(config).toContain('#define xPortPendSVHandler PendSV_Handler');
     expect(source).toContain('FreeRTOS owns the system time base');

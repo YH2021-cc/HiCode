@@ -21,7 +21,7 @@ function gpioSetup(r: ResolvedProject, prefix: string, af: string): { clocks: st
   for (const [port, numbers] of ports) {
     for (const number of numbers) {
       const pin = r.pins.find(p => p.port === port && p.index === number);
-      const mux = prefix === 'LTDC_' && /^(AF)?9$/.test(String(pin?.af)) ? 'GPIO_AF9_LTDC' : af;
+      const mux = prefix === 'LTDC_' && ( /^(AF)?9$/.test(String(pin?.af)) || ['PB0','PB1','PG10','PG12'].includes(pin?.name ?? '') ) ? 'GPIO_AF9_LTDC' : af;
       lines.push(`    GPIO_PinAFConfig(GPIO${port}, GPIO_PinSource${number}, ${mux});`);
     }
     lines.push(`    GPIO_InitStructure.GPIO_Pin = ${numbers.map((n) => `GPIO_Pin_${n}`).join(' | ')};`);
