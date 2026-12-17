@@ -322,35 +322,43 @@ export default function ChipView({
                     {v === 'GPIO_Output' && field('init', '初始电平', { low: '低', high: '高' })}
                   </>
                 )}
-                {tab===1&&<><hr />
-                <label className="field">
-                  EXTI {p.index}
-                  <select
-                    value={p.extiMode ?? 'off'}
-                    onChange={async (e) => {
-                      const val = e.target.value;
-                      if (val !== 'off' && !v) await onAssign(p.name, 'GPIO_Input');
-                      onPinConfig(
-                        p.name,
-                        val === 'off'
-                          ? { extiLine: undefined, extiMode: undefined, extiEdge: undefined }
-                          : {
-                              extiLine: p.index,
-                              extiMode: val === 'event' ? 'event' : 'interrupt',
-                              extiEdge: p.extiEdge ?? 'rising',
-                            },
-                      );
-                    }}
-                  >
-                    <option value="off">禁用</option>
-                    <option value="interrupt">中断</option>
-                    <option value="event">事件</option>
-                  </select>
-                </label>
-                {p.extiMode &&
-                  field('extiEdge', '触发沿', { rising: '上升沿', falling: '下降沿', both: '双边沿' })}
-                </>}
-                {v && <><hr/><Label pin={p} save={onLabel} /></>}
+                {tab === 1 && (
+                  <>
+                    <hr />
+                    <label className="field">
+                      EXTI {p.index}
+                      <select
+                        value={p.extiMode ?? 'off'}
+                        onChange={async (e) => {
+                          const val = e.target.value;
+                          if (val !== 'off' && !v) await onAssign(p.name, 'GPIO_Input');
+                          onPinConfig(
+                            p.name,
+                            val === 'off'
+                              ? { extiLine: undefined, extiMode: undefined, extiEdge: undefined }
+                              : {
+                                  extiLine: p.index,
+                                  extiMode: val === 'event' ? 'event' : 'interrupt',
+                                  extiEdge: p.extiEdge ?? 'rising',
+                                },
+                          );
+                        }}
+                      >
+                        <option value="off">禁用</option>
+                        <option value="interrupt">中断</option>
+                        <option value="event">事件</option>
+                      </select>
+                    </label>
+                    {p.extiMode &&
+                      field('extiEdge', '触发沿', { rising: '上升沿', falling: '下降沿', both: '双边沿' })}
+                  </>
+                )}
+                {v && (
+                  <>
+                    <hr />
+                    <Label pin={p} save={onLabel} />
+                  </>
+                )}
                 {id && (
                   <>
                     <hr />
