@@ -1,3 +1,4 @@
+import {PackageDrawing,Icon} from '../components/PackageDrawing';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppInfo, DeviceSummary } from '../../../shared/types';
 import AppLogo from '../components/AppLogo';
@@ -67,22 +68,17 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
       <header className="home-header">
         <div className="home-brand">
           <AppLogo size={40} />
-          <div><strong>HiCode</strong><span>STM32 CUBEMX · STANDARD LIBRARY</span></div>
+          <div><strong>HiCode</strong><span>STM32 · STANDARD PERIPHERAL LIBRARY</span></div>
         </div>
       </header>
 
       <main className="home-body">
         <section className="home-intro">
-          <div>
-            <div className="home-eyebrow"><i />标准外设库 · 工程化配置</div>
-            <h1>STM32CubeMX 的标准库版本</h1>
-            <p>选择 STM32 芯片，配置引脚与外设，生成可直接编译的标准外设库工程。</p>
+          <div><div className="home-eyebrow">HiCode　 /　 STM32</div>
+            <h1>新建工程</h1><p>从芯片选型、引脚和时钟配置，到生成标准库工程。</p>
+            <button className="btn primary" onClick={()=>document.querySelector<HTMLInputElement>('.home-search input')?.focus()}><Icon n="plus"/>选择芯片</button>
           </div>
-          <div className="home-metrics">
-            <div><strong>{configurableDevices.length}</strong><span>可配置芯片</span></div>
-            <div><strong>{new Set(configurableDevices.map(familyOf)).size}</strong><span>芯片系列</span></div>
-            <div><strong>SPL</strong><span>标准库</span></div>
-          </div>
+          <div className="hero-package" aria-hidden="true"><PackageDrawing mini pins={Array.from({length:48},()=>({name:''}))} device="STM32F072CBTx" core="Cortex-M0" pkg="LQFP48"/></div>
         </section>
 
         <div className="home-search">
@@ -135,13 +131,7 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
               {visible.map((device) => (
                 <button className="home-device" key={device.id} onClick={() => onOpen(device)}>
                   <span className="home-device-art" aria-hidden="true">
-                    <svg viewBox="0 0 160 160">
-                      <rect x="42" y="42" width="76" height="76" rx="14" fill="none" stroke="currentColor" strokeWidth="2"/>
-                      <rect x="56" y="56" width="48" height="48" rx="8" fill="none" stroke="currentColor" strokeWidth="1.4"/>
-                      <path d="M34 54H18M34 72H18M34 90H18M34 108H18M126 54h16M126 72h16M126 90h16M126 108h16M54 34V18M72 34V18M90 34V18M108 34V18M54 126v16M72 126v16M90 126v16M108 126v16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                      <circle cx="80" cy="80" r="6" fill="currentColor"/>
-                      <path d="M116 116h26v26M44 116H18v26" stroke="currentColor" strokeWidth="1.2"/>
-                    </svg>
+                    <Icon n="cpu" s={24}/>
                   </span>
                   <div className="home-device-top">
                     <div><strong>{device.name}</strong><span>{device.core} · {device.flashKB} KB Flash</span></div>

@@ -14,6 +14,7 @@ import F0Clock from '../components/F0Clock';
 import F4Clock from '../components/F4Clock';
 import F1Clock from '../components/F1Clock';
 import ClockConfig from '../components/ClockConfig';
+import {Icon} from '../components/PackageDrawing';
 import AppLogo from '../components/AppLogo';
 
 type Tab = 'pinout' | 'clock' | 'project';
@@ -261,10 +262,10 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
   return (
     <div className={`screen config-screen ${tab === 'project' ? 'project-mode' : ''}`}>
         <header className="config-header">
-          <div className="config-logo"><AppLogo size={36} /></div>
+          <div className="config-logo"><AppLogo size={33} />HiCode</div>
           <button className="config-back" onClick={onBack} title="返回选择">
             <svg viewBox="0 0 20 20"><path d="M3.5 9.2 10 3.6l6.5 5.6v7.1a.8.8 0 0 1-.8.8h-3.2v-4.7H7.5v4.7H4.3a.8.8 0 0 1-.8-.8z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/></svg>
-            回到主页
+            {state.project.deviceName} <Icon n="down" s={14}/>
           </button>
           <nav className="config-tabs">
             <button className={`config-tab ${tab === 'pinout' ? 'active' : ''}`} onClick={() => setTab('pinout')}>
@@ -280,6 +281,11 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
               代码生成
             </button>
           </nav>
+          <div className="project-actions">
+          <button onClick={onBack} title="首页"><Icon n="home"/></button>
+          <button onClick={onManagePacks} title="器件包管理"><Icon n="box"/></button>
+          <button onClick={()=>setTab('project')} title={state.project.name}><Icon n="folder"/><span>{state.project.name}</span></button>
+          </div>
         </header>
   
 
@@ -324,6 +330,13 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
         )}
       </div>
 
+      <footer className="workspace-status">
+        <Icon n={state.diagnostics.some(d=>d.severity==='error')?'wave':'ok'} s={15}/>
+        {state.diagnostics.filter(d=>d.severity==='error').length? <span title={state.diagnostics.filter(d=>d.severity==='error').map(d=>d.message).join('\n')}>存在配置错误</span>:'配置有效'}
+        <i/>{state.project.packageName}<i/>{state.project.family}<i/><Icon n="clock" s={14}/> HCLK {+(state.clock.hclk/1e6).toFixed(4)} MHz
+        <span className="grow"/>已分配　{state.pins.filter(p=>p.signal).length} / {state.pins.length}
+        <progress max={state.pins.length||1} value={state.pins.filter(p=>p.signal).length}/><i/>STM32 SPL
+      </footer>
       {generateProgress && (() => {
         const percent = Math.max(1, Math.min(100, generateProgress.percent));
         const stages = [

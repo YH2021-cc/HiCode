@@ -331,7 +331,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   return (
     <div className="pm-screen">
       <aside className="pm-side">
-        <div className="pm-brand"><AppLogo size={30} /><b>HiCode</b></div>
+        <div className="pm-heading">工程设置</div><div className="pm-brand"><AppLogo size={30} /><b>HiCode</b></div>
         <div className="pm-device">
           <b>{state.project.deviceName}</b>
           <small>{state.project.family} · {state.project.packageName}</small>
@@ -351,6 +351,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             <b>3</b> 工程结构
           </button>
         </nav>
+        <div className="pm-overview"><strong>生成概览</strong><b>{state.project.deviceName}</b><span>{state.project.packageName} · {state.project.toolchain==='mdk'?'Keil MDK':'CMake + GCC'}</span><span>HCLK　{+(state.clock.hclk/1e6).toFixed(3)} MHz</span><span>已启用外设　{state.peripherals.filter(p=>p.active).length}</span><span>已分配引脚　{state.pins.filter(p=>p.signal).length}</span></div>
         <div className="pm-side-foot">代码生成设置会同时影响<br/>CMake 与 Keil MDK 工程。</div>
       </aside>
 
@@ -470,7 +471,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
               <code>{state.project.path ? dirOf(state.project.path) : 'workspace'}</code>
             </div>
             {previewError && <p className="hint">预览失败：{previewError}</p>}
-            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{selectedContent}</pre></div></div>
+            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{selectedContent.split('\n').map((line,i)=><div key={i}><span className="line-number">{i+1}</span>{line}</div>)}</pre></div></div>
             <div className="pm-legend">
               <span><i className="g" />生成文件</span>
               <span><i className="c" />工程配置</span>

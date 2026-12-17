@@ -13,12 +13,12 @@ function Label({pin,save}:{pin:GuiPin;save:Props['onLabel']}){
 }
 export default function ChipView({state,related,selected,onSelect,onAssign,onLabel,onPinConfig,open,undo}:Props){
  const {project,pins}=state
- const pads=useMemo(()=>{
+ const pads=useMemo<Pad[]>(()=>{
  const io=new Map(pins.map(p=>[p.name,p]))
  return (state.packagePins??pins.map(p=>({name:p.name,io:true,number:undefined}))).map(p=>({name:p.name,number:p.number,pin:p.io?io.get(p.name):undefined})).sort((a,b)=>(a.number??Infinity)-(b.number??Infinity))
  },[state.packagePins,pins])
  const [pos,setPos]=useState(-1),[view,set]=useState(initial),[list,L]=useState(false),[query,Q]=useState(''),[tab,T]=useState(0),[tip,hover]=useState<{p:Pad;x:number;y:number}>()
- const drag=useRef<number[]>(),canvas=useRef<HTMLDivElement>(null)
+ const drag=useRef<number[]|undefined>(undefined),canvas=useRef<HTMLDivElement>(null)
  const q=query.trim().toLowerCase(),{x,y,z}=view
  const pad=pads[pos]??pads.find(p=>p.name===selected)??pads.find(p=>p.name==='PA9')??pads.find(p=>p.pin)??pads[0]
  if(!pad)return <div>无封装数据</div>

@@ -1,9 +1,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import 'highlight.js/styles/github-dark.css';
+import 'highlight.js/styles/github.css';
 import './styles.css';
 import './theme-v2.css';
 import App from './App';
+import './workspace.css';
 import ErrorBoundary from './components/ErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(

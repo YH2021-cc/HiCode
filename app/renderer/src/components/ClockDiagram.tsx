@@ -53,7 +53,7 @@ export function useClockDiagram(
   height = 1086,
 ) {
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
-  const f4 = /^STM32F[04]/.test(project.family);
+  const f4 = /^STM32F[014]/.test(project.family);
   const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
   const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
   const pc9 = state.pins.find((pin) => pin.name === 'PC9');

@@ -7,7 +7,7 @@ export const mark='M0 0H8V12H19V0H27V33H19V20H8V33H0ZM33 0H41V8H33ZM33 12H41V33H
 const fixed=(p:Pad)=>!p.pin,power=(p:Pad)=>/^V/.test(p.name)
 const short=(x?:string)=>(x||'').replace(/^SYS_(JTMS-|JTCK-)?/,'').replace('RCC_','').replace('GPIO_Output','OUTPUT').replace('GPIO_Input','INPUT')
 export const tones={free:['#e3eaf3','#44546c'],power:['#ffdeb1','#a45a06'],sys:['#e2ddff','#6543c5'],used:['#b9efde','#047963'],sel:['#245cfa','#fff']}
-const kind=(p:Pad,v?:string)=>power(p)?'power':fixed(p)||/^(SYS|RCC)_/.test(v)?'sys':v?'used':'free'
+const kind=(p:Pad,v?:string)=>power(p)?'power':fixed(p)||/^(SYS|RCC)_/.test(v??"")?'sys':v?'used':'free'
 type DrawingProps={pins:Pad[];device:string;pkg:string;core:string;mini?:boolean;pick?:Pad;select?:(p:Pad)=>void;query?:string;hover?:(tip?:{p:Pad;x:number;y:number})=>void;focus?:(g:SVGGElement)=>void;related?:string[]}
 export function PackageDrawing({pins,device,pkg,core,mini,pick,select,query='',hover,focus,related}:DrawingProps){
  const uid=useId().replaceAll(':','')
