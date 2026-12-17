@@ -1,13 +1,15 @@
+import {owner,routes,match} from '../../../shared/pinRoutes';import {Choices} from './PinFlow';
+import {useEffect as useJump} from 'react';
 import { useState, useRef, useMemo, useEffect } from 'react';
 import type { GuiState, GuiPin } from '../../../shared/types';
 import { Icon, PackageDrawing, tones, type Pad } from './PackageDrawing';
 type Attr = Partial<Pick<GuiPin, 'pull' | 'speed' | 'otype' | 'init' | 'extiLine' | 'extiMode' | 'extiEdge'>>;
-interface Props {
+interface Props {jump:number;focusKey?:string;
   panel?: React.ReactNode;
   state: GuiState;
   related: string[];
   selected: string | null;
-  onSelect: (name: string) => void;
+  onSelect: (name: string,force?:boolean) => void;
   onAssign: (name: string, s: string | null) => void | Promise<void>;
   onLabel: (name: string, v: string) => void;
   onPinConfig: (name: string, v: Attr) => void;
@@ -46,6 +48,7 @@ export default function ChipView({
   onPinConfig,
   open,
   undo,
+  focusKey,jump,
 }: Props) {
   const { project, pins } = state;
   const indexed = /BGA|WLCSP/i.test(project.packageName);
@@ -64,7 +67,7 @@ export default function ChipView({
     [tip, hover] = useState<{ p: Pad; x: number; y: number }>();
   const drag = useRef<number[] | undefined>(undefined),
     canvas = useRef<HTMLDivElement>(null);
-  const q = query.trim().toLowerCase(),
+  useJump(()=>{if(jump){T(0);Q("");L(false);set(initial);hover(undefined);setPos(-1)}},[jump]);const q = query.trim().toLowerCase(),
     { x, y, z } = view;
   const pad =
     (pads[pos]?.name===selected?pads[pos]:pads.find((p) => p.name === selected)) ??
@@ -74,14 +77,9 @@ export default function ChipView({
   if (!pad) return <div>无封装数据</div>;
   const p = pad.pin,
     v = p?.signal,
-    owner = v?.split('_')[0],
-    id =
-      owner === 'SYS'
-        ? 'Debug'
-        : (state.peripherals
-            .filter((t) => v?.startsWith(t.instance + '_'))
-            .sort((a, b) => b.instance.length - a.instance.length)[0]?.instance ?? owner);
-  const linked = id ? pins.filter((t) => t.signal?.startsWith((id === 'Debug' ? 'SYS' : id) + '_')) : [];
+    id = focusKey??owner(state,v);
+  const {linked,missing,options}=routes(state,id);
+  
   function pick(item: Pad) {
     setPos(pads.indexOf(item));
     onSelect(item.name);
@@ -144,9 +142,9 @@ export default function ChipView({
             </button>
           </div>
           <span className="grow" />
-          <label className="search">
+          <label className="search jump">
             <Icon n="search" />
-            <input placeholder="搜索引脚或信号" value={query} onChange={(e) => Q(e.target.value)} />
+            <div className="suggest">{q&&pads.filter(a=>[a.name,a.pin?.signal,a.pin?.label].some(v=>v?.toLowerCase().includes(q))).slice(0,8).map(a=><button key={a.number} onMouseDown={e=>{e.preventDefault();pick(a);Q("")}}>{a.name}<small>{a.pin?.signal??a.pin?.label}</small></button>)}</div><input onKeyDown={e=>{if(e.key==="Escape")Q("");if(q&&e.key==="Enter"){const x=pads.find(a=>[a.name,a.pin?.signal,a.pin?.label].some(v=>v?.toLowerCase().includes(q)));if(x){pick(x);Q("")}}}} placeholder="搜索引脚或信号" value={query} onChange={(e) => Q(e.target.value)} />
             {query && (
               <button onClick={() => Q('')}>
                 <Icon n="x" />
@@ -258,7 +256,7 @@ export default function ChipView({
             <span className="grow" />
             <small>{pad.number ? 'PIN　' + pad.number : project.packageName}</small>
           </div>
-          <div className="scroll details" key={pad.name}>
+          <div className="scroll details" key={pad.name+":"+jump}>
             <div className="row heading">
               <div className="square">
                 <Icon n="pin" s={22} />
@@ -298,7 +296,7 @@ export default function ChipView({
                         <button
                           key={s}
                           className={'option ' + (v === s ? 'on' : '')}
-                          onClick={() => onAssign(p.name, s)}
+                          onClick={() => {onAssign(p.name,s);if(id&&!match(id,s))onSelect(p.name,true)}}
                         >
                           <i className="radio" />
                           {s}
@@ -360,29 +358,28 @@ export default function ChipView({
                 )}
                 {id && (
                   <>
-                    <hr />
-                    <h4>关联引脚</h4>
-                    <div className="wrap">
-                      {linked.map((a) => (
-                        <button
-                          key={a.name}
-                          className={p === a ? 'on' : ''}
-                          onClick={() => pick(pads.find((t) => t.pin === a)!)}
-                        >
-                          {a.name}
-                        </button>
-                      ))}
-                    </div>
+                    {(missing.length>0||options.length>0&&/^(ADC|DAC|TIM|TSC|COMP|FMC|FSMC|RTC)/.test(id))&&<details className="more-pins" open={missing.length>0}><summary>{missing.length?"待分配信号":"添加关联引脚"}</summary><Choices state={state} k={id} onAssign={onAssign} choose={name=>pick(pads.find(t=>t.name===name)!)}/></details>}
                   </>
                 )}
               </>
             )}
           </div>
           {id && (
-            <div className="bottom">
+            <div className="bottom dock">{linked.length>0&&<div className="links"><h4>关联引脚</h4>
+                    <div className="wrap">
+                      {linked.map((a) => (
+                        <button
+                          key={a.name} title={a.signal??a.name}
+                          className={p === a ? 'on' : ''}
+                          onClick={() => pick(pads.find((t) => t.pin === a)!)}
+                        >
+                          {a.name}
+                        </button>
+                      ))}
+                    </div></div>}
               <button className="primary" onClick={() => open(id)}>
                 <Icon n="sliders" />
-                配置 {id}
+                配置 {id==="Debug"?"SYS":id}
                 <Icon n="arrow" />
               </button>
             </div>

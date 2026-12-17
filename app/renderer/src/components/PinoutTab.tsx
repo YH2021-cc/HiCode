@@ -1,3 +1,4 @@
+import {routes} from '../../../shared/pinRoutes';import {Empty} from './PinFlow';
 import {Icon} from './PackageDrawing';
 import { f0Branches } from '../../../../src/solver/f0Profile';
 import F0Rcc from './F0Rcc';
@@ -507,7 +508,7 @@ export default function PinoutTab({
   const names:Record<string,string>={'System Core':'内核与系统',Connectivity:'通信接口',Analog:'模拟外设',Timers:'定时器',Middleware:'中间件',Display:'显示',Computing:'计算',Multimedia:'多媒体'};
   const visibleGroups = treeFilter.trim()
     ? groups
-        .map((group) => ({ ...group, items: group.items.filter((item) => item.label.toLowerCase().includes(treeFilter.trim().toLowerCase())) }))
+        .map((group) => ({ ...group, items: group.items.filter((item) => (item.label+" "+item.key+" "+(item.key==="Debug"?"SYS":"")+" "+(names[group.name]??group.name)).toLowerCase().includes(treeFilter.trim().toLowerCase())) }))
         .filter((group) => group.items.length > 0)
     : groups;
 
@@ -600,9 +601,29 @@ export default function PinoutTab({
     });
   };
 
-  const allItems=groups.flatMap(g=>g.items);
-  const activeItem=(item:TreeItem)=>Boolean(item.key==='FSMC'?fsmcTreeActive:item.active||item.peripheral?.active)
-  const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
+  const only=false;const [gates,setGates]=useState<Record<string,boolean>>({});const allItems=groups.flatMap(g=>g.items);
+  const activeItem=(item:TreeItem)=>gates[item.key]??Boolean(item.key==='FSMC'?fsmcTreeActive:item.active||item.peripheral?.active||state.objectConfigs[item.key]?.mode)
+  const locked=!!selection&&!allItems.some(i=>i.key===selection.id&&activeItem(i));async function gate(item:TreeItem,on:boolean){
+ const k=item.key,p=item.peripheral
+ if(['GPIO','NVIC','EXTI','DMA','RCC'].includes(k)){setGates(g=>({...g,[k]:on}));return}
+ if(k==='Debug')return onSys({debug:on?'swd':'none'})
+ if(k==='SysTick')return onSys({systick:{...state.sys.systick,enabled:on}})
+ if(k==='FreeRTOS'||k==='LVGL'){
+ const key=k==='LVGL'?'lvgl':'freertos'
+ if(on&&key==='lvgl'){const installed=await window.mgcode.getInstalledMiddleware();if(!Object.keys(installed).some(x=>x.startsWith('lvgl-')&&installed[x])){setLvglMissing(true);return}}
+ return onMiddleware({[key]:{...state.project.middlewareConfig[key],enabled:on}})
+ }
+ const mode=p?.kind==='serial'?p.modes.find(m=>m==='Asynchronous')??p.modes[0]:k==='SDIO'?'SD 4 bits Wide bus':k==='DCMI'?p?.modes.find(x=>x!=='Disabled'):'Enabled'
+ await onPeripheral(k,on?mode??'Enabled':null)
+}
+
+const [jump,inc]=useState(0)
+function preview(item:TreeItem){setSelection({kind:item.kind,id:item.key});setCompact(false);setModalOpen(false);setPinName(null);inc(i=>i+1);setHoverTip(null)}
+const focusKey=selection?.id
+const route=focusKey?routes(state,focusKey):null
+const first=route?.linked.find(p=>p.name===pinName)??route?.linked[0]
+
+const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
   const selectedOwner=selection?.id??(selectedSignal?.startsWith('SYS_')?'Debug':allItems.find(t=>selectedSignal?.startsWith(t.key+'_'))?.key)
   const rank=(item:TreeItem)=>['RCC','Debug','GPIO','IWDG','WWDG','DMA','NVIC','SysTick','EXTI'].indexOf(item.key)
   const open=(id:string)=>{
@@ -610,15 +631,15 @@ export default function PinoutTab({
     if(!item)return
     if(item.unsupported){setUnavailable(item.key);return}
     setSelection({kind:item.kind,id:item.key});
-    setCompact(item.peripheral?.kind==='serial')
-    setModalOpen(item.peripheral?.kind!=='serial')
+    setCompact(false)
+    setModalOpen(true)
   }
   return (
     <div className="pinout-layout"  ref={layout}>
       <aside className="pinout-left ref-ui" style={{ width: leftWidth??'clamp(220px,17.2vw,288px)' }}>
         <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
         <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
-        <div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
+        {!visibleGroups.some(g=>g.items.some(i=>!only||activeItem(i)))&&<div className="emptyTree">暂无匹配的外设</div>}<div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
@@ -630,7 +651,7 @@ export default function PinoutTab({
             if (!next?.closest?.('[data-tip]')) setHoverTip(null);
           }}
         >
-          {visibleGroups.filter(group=>group.items.length).map((group) => (
+          {visibleGroups.map(g=>({...g,items:g.items.filter(i=>!only||activeItem(i))})).filter(group=>group.items.length).map((group) => (
             <section className="tree-group" key={group.name}>
               <button
                 className="group tree-group-head"
@@ -640,45 +661,26 @@ export default function PinoutTab({
               >
 
                 <Icon n={group.name==='Connectivity'?'link':group.name==='Timers'?'clock':group.name==='Analog'?'wave':group.name==='System Core'?'cpu':'layers'}/>{names[group.name]??group.name}
-                <span className="grow"/><Icon n={treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
+                <span className="grow"/><small>{group.items.length}</small><Icon n={only||treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
               </button>
-              {(treeFilter.trim()||expanded.has(group.name)) && (
+              {(only||treeFilter.trim()||expanded.has(group.name)) && (
                 <div className="tree-items">
-                   {[...group.items].sort((a,b)=>group.name==='System Core'?rank(a)-rank(b):Number(activeItem(b))-Number(activeItem(a))).map((item) => {
+                   {[...group.items].sort((a,b)=>group.name==='System Core'?rank(a)-rank(b):a.key.localeCompare(b.key,'en',{numeric:true})).map((item) => {
                     const dev=item.peripheral
                     const quick=dev?.configurable&&!item.unsupported&&(dev.kind==='serial'||dev.modes.length===1)
                     const on=activeItem(item)
                     return <div className={'item '+(selectedOwner===item.key?'on':'')} key={item.key}><button
                       data-tip={treeTip(item.key)} aria-label={item.label+'：'+treeTip(item.key)}
-                      className="peripheral-name tree-item"
+                      className="peripheral-name tree-item" data-key={item.key} data-off={!!item.unsupported||item.key==="FatFS"||item.key==="LwIP"}
                       onClick={() => {
                         if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
-                        if (item.kind === 'middleware' && item.key === 'LVGL') {
-                          void window.mgcode.getInstalledMiddleware().then((map) => {
-                            if (!Object.keys(map).some((key) => /^lvgl-\d+\.\d+\.\d+$/.test(key) && map[key])) {
-                              setLvglMissing(true);
-                              return;
-                            }
-                            setSelection({ kind: item.kind, id: item.key });
-                            setPinName(null);
-                            setModalOpen(true);
-                          }).catch(() => setLvglMissing(true));
-                          return;
-                        }
-                        setSelection({ kind: item.kind, id: item.key });
-                        setPinName(null);
-                        setCompact(item.peripheral?.kind==='serial');
-                        setModalOpen(item.peripheral?.kind!=='serial');
+                        preview(item);
                       }}
                     >
                       {item.key==='Debug'?'SYS':item.label}
                       {item.tag&&<small>{item.tag}</small>}
                     </button>
-                    <button className={'switch '+(on?'checked':'')} role={quick?'switch':'button'} aria-checked={quick?on:undefined}
-                      aria-label={item.label+(quick?' 启用':' 配置')} title={quick?(on?'禁用':'启用')+item.label:'打开 '+item.label+' 配置'}
-                      disabled={busy||item.unsupported}
-                      onClick={e=>{if(quick&&dev)void onPeripheral(item.key,on?null:dev.modes.find(m=>m==='Asynchronous')??dev.modes[0]??'Enabled')
-                        else e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.peripheral-name')?.click()}}/>
+                    <button role="switch" className={"switch "+(on?"checked":"")} aria-checked={on} aria-label={item.label} disabled={busy||item.unsupported||["FatFS","LwIP"].includes(item.key)} title={item.unsupported||["FatFS","LwIP"].includes(item.key)?"当前版本暂不支持":(on?"停用 ":"启用 ")+item.label} onClick={()=>{void gate(item,!on);preview(item)}}/>
                     </div>})}
                   {group.items.length === 0 && <p className="tree-empty">无</p>}
                 </div>
@@ -703,12 +705,10 @@ export default function PinoutTab({
             <span>查看详情与解决方法</span>
           </button>
         )}
-        <ChipView state={state} selected={pinName} open={open} undo={undo}
-          related={selectedPeripheral?.pins ?? (selection?.id === 'Debug' ? state.pins.filter((p) => /^SYS_(JT|NJTRST)/.test(p.signal ?? '')).map((p) => p.name) : [])}
-          panel={compact&&selectedPeripheral?.kind==='serial'?<aside className="pin-panel"><div className="bar"><h3>外设详情</h3><span className="grow"/><button onClick={()=>setCompact(false)}>×</button></div>
-          <div className="scroll details"><UartConfig compact jumpToPin={name=>{setPinName(name);setCompact(false);setSelection(null)}} key={selectedPeripheral.instance} peripheral={selectedPeripheral} pins={state.pins.filter(pin=>pin.signal?.startsWith(selectedPeripheral.instance+'_'))} family={family} busy={busy} onPeripheral={onPeripheral} onConfig={onConfig} onPinConfig={onPinConfig} onLabel={onLabel} onAssignMany={onAssignMany}/></div>
-          <div className="bottom"><button className="primary" onClick={()=>setModalOpen(true)}>完整配置 · DMA / NVIC</button></div></aside>:undefined}
-          onSelect={name=>{setPinName(name);setCompact(false);setSelection(null)}}
+        <ChipView jump={jump} focusKey={focusKey} state={state} selected={focusKey?first?.name:pinName} open={open} undo={undo}
+          related={route?.linked.map(p=>p.name)??[]}
+          panel={focusKey&&(locked||!first)?<Empty state={state} k={focusKey} enabled={!locked} open={open} onAssign={onAssign} choose={setPinName}/>:undefined}
+          onSelect={(name,force)=>{setPinName(name);setCompact(false);if(force||!route?.linked.some(p=>p.name===name))setSelection(null)}}
           onPinConfig={onPinConfig}
           onAssign={onAssign}
           onLabel={onLabel}
@@ -716,7 +716,7 @@ export default function PinoutTab({
       </section>
 
       {modalOpen && selection && (
-        <div className="modal-overlay">
+        <div className="modal-overlay editor" style={{left:leftWidth??"clamp(220px,17.2vw,288px)"}}>
           <div
             className={`config-modal ${selectedPeripheral?.kind === 'serial' ? 'wide' : ''} ${
               selection.id === 'GPIO' || selection.id === 'DMA' || selection.id === 'NVIC' || selection.id === 'EXTI' ? 'xwide' : ''
@@ -741,27 +741,17 @@ export default function PinoutTab({
             }}
           >
             <header className="config-modal-head">
-              <div className="config-modal-title">
+              <button className="back" onClick={()=>setModalOpen(false)}><Icon n="cpu"/>Pinout</button><Icon n="right" s={14}/><div className="config-modal-title">
                 <strong>{selectedPeripheral?.instance ?? selection.id}</strong>
-                <span className={`badge ${selection.kind}`}>
-                  {selection.id.startsWith('ADC') || selection.id === 'DAC'
-                    ? 'Analog'
-                    : selection.id === 'RTC'
-                      ? 'RTC'
-                      : /^TIM\d+$/.test(selection.id)
-                        ? 'Timers'
-                        : selection.id === 'FSMC'
-                            ? 'FSMC'
-                            : selectedPeripheral?.kind ?? selection.kind}
-                </span>
+                <small>{({RCC:"Reset and Clock Control",IWDG:"Independent Watchdog",WWDG:"Window Watchdog",Debug:"System Debug",GPIO:"General Purpose I/O",DMA:"Direct Memory Access",NVIC:"Nested Vectored Interrupt Controller"} as any)[selection.id]??(selectedPeripheral?.kind==="serial"?"Serial Communication":state.project.packageName)}</small>
               </div>
-              <button className="icon-btn" onClick={() => setModalOpen(false)} title="关闭">
+              {locked&&<span className="off-note" data-tip="请使用左侧外设名称旁的开关启用此项。">Disabled · Enable in the sidebar</span>}<button className="finish" onClick={()=>setModalOpen(false)}>Done</button><button hidden>
                 <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
               </button>
             </header>
-            <div className="config-modal-body">
+            <div key={selection.id} className="config-modal-body" data-id={selection.id} data-locked={locked} onClickCapture={e=>{if(locked&&!(e.target as HTMLElement).closest("nav, [class*=tabs], summary")){e.stopPropagation();e.preventDefault()}}}>
               {selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
@@ -1147,8 +1137,8 @@ export default function PinoutTab({
           <div className="conflict-dialog">
             <h3>{unavailable && F4_UNSUPPORTED.has(unavailable) ? '外设暂不支持' : '中间件暂不可用'}</h3>
             <p>{unavailable && F4_UNSUPPORTED.has(unavailable)
-              ? `${unavailable} 是 F407ZGT6 不支持的外设，暂不支持配置和代码生成。`
-              : `${unavailable} 配置尚未接入。当前仅 FreeRTOS 中间件可用，其他中间件会在后续版本开放。`}</p>
+              ? `${unavailable} 在当前机型上暂不支持配置和代码生成。`
+              : `${unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。`}</p>
             <div className="form-actions"><button className="btn primary" onClick={() => setUnavailable(null)}>知道了</button></div>
           </div>
         </div>

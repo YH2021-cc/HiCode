@@ -4,7 +4,7 @@ import { f1Profile } from '../../../../src/solver/f1Profile';
 import './F1Rcc.css';
 
 type Props = { state: GuiState; onRcc: (patch: Partial<RccConfig>) => Promise<void> };
-const modes = { off: 'Disable', bypass: 'BYPASS Clock Source', on: 'Crystal/Ceramic Resonator' };
+const modes = { off: 'Disabled', bypass: 'BYPASS Clock Source', on: 'Crystal/Ceramic Resonator' };
 const tabs = ['Parameter Settings', 'NVIC Settings', 'GPIO Settings'];
 
 export function F1Rcc({ state, onRcc }: Props) {
@@ -46,7 +46,7 @@ export function F1Rcc({ state, onRcc }: Props) {
     </select>
   );
   const toggle = (checked: boolean, save: (v: boolean) => void, disabled = false) => (
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => save(e.target.checked)} />
+    <select  value={(checked)?'1':'0'} disabled={disabled} onChange={(e) => save((e.target.value==='1'))} ><option value="0">Disabled</option><option value="1">Enabled</option></select>
   );
   const number = (
     key: 'hseTimeoutMs' | 'lseTimeoutMs' | 'hsiTrim' | 'vdd' | 'irqPreempt' | 'irqSub',
@@ -84,9 +84,7 @@ export function F1Rcc({ state, onRcc }: Props) {
   };
   return (
     <div className="f1-rcc">
-      <h3>
-        Mode <span>模式</span>
-      </h3>
+      <h3>Clock Sources &amp; Outputs</h3>
       <section>
         {row(
           'High Speed Clock (HSE)',
@@ -119,10 +117,11 @@ export function F1Rcc({ state, onRcc }: Props) {
           toggle(r.mco !== 'none', (v) => void onRcc({ mco: v ? 'hsi' : 'none' })),
           r.mco !== 'none' ? 'PA8 · 输出源在时钟树中选择' : undefined,
         )}
-      </section>
-      <h3>
-        Configuration <span>配置</span>
-      </h3>
+      {row(
+              'Clock Security System (CSS)',
+              toggle(r.css, (v) => void onRcc({ css: v }), r.hse === 'off'),
+            )}</section>
+      <h3>Configuration</h3>
       <nav>
         {tabs.map((t, i) => (
           <button key={t} type="button" aria-pressed={tab === i} onClick={() => setTab(i)}>
@@ -147,7 +146,7 @@ export function F1Rcc({ state, onRcc }: Props) {
                 {latency} WS ({latency + 1} CPU cycle{latency ? 's' : ''})
               </output>,
             )}
-            {cl && row('Instruction Cache', <output>F1 标准库不支持</output>)}
+            {cl && row('Instruction Cache', <output>Not supported on F1</output>)}
             {!value &&
               row(
                 'Prefetch Buffer',
@@ -159,14 +158,11 @@ export function F1Rcc({ state, onRcc }: Props) {
                 ),
                 prefetchLocked ? 'AHB 分频不为 1 时必须启用' : undefined,
               )}
-            {cl && row('Data Cache', <output>F1 标准库不支持</output>)}
+            {cl && row('Data Cache', <output>Not supported on F1</output>)}
           </details>
-          <details open={!!r.lsi || r.css}>
-            <summary>标准库扩展</summary>
-            {row(
-              'Clock Security System (CSS)',
-              toggle(r.css, (v) => void onRcc({ css: v }), r.hse === 'off'),
-            )}
+          <details open>
+            <summary>SPL Extensions</summary>
+            
             {row(
               'Low Speed Internal (LSI)',
               toggle(!!r.lsi, (v) => void onRcc({ lsi: v })),
@@ -199,12 +195,12 @@ export function F1Rcc({ state, onRcc }: Props) {
                 <b>{pin?.name ?? k}</b>
                 <span>{signal}</span>
                 <span className={conflict ? 'rcc-conflict' : ''}>
-                  {conflict ? '已占用 · ' + pin.signal : k === 'MCO' ? 'Alternate Function' : 'System'}
+                  {conflict ? 'In use · ' + pin.signal : k === 'MCO' ? 'Alternate Function' : 'System'}
                 </span>
               </div>
             );
           })}
-          {!lines.length && <p>当前模式未使用 GPIO。</p>}
+          {!lines.length && <p>No GPIO pins in use.</p>}
           {r.mco !== 'none' && (
             <>
               {row(

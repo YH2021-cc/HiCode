@@ -288,7 +288,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
         </header>
   
 
-      <div className={`config-body ${tab === 'project' ? 'project-body' : ''}`}>
+      <div className={`config-body ${tab === 'project' ? 'project-body' : tab==='pinout'?'review':''}`}>
         {tab === 'pinout' && (
           <PinoutTab
             state={state}

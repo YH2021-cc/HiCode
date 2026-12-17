@@ -108,7 +108,7 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
               onChange={(value) => setValue('mcv', Number(value))}
             />
           </div>
-          <label className="generic-enable">
+          <label className="sub-toggle">
             <input
               type="checkbox"
               checked={Boolean(params.interrupt)}

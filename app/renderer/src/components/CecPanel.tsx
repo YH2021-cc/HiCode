@@ -98,7 +98,7 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
               onChange={(value) => setValue('tolerance', value)}
             />
           </div>
-          <label className="generic-enable">
+          <label className="sub-toggle">
             <input
               type="checkbox"
               checked={Boolean(params.listen)}
@@ -106,7 +106,7 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
             />
             <span>Listen mode only</span>
           </label>
-          <label className="generic-enable">
+          <label className="sub-toggle">
             <input
               type="checkbox"
               checked={Boolean(params.interrupt)}

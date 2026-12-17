@@ -1,5 +1,6 @@
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
+import {autoRoute,match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
@@ -3538,7 +3539,7 @@ app.whenReady().then(async () => {
           if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
         }
         for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
-          if (pinCfg.signal?.startsWith(`${payload.instance}_`)) delete project.pins?.[pinName];
+          if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
         }
       } else {
         const existing = project.peripherals[payload.instance];
@@ -3586,7 +3587,7 @@ app.whenReady().then(async () => {
           }
         }
       }
-      const exclusive: Record<string, string> = { I2S2: 'SPI2', I2S3: 'SPI3', SPI2: 'I2S2', SPI3: 'I2S3' };
+      const exclusive: Record<string, string> = { SPI1:'I2S1',I2S1:'SPI1', I2S2: 'SPI2', I2S3: 'SPI3', SPI2: 'I2S2', SPI3: 'I2S3' };
       const other = exclusive[payload.instance];
       if (payload.mode && other) {
         delete project.peripherals[other];
@@ -3604,7 +3605,13 @@ app.whenReady().then(async () => {
         }
       }
       try {
-        const state = await getState();
+ if(payload.mode && project.peripherals[payload.instance]?.mode && !backup.peripherals?.[payload.instance]?.mode && lastState?.project.deviceId===project.device.id){
+ const pins=project.pins??={};
+ for(const [pin,signal] of autoRoute(lastState,payload.instance)){
+ if(!pins[pin.name]&&!Object.values(pins).some(x=>x.signal===signal))pins[pin.name]={signal};
+ }
+ }
+ const state = await getState();
         await saveProject();
         return state;
       } catch (error) {

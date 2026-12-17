@@ -81,7 +81,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
         <span>Clock</span>
         <span>
           {kind === 'IWDG'
-            ? `LSI ${(lsi / 1000).toFixed(1)} kHz (${isF4 ? 'F4' : 'F1'})`
+            ? `LSI ${(lsi / 1000).toFixed(1)} kHz (${isF4 ? 'F4' : family.startsWith('STM32F0')?'F0':'F1'})`
             : `PCLK1 ${(pclk1 / 1e6).toFixed(1)} MHz`}
         </span>
       </div>
@@ -112,8 +112,8 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
             </div>
           </div>
           <div className="kv">
-            <span>Timeout ((reload + 1) × prescaler / LSI)</span>
-            <span>{iwdgTimeout.toFixed(2)} ms</span>
+            <span>Timeout</span>
+            <strong>{iwdgTimeout.toFixed(2)} ms</strong>
           </div>
           {iwdgWarning && <p className="note">{iwdgWarning}</p>}
         </>

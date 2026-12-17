@@ -7,6 +7,7 @@ import App from './App';
 import './workspace.css';
 import './reference.css';
 import './controls.css';
+import './peripherals.css';
 import ErrorBoundary from './components/ErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(

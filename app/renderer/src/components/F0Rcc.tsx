@@ -17,7 +17,7 @@ export default function F0Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
   const modes = (disabled: boolean) => (
     <>
       <option value="off" disabled={disabled}>
-        Disable
+        Disabled
       </option>
       <option value="bypass">BYPASS Clock Source</option>
       <option value="on">Crystal/Ceramic Resonator</option>
@@ -25,9 +25,7 @@ export default function F0Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
   );
   return (
     <div className="f1-rcc" style={{ height: 'auto' }}>
-      <h3>
-        Mode <span>模式</span>
-      </h3>
+      <h3>Clock Sources &amp; Outputs</h3>
       <section>
         <label className="rcc-field">
           <span>
@@ -56,21 +54,19 @@ export default function F0Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
               Master Clock Output · {mco.name}
               <small>输出源和分频在时钟树中选择</small>
             </span>
-            <input
-              type="checkbox"
-              checked={r.mco !== 'none'}
-              onChange={(e) => void onRcc({ mco: e.target.checked ? 'hsi' : 'none' })}
-            />
+            <select 
+              value={(r.mco !== 'none')?'1':'0'}
+              onChange={(e) => void onRcc({ mco: (e.target.value==='1') ? 'hsi' : 'none' })}
+            ><option value="0">Disabled</option><option value="1">Enabled</option></select>
           </label>
         )}
         <label className="rcc-field">
           Clock Security System (CSS)
-          <input
-            type="checkbox"
-            checked={r.css}
+          <select 
+            value={(r.css)?'1':'0'}
             disabled={r.hse === 'off'}
-            onChange={(e) => void onRcc({ css: e.target.checked })}
-          />
+            onChange={(e) => void onRcc({ css: (e.target.value==='1') })}
+          ><option value="0">Disabled</option><option value="1">Enabled</option></select>
         </label>
       </section>
     </div>

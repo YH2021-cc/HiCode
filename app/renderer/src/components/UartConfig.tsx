@@ -352,7 +352,7 @@ export default function UartConfig({
     <hr/><h4>关联引脚</h4><div className="wrap">{pins.map(p=><button key={p.name} title={p.signal??p.name} onClick={()=>jumpToPin?.(p.name)}>{p.name}</button>)}</div>
   </>
   return (
-    <div className="uart-config"  key={mode || 'disabled'}>
+    <div className="uart-config serial-all"  key={mode || 'disabled'}>
       <label className="generic-enable">
         <input
           type="checkbox"
@@ -389,7 +389,7 @@ export default function UartConfig({
         />
       </div>}
 
-      <div className="uart-section-bar">Configuration</div>
+      
 
       <div className="uart-toolbar">
         <button className="btn" onClick={reset} disabled={busy || !active}>
@@ -417,7 +417,7 @@ export default function UartConfig({
 
       {tab === 'params' && (
         <div className="uart-pane">
-          <p className="hint">Configure the below parameters :</p>
+          <p className="hint"></p>
 
           {!active ? (
             <p className="hint">Mode 为 Disable 时没有可配置参数。</p>

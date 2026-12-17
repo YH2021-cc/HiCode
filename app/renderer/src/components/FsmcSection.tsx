@@ -316,16 +316,7 @@ export default function FsmcSection({
           GPIO Settings
         </button>
       </div>
-      <label className="generic-enable">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) =>
-            onPeripheral(id, event.target.checked ? 'Enabled' : null, { ...params })
-          }
-        />
-        <span>Enable {id.replace('FSMC_', '')}</span>
-      </label>
+      <label className="bank-state"><span>{id.replace("FSMC_", "")} Bank</span><select value={enabled?"1":"0"} onChange={e=>onPeripheral(id,e.target.value==="1"?"Enabled":null,{...params})}><option value="0">Disabled</option><option value="1">Enabled</option></select></label>
 
       {tab === 'params' && (
         <>

@@ -72,10 +72,7 @@ export default function SdramSection({ id, config, pins, family, onPeripheral, o
 
   return (
     <div className="adc-config">
-      <label className="generic-enable">
-        <input type="checkbox" checked={enabled} onChange={(event) => onPeripheral(id, event.target.checked ? 'Enabled' : null, { ...params })} />
-        <span>Enable {id.replace('FSMC_', '')}</span>
-      </label>
+      <label className="bank-state"><span>{id.replace("FSMC_", "")} Bank</span><select value={enabled?"1":"0"} onChange={e=>onPeripheral(id,e.target.value==="1"?"Enabled":null,{...params})}><option value="0">Disabled</option><option value="1">Enabled</option></select></label>
       <div className="adc-group-title">SDRAM control</div>
       {row('Bank', <Dropdown value={String(params.bank)} options={[{ value: '0', label: 'SDRAM Bank 1' }, { value: '1', label: 'SDRAM Bank 2' }]} disabled={!enabled} onChange={(value) => setValue('bank', value)} />)}
       {row('Column bits', <Dropdown value={String(params.columnBits)} options={['8', '9', '10', '11'].map((value) => ({ value, label: value }))} disabled={!enabled} onChange={(value) => setValue('columnBits', value)} />)}
