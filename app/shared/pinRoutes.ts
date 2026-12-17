@@ -42,6 +42,7 @@ export function autoRoute(s:GuiState,k:string){
  if(seen.has(p))continue;seen.add(p)
  if(!byPin.has(p)||find(byPin.get(p)!,seen)){byPin.set(p,x);return true}
  }
+ return false
  }
  for(const x of wanted)find(x,new Set())
  return byPin

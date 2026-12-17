@@ -1,3 +1,4 @@
+import {Sheet,Search,Seg} from './LibraryControls';import Dropdown from './Dropdown';import {Icon} from './PackageDrawing';
 import { useEffect, useState } from 'react';
 import type { AppInfo, FirmwareCatalog, FirmwareEntry } from '../../../shared/types';
 import { MIDDLEWARE_CATALOG } from '../middleware';
@@ -11,10 +12,6 @@ interface Props {
 
 export default function PackageManager({ info, onClose, onInstalled, onToast }: Props) {
   const [kind, setKind] = useState<'firmware' | 'middleware'>('firmware');
-  const [middlewareCategory, setMiddlewareCategory] = useState('FreeRTOS');
-  const [middlewareTab, setMiddlewareTab] = useState<'all' | 'installed' | 'available'>('all');
-  const [tab, setTab] = useState<'installed' | 'available'>('available');
-  const [brand, setBrand] = useState('st');
   const [catalog, setCatalog] = useState<FirmwareCatalog | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -46,13 +43,6 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
   }, [busyId]);
 
   const all = catalog?.brands.flatMap((item) => item.firmwares) ?? [];
-  const brandFirmwares = catalog?.brands.find((item) => item.id === brand)?.firmwares ?? [];
-  const installed = all.filter((item) => item.installed);
-  const available = all.filter((item) => !item.installed);
-  const brandInstalled = brandFirmwares.filter((item) => item.installed);
-  const brandAvailable = brandFirmwares.filter((item) => !item.installed);
-  const list = tab === 'installed' ? brandInstalled : brandAvailable;
-
   const openDir = async () => {
     await window.mgcode.openPackageDir();
   };
@@ -146,162 +136,9 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
     onToast({ message: result.message, bad: !result.ok });
     if (result.ok) setMiddlewareInstalled((current) => ({ ...current, [item.id]: false }));
   };
-  const middlewareAll = MIDDLEWARE_CATALOG.filter((item) => item.category === middlewareCategory);
-  const middlewareInstalledList = MIDDLEWARE_CATALOG.filter((item) => middlewareInstalled[item.id]);
-  const middlewareAvailableList = MIDDLEWARE_CATALOG.filter((item) => !middlewareInstalled[item.id]);
-  const middlewareList = middlewareTab === 'installed' ? middlewareInstalledList.filter((item) => item.category === middlewareCategory) : middlewareTab === 'available' ? middlewareAvailableList.filter((item) => item.category === middlewareCategory) : middlewareAll;
-
-  return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(event) => event.stopPropagation()}>
-        <header className="modal-head">
-          <div>
-            <h2>固件包管理器</h2>
-            <p>{kind === 'firmware' ? '下载 ST 标准外设库固件包，工程直接使用所选目录中的 SPL' : '选择 FreeRTOS、LVGL、lwIP 等中间件版本并打开官方下载页'}</p>
-          </div>
-          <button className="icon-btn" onClick={onClose} title="关闭">
-            ×
-          </button>
-        </header>
-
-        <div className="pack-kind-tabs">
-          <button className={kind === 'firmware' ? 'active' : ''} onClick={() => setKind('firmware')}>固件包</button>
-          <button className={kind === 'middleware' ? 'active' : ''} onClick={() => setKind('middleware')}>中间件</button>
-        </div>
-
-        {kind === 'firmware' && <div className="pack-storage">
-          <div>
-            <span>固件包存储目录</span>
-            <code>packages</code>
-            <small>随软件安装目录</small>
-          </div>
-          <div className="pack-storage-actions">
-            <button className="btn" onClick={openDir}>
-              打开目录
-            </button>
-          </div>
-        </div>
-        }
-
-        {kind === 'firmware' && <div className="pack-brands">
-          {info.brands.map((item) => (
-            <button
-              key={item.id}
-              className={`pack-brand ${brand === item.id ? 'active' : ''}`}
-              onClick={() => setBrand(item.id)}
-            >
-              <span className="brand-dot" style={{ background: item.color }} />
-              {item.name}
-              <small>{item.id === 'gd' ? '暂不支持' : ''}</small>
-            </button>
-          ))}
-        </div>}
-
-        {kind === 'firmware' && <>
-        <div className="modal-tabs">
-          <button className={tab === 'installed' ? 'active' : ''} onClick={() => setTab('installed')}>
-            已下载（{brandInstalled.length}）
-          </button>
-          <button className={tab === 'available' ? 'active' : ''} onClick={() => setTab('available')}>
-            可下载（{brandAvailable.length}）
-          </button>
-        </div>
-
-        <div className="pack-list">
-          {list.map((firmware) => (
-            <div className="pack-card" key={firmware.id}>
-              <div className="pack-icon">SPL</div>
-              <div className="pack-body">
-                <div className="pack-title">
-                  <strong>{firmware.name}</strong>
-                  <span className="badge device">固件包</span>
-                  {firmware.unsupported && <span className="badge">暂不支持</span>}
-                  <span className="pack-version">v{firmware.version}</span>
-                </div>
-                <div className="pack-id">{firmware.id}</div>
-                <div className="pack-desc">
-                  {firmware.description ?? `${firmware.family} Standard Peripheral Library`}
-                </div>
-                <div className="pack-meta">
-                  <span>{firmware.size ?? '—'}</span>
-                  <span>{firmware.path ?? ''}</span>
-                </div>
-              </div>
-              <div className="pack-action">
-                {firmware.installed ? (
-                  <button className="btn danger" onClick={() => uninstallFirmware(firmware)}>删除</button>
-                ) : busyId === firmware.id ? (
-                  <div className="progress">
-                    <i style={{ width: `${progress}%` }} />
-                    <span>{progressText || `${progress}%`}</span>
-                  </div>
-                ) : firmware.unsupported ? (
-                  <button className="btn" disabled>暂不支持</button>
-                ) : (
-                  <div className="pack-install-actions">
-                    <button className="btn primary" onClick={() => download(firmware)}>下载</button>
-                    <button className="btn" onClick={() => importFirmware(firmware)}>导入 ZIP</button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {list.length === 0 && (
-            <div className="empty-small">
-              {tab === 'installed' ? '该品牌还没有下载固件包' : '该品牌暂未上架固件包'}
-            </div>
-          )}
-          {!catalog && <div className="empty-small">无法读取固件包目录</div>}
-        </div>
-        </>}
-
-        {kind === 'middleware' && (
-          <div className="middleware-pane">
-            <div className="middleware-path"><span>下载目录</span><code>packages\middleware</code><small>固定随软件安装目录，不受固件包目录设置影响</small></div>
-            <div className="modal-tabs middleware-tabs">
-              <button className={middlewareTab === 'all' ? 'active' : ''} onClick={() => setMiddlewareTab('all')}>全部（{MIDDLEWARE_CATALOG.length}）</button>
-              <button className={middlewareTab === 'installed' ? 'active' : ''} onClick={() => setMiddlewareTab('installed')}>已下载（{middlewareInstalledList.length}）</button>
-              <button className={middlewareTab === 'available' ? 'active' : ''} onClick={() => setMiddlewareTab('available')}>可下载（{middlewareAvailableList.length}）</button>
-            </div>
-            <div className="middleware-cats">
-              {['FreeRTOS', 'LVGL', 'lwIP', 'FatFs', 'mbedTLS'].map((item) => (
-                <button key={item} className={middlewareCategory === item ? 'active' : ''} onClick={() => setMiddlewareCategory(item)}>{item}</button>
-              ))}
-            </div>
-            <div className="pack-list">
-              {middlewareList.map((item) => (
-                <div className="pack-card" key={item.id}>
-                  <div className="pack-icon">{item.category === 'FreeRTOS' ? 'RTOS' : item.category === 'LVGL' ? 'GUI' : 'LIB'}</div>
-                  <div className="pack-body">
-                    <div className="pack-title">
-                      <strong>{item.name}</strong>
-                      {item.cmsis && <span className="badge">CMSIS-RTOS</span>}
-                      <span className="pack-version">{item.version}</span>
-                    </div>
-                    <div className="pack-desc">{item.description}</div>
-                    <div className="pack-meta"><span>{item.category}</span><span>{item.id}</span></div>
-                  </div>
-                  <div className="pack-action middleware-action">
-                    {busyId === item.id ? (
-                      <div className="progress">
-                        <i style={{ width: `${progress}%` }} />
-                        <span>{progressText || `${progress}%`}</span>
-                      </div>
-                    ) : (
-                      <div className="mw-card-actions">
-                        <button className="btn primary" onClick={() => downloadMiddleware(item)}>{middlewareInstalled[item.id] ? '重新下载' : '下载'}</button>
-                        {middlewareInstalled[item.id] && <button className="btn danger" onClick={() => uninstallMiddleware(item)}>删除</button>}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {middlewareList.length === 0 && <div className="empty-small">{middlewareTab === 'installed' ? '该分类还没有已下载的中间件' : '该分类暂无可下载的中间件'}</div>}
-            </div>
-          </div>
-        )}
-      </div>
-      {downloadError && (
+const [q,Q]=useState(''),[status,T]=useState('全部'),[sel,S]=useState('');const mw=kind==='middleware'
+const rows=(mw?MIDDLEWARE_CATALOG.map(m=>({id:m.id,name:m.name,version:m.version,caption:m.category,installed:!!middlewareInstalled[m.id]})):all.map(f=>({id:f.id,name:f.name.replace(/\s*\([\d.]+\)$/,''),version:f.version,caption:'STMicroelectronics',installed:!!f.installed}))).filter(x=>(status==='全部'||(status==='已安装')===x.installed)&&[x.name,x.id,x.caption,x.version].join(' ').toLowerCase().includes(q.trim().toLowerCase()));const cur=rows.find(x=>x.id===sel)??rows[0],fw=all.find(x=>x.id===cur?.id),mid=MIDDLEWARE_CATALOG.find(x=>x.id===cur?.id);
+return <><Sheet title="固件包管理器" close={onClose}><div className="actions"><Seg list={["固件包","中间件"]} val={mw?"中间件":"固件包"} set={x=>{setKind(x==="中间件"?"middleware":"firmware");Q("");T("全部")}}/><Search val={q} set={Q} hint="搜索名称或版本"/><Dropdown value={status} options={["全部","已安装","未安装"].map(value=>({value,label:value}))} onChange={T}/></div><div className="catalog"><div className="rows">{rows.map(x=><button key={x.id} className={"packline "+(x===cur?"chosen":"")} onClick={()=>S(x.id)}><em>{mw?x.caption[0]:x.id.split(".")[2]?.slice(0,2).toUpperCase()}</em><div><b>{x.name}</b><small>{x.caption}　v{x.version}</small></div><i/>{x.installed?<span className="ok">已安装</span>:<small>{all.find(f=>f.id===x.id)?.unsupported?"暂不支持":"可安装"}</small>}<Icon n="right"/></button>)}{!rows.length&&<div className="nothing">没有匹配的软件包</div>}</div>{cur&&<aside><Icon n="box" s={26}/><h3>{cur.name}</h3><small>软件包标识</small><p>{cur.id}</p><small>版本</small><p>v{cur.version}</p><small>安装位置</small><p>{fw?.path||packageDir+"/"+(mw?"middleware/":"")+cur.id}</p>{busyId?<p>{progressText} {progress}%</p>:fw?.unsupported&&!fw.installed?<small>当前版本暂不支持此系列。</small>:<div className="packbuttons">{fw&&!fw.installed&&<><button className="act" onClick={()=>download(fw)}>下载</button><button onClick={()=>importFirmware(fw)}>导入 ZIP</button></>}{mid&&<button className="act" onClick={()=>downloadMiddleware(mid)}>{cur.installed?"重新下载":"下载"}</button>}{cur.installed&&<button onClick={()=>fw?uninstallFirmware(fw):mid&&uninstallMiddleware(mid)}>删除</button>}</div>}</aside>}</div><footer><Icon n="folder"/><b>packages</b><small>随软件安装目录</small><i/><button className="act" onClick={openDir}>打开目录</button></footer></Sheet>{downloadError && (
         <div className="modal-backdrop pack-error-backdrop" onMouseDown={() => setDownloadError(null)}>
           <div className="modal pack-error-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="pack-error-icon">!</div>
@@ -317,6 +154,4 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
           </div>
         </div>
       )}
-    </div>
-  );
-}
+    </>)}

@@ -705,7 +705,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
             <span>查看详情与解决方法</span>
           </button>
         )}
-        <ChipView jump={jump} focusKey={focusKey} state={state} selected={focusKey?first?.name:pinName} open={open} undo={undo}
+        <ChipView jump={jump} focusKey={focusKey} state={state} selected={focusKey?first?.name??null:pinName} open={open} undo={undo}
           related={route?.linked.map(p=>p.name)??[]}
           panel={focusKey&&(locked||!first)?<Empty state={state} k={focusKey} enabled={!locked} open={open} onAssign={onAssign} choose={setPinName}/>:undefined}
           onSelect={(name,force)=>{setPinName(name);setCompact(false);if(force||!route?.linked.some(p=>p.name===name))setSelection(null)}}
