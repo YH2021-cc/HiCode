@@ -309,7 +309,8 @@ export interface ProjectFile {
     targets?: Record<string, number>;
     overrides?: ClockOverrides;
   };
-  nvic?: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] };
+  dmaMemory?: DmaConfig[];
+  nvic?: { handlers?:Record<string,boolean>; priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] };
   rcc?: RccConfig;
   sys?: SysConfig;
   middleware?: {

@@ -257,7 +257,8 @@ export interface GuiState {
   uarts: GuiUart[];
   peripherals: GuiPeripheral[];
   objectConfigs: Record<string, { mode?: string; params?: Record<string, unknown> }>;
-  nvic: { priorityGroup: number; forceDma: boolean; core: NvicEntry[] };
+  dmaMemory?: DmaRow[];
+  nvic: { handlers?:Record<string,boolean>; priorityGroup: number; forceDma: boolean; core: NvicEntry[] };
   rcc: RccConfig;
   sys: SysConfig;
   diagnostics: GuiDiagnostic[];

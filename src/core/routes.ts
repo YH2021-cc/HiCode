@@ -45,6 +45,7 @@ export function planDma(project:ProjectFile,instance:string,rows:DmaConfig[]){
  if(key===instance||!cfg.mode||cfg.mode==='Disabled')continue
  for(const row of cfg.dma??[])occupied.set(row.stream,row.request)
  }
+ if(instance!=='MEMTOMEM')for(const row of project.dmaMemory??[])occupied.set(row.stream,row.request)
  const used=new Set<string>()
  return rows.map(row=>{
  const alias=row.request.replace(/^I2S(\d+)_(TX|RX)$/,'SPI$1_$2')

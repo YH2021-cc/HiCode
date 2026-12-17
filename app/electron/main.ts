@@ -1,3 +1,4 @@
+import {routing,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
 import { planActivation } from '../shared/activation';
@@ -1106,15 +1107,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     ) {
       continue;
     }
-    const dmaRows = (cfg?.dma ?? (dev.instance === 'DCMI' ? [] : dev.dma) ?? []).map((row) => {
-      if (!isF1) return row;
-      const spec = requestsForInstance(dev.instance, 'STM32F1').find(
-        (item) => item.request === row.request,
-      );
-      return spec && !spec.streams.includes(row.stream)
-        ? { ...row, stream: spec.streams[0]! }
-        : row;
-    });
+    const dmaRows = cfg?.dma ?? [];
     const modelName = resolved.device.id.split('/')[1] ?? '';
     let deviceIrqs = dev.irq && dev.irq.length > 0 ? [...dev.irq] : [`${dev.instance}_IRQn`];
     if (isF1 && (dev.instance === 'CAN1' || dev.instance === 'CAN2')) {
@@ -1483,6 +1476,19 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     });
   }
 
+  const profile = routing(resolved.device.id);
+  if(profile) for(const p of peripherals){
+    p.dmaControllers=[...new Set(Object.keys(profile.slots).map(s=>s.split(' ')[0]!))];
+    const saved=project.peripherals?.[p.instance]?.irqs??[];
+    const names=vectorNames(resolved.device.id,p.instance,p.dma);
+    const rows=names.flatMap(({irq,name})=>{
+      const entries=saved.filter(x=>x.irq===irq);
+      if(entries.length)return entries.map(x=>({...x,name:x.source?x.name:name}));
+      const previous=p.irqs.find(x=>x.irq===irq);
+      return [{enabled:false,preempt:0,sub:0,...previous,irq,name}];
+    });
+    p.irqs=rows;
+  }
   const pllNode = resolved.clockSpec.nodes.find((n) => n.type === 'pll');
   const range = (min = 0, max = 0) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
   const mParam = (pllNode?.params?.M ?? {}) as { min?: number; max?: number };
@@ -1635,11 +1641,13 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       rx: u.pins.rx.name,
     })),
     peripherals,
+    dmaMemory:project.dmaMemory??[],
     objectConfigs: (project.peripherals ?? {}) as Record<string, { mode?: string; params?: Record<string, unknown> }>,
     nvic: {
+      handlers:project.nvic?.handlers,
       priorityGroup: project.nvic?.priorityGroup ?? 4,
       forceDma: project.nvic?.forceDma ?? false,
-      core: DEFAULT_NVIC_CORE.map((entry) => {
+      core: DEFAULT_NVIC_CORE.filter(e=>!isF0||/^(NMI|HardFault|SVCall|PendSV)_IRQn$/.test(e.irq)).map((entry) => {
         const saved = project.nvic?.core?.find((item) => item.irq === entry.irq);
         return saved ? { ...entry, ...saved, enabled: true } : entry;
       }),
@@ -3545,10 +3553,24 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     'mg:set-nvic',
-    async (_event, patch: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
+    async (_event, patch: { handlers?:Record<string,boolean>; priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
       const { project } = requireContext();
       if (!project.nvic) project.nvic = {};
-      if (patch.priorityGroup !== undefined) project.nvic.priorityGroup = patch.priorityGroup;
+      if(patch.handlers)project.nvic.handlers=patch.handlers;
+      if (patch.priorityGroup !== undefined){
+        project.nvic.priorityGroup=Math.max(0,Math.min(4,patch.priorityGroup));
+        const max=limits(project.device.id,project.nvic.priorityGroup);
+        for(const cfg of Object.values(project.peripherals??{})){
+          for(const irq of [...(cfg.irqs??[]),...(cfg.nvic?[cfg.nvic]:[])]){
+            irq.preempt=Math.min(irq.preempt,max.preempt);irq.sub=Math.min(irq.sub,max.sub);
+          }
+          for(const [key,v] of Object.entries(cfg.params??{}))if(typeof v==='number'&&/(Preempt|Sub)$/.test(key))cfg.params![key]=Math.min(v,key.endsWith('Sub')?max.sub:max.preempt);
+        }
+        for(const pin of Object.values(project.pins??{})){
+          if(pin.extiPreempt!==undefined)pin.extiPreempt=Math.min(pin.extiPreempt,max.preempt);
+          if(pin.extiSub!==undefined)pin.extiSub=Math.min(pin.extiSub,max.sub);
+        }
+      }
       if (patch.forceDma !== undefined) project.nvic.forceDma = patch.forceDma;
       if (patch.core !== undefined) project.nvic.core = patch.core;
       await saveProject();
@@ -3674,67 +3696,48 @@ app.whenReady().then(async () => {
       },
     ) => {
       const { project } = requireContext();
-      const cfg = project.peripherals?.[payload.instance];
-      if (!cfg) throw new Error('请先启用该外设');
-      if (payload.patch.constants !== undefined) cfg.constants = payload.patch.constants;
-      if (payload.patch.nvic !== undefined) cfg.nvic = payload.patch.nvic;
-      if (payload.patch.dma !== undefined) {
-        cfg.dma = payload.patch.dma;
-        const usartIrq =
-          payload.instance.startsWith('ADC')
-            ? 'ADC_IRQn'
-            : payload.instance === 'DAC'
-              ? ''
-              : payload.instance.startsWith('I2S')
-                ? `SPI${payload.instance.slice(-1)}_IRQn`
-                : `${payload.instance}_IRQn`;
-        const map = new Map((cfg.irqs ?? []).map((entry) => [entry.source ?? entry.irq, entry]));
-        if (payload.instance.startsWith('I2S')) map.delete(`${payload.instance}_IRQn`);
-        if (usartIrq && !map.has(usartIrq)) {
-          map.set(usartIrq, {
-            name: payload.instance.startsWith('I2S') ? `SPI${payload.instance.slice(-1)} global interrupt` : `${payload.instance} global interrupt`,
-            irq: usartIrq,
-            enabled: false,
-            preempt: 0,
-            sub: 0,
-          });
+      const {instance,patch}=payload;
+      const dma=patch.dma && planDma(project,instance,patch.dma);
+      if(instance==='MEMTOMEM'&&dma){
+        project.dmaMemory=dma;
+      }else{
+        const cfg=project.peripherals?.[instance];
+        if(!cfg)throw new Error('请先启用该外设');
+        if(patch.constants)cfg.constants=patch.constants;
+        if(patch.nvic)cfg.nvic=patch.nvic;
+        if(patch.irqs)cfg.irqs=patch.irqs;
+        if(dma){
+          cfg.dma=dma;
+          const previous=cfg.irqs??[];
+          const rows=previous.filter(r=>!/^DMA[12]_/.test(r.irq));
+          const profile=routing(project.device.id);
+          for(const row of dma){
+            const irq=profile?.slots[row.stream];
+            if(!irq)continue;
+            let entry=rows.find(e=>e.irq===irq);
+            if(!entry){
+              entry=previous.find(e=>e.irq===irq)??{irq,name:profile?.vectors[irq]?.[0]??irq,enabled:false,preempt:0,sub:0};
+              rows.push(entry);
+            }
+            if(row.irqTc||row.irqHt||row.irqTe)entry.enabled=true;
+          }
+          cfg.irqs=rows;
         }
-        const streams = new Set<string>();
-        const isF1 = String(project.device.id).includes('st.stm32f1');
-        for (const row of cfg.dma) {
-          if (!row.stream || row.stream === '0') continue;
-          const match = String(row.stream).match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/);
-          if (!match) continue;
-          const controller = match[1];
-          const number = Number(match[2]);
-          const irq = isF1 && controller === 'DMA2' && number >= 4
-            ? 'DMA2_Channel4_5_IRQn'
-            : `${controller}_${isF1 ? 'Channel' : 'Stream'}${number}_IRQn`;
-          streams.add(irq);
-          const entry = map.get(irq);
-          const requested = Boolean(row.irqTc || row.irqHt || row.irqTe);
-          if (entry) {
-            entry.enabled = entry.enabled || requested;
-          } else {
-            map.set(irq, {
-              name: irq === 'DMA2_Channel4_5_IRQn'
-                ? 'DMA2 channel4 and channel5 global interrupts'
-                : `${irq.replace('_IRQn', '')} global interrupt`,
-              irq,
-              enabled: requested,
-              preempt: 0,
-              sub: 0,
-            });
+        if(patch.irqs){
+          const max=limits(project.device.id,project.nvic?.priorityGroup??4);
+          for(const row of patch.irqs){
+            row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
+            row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+            for(const [id,other] of Object.entries(project.peripherals??{})){
+              if(id===instance||!other.mode)continue;
+              if(!vectorNames(project.device.id,id,other.dma??[]).some(x=>x.irq===row.irq))continue;
+              const same=(other.irqs??=[]).filter(x=>x.irq===row.irq);
+              if(!same.length)other.irqs.push({...row,source:undefined});
+              else for(const copy of same)Object.assign(copy,{enabled:row.enabled,preempt:row.preempt,sub:row.sub});
+            }
           }
         }
-        for (const key of [...map.keys()]) {
-          if ((/^DMA\d+_Stream\d+_IRQn$/.test(key) || /^DMA\d+_Channel\d+(_5)?_IRQn$/.test(key)) && !streams.has(key)) {
-            map.delete(key);
-          }
-        }
-        cfg.irqs = [...map.values()];
       }
-      if (payload.patch.irqs !== undefined) cfg.irqs = payload.patch.irqs;
       await saveProject();
       return getState();
     },

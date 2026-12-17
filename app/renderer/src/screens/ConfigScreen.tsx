@@ -167,14 +167,6 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
     },
   ) => {
     if (busy) return;
-    applyOptimistic((draft) => {
-      const peripheral = draft.peripherals.find((item) => item.instance === instance);
-      if (!peripheral) return;
-      if (patch.constants) peripheral.constants = patch.constants;
-      if (patch.dma) peripheral.dma = patch.dma;
-      if (patch.irqs) peripheral.irqs = patch.irqs;
-      if (patch.nvic) peripheral.nvic = patch.nvic;
-    });
     try {
       onState(await window.mgcode.setPeripheralConfig(instance, patch));
     } catch (error) {
