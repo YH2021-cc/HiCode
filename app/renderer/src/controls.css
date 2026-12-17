@@ -1,0 +1,80 @@
+html[data-theme='b']{
+ --control-border:#d7e0ee;--control-radius:7px;--control-height:35px;
+ --control-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23445571' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+ --accent:#245cf1;--text:#172741;--line:#e1e7f1;--muted:#697b94;--blue:#245cf1;--tint:#edf3ff;
+ font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+#root .ref-ui{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--text)}
+#root .pinout-pane-search{margin:0;width:100%}
+#root .pinout-left .bar{justify-content:space-between}
+#root .pinout-left .group .grow{flex:1}
+#root .pinout-left .peripheral-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#root .pinout-left .peripheral-list{flex:1}
+#root .pinout-layout .splitter-v{flex-basis:1px;position:relative}
+.splitter-v::after{content:"";position:absolute;inset:0 -2px;cursor:col-resize;z-index:2}
+#root .config-header{height:65px;flex-basis:65px;gap:15px}
+#root .config-header .config-tabs{gap:15px}
+#root .config-header .config-tab{padding:0 15px;font-weight:600;position:relative;border:none}
+#root .config-tab.active:after{content:"";position:absolute;bottom:-1px;left:7px;right:7px;height:3px;border-radius:5px 5px 0 0;background:var(--blue)}
+#root .config-header .config-tab svg{width:17px;height:17px}
+#root .config-header .config-back{height:18px;font-weight:600;padding-left:19px}
+#root .workspace-status{height:35px}
+#root .project-actions{right:170px;gap:4px}
+#root .project-actions button:last-child{border-left:1px solid var(--line);font-size:14px;padding-left:14px}
+#root .config-header .config-tab:hover{background:#f0f4fb;color:var(--blue)}
+#root .workbench {grid-template-columns:minmax(0,1fr) clamp(278px,21.3vw,350px)}
+#root .workbench .field{align-items:stretch}
+#root .ref-ui .tip{pointer-events:none}
+#root .workbench .pin-panel{padding:0}
+#root .workbench .heading small{max-width:154px;overflow-wrap:anywhere}
+#root .workbench .details{overflow:auto}
+#root .ref-ui .pad{flex:none}
+#root .ref-ui .bar{min-width:0}
+#root .ref-ui .legend{background:#fffffffa}
+#root .ref-ui .device-switch{padding:2px;height:16px;min-height:16px;border-radius:12px;background:#d9e1ed;justify-content:start}
+#root .ref-ui .device-switch[aria-checked=true]{background:var(--blue)}
+/* One control surface for native fields and searchable dropdowns. */
+body :is(select,.dropdown-trigger,input:is([type=text],[type=number],:not([type]))):not(.f1diagram *, .search *, .home-search *, .dropdown-search){
+ box-sizing:border-box!important;
+ border:1px solid var(--control-border)!important;border-radius:var(--control-radius)!important;
+ background:#fff!important;color:var(--text)!important;
+ font:400 13px "Segoe UI","Microsoft YaHei UI",sans-serif!important;
+ padding:0 10px!important;min-width:0;min-height:0!important;height:var(--control-height)!important;box-shadow:none!important;
+}
+body :is(select,.dropdown-trigger):not(.f1diagram *){
+ padding-right:30px!important;background-image:var(--control-arrow)!important;
+ background-repeat:no-repeat!important;background-position:right 9px center!important;background-size:15px!important;
+ cursor:pointer;text-align:left;align-items:center;
+}
+body .dropdown-trigger svg{display:none}
+body select,body select::picker(select){appearance:base-select}
+body select::picker-icon{display:none}
+body select::picker(select),body .dropdown-menu.portal{
+ color:var(--text)!important;background:white!important;border-radius:10px!important;
+ border:1px solid var(--control-border)!important;box-shadow:0 10px 28px #172a471a,0 2px 6px #172a470a!important;
+ padding:5px!important;scrollbar-width:thin;font:13px "Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+body select::picker(select){max-height:min(340px,55vh);margin-block:4px;overflow-y:auto}
+body select option,body .dropdown-menu .dropdown-item{
+ background:white!important;color:var(--text)!important;border:0!important;border-radius:6px!important;
+ padding:7px 10px!important;font-size:13px!important;min-height:32px;line-height:1.4;
+}
+body select option::checkmark{display:none}
+body select option:is(:hover,:focus-visible),body .dropdown-menu .dropdown-item:hover{background:#f0f4fb!important}
+body select option:checked,body .dropdown-menu .dropdown-item.active{background:var(--tint)!important;color:var(--blue)!important;font-weight:600}
+body .dropdown-menu .dd-label{font-size:13px;color:inherit}
+body .dropdown-menu .dd-desc{font-size:12px;color:var(--muted)}
+body :is(select,input,.dropdown-trigger):not(.f1diagram *):enabled:is(:focus-visible,:hover,.open){border-color:#82a6fc!important}
+body :is(select,input,.dropdown-trigger):not(.f1diagram *):is(:focus-visible,.open){outline:2px solid #4576ff45!important;outline-offset:0}
+body :is(select,input,.dropdown-trigger,option):disabled:not(.f1diagram *){color:#8191a8!important;background-color:#f3f6fb!important;cursor:not-allowed}
+body :is(td,.dma-row,.gpio-row,.dropdown.sm,.uart-row,.nvic-row,.dma-field){--control-height:30px}
+body .f1diagram select:enabled{background-image:var(--control-arrow)!important;background-position:right 4px center!important;background-size:12px!important;background-repeat:no-repeat!important}
+body .config-modal-head{background:#fff;border-bottom:1px solid var(--line)}
+body .config-modal-body{background:#fff}
+body .btn.primary{background:var(--blue)!important;border-color:var(--blue)!important;color:white!important;border-radius:7px!important;box-shadow:0 3px 6px #215af120!important}
+body .btn.primary:hover{background:#174ddb!important}
+@media(max-height:820px){#root .config-header{height:57px;flex-basis:57px}}
+@media(max-width:1300px){#root .project-actions button:last-child{display:flex;max-width:145px}}
+@media(max-width:1200px){#root .project-actions button:last-child{display:none}#root .config-header .config-tabs{gap:2px}#root .config-header .config-tab{padding:0 9px}}
+@media(max-width:1030px){#root .project-actions button:first-child{display:none}#root .config-header{gap:4px;padding-left:12px}}
+

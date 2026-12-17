@@ -131,7 +131,7 @@ export default function ChipView({
   }
   const mode = p?.extiMode ? 'EXTI' + p.index : v;
   return (
-    <div className="workbench">
+    <div className="workbench ref-ui">
       <article>
         <div className="bar">
           <div className="seg">
@@ -322,7 +322,7 @@ export default function ChipView({
                     {v === 'GPIO_Output' && field('init', '初始电平', { low: '低', high: '高' })}
                   </>
                 )}
-                <hr />
+                {tab===1&&<><hr />
                 <label className="field">
                   EXTI {p.index}
                   <select
@@ -349,7 +349,8 @@ export default function ChipView({
                 </label>
                 {p.extiMode &&
                   field('extiEdge', '触发沿', { rising: '上升沿', falling: '下降沿', both: '双边沿' })}
-                {v && <Label pin={p} save={onLabel} />}
+                </>}
+                {v && <><hr/><Label pin={p} save={onLabel} /></>}
                 {id && (
                   <>
                     <hr />

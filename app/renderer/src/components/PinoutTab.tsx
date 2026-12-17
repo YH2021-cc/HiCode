@@ -600,6 +600,10 @@ export default function PinoutTab({
   };
 
   const allItems=groups.flatMap(g=>g.items);
+  const activeItem=(item:TreeItem)=>Boolean(item.key==='FSMC'?fsmcTreeActive:item.active||item.peripheral?.active)
+  const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
+  const selectedOwner=selection?.id??(selectedSignal?.startsWith('SYS_')?'Debug':allItems.find(t=>selectedSignal?.startsWith(t.key+'_'))?.key)
+  const rank=(item:TreeItem)=>['RCC','Debug','GPIO','IWDG','WWDG','DMA','NVIC','SysTick','EXTI'].indexOf(item.key)
   const open=(id:string)=>{
     const item=allItems.find(t=>t.key===id)??allItems.find(t=>id.startsWith(t.key+'_'))??allItems.find(t=>t.key==='GPIO')
     if(!item)return
@@ -610,11 +614,10 @@ export default function PinoutTab({
   }
   return (
     <div className="pinout-layout"  ref={layout}>
-      <aside className="pinout-left" style={{ width: leftWidth }}>
-        <div className="pinout-pane-head"><strong>外设配置</strong><span>{allItems.filter(t=>t.active||t.peripheral?.active).length} 项已启用</span></div>
-        <div className="pinout-pane-search"><svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="m12.7 12.7 4 4" stroke="currentColor" strokeWidth="1.6"/></svg><input value={treeFilter} onChange={(event) => setTreeFilter(event.target.value)} placeholder="搜索外设" /></div>
-        <div
-          className="pinout-tree"
+      <aside className="pinout-left ref-ui" style={{ width: leftWidth }}>
+        <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
+        <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
+        <div className="scroll peripheral-list"
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
@@ -627,29 +630,26 @@ export default function PinoutTab({
           }}
         >
           {visibleGroups.map((group) => (
-            <div className="tree-group" key={group.name}>
+            <section key={group.name}>
               <button
-                className="tree-group-head"
+                className="group"
                 data-tip={GROUP_TIPS[group.name] ?? `${group.name} 分类`}
                 aria-label={`${group.name}：${GROUP_TIPS[group.name] ?? ''}`}
                 onClick={() => toggle(group.name)}
               >
-                <span className={`caret ${expanded.has(group.name) ? 'open' : ''}`}>›</span>
+
                 <Icon n={group.name==='Connectivity'?'link':group.name==='Timers'?'clock':group.name==='Analog'?'wave':group.name==='System Core'?'cpu':'layers'}/>{names[group.name]??group.name}
-                <span className="tree-count">{group.items.length}</span>
+                <span className="grow"/><Icon n={treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
               </button>
               {(treeFilter.trim()||expanded.has(group.name)) && (
                 <div className="tree-items">
-                   {group.items.map((item) => {
+                   {[...group.items].sort((a,b)=>group.name==='System Core'?rank(a)-rank(b):Number(activeItem(b))-Number(activeItem(a))).map((item) => {
                     const dev=item.peripheral
                     const quick=dev?.configurable&&!item.unsupported&&(dev.kind==='serial'||dev.modes.length===1)
-                    return <div className="device-row" key={item.key}><button
-                      key={`${group.name}-${item.key}`}
-                      data-tip={treeTip(item.key)}
-                      aria-label={`${item.label}：${treeTip(item.key)}`}
-                      className={`tree-item ${
-                        selection?.kind === item.kind && selection.id === item.key ? 'active' : ''
-                      } ${item.kind === 'placeholder' ? 'placeholder' : ''} ${item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL') ? 'disabled' : ''}`}
+                    const on=activeItem(item)
+                    return <div className={'item '+(selectedOwner===item.key?'on':'')} key={item.key}><button
+                      data-tip={treeTip(item.key)} aria-label={item.label+'：'+treeTip(item.key)}
+                      className="peripheral-name"
                       onClick={() => {
                         if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
                         if (item.kind === 'middleware' && item.key === 'LVGL') {
@@ -670,28 +670,19 @@ export default function PinoutTab({
                         setModalOpen(item.peripheral?.kind!=='serial');
                       }}
                     >
-                      <span
-                        className={`dot ${
-                          item.key === 'FSMC'
-                            ? fsmcTreeActive
-                              ? 'on'
-                              : ''
-                            : item.active || item.peripheral?.active
-                              ? 'on'
-                              : ''
-                        }`}
-                      />
-                      {item.label}
-                      {item.tag && (
-                        <span className={`tree-item-tag ${item.tagClass ?? ''}`}>{item.tag}</span>
-                      )}
+                      {item.key==='Debug'?'SYS':item.label}
+                      {item.tag&&<small>{item.tag}</small>}
                     </button>
-                    {quick&&dev&&<button className="device-switch" role="switch" aria-checked={dev.active} aria-label={item.label+' 启用'} disabled={busy} onClick={()=>void onPeripheral(item.key,dev.active?null:dev.modes.find(m=>m==='Asynchronous')??dev.modes[0]??'Enabled')}/>}
+                    <button className={'switch '+(on?'checked':'')} role={quick?'switch':'button'} aria-checked={quick?on:undefined}
+                      aria-label={item.label+(quick?' 启用':' 配置')} title={quick?(on?'禁用':'启用')+item.label:'打开 '+item.label+' 配置'}
+                      disabled={busy||item.unsupported}
+                      onClick={e=>{if(quick&&dev)void onPeripheral(item.key,on?null:dev.modes.find(m=>m==='Asynchronous')??dev.modes[0]??'Enabled')
+                        else e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.peripheral-name')?.click()}}/>
                     </div>})}
                   {group.items.length === 0 && <p className="tree-empty">无</p>}
                 </div>
               )}
-            </div>
+            </section>
           ))}
         </div>
       </aside>
