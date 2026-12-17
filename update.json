@@ -1,18 +1,18 @@
 {
-  "version": "1.0.5",
-  "assetName": "HiCode-1.0.5-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.5/HiCode-1.0.5-win32-x64.zip",
-  "sha256": "08ba529ea5c644bf9191be7886ac2076902d06c7b20109b94faccbdb0cff2f7e",
-  "publishedAt": "2026-12-17T00:33:57.189Z",
-  "notes": "## HiCode v1.0.5\n\n- 统一浅色界面，更新首页、芯片视图、外设配置和代码预览。支持切换引脚列表、搜索、缩放、撤销引脚分配和复制代码。\n- 重构 STM32F0、F4 时钟树和 RCC 配置，按型号显示时钟源与分频选项。先在芯片配置中启用外设，再设置对应的时钟分支。\n- 适配标准外设库时钟初始化代码，更新 F1 时钟配置和校验。\n\n### 下载与升级\n\nWindows x64 用户可下载安装程序 Setup.exe 或完整包 win32-x64.zip。增量包仅供 v1.0.4 内置更新器使用。\n\n### 验证和已知限制\n\n- 已验证 F0 器件包内 111 个型号的时钟求解和系统时钟代码编译，未逐型号上板测试。\n- BGA 和 WLCSP 使用 I/O 引脚索引图，不表示实际焊球位置。\n- 3 项已有的 FreeRTOS 测试仍未通过，涉及 F0 任务和时基生成、F1 SysTick 中断映射。\r\n",
+  "version": "1.0.6",
+  "assetName": "HiCode-1.0.6-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-win32-x64.zip",
+  "sha256": "aceb03093b03336c850df7e286727c49e3ac9fd8b9d8bd939b6afefab03b51d1",
+  "publishedAt": "2026-12-17T01:17:00.180Z",
+  "notes": "## HiCode v1.0.6\n\n- 调整芯片配置页的封装图、引脚标识、外设列表和右侧面板，优化小窗口布局。串口配置支持跳转到关联引脚。\n- 统一下拉菜单、搜索框、开关、按钮和弹窗的浅色样式，更新 CAN、FreeRTOS 和 LVGL 的配置控件。\n- 更新首页和芯片选择器。代码生成页采用三栏布局，方便查看工程设置、浏览文件和复制代码。\n\n### 下载与升级\n\nWindows x64 用户可下载 Setup.exe 安装，或解压 win32-x64.zip 后运行 HiCode.exe。增量包仅供 v1.0.5 内置更新器使用。\n\n### 已知限制\n\nBGA 和 WLCSP 使用 I/O 引脚索引图。上一版已知的 FreeRTOS 时基、任务生成和中断映射问题本次未修复。\r\n",
   "delta": {
-    "fromVersion": "1.0.4",
-    "assetName": "HiCode-1.0.5-delta-from-1.0.4.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.5/HiCode-1.0.5-delta-from-1.0.4.zip",
-    "sha256": "68717f20459bdeef2498a31a61c1700c51b47afc727ae7c59d9fba7dced6b770",
+    "fromVersion": "1.0.5",
+    "assetName": "HiCode-1.0.6-delta-from-1.0.5.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-delta-from-1.0.5.zip",
+    "sha256": "4ed748edd1a45087f06c7a82cd529dd2584fe7a6fc116b260927d6de0e665df9",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-C7_Uc_pw.js",
-      "resources/app/app/dist/renderer/assets/index-k1AdYsrJ.css"
+      "resources/app/app/dist/renderer/assets/index-DEeHsZHg.css",
+      "resources/app/app/dist/renderer/assets/index-Da9PbAzB.js"
     ]
   }
 }
