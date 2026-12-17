@@ -3166,12 +3166,50 @@ export function renderProject(input:ResolvedProject,extras:RenderExtras={}):Gene
      if(allowed||!/^\w+_IRQn$/.test(irq))continue;
      const handler=irq.replace(/_IRQn$/,'_IRQHandler')
      // Retain managed user sections even when the application supplies its own ISR.
-     const signature=new RegExp('^void\\\\s+'+handler+'\\\\s*\\\\(void\\\\)\\\\s*\\\\{[\\\\s\\\\S]*?^\\\\}', 'gm')
+     const signature=new RegExp('^void\\s+'+handler+'\\s*\\(void\\)\\s*\\{[\\s\\S]*?^\\}', 'gm')
      item.content=item.content.replace(signature,body=>'#if 0 /* IRQ handler supplied by application */\n'+body+'\n#endif')
    }
    if(item.path==='Core/Src/main.c'&&file.dmaMemory?.length)item.content+=memoryDma(file.dmaMemory,input.device.family)
  }
  return files
+}
+
+function memoryDma(rows:import('../core/types').DmaConfig[],family:string){
+ const f4=family.startsWith('STM32F4');
+ const driver=f4?'stm32f4xx':family.startsWith('STM32F1')?'stm32f10x':'stm32f0xx'
+ const width=(v?:string)=>v==='word'?'Word':v==='halfword'?'HalfWord':'Byte'
+ const blocks=rows.map(row=>{
+  const slot=row.stream.replace(' ','_')
+  if(!/^DMA[12]_(Channel[1-7]|Stream[0-7])$/.test(slot))throw new GenerateError('Invalid memory DMA slot')
+  const bus=f4?'AHB1':'AHB'
+  const priority=({low:'Low',medium:'Medium',high:'High',veryhigh:'VeryHigh'} as Record<string,string>)[row.priority]??'Low'
+  const burst=(s?:string)=>['inc4','inc8','inc16'].includes(s??'')?s!.toUpperCase():'Single'
+  const threshold=({quarter:'1QuarterFull',half:'HalfFull',threeQuarter:'3QuartersFull'} as Record<string,string>)[row.fifoThreshold??'']??'Full'
+  const mem=f4?'Memory0':'Memory'
+  return `
+void STL_${slot}_Copy(void *dst, const void *src, uint16_t count)
+{
+    DMA_InitTypeDef d;
+    if (!count) return;
+    RCC_${bus}PeriphClockCmd(RCC_${bus}Periph_${slot.slice(0,4)}, ENABLE);
+    DMA_DeInit(${slot});
+    ${f4?'while (DMA_GetCmdStatus('+slot+') != DISABLE) {}':''}
+    DMA_StructInit(&d);
+    d.DMA_PeripheralBaseAddr = (uint32_t)src;
+    d.DMA_${mem}BaseAddr = (uint32_t)dst;
+    d.DMA_BufferSize = count;
+    d.DMA_PeripheralInc = DMA_PeripheralInc_${row.periphInc?'Enable':'Disable'};
+    d.DMA_MemoryInc = DMA_MemoryInc_${row.memInc?'Enable':'Disable'};
+    d.DMA_PeripheralDataSize = DMA_PeripheralDataSize_${width(row.periphDataWidth)};
+    d.DMA_MemoryDataSize = DMA_MemoryDataSize_${width(row.memDataWidth)};
+    d.DMA_Priority = DMA_Priority_${priority};
+    ${f4?'d.DMA_Channel = DMA_Channel_0;\n    d.DMA_DIR = DMA_DIR_MemoryToMemory;\n    d.DMA_FIFOMode = DMA_FIFOMode_Enable;\n    d.DMA_FIFOThreshold = DMA_FIFOThreshold_'+threshold+';\n    d.DMA_PeripheralBurst = DMA_PeripheralBurst_'+burst(row.periphBurst)+';\n    d.DMA_MemoryBurst = DMA_MemoryBurst_'+burst(row.memBurst)+';':'d.DMA_DIR = DMA_DIR_PeripheralSRC;\n    d.DMA_M2M = DMA_M2M_Enable;'}
+    DMA_Init(${slot}, &d);
+    DMA_Cmd(${slot}, ENABLE);
+}
+`
+ })
+ return '\n#include "'+driver+'_dma.h"\n#include "'+driver+'_rcc.h"\n'+blocks.join('\n')
 }
 
 function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): GeneratedFile[] {
