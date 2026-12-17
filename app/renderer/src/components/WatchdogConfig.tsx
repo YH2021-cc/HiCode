@@ -36,8 +36,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
     ...(kind === 'IWDG' ? IWDG_DEFAULTS : WWDG_DEFAULTS),
     ...(config?.params ?? {}),
   };
-  const setValue = (key: string, value: unknown) =>
-    onPeripheral(kind, 'Enabled', { [key]: value });
+  const setValue = (key: string, value: unknown) => onPeripheral(kind, 'Enabled', { [key]: value });
 
   const isF4 = family.startsWith('STM32F4');
   const lsi = isF4 ? 32000 : 40000;
@@ -52,8 +51,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
   const wwdgEwi = Boolean(params.ewi);
   const wwdgTimeout = (4096 * wwdgPrescaler * Math.max(0, wwdgCounter - 63) * 1000) / pclk1;
 
-  const iwdgWarning =
-    iwdgReload < 1 || iwdgReload > 4095 ? 'Reload 必须在 1..4095 范围内。' : '';
+  const iwdgWarning = iwdgReload < 1 || iwdgReload > 4095 ? 'Reload 必须在 1..4095 范围内。' : '';
 
   const wwdgWarning =
     wwdgCounter < 64 || wwdgCounter > 127
@@ -70,9 +68,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(e) =>
-            onPeripheral(kind, e.target.checked ? 'Enabled' : null, { ...params })
-          }
+          onChange={(e) => onPeripheral(kind, e.target.checked ? 'Enabled' : null, { ...params })}
         />
         <span>Enable {kind}</span>
       </label>
@@ -81,7 +77,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
         <span>Clock</span>
         <span>
           {kind === 'IWDG'
-            ? `LSI ${(lsi / 1000).toFixed(1)} kHz (${isF4 ? 'F4' : family.startsWith('STM32F0')?'F0':'F1'})`
+            ? `LSI ${(lsi / 1000).toFixed(1)} kHz (${isF4 ? 'F4' : family.startsWith('STM32F0') ? 'F0' : 'F1'})`
             : `PCLK1 ${(pclk1 / 1e6).toFixed(1)} MHz`}
         </span>
       </div>

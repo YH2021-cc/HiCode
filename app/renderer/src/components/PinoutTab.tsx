@@ -1,17 +1,13 @@
-import {routes} from '../../../shared/pinRoutes';import {Empty} from './PinFlow';
-import {Icon} from './PackageDrawing';
+import { routes } from '../../../shared/pinRoutes';
+import { Empty } from './PinFlow';
+import { Icon } from './PackageDrawing';
 import { f0Branches } from '../../../../src/solver/f0Profile';
 import F0Rcc from './F0Rcc';
 import F4Rcc from './F4Rcc';
 import { F1Rcc } from './F1Rcc';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type {
-  DmaRow,
-  GuiPeripheral,
-  GuiState,
-  NvicEntry,
-} from '../../../shared/types';
+import type { DmaRow, GuiPeripheral, GuiState, NvicEntry } from '../../../shared/types';
 import ChipView from './ChipView';
 import SdioPanel from './SdioPanel';
 import UartConfig from './UartConfig';
@@ -44,7 +40,7 @@ import LvglPanel from './LvglPanel';
 import { propertyTip as explainProperty } from '../propertyTips';
 
 interface Props {
-  undo?:()=>void;
+  undo?: () => void;
   state: GuiState;
   busy: boolean;
   onAssign: (pin: string, signal: string | null) => void | Promise<void>;
@@ -67,11 +63,7 @@ interface Props {
       extiSub?: number;
     },
   ) => void;
-  onPeripheral: (
-    instance: string,
-    mode: string | null,
-    params?: Record<string, unknown>,
-  ) => void | Promise<void>;
+  onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void | Promise<void>;
   onConfig: (
     instance: string,
     patch: {
@@ -85,11 +77,7 @@ interface Props {
   onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
   onMiddleware: (patch: Partial<import('../../../shared/types').MiddlewareConfig>) => void | Promise<void>;
   onManagePacks: () => void;
-  onNvic: (patch: {
-    priorityGroup?: number;
-    forceDma?: boolean;
-    core?: NvicEntry[];
-  }) => void | Promise<void>;
+  onNvic: (patch: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => void | Promise<void>;
 }
 
 interface TreeItem {
@@ -166,7 +154,6 @@ const TREE_TIPS: Record<string, string> = {
   LVGL: '嵌入式图形库：控件、动画、字体和显示驱动',
   FatFS: 'FAT 文件系统：在 SD 卡、Flash 等存储介质上读写 FAT 文件',
   LwIP: '轻量级 TCP/IP 协议栈：为以太网提供 IP、TCP、UDP、DHCP 等协议',
-
 };
 
 function treeTip(key: string): string {
@@ -313,13 +300,11 @@ export default function PinoutTab({
   onMiddleware,
   onManagePacks,
 }: Props) {
-  const family = state.project.pack.startsWith('st.stm32f1')
-    ? 'STM32F1'
-    : state.project.family;
-  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core','Connectivity']));
+  const family = state.project.pack.startsWith('st.stm32f1') ? 'STM32F1' : state.project.family;
+  const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core', 'Connectivity']));
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
-  
+
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -347,12 +332,10 @@ export default function PinoutTab({
       exti: [...exti.entries()].filter(([, pins]) => pins.length > 1),
     };
   }, [state.pins]);
-  const pinErrors = state.diagnostics.filter((item) =>
-    item.severity === 'error' &&
-    (item.code.startsWith('PIN_') || item.code.startsWith('EXTI_')),
+  const pinErrors = state.diagnostics.filter(
+    (item) => item.severity === 'error' && (item.code.startsWith('PIN_') || item.code.startsWith('EXTI_')),
   );
-  const pinConflictCount =
-    pinConflicts.signals.length + pinConflicts.exti.length + pinErrors.length;
+  const pinConflictCount = pinConflicts.signals.length + pinConflicts.exti.length + pinErrors.length;
   useEffect(() => {
     if (pinConflictCount > 0) setPinConflictOpen(true);
   }, [pinConflictCount]);
@@ -443,13 +426,14 @@ export default function PinoutTab({
       state.pins.some((pin) => pin.extiMode === 'interrupt') ||
       state.sys.systick?.enabled === true ||
       Object.entries(state.objectConfigs).some(
-        ([name, config]) => /^TIM\d+$/.test(name) && config.mode === 'Enabled' && Boolean(config.params?.updateInterrupt),
+        ([name, config]) =>
+          /^TIM\d+$/.test(name) && config.mode === 'Enabled' && Boolean(config.params?.updateInterrupt),
       );
     const instanceHas = (pattern: RegExp) =>
       state.peripherals.some((peripheral) => pattern.test(peripheral.instance));
     const systemNames = explicitPeripherals
       ? SYSTEM_ORDER.filter((name) => {
-          if (name === 'DMA') return state.peripherals.some(p=>p.dma?.length) || instanceHas(/^DMA\d*$/);
+          if (name === 'DMA') return state.peripherals.some((p) => p.dma?.length) || instanceHas(/^DMA\d*$/);
           if (name === 'IWDG') return instanceHas(/^IWDG$/);
           if (name === 'WWDG') return instanceHas(/^WWDG$/);
           return true;
@@ -461,22 +445,25 @@ export default function PinoutTab({
       else if (name === 'DMA') active = hasDma;
       else if (name === 'NVIC') active = hasIrq;
       else if (name === 'SysTick') active = state.sys.systick?.enabled === true;
-      else if (name === 'EXTI') active = state.pins.some((pin) => pin.extiLine !== undefined && Boolean(pin.extiMode));
+      else if (name === 'EXTI')
+        active = state.pins.some((pin) => pin.extiLine !== undefined && Boolean(pin.extiMode));
       else if (name === 'Debug') active = (state.sys.debug ?? 'swd') !== 'none';
       else if (name === 'IWDG' || name === 'WWDG') active = objectOn(name);
       return { key: name, label: name, kind: 'system', active };
     });
 
-    if (family === 'STM32F1' || family.startsWith('STM32F0') || isF4Baseline) system.unshift({key:'RCC', label:'RCC', kind:'system', active:true});
+    if (family === 'STM32F1' || family.startsWith('STM32F0') || isF4Baseline)
+      system.unshift({ key: 'RCC', label: 'RCC', kind: 'system', active: true });
     const middleware = (CATALOG.Middleware ?? []).map<TreeItem>((item) => ({
       key: item,
       label: item,
       kind: 'middleware',
-      active: item === 'FreeRTOS'
-        ? state.project.middlewareConfig.freertos.enabled
-        : item === 'LVGL'
-          ? state.project.middlewareConfig.lvgl.enabled
-          : objectOn(item),
+      active:
+        item === 'FreeRTOS'
+          ? state.project.middlewareConfig.freertos.enabled
+          : item === 'LVGL'
+            ? state.project.middlewareConfig.lvgl.enabled
+            : objectOn(item),
     }));
 
     const connectivity = categorized(
@@ -487,7 +474,7 @@ export default function PinoutTab({
     const display = categorized(/^(LTDC|DMA2D)$/, 'Display');
 
     return [
-      { name: 'System Core', items: system.filter(item=>!['SysTick','EXTI'].includes(item.key)) },
+      { name: 'System Core', items: system.filter((item) => !['SysTick', 'EXTI'].includes(item.key)) },
       { name: 'Connectivity', items: connectivity },
       { name: 'Analog', items: categorized(/^(ADC|DAC|COMP|TSC|TOUCHSENSING)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
@@ -495,7 +482,7 @@ export default function PinoutTab({
         name: 'Multimedia',
         items: multimedia,
       },
-      { name: '系统时基与中断', items:system.filter(item=>['SysTick','EXTI'].includes(item.key)) },
+      { name: '系统时基与中断', items: system.filter((item) => ['SysTick', 'EXTI'].includes(item.key)) },
       { name: 'Middleware', items: middleware },
       {
         name: 'Computing',
@@ -505,10 +492,34 @@ export default function PinoutTab({
     ];
   }, [state]);
 
-  const names:Record<string,string>={'System Core':'内核与系统',Connectivity:'通信接口',Analog:'模拟外设',Timers:'定时器',Middleware:'中间件',Display:'显示',Computing:'计算',Multimedia:'多媒体'};
+  const names: Record<string, string> = {
+    'System Core': '内核与系统',
+    Connectivity: '通信接口',
+    Analog: '模拟外设',
+    Timers: '定时器',
+    Middleware: '中间件',
+    Display: '显示',
+    Computing: '计算',
+    Multimedia: '多媒体',
+  };
   const visibleGroups = treeFilter.trim()
     ? groups
-        .map((group) => ({ ...group, items: group.items.filter((item) => (item.label+" "+item.key+" "+(item.key==="Debug"?"SYS":"")+" "+(names[group.name]??group.name)).toLowerCase().includes(treeFilter.trim().toLowerCase())) }))
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            (
+              item.label +
+              ' ' +
+              item.key +
+              ' ' +
+              (item.key === 'Debug' ? 'SYS' : '') +
+              ' ' +
+              (names[group.name] ?? group.name)
+            )
+              .toLowerCase()
+              .includes(treeFilter.trim().toLowerCase()),
+          ),
+        }))
         .filter((group) => group.items.length > 0)
     : groups;
 
@@ -516,7 +527,7 @@ export default function PinoutTab({
     const move = (event: MouseEvent) => {
       if (!dragging.current || !layout.current) return;
       const left = layout.current.getBoundingClientRect().left;
-      setLeftWidth(Math.min(window.innerWidth*.34, Math.max(196, event.clientX - left)));
+      setLeftWidth(Math.min(window.innerWidth * 0.34, Math.max(196, event.clientX - left)));
     };
     const up = () => {
       dragging.current = false;
@@ -540,15 +551,36 @@ export default function PinoutTab({
     };
     if (state.rcc.hse !== 'off') add('RCC_OSC_IN');
     if (state.rcc.hse === 'on' || (family === 'STM32F1' && state.rcc.hse === 'bypass')) add('RCC_OSC_OUT');
-    const rtcLse = (family === 'STM32F1' || family.startsWith('STM32F4')) && state.objectConfigs.RTC?.mode && (state.objectConfigs.RTC.params?.clockSource ?? 'lse') === 'lse';
-    const f0Lse = family.startsWith('STM32F0') && f0Branches(state.project.deviceName,state.clockOverrides,state.rcc,state.objectConfigs.RTC?.params?.clockSource,id=>!!state.objectConfigs[id]?.mode).lse;
-    if (f0Lse || state.rcc.lse || rtcLse || (family.startsWith('STM32F4') && state.rcc.mco==='lse')) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
+    const rtcLse =
+      (family === 'STM32F1' || family.startsWith('STM32F4')) &&
+      state.objectConfigs.RTC?.mode &&
+      (state.objectConfigs.RTC.params?.clockSource ?? 'lse') === 'lse';
+    const f0Lse =
+      family.startsWith('STM32F0') &&
+      f0Branches(
+        state.project.deviceName,
+        state.clockOverrides,
+        state.rcc,
+        state.objectConfigs.RTC?.params?.clockSource,
+        (id) => !!state.objectConfigs[id]?.mode,
+      ).lse;
+    if (f0Lse || state.rcc.lse || rtcLse || (family.startsWith('STM32F4') && state.rcc.mco === 'lse')) {
+      add('RCC_OSC32_IN');
+      add('RCC_OSC32_OUT');
+    }
     const debug = state.sys.debug ?? 'swd';
-    const debugSignals = family.startsWith("STM32F0")&&debug==="swd"?["SYS_SWDIO","SYS_SWCLK"]:
-      debug === 'jtag5' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO', 'SYS_NJTRST'] :
-      debug === 'jtag4' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO'] :
-      debug === 'swd' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK'] :
-      debug === 'trace' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDO-TRACESWO'] : [];
+    const debugSignals =
+      family.startsWith('STM32F0') && debug === 'swd'
+        ? ['SYS_SWDIO', 'SYS_SWCLK']
+        : debug === 'jtag5'
+          ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO', 'SYS_NJTRST']
+          : debug === 'jtag4'
+            ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO']
+            : debug === 'swd'
+              ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK']
+              : debug === 'trace'
+                ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDO-TRACESWO']
+                : [];
     for (const signal of debugSignals) add(signal);
     const managed = (signal: string | null) =>
       Boolean(signal && (/^SYS_(JT|NJTRST|SWDIO|SWCLK)/.test(signal) || signal.startsWith('RCC_OSC')));
@@ -562,22 +594,48 @@ export default function PinoutTab({
       if (pin && pin.signal !== signal) changes.push({ pin: pinName, signal });
     }
     if (changes.length > 0) void onAssignMany(changes);
-  }, [state.rcc.hse, state.rcc.lse, state.rcc.mco, state.sys.debug, state.pins, family, state.objectConfigs, state.clockOverrides]);
+  }, [
+    state.rcc.hse,
+    state.rcc.lse,
+    state.rcc.mco,
+    state.sys.debug,
+    state.pins,
+    family,
+    state.objectConfigs,
+    state.clockOverrides,
+  ]);
 
   useEffect(() => {
     if (!modalOpen) return;
     const root = document.querySelector('.config-modal');
     if (!root) return;
     const apply = () => {
-root.querySelectorAll<HTMLElement>(".rcc-field").forEach(row=>{const label=row.textContent??"";const message=label.includes("High Speed Clock")?"选择外部高速时钟。旁路模式从 OSC_IN 输入时钟。":label.includes("Low Speed Clock")?"选择低速外部时钟源。RTC 使用 LSE 时不能关闭。":label.includes("Master Clock")?"启用时钟输出，在时钟树中选择输出源和分频。":label.includes("Clock Security")?"检测外部高速时钟故障，启用前请先配置 HSE。":"";const tip=message+(row.querySelector("small")?.textContent??"");if(tip)row.dataset.tip=tip})
-      root.querySelectorAll<HTMLElement>('.uart-label, .dma-settings-row > span, .dma-field-label, .dma-check > span, .dma-head span, .nvic-head span').forEach((label) => {
-        const text = label.textContent?.trim() ?? '';
-        const tip = explainProperty(text);
-        if (tip) {
-          label.removeAttribute('title');
-          label.dataset.tip = tip;
-        }
+      root.querySelectorAll<HTMLElement>('.rcc-field').forEach((row) => {
+        const label = row.textContent ?? '';
+        const message = label.includes('High Speed Clock')
+          ? '选择外部高速时钟。旁路模式从 OSC_IN 输入时钟。'
+          : label.includes('Low Speed Clock')
+            ? '选择低速外部时钟源。RTC 使用 LSE 时不能关闭。'
+            : label.includes('Master Clock')
+              ? '启用时钟输出，在时钟树中选择输出源和分频。'
+              : label.includes('Clock Security')
+                ? '检测外部高速时钟故障，启用前请先配置 HSE。'
+                : '';
+        const tip = message + (row.querySelector('small')?.textContent ?? '');
+        if (tip) row.dataset.tip = tip;
       });
+      root
+        .querySelectorAll<HTMLElement>(
+          '.uart-label, .dma-settings-row > span, .dma-field-label, .dma-check > span, .dma-head span, .nvic-head span',
+        )
+        .forEach((label) => {
+          const text = label.textContent?.trim() ?? '';
+          const tip = explainProperty(text);
+          if (tip) {
+            label.removeAttribute('title');
+            label.dataset.tip = tip;
+          }
+        });
     };
     apply();
     const observer = new MutationObserver(apply);
@@ -586,9 +644,7 @@ root.querySelectorAll<HTMLElement>(".rcc-field").forEach(row=>{const label=row.t
   }, [modalOpen, selection]);
 
   const selectedPeripheral =
-    selection?.kind === 'peripheral'
-      ? (state.peripherals.find((p) => p.instance === selection.id) ?? null)
-      : null;
+    selection?.kind === 'peripheral' ? (state.peripherals.find((p) => p.instance === selection.id) ?? null) : null;
   const fsmcTreeActive = Object.entries(state.objectConfigs).some(
     ([key, cfg]) => key.startsWith('FSMC_') && cfg.mode === 'Enabled',
   );
@@ -602,92 +658,212 @@ root.querySelectorAll<HTMLElement>(".rcc-field").forEach(row=>{const label=row.t
     });
   };
 
-  const [gates,setGates]=useState<Record<string,boolean>>({});const allItems=groups.flatMap(g=>g.items);
-  const activeItem=(item:TreeItem)=>gates[item.key]??Boolean(item.key==='FSMC'?fsmcTreeActive:item.active||item.peripheral?.active||state.objectConfigs[item.key]?.mode)
-  const locked=!!selection&&!allItems.some(i=>i.key===selection.id&&activeItem(i));async function gate(item:TreeItem,on:boolean){
- const k=item.key,p=item.peripheral
- if(['GPIO','NVIC','EXTI','DMA','RCC'].includes(k)){setGates(g=>({...g,[k]:on}));return}
- if(k==='Debug')return onSys({debug:on?'swd':'none'})
- if(k==='SysTick')return onSys({systick:{...state.sys.systick,enabled:on}})
- if(k==='FreeRTOS'||k==='LVGL'){
- const key=k==='LVGL'?'lvgl':'freertos'
- if(on&&key==='lvgl'){const installed=await window.mgcode.getInstalledMiddleware();if(!Object.keys(installed).some(x=>x.startsWith('lvgl-')&&installed[x])){setLvglMissing(true);return}}
- return onMiddleware({[key]:{...state.project.middlewareConfig[key],enabled:on}})
- }
- const mode=p?.kind==='serial'?p.modes.find(m=>m==='Asynchronous')??p.modes[0]:k==='SDIO'?'SD 4 bits Wide bus':k==='DCMI'?p?.modes.find(x=>x!=='Disabled'):'Enabled'
- await onPeripheral(k,on?mode??'Enabled':null)
-}
-
-const [jump,inc]=useState(0)
-function preview(item:TreeItem){setSelection({kind:item.kind,id:item.key});setModalOpen(false);setPinName(null);inc(i=>i+1);setHoverTip(null)}
-const focusKey=selection?.id
-const route=focusKey?routes(state,focusKey):null
-const first=route?.linked.find(p=>p.name===pinName)??route?.linked[0]
-
-const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
-  const selectedOwner=selection?.id??(selectedSignal?.startsWith('SYS_')?'Debug':allItems.find(t=>selectedSignal?.startsWith(t.key+'_'))?.key)
-  const rank=(item:TreeItem)=>['RCC','Debug','GPIO','IWDG','WWDG','DMA','NVIC','SysTick','EXTI'].indexOf(item.key)
-  const open=(id:string)=>{
-    const item=allItems.find(t=>t.key===id)??allItems.find(t=>id.startsWith(t.key+'_'))??allItems.find(t=>t.key==='GPIO')
-    if(!item)return
-    if(item.unsupported){setUnavailable(item.key);return}
-    setSelection({kind:item.kind,id:item.key});
-    
-    setModalOpen(true)
+  const [gates, setGates] = useState<Record<string, boolean>>({});
+  const allItems = groups.flatMap((g) => g.items);
+  const activeItem = (item: TreeItem) =>
+    gates[item.key] ??
+    Boolean(
+      item.key === 'FSMC'
+        ? fsmcTreeActive
+        : item.active || item.peripheral?.active || state.objectConfigs[item.key]?.mode,
+    );
+  const locked = !!selection && !allItems.some((i) => i.key === selection.id && activeItem(i));
+  async function gate(item: TreeItem, on: boolean) {
+    const k = item.key,
+      p = item.peripheral;
+    if (['GPIO', 'NVIC', 'EXTI', 'DMA', 'RCC'].includes(k)) {
+      setGates((g) => ({ ...g, [k]: on }));
+      return;
+    }
+    if (k === 'Debug') return onSys({ debug: on ? 'swd' : 'none' });
+    if (k === 'SysTick') return onSys({ systick: { ...state.sys.systick, enabled: on } });
+    if (k === 'FreeRTOS' || k === 'LVGL') {
+      const key = k === 'LVGL' ? 'lvgl' : 'freertos';
+      if (on && key === 'lvgl') {
+        const installed = await window.mgcode.getInstalledMiddleware();
+        if (!Object.keys(installed).some((x) => x.startsWith('lvgl-') && installed[x])) {
+          setLvglMissing(true);
+          return;
+        }
+      }
+      return onMiddleware({ [key]: { ...state.project.middlewareConfig[key], enabled: on } });
+    }
+    const mode =
+      p?.kind === 'serial'
+        ? (p.modes.find((m) => m === 'Asynchronous') ?? p.modes[0])
+        : k === 'SDIO'
+          ? 'SD 4 bits Wide bus'
+          : k === 'DCMI'
+            ? p?.modes.find((x) => x !== 'Disabled')
+            : 'Enabled';
+    await onPeripheral(k, on ? (mode ?? 'Enabled') : null);
   }
+
+  const [jump, inc] = useState(0);
+  function preview(item: TreeItem) {
+    setSelection({ kind: item.kind, id: item.key });
+    setModalOpen(false);
+    setPinName(null);
+    inc((i) => i + 1);
+    setHoverTip(null);
+  }
+  const focusKey = selection?.id;
+  const route = focusKey ? routes(state, focusKey) : null;
+  const first = route?.linked.find((p) => p.name === pinName) ?? route?.linked[0];
+
+  const selectedSignal = state.pins.find((p) => p.name === (pinName ?? 'PA9'))?.signal;
+  const selectedOwner =
+    selection?.id ??
+    (selectedSignal?.startsWith('SYS_')
+      ? 'Debug'
+      : allItems.find((t) => selectedSignal?.startsWith(t.key + '_'))?.key);
+  const rank = (item: TreeItem) =>
+    ['RCC', 'Debug', 'GPIO', 'IWDG', 'WWDG', 'DMA', 'NVIC', 'SysTick', 'EXTI'].indexOf(item.key);
+  const open = (id: string) => {
+    const item =
+      allItems.find((t) => t.key === id) ??
+      allItems.find((t) => id.startsWith(t.key + '_')) ??
+      allItems.find((t) => t.key === 'GPIO');
+    if (!item) return;
+    if (item.unsupported) {
+      setUnavailable(item.key);
+      return;
+    }
+    setSelection({ kind: item.kind, id: item.key });
+
+    setModalOpen(true);
+  };
   return (
-    <div className="pinout-layout"  ref={layout}>
-      <aside className="pinout-left ref-ui" style={{ width: leftWidth??'clamp(220px,17.2vw,288px)' }}>
-        <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
-        <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
-        {!visibleGroups.some(g=>g.items.some(i=>!activeItem(i)))&&<div className="emptyTree">暂无匹配的外设</div>}<div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
+    <div className="pinout-layout" ref={layout}>
+      <aside className="pinout-left ref-ui" style={{ width: leftWidth ?? 'clamp(220px,17.2vw,288px)' }}>
+        <div className="bar">
+          <h3>外设配置</h3>
+          <span className="grow" />
+          <small>{allItems.filter(activeItem).length} 项已启用</small>
+        </div>
+        <div className="pad">
+          <label className="search pinout-pane-search">
+            <Icon n="search" s={16} />
+            <input
+              value={treeFilter}
+              onChange={(event) => setTreeFilter(event.target.value)}
+              placeholder="搜索外设"
+            />
+            {treeFilter && (
+              <button onClick={() => setTreeFilter('')}>
+                <Icon n="x" />
+              </button>
+            )}
+          </label>
+        </div>
+        {!visibleGroups.some((g) => g.items.length) && <div className="emptyTree">暂无匹配的外设</div>}
+        <div
+          className="scroll peripheral-list pinout-tree"
+          onClickCapture={() => setHoverTip(null)}
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
             const rect = el.getBoundingClientRect();
-            setHoverTip({ text: el.dataset.tip ?? '', left: Math.min(rect.right + 8, window.innerWidth - 372), top: Math.min(rect.top, window.innerHeight - 100) });
+            setHoverTip({
+              text: el.dataset.tip ?? '',
+              left: Math.min(rect.right + 8, window.innerWidth - 372),
+              top: Math.min(rect.top, window.innerHeight - 100),
+            });
           }}
           onMouseOut={(event) => {
             const next = event.relatedTarget as HTMLElement | null;
             if (!next?.closest?.('[data-tip]')) setHoverTip(null);
           }}
         >
-          {visibleGroups.map(g=>({...g,items:g.items.filter(i=>!activeItem(i))})).filter(group=>group.items.length).map((group) => (
-            <section className="tree-group" key={group.name}>
-              <button
-                className="group tree-group-head"
-                data-tip={GROUP_TIPS[group.name] ?? `${group.name} 分类`}
-                aria-label={`${group.name}：${GROUP_TIPS[group.name] ?? ''}`}
-                onClick={() => toggle(group.name)}
-              >
-
-                <Icon n={group.name==='Connectivity'?'link':group.name==='Timers'?'clock':group.name==='Analog'?'wave':group.name==='System Core'?'cpu':'layers'}/>{names[group.name]??group.name}
-                <span className="grow"/><small>{group.items.length}</small><Icon n={treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
-              </button>
-              {(treeFilter.trim()||expanded.has(group.name)) && (
-                <div className="tree-items">
-                   {[...group.items].sort((a,b)=>group.name==='System Core'?rank(a)-rank(b):a.key.localeCompare(b.key,'en',{numeric:true})).map((item) => {
-                    const dev=item.peripheral
-                    const quick=dev?.configurable&&!item.unsupported&&(dev.kind==='serial'||dev.modes.length===1)
-                    const on=activeItem(item)
-                    return <div className={'item '+(selectedOwner===item.key?'on':'')} key={item.key}><button
-                      data-tip={treeTip(item.key)} aria-label={item.label+'：'+treeTip(item.key)}
-                      className="peripheral-name tree-item" data-key={item.key} data-off={!!item.unsupported||item.key==="FatFS"||item.key==="LwIP"}
-                      onClick={() => {
-                        if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
-                        preview(item);
-                      }}
-                    >
-                      {item.key==='Debug'?'SYS':item.label}
-                      {item.tag&&<small>{item.tag}</small>}
-                    </button>
-                    <button role="switch" className={"switch "+(on?"checked":"")} aria-checked={on} aria-label={item.label} disabled={busy||item.unsupported||["FatFS","LwIP"].includes(item.key)} title={item.unsupported||["FatFS","LwIP"].includes(item.key)?"当前版本暂不支持":(on?"停用 ":"启用 ")+item.label} onClick={()=>{void gate(item,!on);preview(item)}}/>
-                    </div>})}
-                  {group.items.length === 0 && <p className="tree-empty">无</p>}
-                </div>
-              )}
-            </section>
-          ))}
+          {visibleGroups
+            .filter((group) => group.items.length)
+            .map((group) => (
+              <section className="tree-group" key={group.name}>
+                <button
+                  className="group tree-group-head"
+                  data-tip={GROUP_TIPS[group.name] ?? `${group.name} 分类`}
+                  aria-label={`${group.name}：${GROUP_TIPS[group.name] ?? ''}`}
+                  onClick={() => toggle(group.name)}
+                >
+                  <Icon
+                    n={
+                      group.name === 'Connectivity'
+                        ? 'link'
+                        : group.name === 'Timers'
+                          ? 'clock'
+                          : group.name === 'Analog'
+                            ? 'wave'
+                            : group.name === 'System Core'
+                              ? 'cpu'
+                              : 'layers'
+                    }
+                  />
+                  {names[group.name] ?? group.name}
+                  <span className="grow" />
+                  <small>{group.items.length}</small>
+                  <Icon n={treeFilter.trim() || expanded.has(group.name) ? 'down' : 'right'} s={14} />
+                </button>
+                {(treeFilter.trim() || expanded.has(group.name)) && (
+                  <div className="tree-items">
+                    {[...group.items]
+                      .sort((a, b) =>
+                        group.name === 'System Core'
+                          ? rank(a) - rank(b)
+                          : a.key.localeCompare(b.key, 'en', { numeric: true }),
+                      )
+                      .map((item) => {
+                        const dev = item.peripheral;
+                        const quick =
+                          dev?.configurable &&
+                          !item.unsupported &&
+                          (dev.kind === 'serial' || dev.modes.length === 1);
+                        const on = activeItem(item);
+                        return (
+                          <div className={'item ' + (selectedOwner === item.key ? 'on' : '')} key={item.key}>
+                            <button
+                              data-tip={treeTip(item.key)}
+                              aria-label={item.label + '：' + treeTip(item.key)}
+                              className="peripheral-name tree-item"
+                              data-key={item.key}
+                              data-off={!!item.unsupported || item.key === 'FatFS' || item.key === 'LwIP'}
+                              onClick={() => {
+                                if (
+                                  item.unsupported ||
+                                  (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')
+                                ) {
+                                  setUnavailable(item.key);
+                                  return;
+                                }
+                                preview(item);
+                              }}
+                            >
+                              {item.key === 'Debug' ? 'SYS' : item.label}
+                              {item.tag && <small>{item.tag}</small>}
+                            </button>
+                            <button
+                              role="switch"
+                              className={'switch ' + (on ? 'checked' : '')}
+                              aria-checked={on}
+                              aria-label={item.label}
+                              disabled={busy || item.unsupported || ['FatFS', 'LwIP'].includes(item.key)}
+                              title={
+                                item.unsupported || ['FatFS', 'LwIP'].includes(item.key)
+                                  ? '当前版本暂不支持'
+                                  : (on ? '停用 ' : '启用 ') + item.label
+                              }
+                              onClick={() => {
+                                void gate(item, !on);
+                                preview(item);
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    {group.items.length === 0 && <p className="tree-empty">无</p>}
+                  </div>
+                )}
+              </section>
+            ))}
         </div>
       </aside>
 
@@ -706,10 +882,30 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
             <span>查看详情与解决方法</span>
           </button>
         )}
-        <ChipView jump={jump} focusKey={focusKey} state={state} selected={focusKey?first?.name??null:pinName} open={open} undo={undo}
-          related={route?.linked.map(p=>p.name)??[]}
-          panel={focusKey&&(locked||!first)?<Empty state={state} k={focusKey} enabled={!locked} open={open} onAssign={onAssign} choose={setPinName}/>:undefined}
-          onSelect={(name,force)=>{setPinName(name);if(force||!route?.linked.some(p=>p.name===name))setSelection(null)}}
+        <ChipView
+          jump={jump}
+          focusKey={focusKey}
+          state={state}
+          selected={focusKey ? (first?.name ?? null) : pinName}
+          open={open}
+          undo={undo}
+          related={route?.linked.map((p) => p.name) ?? []}
+          panel={
+            focusKey && (locked || !first) ? (
+              <Empty
+                state={state}
+                k={focusKey}
+                enabled={!locked}
+                open={open}
+                onAssign={onAssign}
+                choose={setPinName}
+              />
+            ) : undefined
+          }
+          onSelect={(name, force) => {
+            setPinName(name);
+            if (force || !route?.linked.some((p) => p.name === name)) setSelection(null);
+          }}
           onPinConfig={onPinConfig}
           onAssign={onAssign}
           onLabel={onLabel}
@@ -717,13 +913,30 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
       </section>
 
       {modalOpen && selection && (
-        <div className="modal-overlay editor" style={{left:leftWidth??"clamp(220px,17.2vw,288px)"}}>
+        <div className="modal-overlay editor" style={{ left: leftWidth ?? 'clamp(220px,17.2vw,288px)' }}>
           <div
             className={`config-modal ${selectedPeripheral?.kind === 'serial' ? 'wide' : ''} ${
-              selection.id === 'GPIO' || selection.id === 'DMA' || selection.id === 'NVIC' || selection.id === 'EXTI' ? 'xwide' : ''
-            } ${selection.kind === 'middleware' ? 'mw-wide' : ''
+              selection.id === 'GPIO' ||
+              selection.id === 'DMA' ||
+              selection.id === 'NVIC' ||
+              selection.id === 'EXTI'
+                ? 'xwide'
+                : ''
+            } ${
+              selection.kind === 'middleware' ? 'mw-wide' : ''
             } ${selection.id === 'IWDG' || selection.id === 'WWDG' ? 'medium' : ''} ${
-              selection.id.startsWith('ADC') || selection.id === 'DAC' || selection.id === 'RTC' || selection.id === 'FSMC' || /^TIM\d+$/.test(selection.id) || /^(I2C|SPI|I2S)\d+$/.test(selection.id) || selection.id === 'USB' || selection.id === 'USB_OTG_FS' || selection.id === 'USB_OTG_HS' || selection.id === 'ETH' ? 'wide' : ''
+              selection.id.startsWith('ADC') ||
+              selection.id === 'DAC' ||
+              selection.id === 'RTC' ||
+              selection.id === 'FSMC' ||
+              /^TIM\d+$/.test(selection.id) ||
+              /^(I2C|SPI|I2S)\d+$/.test(selection.id) ||
+              selection.id === 'USB' ||
+              selection.id === 'USB_OTG_FS' ||
+              selection.id === 'USB_OTG_HS' ||
+              selection.id === 'ETH'
+                ? 'wide'
+                : ''
             } ${/^CAN/i.test(selection.id) || selectedPeripheral?.kind === 'can' ? 'can-modal' : ''} ${selection.id === 'DCMI' ? 'dcmi-modal' : ''}`}
             onMouseDown={(event) => event.stopPropagation()}
             onMouseOver={(event) => {
@@ -742,20 +955,54 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
             }}
           >
             <header className="config-modal-head">
-              <button className="back" onClick={()=>setModalOpen(false)}><Icon n="cpu"/>Pinout</button><Icon n="right" s={14}/><div className="config-modal-title">
+              <button className="back" onClick={() => setModalOpen(false)}>
+                <Icon n="cpu" />
+                Pinout
+              </button>
+              <Icon n="right" s={14} />
+              <div className="config-modal-title">
                 <strong>{selectedPeripheral?.instance ?? selection.id}</strong>
-                <small>{({RCC:"Reset and Clock Control",IWDG:"Independent Watchdog",WWDG:"Window Watchdog",Debug:"System Debug",GPIO:"General Purpose I/O",DMA:"Direct Memory Access",NVIC:"Nested Vectored Interrupt Controller"} as any)[selection.id]??(selectedPeripheral?.kind==="serial"?"Serial Communication":state.project.packageName)}</small>
+                <small>
+                  {(
+                    {
+                      RCC: 'Reset and Clock Control',
+                      IWDG: 'Independent Watchdog',
+                      WWDG: 'Window Watchdog',
+                      Debug: 'System Debug',
+                      GPIO: 'General Purpose I/O',
+                      DMA: 'Direct Memory Access',
+                      NVIC: 'Nested Vectored Interrupt Controller',
+                    } as any
+                  )[selection.id] ??
+                    (selectedPeripheral?.kind === 'serial' ? 'Serial Communication' : state.project.packageName)}
+                </small>
               </div>
-              {locked&&<span className="off-note" data-tip="请使用左侧外设名称旁的开关启用此项。">Disabled · Enable in the sidebar</span>}<button className="finish" onClick={()=>setModalOpen(false)}>Done</button>
+              {locked && (
+                <span className="off-note" data-tip="请使用左侧外设名称旁的开关启用此项。">
+                  Disabled · Enable in the sidebar
+                </span>
+              )}
+              <button className="finish" onClick={() => setModalOpen(false)}>
+                Done
+              </button>
             </header>
-            <div key={selection.id} className="config-modal-body" data-id={selection.id} data-locked={locked} onClickCapture={e=>{if(locked&&!(e.target as HTMLElement).closest("nav, [class*=tabs], summary")){e.stopPropagation();e.preventDefault()}}}>
+            <div
+              key={selection.id}
+              className="config-modal-body"
+              data-id={selection.id}
+              data-locked={locked}
+              onClickCapture={(e) => {
+                if (locked && !(e.target as HTMLElement).closest('nav, [class*=tabs], summary')) {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }
+              }}
+            >
               {selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
                     peripheral={selectedPeripheral}
-                    pins={state.pins.filter((pin) =>
-                      pin.signal?.startsWith(`${selectedPeripheral.instance}_`),
-                    )}
+                    pins={state.pins.filter((pin) => pin.signal?.startsWith(`${selectedPeripheral.instance}_`))}
                     family={family}
                     busy={busy}
                     onPeripheral={onPeripheral}
@@ -779,7 +1026,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                     onLabel={onLabel}
                     family={family}
                   />
-              ) : selectedPeripheral.kind === 'dac' ? (
+                ) : selectedPeripheral.kind === 'dac' ? (
                   <DacPanel
                     peripheral={selectedPeripheral}
                     config={state.objectConfigs[selectedPeripheral.instance]}
@@ -788,10 +1035,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                     chip={state.project.deviceName}
                     flashKB={state.project.flashKB}
                     availablePeripherals={state.peripherals.map((item) => item.instance)}
-                    hasIrq={
-                      !family.startsWith('STM32F1') ||
-                      state.project.deviceName.startsWith('STM32F100')
-                    }
+                    hasIrq={!family.startsWith('STM32F1') || state.project.deviceName.startsWith('STM32F100')}
                     busy={busy}
                     onPeripheral={onPeripheral}
                     onConfig={onConfig}
@@ -864,8 +1108,8 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                     family={family}
                     i2sClockHz={
                       selectedPeripheral.instance === 'I2S2'
-                        ? state.clock.i2s2Hz ?? state.clock.sysclk
-                        : state.clock.i2s3Hz ?? state.clock.sysclk
+                        ? (state.clock.i2s2Hz ?? state.clock.sysclk)
+                        : (state.clock.i2s3Hz ?? state.clock.sysclk)
                     }
                     busy={busy}
                     onPeripheral={onPeripheral}
@@ -962,17 +1206,17 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                     onLabel={onLabel}
                   />
                 ) : selectedPeripheral.instance === 'DCMI' ? (
-                    <DcmiPanel
-                      peripheral={selectedPeripheral}
-                      pins={state.pins}
-                      busy={busy}
-                      onPeripheral={onPeripheral}
-                      onConfig={onConfig}
-                      onAssignMany={onAssignMany}
-                    />
-                  ) : (
-                    <GenericPanel
-                      id={selectedPeripheral.instance}
+                  <DcmiPanel
+                    peripheral={selectedPeripheral}
+                    pins={state.pins}
+                    busy={busy}
+                    onPeripheral={onPeripheral}
+                    onConfig={onConfig}
+                    onAssignMany={onAssignMany}
+                  />
+                ) : (
+                  <GenericPanel
+                    id={selectedPeripheral.instance}
                     state={state}
                     onPeripheral={onPeripheral}
                     onConfig={onConfig}
@@ -999,11 +1243,11 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                   onPeripheral={onPeripheral}
                 />
               ) : selection.id === 'RCC' && family.startsWith('STM32F0') ? (
-                <F0Rcc state={state} onRcc={onRcc}/>
+                <F0Rcc state={state} onRcc={onRcc} />
               ) : selection.id === 'RCC' && family.startsWith('STM32F4') ? (
-                <F4Rcc state={state} onRcc={onRcc}/>
+                <F4Rcc state={state} onRcc={onRcc} />
               ) : selection.id === 'RCC' && family === 'STM32F1' ? (
-                <F1Rcc state={state} onRcc={onRcc}/>
+                <F1Rcc state={state} onRcc={onRcc} />
               ) : selection.id === 'RTC' ? (
                 <RtcPanel
                   state={state}
@@ -1032,16 +1276,16 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                   onMiddleware={onMiddleware}
                 />
               ) : selection.id === 'DCMI' ? (
-                  <DcmiPanel
-                    peripheral={state.peripherals.find((p) => p.instance === 'DCMI')!}
-                    pins={state.pins}
-                    busy={busy}
-                    onPeripheral={onPeripheral}
-                    onConfig={onConfig}
-                    onAssignMany={onAssignMany}
-                  />
-                ) : (
-                  <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
+                <DcmiPanel
+                  peripheral={state.peripherals.find((p) => p.instance === 'DCMI')!}
+                  pins={state.pins}
+                  busy={busy}
+                  onPeripheral={onPeripheral}
+                  onConfig={onConfig}
+                  onAssignMany={onAssignMany}
+                />
+              ) : (
+                <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
               )}
             </div>
           </div>
@@ -1060,7 +1304,9 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
               <li>未做真实音频链路验证。</li>
             </ul>
             <div className="form-actions">
-              <button className="btn primary" onClick={() => setSaiNotice(false)}>继续配置</button>
+              <button className="btn primary" onClick={() => setSaiNotice(false)}>
+                继续配置
+              </button>
             </div>
           </div>
         </div>
@@ -1071,9 +1317,13 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
             <div className="pin-conflict-modal-head">
               <div>
                 <h3>引脚冲突检查</h3>
-                <p>{pinConflicts.signals.length + pinConflicts.exti.length} 个冲突 · {pinErrors.length} 个错误</p>
+                <p>
+                  {pinConflicts.signals.length + pinConflicts.exti.length} 个冲突 · {pinErrors.length} 个错误
+                </p>
               </div>
-              <button className="icon-btn" onClick={() => setPinConflictOpen(false)} aria-label="关闭">×</button>
+              <button className="icon-btn" onClick={() => setPinConflictOpen(false)} aria-label="关闭">
+                ×
+              </button>
             </div>
             <div className="pin-conflict-modal-body">
               {pinConflicts.signals.map(([signal, names]) => (
@@ -1082,7 +1332,10 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                   <p>{names.join('、')} 同时使用该信号。</p>
                   <div className="pin-conflict-actions">
                     <span>解决方法：只保留一个引脚，或关闭产生该信号的外设。</span>
-                    <button className="btn primary" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>
+                    <button
+                      className="btn primary"
+                      onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}
+                    >
                       保留 {names[0]}，解除其余
                     </button>
                   </div>
@@ -1094,25 +1347,36 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                   <p>{names.join('、')} 同时映射到该 EXTI 线。</p>
                   <div className="pin-conflict-actions">
                     <span>解决方法：F4 每个 EXTI 线只能选择一个 GPIO，其余改为普通 GPIO 或换到别的 EXTI 线。</span>
-                    <button className="btn primary" onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}>
+                    <button
+                      className="btn primary"
+                      onClick={() => void onAssignMany(names.slice(1).map((pin) => ({ pin, signal: null })))}
+                    >
                       保留 {names[0]}，解除其余
                     </button>
                   </div>
                 </div>
               ))}
-              {pinErrors.filter((item) => !item.code.startsWith('PIN_DUPLICATE') && !item.code.startsWith('EXTI_LINE')).map((item) => (
-                <div className="pin-conflict-card" key={item.code + item.message}>
-                  <strong>{item.code}</strong>
-                  <p>{item.message}</p>
-                  <div className="pin-conflict-actions">
-                    <span>解决方法：改选该引脚支持的候选复用信号；若该外设不再使用，请关闭对应外设后重新分配。</span>
+              {pinErrors
+                .filter((item) => !item.code.startsWith('PIN_DUPLICATE') && !item.code.startsWith('EXTI_LINE'))
+                .map((item) => (
+                  <div className="pin-conflict-card" key={item.code + item.message}>
+                    <strong>{item.code}</strong>
+                    <p>{item.message}</p>
+                    <div className="pin-conflict-actions">
+                      <span>
+                        解决方法：改选该引脚支持的候选复用信号；若该外设不再使用，请关闭对应外设后重新分配。
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
             <div className="form-actions">
-              <button className="btn" onClick={() => setPinConflictOpen(false)}>稍后处理</button>
-              <button className="btn primary" onClick={() => setPinConflictOpen(false)}>知道了</button>
+              <button className="btn" onClick={() => setPinConflictOpen(false)}>
+                稍后处理
+              </button>
+              <button className="btn primary" onClick={() => setPinConflictOpen(false)}>
+                知道了
+              </button>
             </div>
           </div>
         </div>
@@ -1121,10 +1385,23 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
         <div className="modal-backdrop" onClick={() => setLvglMissing(false)}>
           <div className="conflict-dialog" onClick={(event) => event.stopPropagation()}>
             <h3>未安装 LVGL</h3>
-            <p>当前没有可用的 LVGL 版本。请先在包管理器中安装 LVGL（v7.11.0、v8.4.0 或 v9.3–v9.6），安装完成后才能打开 LVGL 配置面板。</p>
+            <p>
+              当前没有可用的 LVGL 版本。请先在包管理器中安装 LVGL（v7.11.0、v8.4.0 或
+              v9.3–v9.6），安装完成后才能打开 LVGL 配置面板。
+            </p>
             <div className="form-actions">
-              <button className="btn" onClick={() => setLvglMissing(false)}>稍后</button>
-              <button className="btn primary" onClick={() => { setLvglMissing(false); onManagePacks(); }}>打开包管理器</button>
+              <button className="btn" onClick={() => setLvglMissing(false)}>
+                稍后
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setLvglMissing(false);
+                  onManagePacks();
+                }}
+              >
+                打开包管理器
+              </button>
             </div>
           </div>
         </div>
@@ -1133,16 +1410,26 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
         <div className="modal-backdrop">
           <div className="conflict-dialog">
             <h3>{unavailable && F4_UNSUPPORTED.has(unavailable) ? '外设暂不支持' : '中间件暂不可用'}</h3>
-            <p>{unavailable && F4_UNSUPPORTED.has(unavailable)
-              ? `${unavailable} 在当前机型上暂不支持配置和代码生成。`
-              : `${unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。`}</p>
-            <div className="form-actions"><button className="btn primary" onClick={() => setUnavailable(null)}>知道了</button></div>
+            <p>
+              {unavailable && F4_UNSUPPORTED.has(unavailable)
+                ? `${unavailable} 在当前机型上暂不支持配置和代码生成。`
+                : `${unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。`}
+            </p>
+            <div className="form-actions">
+              <button className="btn primary" onClick={() => setUnavailable(null)}>
+                知道了
+              </button>
+            </div>
           </div>
         </div>
       )}
       {hoverTip &&
         createPortal(
-          <span className="help-pop property-pop" style={{ left: hoverTip.left, top: hoverTip.top }} role="tooltip">
+          <span
+            className="help-pop property-pop"
+            style={{ left: hoverTip.left, top: hoverTip.top }}
+            role="tooltip"
+          >
             {hoverTip.text}
           </span>,
           document.body,
@@ -1190,18 +1477,12 @@ function SystemPanel({
   onLabel: (pin: string, label: string) => void;
   onConfig: (instance: string, patch: { dma?: DmaRow[]; irqs?: NvicEntry[] }) => void | Promise<void>;
   busy: boolean;
-  onNvic: (patch: {
-    priorityGroup?: number;
-    forceDma?: boolean;
-    core?: NvicEntry[];
-  }) => void | Promise<void>;
+  onNvic: (patch: { priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => void | Promise<void>;
   onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
   onMiddleware: (patch: Partial<import('../../../shared/types').MiddlewareConfig>) => void | Promise<void>;
 }) {
   const activePeripherals = state.peripherals.filter((p) => p.active);
-  const family = state.project.pack.startsWith('st.stm32f1')
-    ? 'STM32F1'
-    : state.project.family;
+  const family = state.project.pack.startsWith('st.stm32f1') ? 'STM32F1' : state.project.family;
 
   if (id === 'IWDG' || id === 'WWDG') {
     return (
@@ -1318,9 +1599,15 @@ function SystemPanel({
         <FreeRtosPanel
           config={state.project.middlewareConfig.freertos}
           family={state.project.family}
-          timers={state.peripherals.filter((peripheral) => /^TIM\d+$/.test(peripheral.instance)).map((peripheral) => peripheral.instance)}
-          onSysTickDisable={() => void onSys({ systick: { ...state.sys.systick, enabled: false, delay: false, interrupt: false } })}
-          onChange={(patch) => void onMiddleware({ freertos: { ...state.project.middlewareConfig.freertos, ...patch } })}
+          timers={state.peripherals
+            .filter((peripheral) => /^TIM\d+$/.test(peripheral.instance))
+            .map((peripheral) => peripheral.instance)}
+          onSysTickDisable={() =>
+            void onSys({ systick: { ...state.sys.systick, enabled: false, delay: false, interrupt: false } })
+          }
+          onChange={(patch) =>
+            void onMiddleware({ freertos: { ...state.project.middlewareConfig.freertos, ...patch } })
+          }
         />
       );
     }
@@ -1377,12 +1664,7 @@ function genericFields(id: string): GenericField[] {
     min,
     max,
   });
-  const en = (
-    key: string,
-    label: string,
-    values: [string, string][],
-    value: string,
-  ): GenericField => ({
+  const en = (key: string, label: string, values: [string, string][], value: string): GenericField => ({
     key,
     label,
     type: 'enum',
@@ -1392,11 +1674,53 @@ function genericFields(id: string): GenericField[] {
 
   if (id === 'DCMI') {
     return [
-      en('captureMode', 'Capture Mode', [['continuous', 'Continuous'], ['snapshot', 'Snapshot']], 'continuous'),
-      en('dataWidth', 'Data Width', [['8', '8-bit'], ['10', '10-bit'], ['12', '12-bit'], ['14', '14-bit']], '8'),
-      en('hsyncPolarity', 'HSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'high'),
-      en('vsyncPolarity', 'VSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'high'),
-      en('pixelClockPolarity', 'PIXCLK Polarity', [['rising', 'Rising'], ['falling', 'Falling']], 'rising'),
+      en(
+        'captureMode',
+        'Capture Mode',
+        [
+          ['continuous', 'Continuous'],
+          ['snapshot', 'Snapshot'],
+        ],
+        'continuous',
+      ),
+      en(
+        'dataWidth',
+        'Data Width',
+        [
+          ['8', '8-bit'],
+          ['10', '10-bit'],
+          ['12', '12-bit'],
+          ['14', '14-bit'],
+        ],
+        '8',
+      ),
+      en(
+        'hsyncPolarity',
+        'HSYNC Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'high',
+      ),
+      en(
+        'vsyncPolarity',
+        'VSYNC Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'high',
+      ),
+      en(
+        'pixelClockPolarity',
+        'PIXCLK Polarity',
+        [
+          ['rising', 'Rising'],
+          ['falling', 'Falling'],
+        ],
+        'rising',
+      ),
       { key: 'jpeg', label: 'JPEG Mode', type: 'bool', default: false },
       { key: 'interrupt', label: 'Interrupt', type: 'bool', default: true },
       { key: 'useDma', label: 'DMA', type: 'bool', default: false },
@@ -1407,8 +1731,26 @@ function genericFields(id: string): GenericField[] {
   }
   if (id === 'DMA2D') {
     return [
-      en('mode', 'Transfer Mode', [['m2m', 'Memory to Memory'], ['m2m-pfc', 'Memory to Memory + PFC'], ['m2m-blend', 'Memory to Memory + Blend']], 'm2m'),
-      en('colorMode', 'Output Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'argb8888'),
+      en(
+        'mode',
+        'Transfer Mode',
+        [
+          ['m2m', 'Memory to Memory'],
+          ['m2m-pfc', 'Memory to Memory + PFC'],
+          ['m2m-blend', 'Memory to Memory + Blend'],
+        ],
+        'm2m',
+      ),
+      en(
+        'colorMode',
+        'Output Format',
+        [
+          ['argb8888', 'ARGB8888'],
+          ['rgb888', 'RGB888'],
+          ['rgb565', 'RGB565'],
+        ],
+        'argb8888',
+      ),
       num('outputOffset', 'Output Offset', 0, 0, 65535),
       num('outputAddress', 'Output Address', 0x20000000, 0, 0xffffffff),
       num('foregroundAddress', 'Foreground Address', 0x20000000, 0, 0xffffffff),
@@ -1416,8 +1758,26 @@ function genericFields(id: string): GenericField[] {
       num('pixels', 'Pixels / Line', 1, 1, 16383),
       num('lines', 'Lines', 1, 1, 65535),
       num('alpha', 'Alpha', 255, 0, 255),
-      en('fgColorMode', 'Foreground Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'rgb565'),
-      en('bgColorMode', 'Background Format', [['argb8888', 'ARGB8888'], ['rgb888', 'RGB888'], ['rgb565', 'RGB565']], 'rgb565'),
+      en(
+        'fgColorMode',
+        'Foreground Format',
+        [
+          ['argb8888', 'ARGB8888'],
+          ['rgb888', 'RGB888'],
+          ['rgb565', 'RGB565'],
+        ],
+        'rgb565',
+      ),
+      en(
+        'bgColorMode',
+        'Background Format',
+        [
+          ['argb8888', 'ARGB8888'],
+          ['rgb888', 'RGB888'],
+          ['rgb565', 'RGB565'],
+        ],
+        'rgb565',
+      ),
       num('fgAlpha', 'Foreground Alpha', 255, 0, 255),
       num('bgAlpha', 'Background Alpha', 255, 0, 255),
       { key: 'clutEnable', label: 'CLUT', type: 'bool', default: false },
@@ -1430,19 +1790,72 @@ function genericFields(id: string): GenericField[] {
   }
   if (id === 'SAI1') {
     return [
-      en('protocol', 'Protocol', [['free', 'Free'], ['i2s', 'I2S'], ['ac97', 'AC97'], ['spdif', 'SPDIF']], 'i2s'),
-      en('direction', 'Direction', [['tx', 'Transmit'], ['rx', 'Receive']], 'tx'),
+      en(
+        'protocol',
+        'Protocol',
+        [
+          ['free', 'Free'],
+          ['i2s', 'I2S'],
+          ['ac97', 'AC97'],
+          ['spdif', 'SPDIF'],
+        ],
+        'i2s',
+      ),
+      en(
+        'direction',
+        'Direction',
+        [
+          ['tx', 'Transmit'],
+          ['rx', 'Receive'],
+        ],
+        'tx',
+      ),
       { key: 'master', label: 'Master', type: 'bool', default: true },
-      en('dataSize', 'Data Size', [['8', '8-bit'], ['16', '16-bit'], ['24', '24-bit'], ['32', '32-bit']], '16'),
+      en(
+        'dataSize',
+        'Data Size',
+        [
+          ['8', '8-bit'],
+          ['16', '16-bit'],
+          ['24', '24-bit'],
+          ['32', '32-bit'],
+        ],
+        '16',
+      ),
       num('audioFreq', 'Audio Frequency', 48000, 8000, 192000),
       num('frameLength', 'Frame Length', 64, 8, 256),
       num('activeFrameLength', 'Active Frame Length', 32, 1, 128),
-      en('slotSize', 'Slot Size', [['datasize', 'Data Size'], ['16', '16-bit'], ['32', '32-bit']], 'datasize'),
+      en(
+        'slotSize',
+        'Slot Size',
+        [
+          ['datasize', 'Data Size'],
+          ['16', '16-bit'],
+          ['32', '32-bit'],
+        ],
+        'datasize',
+      ),
       num('slotCount', 'Slot Count', 2, 1, 16),
       num('slotActive', 'Slot Active', 3, 0, 65535),
       num('firstBitOffset', 'First Bit Offset', 0, 0, 24),
-      en('fsPolarity', 'FS Polarity', [['low', 'Low'], ['high', 'High']], 'low'),
-      en('fsOffset', 'FS Offset', [['before', 'Before First Bit'], ['on', 'On First Bit']], 'before'),
+      en(
+        'fsPolarity',
+        'FS Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'low',
+      ),
+      en(
+        'fsOffset',
+        'FS Offset',
+        [
+          ['before', 'Before First Bit'],
+          ['on', 'On First Bit'],
+        ],
+        'before',
+      ),
       num('pllN', 'PLLI2S N', 192, 50, 432),
       num('pllQ', 'PLLI2S Q', 4, 2, 15),
       num('pllR', 'PLLI2S R', 2, 2, 7),
@@ -1466,14 +1879,39 @@ function genericFields(id: string): GenericField[] {
       num('pixelClockHz', 'Pixel Clock', 33000000, 1000000, 100000000),
       { key: 'layer2Enable', label: 'Layer 2', type: 'bool', default: false },
       num('layer2Address', 'Layer 2 Address', 0x20000000, 0, 0xffffffff),
-      en('layer2Format', 'Layer 2 Format', [['rgb565', 'RGB565'], ['rgb888', 'RGB888'], ['argb8888', 'ARGB8888']], 'rgb565'),
+      en(
+        'layer2Format',
+        'Layer 2 Format',
+        [
+          ['rgb565', 'RGB565'],
+          ['rgb888', 'RGB888'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
       num('layer2Alpha', 'Layer 2 Alpha', 255, 0, 255),
       { key: 'colorKeyEnable', label: 'Color Keying', type: 'bool', default: false },
       num('colorKeyRed', 'Color Key R', 0, 0, 255),
       num('colorKeyGreen', 'Color Key G', 0, 0, 255),
       num('colorKeyBlue', 'Color Key B', 0, 0, 255),
-      en('blendFactor1', 'Blend Factor 1', [['ca', 'Constant Alpha'], ['paxca', 'Pixel Alpha x CA']], 'ca'),
-      en('blendFactor2', 'Blend Factor 2', [['ca', 'Constant Alpha'], ['paxca', 'Pixel Alpha x CA']], 'ca'),
+      en(
+        'blendFactor1',
+        'Blend Factor 1',
+        [
+          ['ca', 'Constant Alpha'],
+          ['paxca', 'Pixel Alpha x CA'],
+        ],
+        'ca',
+      ),
+      en(
+        'blendFactor2',
+        'Blend Factor 2',
+        [
+          ['ca', 'Constant Alpha'],
+          ['paxca', 'Pixel Alpha x CA'],
+        ],
+        'ca',
+      ),
       { key: 'clutEnable', label: 'CLUT', type: 'bool', default: false },
       num('clutAddress', 'CLUT Index', 0, 0, 255),
       num('clutRed', 'CLUT R', 0, 0, 255),
@@ -1483,41 +1921,79 @@ function genericFields(id: string): GenericField[] {
   }
   if (id === 'IWDG') {
     return [
-      en('prescaler', 'Prescaler', [
-        ['4', '4'],
-        ['8', '8'],
-        ['16', '16'],
-        ['32', '32'],
-        ['64', '64'],
-        ['128', '128'],
-        ['256', '256'],
-      ], '4'),
+      en(
+        'prescaler',
+        'Prescaler',
+        [
+          ['4', '4'],
+          ['8', '8'],
+          ['16', '16'],
+          ['32', '32'],
+          ['64', '64'],
+          ['128', '128'],
+          ['256', '256'],
+        ],
+        '4',
+      ),
       num('reload', 'Reload', 4095, 0, 4095),
       num('window', 'Window', 4095, 0, 4095),
     ];
   }
   if (id === 'WWDG') {
     return [
-      en('prescaler', 'Prescaler', [['1', '1'], ['2', '2'], ['4', '4'], ['8', '8']], '1'),
+      en(
+        'prescaler',
+        'Prescaler',
+        [
+          ['1', '1'],
+          ['2', '2'],
+          ['4', '4'],
+          ['8', '8'],
+        ],
+        '1',
+      ),
       num('window', 'Window', 0x50, 0, 0x7f),
       num('counter', 'Counter', 0x7f, 0, 0x7f),
     ];
   }
   if (id === 'RTC') {
     return [
-      en('clockSource', 'Clock Source', [
-        ['lse', 'LSE'],
-        ['lsi', 'LSI'],
-        ['hse', 'HSE'],
-      ], 'lse'),
-      en('hourFormat', 'Hour Format', [['24', '24 Hour'], ['12', '12 Hour']], '24'),
+      en(
+        'clockSource',
+        'Clock Source',
+        [
+          ['lse', 'LSE'],
+          ['lsi', 'LSI'],
+          ['hse', 'HSE'],
+        ],
+        'lse',
+      ),
+      en(
+        'hourFormat',
+        'Hour Format',
+        [
+          ['24', '24 Hour'],
+          ['12', '12 Hour'],
+        ],
+        '24',
+      ),
       num('asyncPrescaler', 'Asynchronous Prescaler', 127, 0, 0x7f),
       num('syncPrescaler', 'Synchronous Prescaler', 255, 0, 0x7fff),
     ];
   }
   if (/^ADC/.test(id)) {
     return [
-      en('resolution', 'Resolution', [['12', '12 Bits'], ['10', '10 Bits'], ['8', '8 Bits'], ['6', '6 Bits']], '12'),
+      en(
+        'resolution',
+        'Resolution',
+        [
+          ['12', '12 Bits'],
+          ['10', '10 Bits'],
+          ['8', '8 Bits'],
+          ['6', '6 Bits'],
+        ],
+        '12',
+      ),
       { key: 'scan', label: 'Scan Conversion', type: 'bool', default: false },
       { key: 'continuous', label: 'Continuous Conversion', type: 'bool', default: false },
       num('nbrOfConversion', 'Number of Conversion', 1, 1, 16),
@@ -1525,48 +2001,161 @@ function genericFields(id: string): GenericField[] {
   }
   if (/^DAC/.test(id)) {
     return [
-      en('trigger', 'Trigger', [
-        ['none', 'None'],
-        ['tim2', 'TIM2'],
-        ['tim4', 'TIM4'],
-        ['tim5', 'TIM5'],
-        ['tim6', 'TIM6'],
-        ['tim7', 'TIM7'],
-        ['tim8', 'TIM8'],
-      ], 'none'),
+      en(
+        'trigger',
+        'Trigger',
+        [
+          ['none', 'None'],
+          ['tim2', 'TIM2'],
+          ['tim4', 'TIM4'],
+          ['tim5', 'TIM5'],
+          ['tim6', 'TIM6'],
+          ['tim7', 'TIM7'],
+          ['tim8', 'TIM8'],
+        ],
+        'none',
+      ),
       { key: 'outputBuffer', label: 'Output Buffer', type: 'bool', default: true },
-      en('wave', 'Wave Generation', [['disable', 'Disable'], ['noise', 'Noise'], ['triangle', 'Triangle']], 'disable'),
+      en(
+        'wave',
+        'Wave Generation',
+        [
+          ['disable', 'Disable'],
+          ['noise', 'Noise'],
+          ['triangle', 'Triangle'],
+        ],
+        'disable',
+      ),
     ];
   }
   if (/^TIM/.test(id)) {
     return [
       num('prescaler', 'Prescaler', 8399),
       num('period', 'Counter Period', 9999),
-      en('counterMode', 'Counter Mode', [['up', 'Up'], ['down', 'Down'], ['center', 'Center Aligned']], 'up'),
-      en('clockDivision', 'Clock Division', [['1', '1'], ['2', '2'], ['4', '4']], '1'),
+      en(
+        'counterMode',
+        'Counter Mode',
+        [
+          ['up', 'Up'],
+          ['down', 'Down'],
+          ['center', 'Center Aligned'],
+        ],
+        'up',
+      ),
+      en(
+        'clockDivision',
+        'Clock Division',
+        [
+          ['1', '1'],
+          ['2', '2'],
+          ['4', '4'],
+        ],
+        '1',
+      ),
     ];
   }
   if (/^SPI/.test(id)) {
     return [
-      en('mode', 'Mode', [['full', 'Full-Duplex'], ['rx', 'Receive Only'], ['half', 'Half-Duplex']], 'full'),
-      en('dataSize', 'Data Size', [['8', '8 Bits'], ['16', '16 Bits']], '8'),
-      en('cpol', 'Clock Polarity', [['low', 'Low'], ['high', 'High']], 'low'),
-      en('cpha', 'Clock Phase', [['1edge', '1 Edge'], ['2edge', '2 Edge']], '1edge'),
-      en('nss', 'NSS', [['soft', 'Software'], ['hard', 'Hardware']], 'soft'),
-      en('baudPrescaler', 'Baud Rate Prescaler', [['2', '2'], ['4', '4'], ['8', '8'], ['16', '16'], ['32', '32'], ['64', '64'], ['128', '128'], ['256', '256']], '2'),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['full', 'Full-Duplex'],
+          ['rx', 'Receive Only'],
+          ['half', 'Half-Duplex'],
+        ],
+        'full',
+      ),
+      en(
+        'dataSize',
+        'Data Size',
+        [
+          ['8', '8 Bits'],
+          ['16', '16 Bits'],
+        ],
+        '8',
+      ),
+      en(
+        'cpol',
+        'Clock Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'low',
+      ),
+      en(
+        'cpha',
+        'Clock Phase',
+        [
+          ['1edge', '1 Edge'],
+          ['2edge', '2 Edge'],
+        ],
+        '1edge',
+      ),
+      en(
+        'nss',
+        'NSS',
+        [
+          ['soft', 'Software'],
+          ['hard', 'Hardware'],
+        ],
+        'soft',
+      ),
+      en(
+        'baudPrescaler',
+        'Baud Rate Prescaler',
+        [
+          ['2', '2'],
+          ['4', '4'],
+          ['8', '8'],
+          ['16', '16'],
+          ['32', '32'],
+          ['64', '64'],
+          ['128', '128'],
+          ['256', '256'],
+        ],
+        '2',
+      ),
     ];
   }
   if (/^I2C/.test(id)) {
     return [
-      en('speed', 'Speed Mode', [['standard', 'Standard'], ['fast', 'Fast']], 'standard'),
+      en(
+        'speed',
+        'Speed Mode',
+        [
+          ['standard', 'Standard'],
+          ['fast', 'Fast'],
+        ],
+        'standard',
+      ),
       num('clockSpeed', 'Clock Speed', 100000, 10000, 400000),
-      en('addressing', 'Addressing Mode', [['7bit', '7-bit'], ['10bit', '10-bit']], '7bit'),
+      en(
+        'addressing',
+        'Addressing Mode',
+        [
+          ['7bit', '7-bit'],
+          ['10bit', '10-bit'],
+        ],
+        '7bit',
+      ),
       num('ownAddress', 'Own Address', 0, 0, 0x3ff),
     ];
   }
   if (/^CAN/.test(id)) {
     return [
-      en('mode', 'Mode', [['normal', 'Normal'], ['loopback', 'Loopback'], ['silent', 'Silent'], ['loopbackSilent', 'Loopback + Silent']], 'normal'),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['normal', 'Normal'],
+          ['loopback', 'Loopback'],
+          ['silent', 'Silent'],
+          ['loopbackSilent', 'Loopback + Silent'],
+        ],
+        'normal',
+      ),
       num('prescaler', 'Prescaler', 6, 1, 1024),
       num('bs1', 'BS1', 8, 1, 16),
       num('bs2', 'BS2', 3, 1, 8),
@@ -1575,95 +2164,366 @@ function genericFields(id: string): GenericField[] {
   }
   if (/^USB/.test(id)) {
     return [
-      en('speed', 'Speed', [['full', 'Full Speed'], ['high', 'High Speed']], 'full'),
-      en('mode', 'Mode', [['device', 'Device'], ['host', 'Host'], ['otg', 'OTG']], 'device'),
+      en(
+        'speed',
+        'Speed',
+        [
+          ['full', 'Full Speed'],
+          ['high', 'High Speed'],
+        ],
+        'full',
+      ),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['device', 'Device'],
+          ['host', 'Host'],
+          ['otg', 'OTG'],
+        ],
+        'device',
+      ),
     ];
   }
   if (id === 'ETH') {
     return [
-      en('phy', 'PHY Speed', [['auto', 'Auto'], ['10m', '10 Mbps'], ['100m', '100 Mbps']], 'auto'),
-      en('interface', 'Interface', [['rmii', 'RMII'], ['mii', 'MII']], 'rmii'),
+      en(
+        'phy',
+        'PHY Speed',
+        [
+          ['auto', 'Auto'],
+          ['10m', '10 Mbps'],
+          ['100m', '100 Mbps'],
+        ],
+        'auto',
+      ),
+      en(
+        'interface',
+        'Interface',
+        [
+          ['rmii', 'RMII'],
+          ['mii', 'MII'],
+        ],
+        'rmii',
+      ),
     ];
   }
   if (/^SDIO/.test(id)) {
     return [
-      en('busWidth', 'Bus Width', [['1', '1 Bit'], ['4', '4 Bits'], ['8', '8 Bits']], '4'),
+      en(
+        'busWidth',
+        'Bus Width',
+        [
+          ['1', '1 Bit'],
+          ['4', '4 Bits'],
+          ['8', '8 Bits'],
+        ],
+        '4',
+      ),
       num('clockDiv', 'Clock Divider', 0, 0, 255),
     ];
   }
   if (/^HASH/.test(id)) {
     return [
-      en('algorithm', 'Algorithm', [['md5', 'MD5'], ['sha1', 'SHA-1'], ['sha224', 'SHA-224'], ['sha256', 'SHA-256']], 'sha256'),
-      en('dataType', 'Data Type', [['8b', '8-bit'], ['16b', '16-bit'], ['32b', '32-bit']], '32b'),
+      en(
+        'algorithm',
+        'Algorithm',
+        [
+          ['md5', 'MD5'],
+          ['sha1', 'SHA-1'],
+          ['sha224', 'SHA-224'],
+          ['sha256', 'SHA-256'],
+        ],
+        'sha256',
+      ),
+      en(
+        'dataType',
+        'Data Type',
+        [
+          ['8b', '8-bit'],
+          ['16b', '16-bit'],
+          ['32b', '32-bit'],
+        ],
+        '32b',
+      ),
     ];
   }
   if (/^CRYP/.test(id)) {
     return [
-      en('algorithm', 'Algorithm', [['aes', 'AES'], ['des', 'DES'], ['tdes', 'Triple DES']], 'aes'),
-      en('mode', 'Mode', [['ecb', 'ECB'], ['cbc', 'CBC'], ['ctr', 'CTR']], 'cbc'),
-      en('keySize', 'Key Size', [['128', '128-bit'], ['192', '192-bit'], ['256', '256-bit']], '128'),
-      en('direction', 'Direction', [['encrypt', 'Encrypt'], ['decrypt', 'Decrypt']], 'encrypt'),
+      en(
+        'algorithm',
+        'Algorithm',
+        [
+          ['aes', 'AES'],
+          ['des', 'DES'],
+          ['tdes', 'Triple DES'],
+        ],
+        'aes',
+      ),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['ecb', 'ECB'],
+          ['cbc', 'CBC'],
+          ['ctr', 'CTR'],
+        ],
+        'cbc',
+      ),
+      en(
+        'keySize',
+        'Key Size',
+        [
+          ['128', '128-bit'],
+          ['192', '192-bit'],
+          ['256', '256-bit'],
+        ],
+        '128',
+      ),
+      en(
+        'direction',
+        'Direction',
+        [
+          ['encrypt', 'Encrypt'],
+          ['decrypt', 'Decrypt'],
+        ],
+        'encrypt',
+      ),
     ];
   }
   if (/^LTDC/.test(id)) {
     return [
       num('width', 'Width', 800, 1, 4096),
       num('height', 'Height', 480, 1, 4096),
-      en('pixelFormat', 'Pixel Format', [['rgb565', 'RGB565'], ['rgb888', 'RGB888'], ['argb8888', 'ARGB8888']], 'rgb565'),
+      en(
+        'pixelFormat',
+        'Pixel Format',
+        [
+          ['rgb565', 'RGB565'],
+          ['rgb888', 'RGB888'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
       num('hsync', 'HSYNC', 96, 1, 1024),
       num('vsync', 'VSYNC', 2, 1, 1024),
       num('backgroundColor', 'Background Color', 0, 0, 0xffffff),
-      en('layer1Enable', 'Layer 1', [['enabled', 'Enabled'], ['disabled', 'Disabled']], 'enabled'),
+      en(
+        'layer1Enable',
+        'Layer 1',
+        [
+          ['enabled', 'Enabled'],
+          ['disabled', 'Disabled'],
+        ],
+        'enabled',
+      ),
       num('layer1X', 'Layer 1 X', 0, 0, 4096),
       num('layer1Y', 'Layer 1 Y', 0, 0, 4096),
       num('layer1Width', 'Layer 1 Width', 800, 1, 4096),
       num('layer1Height', 'Layer 1 Height', 480, 1, 4096),
-      en('layer1Format', 'Layer 1 Format', [['rgb565', 'RGB565'], ['argb8888', 'ARGB8888']], 'rgb565'),
+      en(
+        'layer1Format',
+        'Layer 1 Format',
+        [
+          ['rgb565', 'RGB565'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
       num('layer1Alpha', 'Layer 1 Alpha', 255, 0, 255),
-      en('layer2Enable', 'Layer 2', [['disabled', 'Disabled'], ['enabled', 'Enabled']], 'disabled'),
+      en(
+        'layer2Enable',
+        'Layer 2',
+        [
+          ['disabled', 'Disabled'],
+          ['enabled', 'Enabled'],
+        ],
+        'disabled',
+      ),
       num('layer2X', 'Layer 2 X', 0, 0, 4096),
       num('layer2Y', 'Layer 2 Y', 0, 0, 4096),
       num('layer2Width', 'Layer 2 Width', 800, 1, 4096),
       num('layer2Height', 'Layer 2 Height', 480, 1, 4096),
-      en('layer2Format', 'Layer 2 Format', [['rgb565', 'RGB565'], ['argb8888', 'ARGB8888']], 'rgb565'),
+      en(
+        'layer2Format',
+        'Layer 2 Format',
+        [
+          ['rgb565', 'RGB565'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
       num('layer2Alpha', 'Layer 2 Alpha', 255, 0, 255),
     ];
   }
   if (/^DMA2D/.test(id)) {
     return [
-      en('mode', 'Mode', [['m2m', 'Memory to Memory'], ['m2mBlend', 'Memory to Memory with Blending'], ['register', 'Register to Memory']], 'm2m'),
-      en('colorMode', 'Color Mode', [['rgb565', 'RGB565'], ['rgb888', 'RGB888'], ['argb8888', 'ARGB8888']], 'rgb565'),
-      en('alphaMode', 'Alpha Mode', [['noModify', 'No Modify'], ['fixed', 'Fixed'], ['pixel', 'Pixel Alpha']], 'noModify'),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['m2m', 'Memory to Memory'],
+          ['m2mBlend', 'Memory to Memory with Blending'],
+          ['register', 'Register to Memory'],
+        ],
+        'm2m',
+      ),
+      en(
+        'colorMode',
+        'Color Mode',
+        [
+          ['rgb565', 'RGB565'],
+          ['rgb888', 'RGB888'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
+      en(
+        'alphaMode',
+        'Alpha Mode',
+        [
+          ['noModify', 'No Modify'],
+          ['fixed', 'Fixed'],
+          ['pixel', 'Pixel Alpha'],
+        ],
+        'noModify',
+      ),
     ];
   }
   if (/^SPDIFRX/.test(id)) {
     return [
-      en('input', 'Input', [['spdifrx_in0', 'IN0'], ['spdifrx_in1', 'IN1'], ['spdifrx_in2', 'IN2'], ['spdifrx_in3', 'IN3']], 'spdifrx_in0'),
-      en('sync', 'Sync', [['noPreamble', 'No Preamble'], ['preamble', 'Preamble']], 'preamble'),
+      en(
+        'input',
+        'Input',
+        [
+          ['spdifrx_in0', 'IN0'],
+          ['spdifrx_in1', 'IN1'],
+          ['spdifrx_in2', 'IN2'],
+          ['spdifrx_in3', 'IN3'],
+        ],
+        'spdifrx_in0',
+      ),
+      en(
+        'sync',
+        'Sync',
+        [
+          ['noPreamble', 'No Preamble'],
+          ['preamble', 'Preamble'],
+        ],
+        'preamble',
+      ),
     ];
   }
   if (/^LPTIM/.test(id)) {
     return [
       num('prescaler', 'Prescaler', 1, 1, 128),
       num('period', 'Period', 65535, 1, 65535),
-      en('clockSource', 'Clock Source', [['apb', 'APB'], ['lsi', 'LSI'], ['lse', 'LSE']], 'apb'),
+      en(
+        'clockSource',
+        'Clock Source',
+        [
+          ['apb', 'APB'],
+          ['lsi', 'LSI'],
+          ['lse', 'LSE'],
+        ],
+        'apb',
+      ),
     ];
   }
   if (/^DCMI/.test(id)) {
     return [
-      en('captureMode', 'Capture Mode', [['snapshot', 'Snapshot'], ['continuous', 'Continuous']], 'snapshot'),
-      en('dataWidth', 'Data Width', [['8', '8-bit'], ['10', '10-bit'], ['12', '12-bit'], ['14', '14-bit']], '8'),
-      en('hsync', 'HSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'low'),
-      en('vsync', 'VSYNC Polarity', [['low', 'Low'], ['high', 'High']], 'low'),
-      en('jpeg', 'JPEG Mode', [['disable', 'Disable'], ['enable', 'Enable']], 'disable'),
+      en(
+        'captureMode',
+        'Capture Mode',
+        [
+          ['snapshot', 'Snapshot'],
+          ['continuous', 'Continuous'],
+        ],
+        'snapshot',
+      ),
+      en(
+        'dataWidth',
+        'Data Width',
+        [
+          ['8', '8-bit'],
+          ['10', '10-bit'],
+          ['12', '12-bit'],
+          ['14', '14-bit'],
+        ],
+        '8',
+      ),
+      en(
+        'hsync',
+        'HSYNC Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'low',
+      ),
+      en(
+        'vsync',
+        'VSYNC Polarity',
+        [
+          ['low', 'Low'],
+          ['high', 'High'],
+        ],
+        'low',
+      ),
+      en(
+        'jpeg',
+        'JPEG Mode',
+        [
+          ['disable', 'Disable'],
+          ['enable', 'Enable'],
+        ],
+        'disable',
+      ),
     ];
   }
   if (/^SAI/.test(id)) {
     return [
-      en('mode', 'Mode', [['masterTx', 'Master TX'], ['masterRx', 'Master RX'], ['slaveTx', 'Slave TX'], ['slaveRx', 'Slave RX']], 'masterTx'),
-      en('protocol', 'Protocol', [['free', 'Free'], ['i2s', 'I2S'], ['tdm', 'TDM']], 'free'),
-      en('dataSize', 'Data Size', [['8', '8-bit'], ['16', '16-bit'], ['24', '24-bit'], ['32', '32-bit']], '16'),
-      en('masterClock', 'Master Clock', [['disable', 'Disable'], ['enable', 'Enable']], 'disable'),
+      en(
+        'mode',
+        'Mode',
+        [
+          ['masterTx', 'Master TX'],
+          ['masterRx', 'Master RX'],
+          ['slaveTx', 'Slave TX'],
+          ['slaveRx', 'Slave RX'],
+        ],
+        'masterTx',
+      ),
+      en(
+        'protocol',
+        'Protocol',
+        [
+          ['free', 'Free'],
+          ['i2s', 'I2S'],
+          ['tdm', 'TDM'],
+        ],
+        'free',
+      ),
+      en(
+        'dataSize',
+        'Data Size',
+        [
+          ['8', '8-bit'],
+          ['16', '16-bit'],
+          ['24', '24-bit'],
+          ['32', '32-bit'],
+        ],
+        '16',
+      ),
+      en(
+        'masterClock',
+        'Master Clock',
+        [
+          ['disable', 'Disable'],
+          ['enable', 'Enable'],
+        ],
+        'disable',
+      ),
     ];
   }
   return [];
@@ -1707,7 +2567,9 @@ function GenericPanel({
 
       {device && device.irqs.length > 0 && (
         <div className="nvic-block">
-          <div className="nvic-head"><strong>中断</strong></div>
+          <div className="nvic-head">
+            <strong>中断</strong>
+          </div>
           {device.irqs.map((irq) => (
             <label className="dma-check" key={irq.irq}>
               <input
@@ -1728,7 +2590,9 @@ function GenericPanel({
       )}
       {device && device.dma.length > 0 && (
         <div className="nvic-block">
-          <div className="nvic-head"><strong>DMA</strong></div>
+          <div className="nvic-head">
+            <strong>DMA</strong>
+          </div>
           {device.dma.map((row) => (
             <p className="hint" key={`${row.request}-${row.stream}`}>
               {row.request} → {row.stream} Channel {row.channel ?? '-'} · {row.direction} · {row.priority}
@@ -1765,7 +2629,9 @@ function GenericPanel({
                   max={field.max}
                   value={Number(params[field.key] ?? field.default)}
                   disabled={!enabled}
-                  onChange={(e) => onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: Number(e.target.value) })}
+                  onChange={(e) =>
+                    onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: Number(e.target.value) })
+                  }
                 />
               )}
             </div>
@@ -1877,5 +2743,3 @@ function PeripheralConfig({
     </div>
   );
 }
-
-

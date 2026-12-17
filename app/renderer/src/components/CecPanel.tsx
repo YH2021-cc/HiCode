@@ -27,8 +27,7 @@ const DEFAULTS: Record<string, unknown> = {
 export default function CecPanel({ peripheral, config, pins, busy, onPeripheral, onAssignMany }: Props) {
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const setValue = (key: string, value: unknown) =>
-    onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
+  const setValue = (key: string, value: unknown) => onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
 
   useEffect(() => {
     if (!enabled) return;

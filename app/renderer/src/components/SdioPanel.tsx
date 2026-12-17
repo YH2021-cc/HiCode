@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { DMA_DEFAULTS, DMA_PRIORITIES, directionLabel, requestSpec, requestsForInstance } from '../../../shared/dma';
+import {
+  DMA_DEFAULTS,
+  DMA_PRIORITIES,
+  directionLabel,
+  requestSpec,
+  requestsForInstance,
+} from '../../../shared/dma';
 import DmaSettings from './DmaSettings';
 import Dropdown from './Dropdown';
 import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
@@ -36,13 +42,7 @@ const DEFAULTS: Record<string, unknown> = {
   clockDiv: 0,
 };
 
-const SD_MODES = [
-  'SD 1 bit',
-  'SD 4 bits Wide bus',
-  'MMC 1 bit',
-  'MMC 4 bits Wide bus',
-  'MMC 8 bits Wide bus',
-];
+const SD_MODES = ['SD 1 bit', 'SD 4 bits Wide bus', 'MMC 1 bit', 'MMC 4 bits Wide bus', 'MMC 8 bits Wide bus'];
 
 export default function SdioPanel({
   peripheral,
@@ -94,11 +94,7 @@ export default function SdioPanel({
             (!pin.signal || pin.signal.startsWith('SDIO_')) &&
             pin.candidates.includes(signal),
         ) ??
-        pins.find(
-          (pin) =>
-            (!pin.signal || pin.signal.startsWith('SDIO_')) &&
-            pin.candidates.includes(signal),
-        );
+        pins.find((pin) => (!pin.signal || pin.signal.startsWith('SDIO_')) && pin.candidates.includes(signal));
       if (candidate) entries.push({ pin: candidate.name, signal });
     }
     if (entries.length > 0) void onAssignMany(entries);
@@ -108,11 +104,10 @@ export default function SdioPanel({
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, mode === 'Disabled' ? 'SD 4 bits Wide bus' : mode, { [key]: value });
   const setMode = (next: string) =>
-    onPeripheral(
-      peripheral.instance,
-      next === 'Disabled' ? null : next,
-      { ...params, busWidth: next.includes('8') ? '8' : next.includes('4') ? '4' : '1' },
-    );
+    onPeripheral(peripheral.instance, next === 'Disabled' ? null : next, {
+      ...params,
+      busWidth: next.includes('8') ? '8' : next.includes('4') ? '4' : '1',
+    });
   const setNumber = (key: string, value: string, min: number, max: number) => {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
@@ -148,18 +143,18 @@ export default function SdioPanel({
       ],
     });
   };
-  const sdioGlobal = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter((entry) => entry.irq === 'SDIO_IRQn');
+  const sdioGlobal = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter(
+    (entry) => entry.irq === 'SDIO_IRQn',
+  );
   const dmaIrqDefs = (() => {
     if (dmaRows.length === 0) return [];
     if (family?.startsWith('STM32F1')) {
       return [{ name: 'DMA2 channel4 and channel5 global interrupts', irq: 'DMA2_Channel4_5_IRQn' }];
     }
-    return [...new Set(dmaRows.map((row) => row.stream))]
-      .filter(Boolean)
-      .map((stream) => ({
-        name: stream.replace(/Stream(\d+)/, 'Stream$1') + ' global interrupt',
-        irq: stream.replace(' ', '_') + '_IRQn',
-      }));
+    return [...new Set(dmaRows.map((row) => row.stream))].filter(Boolean).map((stream) => ({
+      name: stream.replace(/Stream(\d+)/, 'Stream$1') + ' global interrupt',
+      irq: stream.replace(' ', '_') + '_IRQn',
+    }));
   })();
   const nvicRows: NvicEntry[] = [
     {
@@ -211,7 +206,6 @@ export default function SdioPanel({
           value={mode}
           disabled={busy}
           options={[
-            
             { value: 'SD 1 bit', label: 'SD 1 bit', description: 'SD 卡 1 位总线模式' },
             { value: 'SD 4 bits Wide bus', label: 'SD 4 bits Wide bus', description: 'SD 卡 4 位宽总线模式' },
             { value: 'MMC 1 bit', label: 'MMC 1 bit', description: 'MMC 1 位总线模式' },
@@ -333,23 +327,36 @@ export default function SdioPanel({
               <span />
             </div>
             {dmaRows.map((row, index) => (
-              <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
+              <div
+                className={`dma-row ${selectedDma === index ? 'selected' : ''}`}
+                key={row.request}
+                onClick={() => setSelectedDma(index)}
+              >
                 <span className="dma-cell">{row.request.startsWith('SDIO') ? 'SDIO' : row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
-                {!family?.startsWith('STM32F1') && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
+                {!family?.startsWith('STM32F1') && (
+                  <span className="dma-cell">
+                    CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}
+                  </span>
+                )}
                 <span className="dma-cell">
                   {family?.startsWith('STM32F1') ? (
                     <Dropdown
                       size="sm"
                       value={row.direction}
-                      options={[{ value: 'p2m', label: 'Peripheral To Memory' }, { value: 'm2p', label: 'Memory To Peripheral' }]}
+                      options={[
+                        { value: 'p2m', label: 'Peripheral To Memory' },
+                        { value: 'm2p', label: 'Memory To Peripheral' },
+                      ]}
                       disabled={busy || !enabled}
                       onChange={(direction) => {
-                        const dma = dmaRows.map((item, i) => i === index ? { ...item, direction } : item);
+                        const dma = dmaRows.map((item, i) => (i === index ? { ...item, direction } : item));
                         void onConfig(peripheral.instance, { dma });
                       }}
                     />
-                  ) : directionLabel(row.direction)}
+                  ) : (
+                    directionLabel(row.direction)
+                  )}
                 </span>
                 <span className="dma-cell">
                   <Dropdown
@@ -358,7 +365,7 @@ export default function SdioPanel({
                     options={DMA_PRIORITIES}
                     disabled={busy || !enabled}
                     onChange={(priority) => {
-                      const dma = dmaRows.map((item, i) => i === index ? { ...item, priority } : item);
+                      const dma = dmaRows.map((item, i) => (i === index ? { ...item, priority } : item));
                       void onConfig(peripheral.instance, { dma });
                     }}
                   />
@@ -370,11 +377,36 @@ export default function SdioPanel({
                       dma: dmaRows.filter((item) => item.request !== row.request),
                     })
                   }
-                ><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6" />
+                  </svg>
+                </button>
               </div>
             ))}
           </div>
-          {selectedRow && (<DmaSettings row={selectedRow} family={family} busy={busy} fixedWord showPriority={false} hideInterrupts onChange={(patch) => { const dma = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig(peripheral.instance, { dma }); }} />)}
+          {selectedRow && (
+            <DmaSettings
+              row={selectedRow}
+              family={family}
+              busy={busy}
+              fixedWord
+              showPriority={false}
+              hideInterrupts
+              onChange={(patch) => {
+                const dma = dmaRows.map((item, i) => (i === selectedDma ? { ...item, ...patch } : item));
+                void onConfig(peripheral.instance, { dma });
+              }}
+            />
+          )}
           <div className="form-actions">
             <button className="btn" disabled={busy || !enabled || !canAddDma} onClick={addDma}>
               Add

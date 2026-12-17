@@ -1,15 +1,18 @@
-import {owner,routes,match} from '../../../shared/pinRoutes';import {Choices} from './PinFlow';
-import {useEffect as useJump} from 'react';
+import { owner, routes, match } from '../../../shared/pinRoutes';
+import { Choices } from './PinFlow';
+import { useEffect as useJump } from 'react';
 import { useState, useRef, useMemo, useEffect } from 'react';
 import type { GuiState, GuiPin } from '../../../shared/types';
 import { Icon, PackageDrawing, tones, type Pad } from './PackageDrawing';
 type Attr = Partial<Pick<GuiPin, 'pull' | 'speed' | 'otype' | 'init' | 'extiLine' | 'extiMode' | 'extiEdge'>>;
-interface Props {jump:number;focusKey?:string;
+interface Props {
+  jump: number;
+  focusKey?: string;
   panel?: React.ReactNode;
   state: GuiState;
   related: string[];
   selected: string | null;
-  onSelect: (name: string,force?:boolean) => void;
+  onSelect: (name: string, force?: boolean) => void;
   onAssign: (name: string, s: string | null) => void | Promise<void>;
   onLabel: (name: string, v: string) => void;
   onPinConfig: (name: string, v: Attr) => void;
@@ -48,7 +51,8 @@ export default function ChipView({
   onPinConfig,
   open,
   undo,
-  focusKey,jump,
+  focusKey,
+  jump,
 }: Props) {
   const { project, pins } = state;
   const indexed = /BGA|WLCSP/i.test(project.packageName);
@@ -67,19 +71,29 @@ export default function ChipView({
     [tip, hover] = useState<{ p: Pad; x: number; y: number }>();
   const drag = useRef<number[] | undefined>(undefined),
     canvas = useRef<HTMLDivElement>(null);
-  useJump(()=>{if(jump){T(0);Q("");L(false);set(initial);hover(undefined);setPos(-1)}},[jump]);const q = query.trim().toLowerCase(),
+  useJump(() => {
+    if (jump) {
+      T(0);
+      Q('');
+      L(false);
+      set(initial);
+      hover(undefined);
+      setPos(-1);
+    }
+  }, [jump]);
+  const q = query.trim().toLowerCase(),
     { x, y, z } = view;
   const pad =
-    (pads[pos]?.name===selected?pads[pos]:pads.find((p) => p.name === selected)) ??
+    (pads[pos]?.name === selected ? pads[pos] : pads.find((p) => p.name === selected)) ??
     pads.find((p) => p.name === 'PA9') ??
     pads.find((p) => p.pin) ??
     pads[0];
   if (!pad) return <div>无封装数据</div>;
   const p = pad.pin,
     v = p?.signal,
-    id = focusKey??owner(state,v);
-  const {linked,missing,options}=routes(state,id);
-  
+    id = focusKey ?? owner(state, v);
+  const { linked, missing, options } = routes(state, id);
+
   function pick(item: Pad) {
     setPos(pads.indexOf(item));
     onSelect(item.name);
@@ -144,7 +158,42 @@ export default function ChipView({
           <span className="grow" />
           <label className="search jump">
             <Icon n="search" />
-            <div className="suggest">{q&&pads.filter(a=>[a.name,a.pin?.signal,a.pin?.label].some(v=>v?.toLowerCase().includes(q))).slice(0,8).map(a=><button key={a.number} onMouseDown={e=>{e.preventDefault();pick(a);Q("")}}>{a.name}<small>{a.pin?.signal??a.pin?.label}</small></button>)}</div><input onKeyDown={e=>{if(e.key==="Escape")Q("");if(q&&e.key==="Enter"){const x=pads.find(a=>[a.name,a.pin?.signal,a.pin?.label].some(v=>v?.toLowerCase().includes(q)));if(x){pick(x);Q("")}}}} placeholder="搜索引脚或信号" value={query} onChange={(e) => Q(e.target.value)} />
+            <div className="suggest">
+              {q &&
+                pads
+                  .filter((a) => [a.name, a.pin?.signal, a.pin?.label].some((v) => v?.toLowerCase().includes(q)))
+                  .slice(0, 8)
+                  .map((a) => (
+                    <button
+                      key={a.number}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pick(a);
+                        Q('');
+                      }}
+                    >
+                      {a.name}
+                      <small>{a.pin?.signal ?? a.pin?.label}</small>
+                    </button>
+                  ))}
+            </div>
+            <input
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') Q('');
+                if (q && e.key === 'Enter') {
+                  const x = pads.find((a) =>
+                    [a.name, a.pin?.signal, a.pin?.label].some((v) => v?.toLowerCase().includes(q)),
+                  );
+                  if (x) {
+                    pick(x);
+                    Q('');
+                  }
+                }
+              }}
+              placeholder="搜索引脚或信号"
+              value={query}
+              onChange={(e) => Q(e.target.value)}
+            />
             {query && (
               <button onClick={() => Q('')}>
                 <Icon n="x" />
@@ -196,10 +245,7 @@ export default function ChipView({
             onLostPointerCapture={() => (drag.current = undefined)}
             onMouseLeave={() => hover(undefined)}
           >
-            <div
-              className="stage"
-              style={{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')' }}
-            >
+            <div className="stage" style={{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')' }}>
               <PackageDrawing
                 pins={pads}
                 pkg={project.packageName}
@@ -256,7 +302,7 @@ export default function ChipView({
             <span className="grow" />
             <small>{pad.number ? 'PIN　' + pad.number : project.packageName}</small>
           </div>
-          <div className="scroll details" key={pad.name+":"+jump}>
+          <div className="scroll details" key={pad.name + ':' + jump}>
             <div className="row heading">
               <div className="square">
                 <Icon n="pin" s={22} />
@@ -285,24 +331,29 @@ export default function ChipView({
                 </div>
                 {tab === 0 ? (
                   <>
-                    <h4>引脚功能</h4><div className="pin-options">
-                    {[...p.candidates]
-                      .sort(
-                        (a, b) =>
-                          Number(b === v) - Number(a === v) ||
-                          Number(b.startsWith('GPIO_')) - Number(a.startsWith('GPIO_')),
-                      )
-                      .map((s) => (
-                        <button
-                          key={s}
-                          className={'option ' + (v === s ? 'on' : '')}
-                          onClick={() => {onAssign(p.name,s);if(id&&!match(id,s))onSelect(p.name,true)}}
-                        >
-                          <i className="radio" />
-                          {s}
-                          {v === s && <Icon n="check" s={15} />}
-                        </button>
-                      ))}</div>
+                    <h4>引脚功能</h4>
+                    <div className="pin-options">
+                      {[...p.candidates]
+                        .sort(
+                          (a, b) =>
+                            Number(b === v) - Number(a === v) ||
+                            Number(b.startsWith('GPIO_')) - Number(a.startsWith('GPIO_')),
+                        )
+                        .map((s) => (
+                          <button
+                            key={s}
+                            className={'option ' + (v === s ? 'on' : '')}
+                            onClick={() => {
+                              onAssign(p.name, s);
+                              if (id && !match(id, s)) onSelect(p.name, true);
+                            }}
+                          >
+                            <i className="radio" />
+                            {s}
+                            {v === s && <Icon n="check" s={15} />}
+                          </button>
+                        ))}
+                    </div>
                   </>
                 ) : !v ? (
                   <p>请先分配引脚功能。</p>
@@ -358,28 +409,45 @@ export default function ChipView({
                 )}
                 {id && (
                   <>
-                    {(missing.length>0||options.length>0&&/^(ADC|DAC|TIM|TSC|COMP|FMC|FSMC|RTC)/.test(id))&&<details className="more-pins" open={missing.length>0}><summary>{missing.length?"待分配信号":"添加关联引脚"}</summary><Choices state={state} k={id} onAssign={onAssign} choose={name=>pick(pads.find(t=>t.name===name)!)}/></details>}
+                    {(missing.length > 0 ||
+                      (options.length > 0 && /^(ADC|DAC|TIM|TSC|COMP|FMC|FSMC|RTC)/.test(id))) && (
+                      <details className="more-pins" open={missing.length > 0}>
+                        <summary>{missing.length ? '待分配信号' : '添加关联引脚'}</summary>
+                        <Choices
+                          state={state}
+                          k={id}
+                          onAssign={onAssign}
+                          choose={(name) => pick(pads.find((t) => t.name === name)!)}
+                        />
+                      </details>
+                    )}
                   </>
                 )}
               </>
             )}
           </div>
           {id && (
-            <div className="bottom dock">{linked.length>0&&<div className="links"><h4>关联引脚</h4>
-                    <div className="wrap">
-                      {linked.map((a) => (
-                        <button
-                          key={a.name} title={a.signal??a.name}
-                          className={p === a ? 'on' : ''}
-                          onClick={() => pick(pads.find((t) => t.pin === a)!)}
-                        >
-                          {a.name}
-                        </button>
-                      ))}
-                    </div></div>}
+            <div className="bottom dock">
+              {linked.length > 0 && (
+                <div className="links">
+                  <h4>关联引脚</h4>
+                  <div className="wrap">
+                    {linked.map((a) => (
+                      <button
+                        key={a.name}
+                        title={a.signal ?? a.name}
+                        className={p === a ? 'on' : ''}
+                        onClick={() => pick(pads.find((t) => t.pin === a)!)}
+                      >
+                        {a.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button className="primary" onClick={() => open(id)}>
                 <Icon n="sliders" />
-                配置 {id==="Debug"?"SYS":id}
+                配置 {id === 'Debug' ? 'SYS' : id}
                 <Icon n="arrow" />
               </button>
             </div>

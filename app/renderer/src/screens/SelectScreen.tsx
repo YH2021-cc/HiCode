@@ -1,4 +1,4 @@
-import {Sheet,Picker} from '../components/LibraryControls';
+import { Sheet, Picker } from '../components/LibraryControls';
 import { PackageDrawing, Icon } from '../components/PackageDrawing';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppInfo, DeviceSummary } from '../../../shared/types';
@@ -14,15 +14,7 @@ interface Props {
   onManagePacks: () => void;
 }
 
-export default function SelectScreen({
-  info,
-  brand,
-  onOpen,
-  onRecent,
-  onManagePacks,
-  picker,
-  resume,
-}: Props) {
+export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePacks, picker, resume }: Props) {
   const [show, setShow] = useState(!!picker);
   const [vendor, setVendor] = useState(brand ?? '');
   const available = useMemo(
@@ -115,4 +107,11 @@ export default function SelectScreen({
           ))}
         </div>
       </div>
-      {show&&<Sheet title="选择芯片" close={()=>setShow(false)}><Picker items={scoped} choose={onOpen}/></Sheet>}</div>)}
+      {show && (
+        <Sheet title="选择芯片" close={() => setShow(false)}>
+          <Picker items={scoped} choose={onOpen} />
+        </Sheet>
+      )}
+    </div>
+  );
+}

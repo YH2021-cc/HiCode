@@ -54,19 +54,25 @@ export default function F0Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
               Master Clock Output · {mco.name}
               <small>输出源和分频在时钟树中选择</small>
             </span>
-            <select 
-              value={(r.mco !== 'none')?'1':'0'}
-              onChange={(e) => void onRcc({ mco: (e.target.value==='1') ? 'hsi' : 'none' })}
-            ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+            <select
+              value={r.mco !== 'none' ? '1' : '0'}
+              onChange={(e) => void onRcc({ mco: e.target.value === '1' ? 'hsi' : 'none' })}
+            >
+              <option value="0">Disabled</option>
+              <option value="1">Enabled</option>
+            </select>
           </label>
         )}
         <label className="rcc-field">
           Clock Security System (CSS)
-          <select 
-            value={(r.css)?'1':'0'}
+          <select
+            value={r.css ? '1' : '0'}
             disabled={r.hse === 'off'}
-            onChange={(e) => void onRcc({ css: (e.target.value==='1') })}
-          ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+            onChange={(e) => void onRcc({ css: e.target.value === '1' })}
+          >
+            <option value="0">Disabled</option>
+            <option value="1">Enabled</option>
+          </select>
         </label>
       </section>
     </div>

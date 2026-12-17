@@ -1,4 +1,4 @@
-import {Icon} from './PackageDrawing';
+import { Icon } from './PackageDrawing';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -8,18 +8,14 @@ import { requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaRemapField from './DmaRemapField';
 
 interface Props {
-  compact?:boolean;
-  jumpToPin?:(name:string)=>void;
+  compact?: boolean;
+  jumpToPin?: (name: string) => void;
   peripheral: GuiPeripheral;
   pins: GuiPin[];
   family: string;
   clock?: { pclk1: number; pclk2: number };
   busy: boolean;
-  onPeripheral: (
-    instance: string,
-    mode: string | null,
-    params?: Record<string, unknown>,
-  ) => void | Promise<void>;
+  onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void | Promise<void>;
   onPinConfig: (
     pin: string,
     patch: {
@@ -161,7 +157,8 @@ const streamLabel = (stream: string) => stream.replace(/Stream(\d+)/, 'stream$1'
 const streamIrq = (stream: string) => `${stream.replace(' ', '_')}_IRQn`;
 
 export default function UartConfig({
-  compact,jumpToPin,
+  compact,
+  jumpToPin,
   peripheral,
   pins,
   family,
@@ -197,7 +194,11 @@ export default function UartConfig({
           .filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`))
           .map((pin) => ({ pin: pin.name, signal: null }));
         if (stale.length > 0) {
-          try { await onAssignMany(stale); } catch { /* backend still removes the peripheral */ }
+          try {
+            await onAssignMany(stale);
+          } catch {
+            /* backend still removes the peripheral */
+          }
         }
       }
       await onPeripheral(peripheral.instance, null);
@@ -218,9 +219,12 @@ export default function UartConfig({
     const div = pclk / (divisions * target);
     let mantissa = Math.floor(div);
     let fraction = Math.round((div - mantissa) * divisions);
-    if (fraction === divisions) { mantissa += 1; fraction = 0; }
+    if (fraction === divisions) {
+      mantissa += 1;
+      fraction = 0;
+    }
     const actual = pclk / (divisions * (mantissa + fraction / divisions));
-    return Math.abs(actual - target) / target * 100;
+    return (Math.abs(actual - target) / target) * 100;
   })();
 
   const commitBaud = (value: string | number) => {
@@ -279,26 +283,31 @@ export default function UartConfig({
   const legacyDma = family.startsWith('STM32F1') || family.startsWith('STM32F0');
   const streamMap = DMA_STREAMS[familyKey] ?? {};
   const dmaSpecs = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers);
-  const instanceRequests = [...new Set([
-    ...Object.keys(streamMap).filter((request) => request.startsWith(`${peripheral.instance}_`)),
-    ...dmaSpecs.map((spec) => spec.request),
-  ])];
+  const instanceRequests = [
+    ...new Set([
+      ...Object.keys(streamMap).filter((request) => request.startsWith(`${peripheral.instance}_`)),
+      ...dmaSpecs.map((spec) => spec.request),
+    ]),
+  ];
   const usedDma = new Set(peripheral.dma.map((row) => row.request));
   const nextDma = instanceRequests.find((request) => !usedDma.has(request));
   const streamOptions = (request: string) =>
     dmaSpecs.find((spec) => spec.request === request)?.streams ?? streamMap[request] ?? [];
   const directionFor = (request: string) => (request.endsWith('_RX') ? 'p2m' : 'm2p');
   const selectedRow = peripheral.dma[selectedDma];
-  const dmaCaps =
-    familyKey === 'STM32F4'
-      ? { fifo: true, burst: true }
-      : { fifo: false, burst: false };
+  const dmaCaps = familyKey === 'STM32F4' ? { fifo: true, burst: true } : { fifo: false, burst: false };
 
   const irqRows = (() => {
     const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
     const usartIrq = `${peripheral.instance}_IRQn`;
     if (!rows.some((row) => row.irq === usartIrq)) {
-      rows.unshift({ name: `${peripheral.instance} global interrupt`, irq: usartIrq, enabled: false, preempt: 0, sub: 0 });
+      rows.unshift({
+        name: `${peripheral.instance} global interrupt`,
+        irq: usartIrq,
+        enabled: false,
+        preempt: 0,
+        sub: 0,
+      });
     }
     return rows;
   })();
@@ -328,10 +337,7 @@ export default function UartConfig({
     }
   }, [peripheral.dma]);
 
-  const updateIrq = (
-    key: string,
-    patch: Partial<{ enabled: boolean; preempt: number; sub: number }>,
-  ) => {
+  const updateIrq = (key: string, patch: Partial<{ enabled: boolean; preempt: number; sub: number }>) => {
     onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
   };
 
@@ -340,19 +346,85 @@ export default function UartConfig({
     onConfig(peripheral.instance, { dma: next });
   };
 
-  if(compact)return <>
-    <div className="row heading"><div className="square"><Icon n="sliders" s={22}/></div><div><h2>{peripheral.instance}</h2><small>{active?"已启用":"未启用"}</small></div><span className="grow"/>
-    <button className="device-switch" role="switch" aria-label="启用串口" aria-checked={active} disabled={busy} onClick={()=>void setUartEnabled(!active)}/></div>
-    <h4>参数设置</h4><label className="field">模式<select disabled={!active||busy} value={mode||modeChoices[0]} onChange={e=>void onPeripheral(peripheral.instance,e.target.value,params)}>{modeChoices.map(x=><option key={x} value={x}>{x==='Asynchronous'?'异步':x==='Synchronous'?'同步':x}</option>)}</select></label>
-    <label className="field">波特率<input disabled={!active||busy} type="number" value={baud} onChange={e=>setBaud(e.target.value)} onBlur={()=>commitBaud(baud)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
-    {Object.entries({wordLength:'字长',stopBits:'停止位',parity:'校验'}).map(([key,label])=>{
-      const values=peripheral.paramSpecs[key]?.values
-      return values?.length?<label key={key} className="field">{label}<select disabled={!active||busy} value={String(params[key])} onChange={e=>setParam(key,values[e.target.selectedIndex])}>{values.map(v=><option key={String(v)}>{String(v)}</option>)}</select></label>:null
-    })}
-    <hr/><h4>关联引脚</h4><div className="wrap">{pins.map(p=><button key={p.name} title={p.signal??p.name} onClick={()=>jumpToPin?.(p.name)}>{p.name}</button>)}</div>
-  </>
+  if (compact)
+    return (
+      <>
+        <div className="row heading">
+          <div className="square">
+            <Icon n="sliders" s={22} />
+          </div>
+          <div>
+            <h2>{peripheral.instance}</h2>
+            <small>{active ? '已启用' : '未启用'}</small>
+          </div>
+          <span className="grow" />
+          <button
+            className="device-switch"
+            role="switch"
+            aria-label="启用串口"
+            aria-checked={active}
+            disabled={busy}
+            onClick={() => void setUartEnabled(!active)}
+          />
+        </div>
+        <h4>参数设置</h4>
+        <label className="field">
+          模式
+          <select
+            disabled={!active || busy}
+            value={mode || modeChoices[0]}
+            onChange={(e) => void onPeripheral(peripheral.instance, e.target.value, params)}
+          >
+            {modeChoices.map((x) => (
+              <option key={x} value={x}>
+                {x === 'Asynchronous' ? '异步' : x === 'Synchronous' ? '同步' : x}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          波特率
+          <input
+            disabled={!active || busy}
+            type="number"
+            value={baud}
+            onChange={(e) => setBaud(e.target.value)}
+            onBlur={() => commitBaud(baud)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        </label>
+        {Object.entries({ wordLength: '字长', stopBits: '停止位', parity: '校验' }).map(([key, label]) => {
+          const values = peripheral.paramSpecs[key]?.values;
+          return values?.length ? (
+            <label key={key} className="field">
+              {label}
+              <select
+                disabled={!active || busy}
+                value={String(params[key])}
+                onChange={(e) => setParam(key, values[e.target.selectedIndex])}
+              >
+                {values.map((v) => (
+                  <option key={String(v)}>{String(v)}</option>
+                ))}
+              </select>
+            </label>
+          ) : null;
+        })}
+        <hr />
+        <h4>关联引脚</h4>
+        <div className="wrap">
+          {pins.map((p) => (
+            <button key={p.name} title={p.signal ?? p.name} onClick={() => jumpToPin?.(p.name)}>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </>
+    );
   return (
-    <div className="uart-config serial-all"  key={mode || 'disabled'}>
+    <div className="uart-config serial-all" key={mode || 'disabled'}>
       <label className="generic-enable">
         <input
           type="checkbox"
@@ -376,20 +448,20 @@ export default function UartConfig({
         />
       </div>
 
-      {!uart45 && <div className="uart-mode-row">
-        <label className="uart-label">Hardware Flow Control (RS232)</label>
-        <Dropdown
-          value={String(params.flowControl ?? 'none')}
-          disabled={busy || !active}
-          options={[
-            { value: 'none', label: 'Disable' },
-            { value: 'rtscts', label: 'Enable' },
-          ]}
-          onChange={(value) => setParam('flowControl', value)}
-        />
-      </div>}
-
-      
+      {!uart45 && (
+        <div className="uart-mode-row">
+          <label className="uart-label">Hardware Flow Control (RS232)</label>
+          <Dropdown
+            value={String(params.flowControl ?? 'none')}
+            disabled={busy || !active}
+            options={[
+              { value: 'none', label: 'Disable' },
+              { value: 'rtscts', label: 'Enable' },
+            ]}
+            onChange={(value) => setParam('flowControl', value)}
+          />
+        </div>
+      )}
 
       <div className="uart-toolbar">
         <button className="btn" onClick={reset} disabled={busy || !active}>
@@ -469,7 +541,9 @@ export default function UartConfig({
                 <div className="uart-row">
                   <span className="uart-label">Baud Error</span>
                   <div className="uart-control">
-                    <span className={baudError > 3 ? 'baud-error bad' : 'baud-error'}>{baudError.toFixed(2)}%</span>
+                    <span className={baudError > 3 ? 'baud-error bad' : 'baud-error'}>
+                      {baudError.toFixed(2)}%
+                    </span>
                   </div>
                 </div>
                 <div className="uart-row">
@@ -494,47 +568,51 @@ export default function UartConfig({
                 </div>
                 {!family?.startsWith('STM32F1') && (
                   <>
-                  <div className="uart-row">
-                    <span className="uart-label">Over Sampling</span>
-                    <div className="uart-control">{enumParam('overSampling', OVERSAMPLING)}</div>
-                  </div>
-                  <div className="uart-row">
-                    <span className="uart-label">One Bit Sampling</span>
-                    <div className="uart-control">
-                      <input type="checkbox" checked={Boolean(params.oneBitMethod)} onChange={(event) => setParam('oneBitMethod', event.target.checked)} />
+                    <div className="uart-row">
+                      <span className="uart-label">Over Sampling</span>
+                      <div className="uart-control">{enumParam('overSampling', OVERSAMPLING)}</div>
                     </div>
-                  </div>
+                    <div className="uart-row">
+                      <span className="uart-label">One Bit Sampling</span>
+                      <div className="uart-control">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(params.oneBitMethod)}
+                          onChange={(event) => setParam('oneBitMethod', event.target.checked)}
+                        />
+                      </div>
+                    </div>
                   </>
                 )}
               </div>
 
               {modeParamKeys.length > 0 && (
                 <div className="uart-group">
-                <div className="uart-group-title">Mode Parameters</div>
-                {modeParamKeys.map((key) => {
-                  const spec = peripheral.paramSpecs[key];
-                  const labels = MODE_VALUE_LABELS[key];
-                  return (
-                    <div className="uart-row" key={key}>
-                      <span className="uart-label">{MODE_LABELS[key]}</span>
-                      <div className="uart-control">
-                        {labels || spec?.values ? (
-                          enumParam(key, labels)
-                        ) : (
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            key={`${mode}-${key}`}
-                            defaultValue={String(peripheral.params[key] ?? spec?.default ?? 0)}
-                            disabled={busy}
-                            onBlur={(e) => setParam(key, Number(e.target.value))}
-                          />
-                        )}
+                  <div className="uart-group-title">Mode Parameters</div>
+                  {modeParamKeys.map((key) => {
+                    const spec = peripheral.paramSpecs[key];
+                    const labels = MODE_VALUE_LABELS[key];
+                    return (
+                      <div className="uart-row" key={key}>
+                        <span className="uart-label">{MODE_LABELS[key]}</span>
+                        <div className="uart-control">
+                          {labels || spec?.values ? (
+                            enumParam(key, labels)
+                          ) : (
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              key={`${mode}-${key}`}
+                              defaultValue={String(peripheral.params[key] ?? spec?.default ?? 0)}
+                              disabled={busy}
+                              onBlur={(e) => setParam(key, Number(e.target.value))}
+                            />
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
               )}
 
               {modeNote && <p className="note">{modeNote}</p>}
@@ -666,17 +744,15 @@ export default function UartConfig({
                       value: stream,
                       label: stream,
                     }))}
-                    onChange={(value) =>
-                      updateDma(index, { stream: value, direction: directionFor(row.request) })
-                    }
+                    onChange={(value) => updateDma(index, { stream: value, direction: directionFor(row.request) })}
                   />
                   {!legacyDma && (
-                    <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>
+                    <span className="dma-cell">
+                      CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}
+                    </span>
                   )}
                   <span className="dma-cell">
-                    {directionFor(row.request) === 'p2m'
-                      ? 'Peripheral → Memory'
-                      : 'Memory → Peripheral'}
+                    {directionFor(row.request) === 'p2m' ? 'Peripheral → Memory' : 'Memory → Peripheral'}
                   </span>
                   <Dropdown
                     size="sm"
@@ -698,7 +774,19 @@ export default function UartConfig({
                         dma: peripheral.dma.filter((_, i) => i !== index),
                       })
                     }
-                  ><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6" />
+                    </svg>
+                  </button>
                 </div>
               ))
             )}
@@ -731,7 +819,12 @@ export default function UartConfig({
           {selectedRow && (
             <div className="dma-settings" ref={settingsRef}>
               <div className="dma-settings-title">DMA Request Settings</div>
-              <DmaRemapField row={selectedRow} family={family} busy={busy} onChange={(patch) => updateDma(selectedDma, patch)} />
+              <DmaRemapField
+                row={selectedRow}
+                family={family}
+                busy={busy}
+                onChange={(patch) => updateDma(selectedDma, patch)}
+              />
               {!family.startsWith('STM32F1') && !family.startsWith('STM32F0') && (
                 <div className="dma-settings-row">
                   <span>Buffer Size</span>
@@ -741,7 +834,11 @@ export default function UartConfig({
                     max={65535}
                     value={selectedRow.bufferSize ?? ''}
                     placeholder="默认"
-                    onChange={(e) => updateDma(selectedDma, { bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)) })}
+                    onChange={(e) =>
+                      updateDma(selectedDma, {
+                        bufferSize: Math.max(1, Math.min(65535, Number(e.target.value) || 1)),
+                      })
+                    }
                   />
                   <span />
                 </div>
@@ -851,7 +948,12 @@ export default function UartConfig({
                       <Dropdown
                         value={selectedRow.periphBurst ?? DMA_DEFAULTS.periphBurst}
                         disabled={!selectedRow.useFifo}
-                        options={[{ value: 'single', label: 'Single' }, { value: 'inc4', label: '4 Beats' }, { value: 'inc8', label: '8 Beats' }, { value: 'inc16', label: '16 Beats' }]}
+                        options={[
+                          { value: 'single', label: 'Single' },
+                          { value: 'inc4', label: '4 Beats' },
+                          { value: 'inc8', label: '8 Beats' },
+                          { value: 'inc16', label: '16 Beats' },
+                        ]}
                         onChange={(value) => updateDma(selectedDma, { periphBurst: value })}
                       />
                     </div>
@@ -860,14 +962,18 @@ export default function UartConfig({
                       <Dropdown
                         value={selectedRow.memBurst ?? DMA_DEFAULTS.memBurst}
                         disabled={!selectedRow.useFifo}
-                        options={[{ value: 'single', label: 'Single' }, { value: 'inc4', label: '4 Beats' }, { value: 'inc8', label: '8 Beats' }, { value: 'inc16', label: '16 Beats' }]}
+                        options={[
+                          { value: 'single', label: 'Single' },
+                          { value: 'inc4', label: '4 Beats' },
+                          { value: 'inc8', label: '8 Beats' },
+                          { value: 'inc16', label: '16 Beats' },
+                        ]}
                         onChange={(value) => updateDma(selectedDma, { memBurst: value })}
                       />
                     </div>
                   </div>
                 </>
               )}
-
             </div>
           )}
         </div>
@@ -875,12 +981,7 @@ export default function UartConfig({
 
       {tab === 'gpio' && (
         <div className="uart-pane">
-          <GpioSettingsTable
-            pins={pins}
-            family={family}
-            onPinConfig={onPinConfig}
-            onLabel={onLabel}
-          />
+          <GpioSettingsTable pins={pins} family={family} onPinConfig={onPinConfig} onLabel={onLabel} />
           <p className="hint">点击引脚行可编辑 GPIO 输出电平、模式、上下拉、速度与标签。</p>
         </div>
       )}

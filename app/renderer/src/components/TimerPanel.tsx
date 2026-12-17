@@ -174,7 +174,18 @@ export default function TimerPanel({
   const advancedIrq = (kind: 'BRK' | 'UP' | 'TRG_COM') => {
     if (!advanced) return '';
     if (isF0 && id === 'TIM1') return 'TIM1_BRK_UP_TRG_COM_IRQn';
-    const n = kind === 'BRK' ? (id === 'TIM1' ? 9 : 12) : kind === 'UP' ? (id === 'TIM1' ? 10 : 13) : (id === 'TIM1' ? 11 : 14);
+    const n =
+      kind === 'BRK'
+        ? id === 'TIM1'
+          ? 9
+          : 12
+        : kind === 'UP'
+          ? id === 'TIM1'
+            ? 10
+            : 13
+          : id === 'TIM1'
+            ? 11
+            : 14;
     const f100n = kind === 'BRK' ? 15 : kind === 'UP' ? 16 : 17;
     if (f100 && id === 'TIM1') return `${id}_${kind}_TIM${f100n}_IRQn`;
     if (f1Xl) return `${id}_${kind}_TIM${n}_IRQn`;
@@ -198,7 +209,13 @@ export default function TimerPanel({
     }
     return `${instance}_IRQn`;
   };
-  const timerIrq = advanced ? advancedIrq('UP') : id === 'TIM6' ? (f100 || isF0 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerIrq(id);
+  const timerIrq = advanced
+    ? advancedIrq('UP')
+    : id === 'TIM6'
+      ? f100 || isF0
+        ? 'TIM6_DAC_IRQn'
+        : 'TIM6_IRQn'
+      : sharedTimerIrq(id);
   const timerSources = (INTERRUPT_SOURCES.TIM ?? []).filter((spec) => {
     const cc = /^TIM_IT_CC(\d)$/.exec(spec.source);
     if (cc) return Number(cc[1]) <= channels;
@@ -224,40 +241,40 @@ export default function TimerPanel({
         },
       ]
     : advanced
-    ? [
-        {
-          key: 'brk',
-          name: `${id} break interrupt`,
-          irq: advancedIrq('BRK'),
-          sources: ['TIM_IT_Break'],
-        },
-        {
-          key: 'up',
-          name: `${id} update interrupt`,
-          irq: advancedIrq('UP'),
-          sources: ['TIM_IT_Update'],
-        },
-        {
-          key: 'trgcom',
-          name: `${id} trigger and commutation interrupts`,
-          irq: advancedIrq('TRG_COM'),
-          sources: ['TIM_IT_Trigger', 'TIM_IT_COM'],
-        },
-        {
-          key: 'cc',
-          name: `${id} capture compare interrupt`,
-          irq: `${id}_CC_IRQn`,
-          sources: timerSources.filter((spec) => /^TIM_IT_CC\d$/.test(spec.source)).map((spec) => spec.source),
-        },
-      ]
-    : [
-        {
-          key: 'global',
-          name: `${id} global interrupt`,
-          irq: timerIrq,
-          sources: timerSources.map((spec) => spec.source),
-        },
-      ];
+      ? [
+          {
+            key: 'brk',
+            name: `${id} break interrupt`,
+            irq: advancedIrq('BRK'),
+            sources: ['TIM_IT_Break'],
+          },
+          {
+            key: 'up',
+            name: `${id} update interrupt`,
+            irq: advancedIrq('UP'),
+            sources: ['TIM_IT_Update'],
+          },
+          {
+            key: 'trgcom',
+            name: `${id} trigger and commutation interrupts`,
+            irq: advancedIrq('TRG_COM'),
+            sources: ['TIM_IT_Trigger', 'TIM_IT_COM'],
+          },
+          {
+            key: 'cc',
+            name: `${id} capture compare interrupt`,
+            irq: `${id}_CC_IRQn`,
+            sources: timerSources.filter((spec) => /^TIM_IT_CC\d$/.test(spec.source)).map((spec) => spec.source),
+          },
+        ]
+      : [
+          {
+            key: 'global',
+            name: `${id} global interrupt`,
+            irq: timerIrq,
+            sources: timerSources.map((spec) => spec.source),
+          },
+        ];
   const timerIrqs: NvicEntry[] = irqGroupDefs.map((group) => {
     const saved = group.sources
       .map((source) => peripheral?.irqs.find((entry) => entry.source === source))
@@ -305,9 +322,10 @@ export default function TimerPanel({
       setValue('updateInterrupt', patch.enabled);
     }
   };
-  const dmaRequests = (dacRemap && (id === 'TIM6' || id === 'TIM7'))
-    ? F1_TIM67_REMAP_REQUESTS.filter((item) => item.instance === id)
-    : requestsForInstance(id, family, peripheral?.dmaControllers);
+  const dmaRequests =
+    dacRemap && (id === 'TIM6' || id === 'TIM7')
+      ? F1_TIM67_REMAP_REQUESTS.filter((item) => item.instance === id)
+      : requestsForInstance(id, family, peripheral?.dmaControllers);
   const allowedDmaRequests = dmaRequests.filter((spec) => {
     const channelMatch = /^TIM\d+_CH(\d)$/.exec(spec.request);
     if (channelMatch) {
@@ -318,8 +336,7 @@ export default function TimerPanel({
   });
   const pinSync = useRef(false);
   const pinSyncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
-  const setValue = (key: string, value: unknown) =>
-    onPeripheral(id, 'Enabled', { [key]: value });
+  const setValue = (key: string, value: unknown) => onPeripheral(id, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
@@ -328,9 +345,7 @@ export default function TimerPanel({
 
   const addDma = () => {
     if (!onConfig) return;
-    const spec = allowedDmaRequests.find(
-      (item) => !dmaRows.some((row) => row.request === item.request),
-    );
+    const spec = allowedDmaRequests.find((item) => !dmaRows.some((row) => row.request === item.request));
     if (!spec) return;
     void onConfig(id, {
       dma: [
@@ -376,7 +391,8 @@ export default function TimerPanel({
       const mode = params[`ch${channel}Mode`];
       const isInput = mode === 'input' || mode === 'pwmi';
       const inputDirect =
-        isInput && params[`ch${channel}InputSelection`] !== 'indirect' &&
+        isInput &&
+        params[`ch${channel}InputSelection`] !== 'indirect' &&
         params[`ch${channel}InputSelection`] !== 'trc';
       const shouldUse = mode !== 'disable' && (!isInput || inputDirect);
       const assigned = pins.find((pin) => pin.signal === signal);
@@ -385,9 +401,7 @@ export default function TimerPanel({
         continue;
       }
       if (assigned) continue;
-      const pin = pins.find(
-        (item) => !item.signal && item.candidates.includes(signal),
-      );
+      const pin = pins.find((item) => !item.signal && item.candidates.includes(signal));
       if (pin) entries.push({ pin: pin.name, signal });
       const nSignal = `${id}_CH${channel}N`;
       const nWanted =
@@ -400,9 +414,7 @@ export default function TimerPanel({
       if (!nWanted) {
         if (nAssigned) entries.push({ pin: nAssigned.name, signal: null });
       } else if (!nAssigned) {
-        const nPin = pins.find(
-          (item) => !item.signal && item.candidates.includes(nSignal),
-        );
+        const nPin = pins.find((item) => !item.signal && item.candidates.includes(nSignal));
         if (nPin) entries.push({ pin: nPin.name, signal: nSignal });
       }
     }
@@ -444,9 +456,7 @@ export default function TimerPanel({
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(event) =>
-            onPeripheral(id, event.target.checked ? 'Enabled' : null, { ...params })
-          }
+          onChange={(event) => onPeripheral(id, event.target.checked ? 'Enabled' : null, { ...params })}
         />
         <span>Enable {id}</span>
         <span className={`timer-kind-tag ${kind}`}>
@@ -457,656 +467,656 @@ export default function TimerPanel({
       {tab === 'params' && (
         <>
           <details className="timer-section" open>
-            <summary className="timer-section-head"><span>Time Base</span><span className="timer-section-summary">Counter and Time Base</span></summary>
+            <summary className="timer-section-head">
+              <span>Time Base</span>
+              <span className="timer-section-summary">Counter and Time Base</span>
+            </summary>
             <div className="timer-section-body">
-          <div className="watchdog-row">
-            <span className="uart-label">Clock Source</span>
-            <Dropdown
-              value={String(params.clockSource)}
-              options={
-                kind === 'basic' || isF0
-                  ? [{ value: 'internal', label: 'Internal Clock' }]
-                  : [
-                      { value: 'internal', label: 'Internal Clock' },
-                      { value: 'etr', label: 'External Clock (ETR)' },
-                      { value: 'itr', label: 'Internal Trigger (ITRx)' },
-                    ]
-              }
-              disabled={!enabled}
-              onChange={(value) => setValue('clockSource', value)}
-            />
-          </div>
-          {supportsEncoder && (
-            <div className="watchdog-row">
-              <span className="uart-label">Encoder Mode</span>
-              <Dropdown
-                value={String(params.encoderMode)}
-                options={[
-                  { value: 'disable', label: 'Disable' },
-                  { value: 'ti1', label: 'Encoder TI1' },
-                  { value: 'ti2', label: 'Encoder TI2' },
-                  { value: 'ti12', label: 'Encoder TI1 + TI2' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => {
-                  const patch: Record<string, unknown> = { encoderMode: value };
-                  if (value !== 'disable') {
-                    patch.ch1Mode = 'input';
-                    patch.ch1InputSelection = 'direct';
-                    patch.ch2Mode = 'input';
-                    patch.ch2InputSelection = 'direct';
+              <div className="watchdog-row">
+                <span className="uart-label">Clock Source</span>
+                <Dropdown
+                  value={String(params.clockSource)}
+                  options={
+                    kind === 'basic' || isF0
+                      ? [{ value: 'internal', label: 'Internal Clock' }]
+                      : [
+                          { value: 'internal', label: 'Internal Clock' },
+                          { value: 'etr', label: 'External Clock (ETR)' },
+                          { value: 'itr', label: 'Internal Trigger (ITRx)' },
+                        ]
                   }
-                  onPeripheral(id, 'Enabled', patch);
-                }}
-              />
-            </div>
-          )}
-          <div className="watchdog-row">
-            <span className="uart-label">Prescaler (PSC)</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.prescaler)}
-                disabled={!enabled}
-                onChange={(event) => setNumber('prescaler', event.target.value, 0, 0xffff)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Counter Mode</span>
-            <Dropdown
-              value={String(params.counterMode)}
-              options={
-                kind === 'basic'
-                  ? [{ value: 'up', label: 'Up' }]
-                  : [
-                      { value: 'up', label: 'Up' },
-                      { value: 'down', label: 'Down' },
-                      { value: 'center1', label: 'Center Aligned Mode 1' },
-                      { value: 'center2', label: 'Center Aligned Mode 2' },
-                      { value: 'center3', label: 'Center Aligned Mode 3' },
-                    ]
-              }
-              disabled={!enabled}
-              onChange={(value) => setValue('counterMode', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Counter Period (ARR)</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.counterPeriod)}
-                disabled={!enabled}
-                onChange={(event) =>
-                  setNumber(
-                    'counterPeriod',
-                    event.target.value,
-                    0,
-                    family?.startsWith('STM32F1')
-                      ? 0xffff
-                      : id === 'TIM2' || id === 'TIM5'
-                        ? 0xffffffff
-                        : 0xffff,
-                  )
-                }
-              />
-            </div>
-          </div>
-          {kind !== 'basic' && (
-            <div className="watchdog-row">
-              <span className="uart-label">Clock Division</span>
-              <Dropdown
-                value={String(params.clockDivision)}
-                options={[
-                  { value: '1', label: '1' },
-                  { value: '2', label: '2' },
-                  { value: '4', label: '4' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('clockDivision', value)}
-              />
-            </div>
-          )}
-          {kind !== 'basic' && (
-          <div className="watchdog-row">
-            <span className="uart-label">Auto-reload Preload</span>
-            <div className="uart-control">
-              <input
-                type="checkbox"
-                checked={Boolean(params.autoReloadPreload)}
-                disabled={!enabled}
-                onChange={(event) => setValue('autoReloadPreload', event.target.checked)}
-              />
-            </div>
-          </div>
-          )}
-          {kind !== 'basic' && (
-            <div className="watchdog-row">
-              <span className="uart-label">One Pulse Mode</span>
-              <div className="uart-control">
-                <input
-                  type="checkbox"
-                  checked={Boolean(params.onePulse)}
                   disabled={!enabled}
-                  onChange={(event) => setValue('onePulse', event.target.checked)}
+                  onChange={(value) => setValue('clockSource', value)}
                 />
               </div>
-            </div>
-          )}
-            </div>
-          </details>
-
-          {!isF0 && (kind as string) !== 'basic' && (
-          <details className="timer-section">
-            <summary className="timer-section-head"><span>Trigger &amp; Sync</span><span className="timer-section-summary">触发、主从与外部时钟</span></summary>
-            <div className="timer-section-body">
-          {kind !== 'basic' && (
-            <div className="watchdog-row">
-              <span className="uart-label">Trigger Output (TRGO)</span>
-              <Dropdown
-                value={String(params.triggerOutput)}
-                options={[
-                  { value: 'disable', label: 'Disable' },
-                  { value: 'reset', label: 'Reset' },
-                  { value: 'enable', label: 'Enable' },
-                  { value: 'update', label: 'Update Event' },
-                  { value: 'oc1', label: 'Compare Pulse OC1' },
-                  { value: 'oc1ref', label: 'OC1REF' },
-                  { value: 'oc2ref', label: 'OC2REF' },
-                  { value: 'oc3ref', label: 'OC3REF' },
-                  { value: 'oc4ref', label: 'OC4REF' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('triggerOutput', value)}
-              />
-            </div>
-          )}
-
-          {kind !== 'basic' && (
-            <div className="watchdog-row">
-              <span className="uart-label">Master/Slave Mode</span>
-              <Dropdown
-                value={String(params.masterSlaveMode)}
-                options={[
-                  { value: 'disable', label: 'Disable' },
-                  { value: 'enable', label: 'Enable' },
-                ]}
-                disabled={!enabled}
-                onChange={(value) => setValue('masterSlaveMode', value)}
-              />
-            </div>
-          )}
-
-          {kind !== 'basic' && (
-            <>
-              <div className="watchdog-row">
-                <span className="uart-label">Slave Mode</span>
-                <Dropdown
-                  value={String(params.slaveMode)}
-                  options={[
-                    { value: 'disable', label: 'Disable' },
-                    { value: 'reset', label: 'Reset Mode' },
-                    { value: 'trigger', label: 'Trigger Mode' },
-                    { value: 'gated', label: 'Gated Mode' },
-                    { value: 'external1', label: 'External Clock Mode 1' },
-                  ]}
-                  disabled={!enabled}
-                  onChange={(value) => setValue('slaveMode', value)}
-                />
-              </div>
-              <div className="watchdog-row">
-                <span className="uart-label">Trigger Source</span>
-                <Dropdown
-                  value={String(params.triggerSource)}
-                  options={[
-                    { value: 'disable', label: 'Disable' },
-                    { value: 'itr0', label: 'ITR0' },
-                    { value: 'itr1', label: 'ITR1' },
-                    { value: 'itr2', label: 'ITR2' },
-                    { value: 'itr3', label: 'ITR3' },
-                    { value: 'ti1f_ed', label: 'TI1F_ED' },
-                    { value: 'ti1fp1', label: 'TI1FP1' },
-                    { value: 'ti2fp2', label: 'TI2FP2' },
-                    { value: 'etrf', label: 'ETRF' },
-                  ]}
-                  disabled={!enabled}
-                  onChange={(value) => setValue('triggerSource', value)}
-                />
-              </div>
-              {params.clockSource === 'etr' && (
-                <>
-                  <div className="watchdog-row">
-                    <span className="uart-label">ETR Polarity</span>
-                    <Dropdown
-                      value={String(params.etrPolarity)}
-                      options={[
-                        { value: 'noninverted', label: 'Non Inverted' },
-                        { value: 'inverted', label: 'Inverted' },
-                      ]}
-                      disabled={!enabled}
-                      onChange={(value) => setValue('etrPolarity', value)}
-                    />
-                  </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">ETR Prescaler</span>
-                    <Dropdown
-                      value={String(params.etrPrescaler)}
-                      options={[
-                        { value: 'div1', label: '1' },
-                        { value: 'div2', label: '2' },
-                        { value: 'div4', label: '4' },
-                        { value: 'div8', label: '8' },
-                      ]}
-                      disabled={!enabled}
-                      onChange={(value) => setValue('etrPrescaler', value)}
-                    />
-                  </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">ETR Filter</span>
-                    <div className="uart-control">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={Number(params.etrFilter)}
-                        disabled={!enabled}
-                        onChange={(event) => setNumber('etrFilter', event.target.value, 0, 15)}
-                      />
-                    </div>
-                  </div>
-                </>
+              {supportsEncoder && (
+                <div className="watchdog-row">
+                  <span className="uart-label">Encoder Mode</span>
+                  <Dropdown
+                    value={String(params.encoderMode)}
+                    options={[
+                      { value: 'disable', label: 'Disable' },
+                      { value: 'ti1', label: 'Encoder TI1' },
+                      { value: 'ti2', label: 'Encoder TI2' },
+                      { value: 'ti12', label: 'Encoder TI1 + TI2' },
+                    ]}
+                    disabled={!enabled}
+                    onChange={(value) => {
+                      const patch: Record<string, unknown> = { encoderMode: value };
+                      if (value !== 'disable') {
+                        patch.ch1Mode = 'input';
+                        patch.ch1InputSelection = 'direct';
+                        patch.ch2Mode = 'input';
+                        patch.ch2InputSelection = 'direct';
+                      }
+                      onPeripheral(id, 'Enabled', patch);
+                    }}
+                  />
+                </div>
               )}
-            </>
-          )}
-
-            </div>
-          </details>
-          )}
-
-          {!isF0 && (kind as string) === 'advanced' && (
-          <details className="timer-section">
-            <summary className="timer-section-head"><span>Advanced</span><span className="timer-section-summary">Break / Dead Time / OSSR / OSSI</span></summary>
-            <div className="timer-section-body">
-          {kind === 'advanced' && (
-            <>
-              <div className="adc-group-title">Advanced Control</div>
               <div className="watchdog-row">
-                <span className="uart-label">Repetition Counter (RCR)</span>
+                <span className="uart-label">Prescaler (PSC)</span>
                 <div className="uart-control">
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={Number(params.repetitionCounter)}
+                    value={Number(params.prescaler)}
                     disabled={!enabled}
-                    onChange={(event) =>
-                      setNumber('repetitionCounter', event.target.value, 0, 0xff)
-                    }
+                    onChange={(event) => setNumber('prescaler', event.target.value, 0, 0xffff)}
                   />
                 </div>
               </div>
               <div className="watchdog-row">
-                <span className="uart-label">OSSR State</span>
-                <div className="uart-control">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(params.ossr)}
-                    disabled={!enabled}
-                    onChange={(event) => setValue('ossr', event.target.checked)}
-                  />
-                </div>
-              </div>
-              <div className="watchdog-row">
-                <span className="uart-label">OSSI State</span>
-                <div className="uart-control">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(params.ossi)}
-                    disabled={!enabled}
-                    onChange={(event) => setValue('ossi', event.target.checked)}
-                  />
-                </div>
-              </div>
-              <div className="watchdog-row">
-                <span className="uart-label">Break Enable</span>
-                <div className="uart-control">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(params.breakEnable)}
-                    disabled={!enabled}
-                    onChange={(event) => setValue('breakEnable', event.target.checked)}
-                  />
-                </div>
-              </div>
-              {params.breakEnable && (
-                <>
-                  <div className="watchdog-row">
-                    <span className="uart-label">Break Polarity</span>
-                    <Dropdown
-                      value={String(params.breakPolarity)}
-                      options={[
-                        { value: 'low', label: 'Low' },
-                        { value: 'high', label: 'High' },
-                      ]}
-                      context="break-polarity"
-                      disabled={!enabled}
-                      onChange={(value) => setValue('breakPolarity', value)}
-                    />
-                  </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">Break Filter</span>
-                    <div className="uart-control">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={Number(params.breakFilter)}
-                        disabled={!enabled}
-                        onChange={(event) =>
-                          setNumber('breakFilter', event.target.value, 0, 0xf)
-                        }
-                      />
-                    </div>
-                  </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">Dead Time</span>
-                    <div className="uart-control">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={Number(params.deadTime)}
-                        disabled={!enabled}
-                        onChange={(event) =>
-                          setNumber('deadTime', event.target.value, 0, 0xff)
-                        }
-                      />
-                    </div>
-                  </div>
-                  <div className="watchdog-row">
-                    <span className="uart-label">Automatic Output</span>
-                    <div className="uart-control">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(params.automaticOutput)}
-                        disabled={!enabled}
-                        onChange={(event) => setValue('automaticOutput', event.target.checked)}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-            </>
-          )}
-
-            </div>
-          </details>
-          )}
-
-          {channels > 0 && (
-          <details className="timer-section" open>
-            <summary className="timer-section-head"><span>Channels</span><span className="timer-section-summary">Channel Configuration</span></summary>
-            <div className="timer-section-body">
-            <div className="timer-channel-grid">
-          {Array.from({ length: channels }, (_, index) => index + 1).map((channel) => {
-            const sibling = channel % 2 === 1 ? channel + 1 : channel - 1;
-            const siblingDirect =
-              sibling >= 1 &&
-              sibling <= channels &&
-              params[`ch${sibling}Mode`] === 'input' &&
-              params[`ch${sibling}InputSelection`] === 'direct';
-            return (
-            <div className="timer-channel-card" key={channel}>
-              <div className="adc-group-title">Channel {channel}</div>
-              <div className="watchdog-row">
-                <span className="uart-label">Mode</span>
+                <span className="uart-label">Counter Mode</span>
                 <Dropdown
-                  value={String(params[`ch${channel}Mode`])}
-                  options={[
-                    { value: 'disable', label: 'Disable' },
-                    { value: 'output', label: 'Output Compare' },
-                    { value: 'pwm', label: 'PWM Generation' },
-                    { value: 'input', label: 'Input Capture' },
-                    ...(channel <= 2 && channels >= 2
-                      ? [{ value: 'pwmi', label: 'PWM Input' }]
-                      : []),
-                  ]}
+                  value={String(params.counterMode)}
+                  options={
+                    kind === 'basic'
+                      ? [{ value: 'up', label: 'Up' }]
+                      : [
+                          { value: 'up', label: 'Up' },
+                          { value: 'down', label: 'Down' },
+                          { value: 'center1', label: 'Center Aligned Mode 1' },
+                          { value: 'center2', label: 'Center Aligned Mode 2' },
+                          { value: 'center3', label: 'Center Aligned Mode 3' },
+                        ]
+                  }
                   disabled={!enabled}
-                  onChange={(value) => {
-                    if (value === 'pwmi') {
-                      onPeripheral(id, 'Enabled', channel === 1
-                        ? {
-                            ch1Mode: 'pwmi',
-                            ch1InputSelection: 'direct',
-                            ch2Mode: 'input',
-                            ch2InputSelection: 'indirect',
-                            triggerSource: 'ti1fp1',
-                            slaveMode: 'reset',
-                          }
-                        : {
-                            ch1Mode: 'input',
-                            ch1InputSelection: 'indirect',
-                            ch2Mode: 'pwmi',
-                            ch2InputSelection: 'direct',
-                            triggerSource: 'ti2fp2',
-                            slaveMode: 'reset',
-                          });
-                    } else {
-                      setValue(`ch${channel}Mode`, value);
-                    }
-                  }}
+                  onChange={(value) => setValue('counterMode', value)}
                 />
               </div>
-              {params[`ch${channel}Mode`] !== 'disable' && (
-                <>
-                  {params[`ch${channel}Mode`] !== 'input' && (
+              <div className="watchdog-row">
+                <span className="uart-label">Counter Period (ARR)</span>
+                <div className="uart-control">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={Number(params.counterPeriod)}
+                    disabled={!enabled}
+                    onChange={(event) =>
+                      setNumber(
+                        'counterPeriod',
+                        event.target.value,
+                        0,
+                        family?.startsWith('STM32F1')
+                          ? 0xffff
+                          : id === 'TIM2' || id === 'TIM5'
+                            ? 0xffffffff
+                            : 0xffff,
+                      )
+                    }
+                  />
+                </div>
+              </div>
+              {kind !== 'basic' && (
+                <div className="watchdog-row">
+                  <span className="uart-label">Clock Division</span>
+                  <Dropdown
+                    value={String(params.clockDivision)}
+                    options={[
+                      { value: '1', label: '1' },
+                      { value: '2', label: '2' },
+                      { value: '4', label: '4' },
+                    ]}
+                    disabled={!enabled}
+                    onChange={(value) => setValue('clockDivision', value)}
+                  />
+                </div>
+              )}
+              {kind !== 'basic' && (
+                <div className="watchdog-row">
+                  <span className="uart-label">Auto-reload Preload</span>
+                  <div className="uart-control">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(params.autoReloadPreload)}
+                      disabled={!enabled}
+                      onChange={(event) => setValue('autoReloadPreload', event.target.checked)}
+                    />
+                  </div>
+                </div>
+              )}
+              {kind !== 'basic' && (
+                <div className="watchdog-row">
+                  <span className="uart-label">One Pulse Mode</span>
+                  <div className="uart-control">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(params.onePulse)}
+                      disabled={!enabled}
+                      onChange={(event) => setValue('onePulse', event.target.checked)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </details>
+
+          {!isF0 && (kind as string) !== 'basic' && (
+            <details className="timer-section">
+              <summary className="timer-section-head">
+                <span>Trigger &amp; Sync</span>
+                <span className="timer-section-summary">触发、主从与外部时钟</span>
+              </summary>
+              <div className="timer-section-body">
+                {kind !== 'basic' && (
+                  <div className="watchdog-row">
+                    <span className="uart-label">Trigger Output (TRGO)</span>
+                    <Dropdown
+                      value={String(params.triggerOutput)}
+                      options={[
+                        { value: 'disable', label: 'Disable' },
+                        { value: 'reset', label: 'Reset' },
+                        { value: 'enable', label: 'Enable' },
+                        { value: 'update', label: 'Update Event' },
+                        { value: 'oc1', label: 'Compare Pulse OC1' },
+                        { value: 'oc1ref', label: 'OC1REF' },
+                        { value: 'oc2ref', label: 'OC2REF' },
+                        { value: 'oc3ref', label: 'OC3REF' },
+                        { value: 'oc4ref', label: 'OC4REF' },
+                      ]}
+                      disabled={!enabled}
+                      onChange={(value) => setValue('triggerOutput', value)}
+                    />
+                  </div>
+                )}
+
+                {kind !== 'basic' && (
+                  <div className="watchdog-row">
+                    <span className="uart-label">Master/Slave Mode</span>
+                    <Dropdown
+                      value={String(params.masterSlaveMode)}
+                      options={[
+                        { value: 'disable', label: 'Disable' },
+                        { value: 'enable', label: 'Enable' },
+                      ]}
+                      disabled={!enabled}
+                      onChange={(value) => setValue('masterSlaveMode', value)}
+                    />
+                  </div>
+                )}
+
+                {kind !== 'basic' && (
+                  <>
                     <div className="watchdog-row">
-                      <span className="uart-label">Output Compare Mode</span>
+                      <span className="uart-label">Slave Mode</span>
                       <Dropdown
-                        value={String(params[`ch${channel}Compare`] ?? 'pwm1')}
+                        value={String(params.slaveMode)}
                         options={[
-                          { value: 'pwm1', label: 'PWM Mode 1' },
-                          { value: 'pwm2', label: 'PWM Mode 2' },
-                          { value: 'active', label: 'Active Level' },
-                          { value: 'inactive', label: 'Inactive Level' },
-                          { value: 'toggle', label: 'Toggle' },
-                          { value: 'forcedactive', label: 'Force Active' },
-                          { value: 'forcedinactive', label: 'Force Inactive' },
+                          { value: 'disable', label: 'Disable' },
+                          { value: 'reset', label: 'Reset Mode' },
+                          { value: 'trigger', label: 'Trigger Mode' },
+                          { value: 'gated', label: 'Gated Mode' },
+                          { value: 'external1', label: 'External Clock Mode 1' },
                         ]}
                         disabled={!enabled}
-                        onChange={(value) => setValue(`ch${channel}Compare`, value)}
+                        onChange={(value) => setValue('slaveMode', value)}
                       />
                     </div>
-                  )}
-                  {['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
-                    <>
-                      <div className="watchdog-row">
-                        <span className="uart-label">Input Capture Prescaler</span>
-                        <Dropdown
-                          value={String(params[`ch${channel}InputPrescaler`] ?? 'div1')}
-                          options={[
-                            { value: 'div1', label: '1' },
-                            { value: 'div2', label: '2' },
-                            { value: 'div4', label: '4' },
-                            { value: 'div8', label: '8' },
-                          ]}
-                          disabled={!enabled}
-                          onChange={(value) => setValue(`ch${channel}InputPrescaler`, value)}
-                        />
-                      </div>
-                      {params[`ch${channel}Mode`] !== 'pwmi' && (
-                      <div className="watchdog-row">
-                        <span className="uart-label">Input Capture Selection</span>
-                        <Dropdown
-                          value={String(params[`ch${channel}InputSelection`] ?? 'direct')}
-                          options={[
-                            ...(siblingDirect
-                              ? []
-                              : [{ value: 'direct', label: 'Direct TI' }]),
-                            { value: 'indirect', label: 'Indirect TI' },
-                            { value: 'trc', label: 'TRC' },
-                          ]}
-                          disabled={!enabled}
-                          onChange={(value) => {
-                            const patch: Record<string, unknown> = {
-                              [`ch${channel}InputSelection`]: value,
-                            };
-                            if (value === 'direct' && siblingDirect) {
-                              patch[`ch${sibling}InputSelection`] = 'indirect';
-                            }
-                            onPeripheral(id, 'Enabled', patch);
-                          }}
-                        />
-                      </div>
-                      )}
-                      <div className="watchdog-row">
-                        <span className="uart-label">Input Filter</span>
-                        <div className="uart-control">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={Number(params[`ch${channel}InputFilter`] ?? 0)}
+                    <div className="watchdog-row">
+                      <span className="uart-label">Trigger Source</span>
+                      <Dropdown
+                        value={String(params.triggerSource)}
+                        options={[
+                          { value: 'disable', label: 'Disable' },
+                          { value: 'itr0', label: 'ITR0' },
+                          { value: 'itr1', label: 'ITR1' },
+                          { value: 'itr2', label: 'ITR2' },
+                          { value: 'itr3', label: 'ITR3' },
+                          { value: 'ti1f_ed', label: 'TI1F_ED' },
+                          { value: 'ti1fp1', label: 'TI1FP1' },
+                          { value: 'ti2fp2', label: 'TI2FP2' },
+                          { value: 'etrf', label: 'ETRF' },
+                        ]}
+                        disabled={!enabled}
+                        onChange={(value) => setValue('triggerSource', value)}
+                      />
+                    </div>
+                    {params.clockSource === 'etr' && (
+                      <>
+                        <div className="watchdog-row">
+                          <span className="uart-label">ETR Polarity</span>
+                          <Dropdown
+                            value={String(params.etrPolarity)}
+                            options={[
+                              { value: 'noninverted', label: 'Non Inverted' },
+                              { value: 'inverted', label: 'Inverted' },
+                            ]}
                             disabled={!enabled}
-                            onChange={(event) =>
-                              setNumber(`ch${channel}InputFilter`, event.target.value, 0, 15)
-                            }
+                            onChange={(value) => setValue('etrPolarity', value)}
                           />
                         </div>
-                      </div>
-                    </>
-                  )}
-                  {!['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
+                        <div className="watchdog-row">
+                          <span className="uart-label">ETR Prescaler</span>
+                          <Dropdown
+                            value={String(params.etrPrescaler)}
+                            options={[
+                              { value: 'div1', label: '1' },
+                              { value: 'div2', label: '2' },
+                              { value: 'div4', label: '4' },
+                              { value: 'div8', label: '8' },
+                            ]}
+                            disabled={!enabled}
+                            onChange={(value) => setValue('etrPrescaler', value)}
+                          />
+                        </div>
+                        <div className="watchdog-row">
+                          <span className="uart-label">ETR Filter</span>
+                          <div className="uart-control">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={Number(params.etrFilter)}
+                              disabled={!enabled}
+                              onChange={(event) => setNumber('etrFilter', event.target.value, 0, 15)}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            </details>
+          )}
+
+          {!isF0 && (kind as string) === 'advanced' && (
+            <details className="timer-section">
+              <summary className="timer-section-head">
+                <span>Advanced</span>
+                <span className="timer-section-summary">Break / Dead Time / OSSR / OSSI</span>
+              </summary>
+              <div className="timer-section-body">
+                {kind === 'advanced' && (
+                  <>
+                    <div className="adc-group-title">Advanced Control</div>
                     <div className="watchdog-row">
-                      <span className="uart-label">Pulse</span>
+                      <span className="uart-label">Repetition Counter (RCR)</span>
                       <div className="uart-control">
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={Number(params[`ch${channel}Pulse`])}
+                          value={Number(params.repetitionCounter)}
                           disabled={!enabled}
-                          onChange={(event) =>
-                            setNumber(
-                              `ch${channel}Pulse`,
-                              event.target.value,
-                              0,
-                              Number(params.counterPeriod) || 0xffff,
-                            )
-                          }
+                          onChange={(event) => setNumber('repetitionCounter', event.target.value, 0, 0xff)}
                         />
                       </div>
                     </div>
-                  )}
-                  <div className="watchdog-row">
-                    <span className="uart-label">Polarity</span>
-                    <Dropdown
-                      value={String(params[`ch${channel}Polarity`])}
-                      options={[
-                        { value: 'high', label: 'High' },
-                        { value: 'low', label: 'Low' },
-                      ]}
-                      context="timer-polarity"
-                      disabled={!enabled}
-                      onChange={(value) => setValue(`ch${channel}Polarity`, value)}
-                    />
-                  </div>
-                  {params[`ch${channel}Mode`] !== 'input' && (
-                    <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
-                      <span className="uart-label">Output Compare Preload</span>
+                    <div className="watchdog-row">
+                      <span className="uart-label">OSSR State</span>
                       <div className="uart-control">
                         <input
                           type="checkbox"
-                          checked={Boolean(params[`ch${channel}Preload`])}
+                          checked={Boolean(params.ossr)}
                           disabled={!enabled}
-                          onChange={(event) =>
-                            setValue(`ch${channel}Preload`, event.target.checked)
-                          }
+                          onChange={(event) => setValue('ossr', event.target.checked)}
                         />
                       </div>
                     </div>
-                  )}
-                  {params[`ch${channel}Mode`] !== 'input' && (
-                    <>
-                      <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
-                        <span className="uart-label">Fast Mode</span>
-                        <div className="uart-control">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(params[`ch${channel}FastMode`])}
+                    <div className="watchdog-row">
+                      <span className="uart-label">OSSI State</span>
+                      <div className="uart-control">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(params.ossi)}
+                          disabled={!enabled}
+                          onChange={(event) => setValue('ossi', event.target.checked)}
+                        />
+                      </div>
+                    </div>
+                    <div className="watchdog-row">
+                      <span className="uart-label">Break Enable</span>
+                      <div className="uart-control">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(params.breakEnable)}
+                          disabled={!enabled}
+                          onChange={(event) => setValue('breakEnable', event.target.checked)}
+                        />
+                      </div>
+                    </div>
+                    {params.breakEnable && (
+                      <>
+                        <div className="watchdog-row">
+                          <span className="uart-label">Break Polarity</span>
+                          <Dropdown
+                            value={String(params.breakPolarity)}
+                            options={[
+                              { value: 'low', label: 'Low' },
+                              { value: 'high', label: 'High' },
+                            ]}
+                            context="break-polarity"
                             disabled={!enabled}
-                            onChange={(event) =>
-                              setValue(`ch${channel}FastMode`, event.target.checked)
-                            }
+                            onChange={(value) => setValue('breakPolarity', value)}
                           />
                         </div>
-                      </div>
-                      {!isF0 && kind === 'advanced' && (
                         <div className="watchdog-row">
-                          <span className="uart-label">CH Idle State</span>
+                          <span className="uart-label">Break Filter</span>
+                          <div className="uart-control">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={Number(params.breakFilter)}
+                              disabled={!enabled}
+                              onChange={(event) => setNumber('breakFilter', event.target.value, 0, 0xf)}
+                            />
+                          </div>
+                        </div>
+                        <div className="watchdog-row">
+                          <span className="uart-label">Dead Time</span>
+                          <div className="uart-control">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={Number(params.deadTime)}
+                              disabled={!enabled}
+                              onChange={(event) => setNumber('deadTime', event.target.value, 0, 0xff)}
+                            />
+                          </div>
+                        </div>
+                        <div className="watchdog-row">
+                          <span className="uart-label">Automatic Output</span>
+                          <div className="uart-control">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(params.automaticOutput)}
+                              disabled={!enabled}
+                              onChange={(event) => setValue('automaticOutput', event.target.checked)}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            </details>
+          )}
+
+          {channels > 0 && (
+            <details className="timer-section" open>
+              <summary className="timer-section-head">
+                <span>Channels</span>
+                <span className="timer-section-summary">Channel Configuration</span>
+              </summary>
+              <div className="timer-section-body">
+                <div className="timer-channel-grid">
+                  {Array.from({ length: channels }, (_, index) => index + 1).map((channel) => {
+                    const sibling = channel % 2 === 1 ? channel + 1 : channel - 1;
+                    const siblingDirect =
+                      sibling >= 1 &&
+                      sibling <= channels &&
+                      params[`ch${sibling}Mode`] === 'input' &&
+                      params[`ch${sibling}InputSelection`] === 'direct';
+                    return (
+                      <div className="timer-channel-card" key={channel}>
+                        <div className="adc-group-title">Channel {channel}</div>
+                        <div className="watchdog-row">
+                          <span className="uart-label">Mode</span>
                           <Dropdown
-                            value={String(params[`ch${channel}IdleState`] ?? 'reset')}
+                            value={String(params[`ch${channel}Mode`])}
                             options={[
-                              { value: 'reset', label: 'Reset' },
-                              { value: 'set', label: 'Set' },
+                              { value: 'disable', label: 'Disable' },
+                              { value: 'output', label: 'Output Compare' },
+                              { value: 'pwm', label: 'PWM Generation' },
+                              { value: 'input', label: 'Input Capture' },
+                              ...(channel <= 2 && channels >= 2 ? [{ value: 'pwmi', label: 'PWM Input' }] : []),
                             ]}
                             disabled={!enabled}
-                            onChange={(value) => setValue(`ch${channel}IdleState`, value)}
+                            onChange={(value) => {
+                              if (value === 'pwmi') {
+                                onPeripheral(
+                                  id,
+                                  'Enabled',
+                                  channel === 1
+                                    ? {
+                                        ch1Mode: 'pwmi',
+                                        ch1InputSelection: 'direct',
+                                        ch2Mode: 'input',
+                                        ch2InputSelection: 'indirect',
+                                        triggerSource: 'ti1fp1',
+                                        slaveMode: 'reset',
+                                      }
+                                    : {
+                                        ch1Mode: 'input',
+                                        ch1InputSelection: 'indirect',
+                                        ch2Mode: 'pwmi',
+                                        ch2InputSelection: 'direct',
+                                        triggerSource: 'ti2fp2',
+                                        slaveMode: 'reset',
+                                      },
+                                );
+                              } else {
+                                setValue(`ch${channel}Mode`, value);
+                              }
+                            }}
                           />
                         </div>
-                      )}
-                      {!isF0 && kind === 'advanced' && channel <= 3 && (
-                        <>
-                          <div className="watchdog-row">
-                            <span className="uart-label">Complementary Output CH{channel}N</span>
-                            <div className="uart-control">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(params[`ch${channel}Complementary`])}
+                        {params[`ch${channel}Mode`] !== 'disable' && (
+                          <>
+                            {params[`ch${channel}Mode`] !== 'input' && (
+                              <div className="watchdog-row">
+                                <span className="uart-label">Output Compare Mode</span>
+                                <Dropdown
+                                  value={String(params[`ch${channel}Compare`] ?? 'pwm1')}
+                                  options={[
+                                    { value: 'pwm1', label: 'PWM Mode 1' },
+                                    { value: 'pwm2', label: 'PWM Mode 2' },
+                                    { value: 'active', label: 'Active Level' },
+                                    { value: 'inactive', label: 'Inactive Level' },
+                                    { value: 'toggle', label: 'Toggle' },
+                                    { value: 'forcedactive', label: 'Force Active' },
+                                    { value: 'forcedinactive', label: 'Force Inactive' },
+                                  ]}
+                                  disabled={!enabled}
+                                  onChange={(value) => setValue(`ch${channel}Compare`, value)}
+                                />
+                              </div>
+                            )}
+                            {['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
+                              <>
+                                <div className="watchdog-row">
+                                  <span className="uart-label">Input Capture Prescaler</span>
+                                  <Dropdown
+                                    value={String(params[`ch${channel}InputPrescaler`] ?? 'div1')}
+                                    options={[
+                                      { value: 'div1', label: '1' },
+                                      { value: 'div2', label: '2' },
+                                      { value: 'div4', label: '4' },
+                                      { value: 'div8', label: '8' },
+                                    ]}
+                                    disabled={!enabled}
+                                    onChange={(value) => setValue(`ch${channel}InputPrescaler`, value)}
+                                  />
+                                </div>
+                                {params[`ch${channel}Mode`] !== 'pwmi' && (
+                                  <div className="watchdog-row">
+                                    <span className="uart-label">Input Capture Selection</span>
+                                    <Dropdown
+                                      value={String(params[`ch${channel}InputSelection`] ?? 'direct')}
+                                      options={[
+                                        ...(siblingDirect ? [] : [{ value: 'direct', label: 'Direct TI' }]),
+                                        { value: 'indirect', label: 'Indirect TI' },
+                                        { value: 'trc', label: 'TRC' },
+                                      ]}
+                                      disabled={!enabled}
+                                      onChange={(value) => {
+                                        const patch: Record<string, unknown> = {
+                                          [`ch${channel}InputSelection`]: value,
+                                        };
+                                        if (value === 'direct' && siblingDirect) {
+                                          patch[`ch${sibling}InputSelection`] = 'indirect';
+                                        }
+                                        onPeripheral(id, 'Enabled', patch);
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                                <div className="watchdog-row">
+                                  <span className="uart-label">Input Filter</span>
+                                  <div className="uart-control">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={Number(params[`ch${channel}InputFilter`] ?? 0)}
+                                      disabled={!enabled}
+                                      onChange={(event) =>
+                                        setNumber(`ch${channel}InputFilter`, event.target.value, 0, 15)
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                            {!['input', 'pwmi'].includes(String(params[`ch${channel}Mode`])) && (
+                              <div className="watchdog-row">
+                                <span className="uart-label">Pulse</span>
+                                <div className="uart-control">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={Number(params[`ch${channel}Pulse`])}
+                                    disabled={!enabled}
+                                    onChange={(event) =>
+                                      setNumber(
+                                        `ch${channel}Pulse`,
+                                        event.target.value,
+                                        0,
+                                        Number(params.counterPeriod) || 0xffff,
+                                      )
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            )}
+                            <div className="watchdog-row">
+                              <span className="uart-label">Polarity</span>
+                              <Dropdown
+                                value={String(params[`ch${channel}Polarity`])}
+                                options={[
+                                  { value: 'high', label: 'High' },
+                                  { value: 'low', label: 'Low' },
+                                ]}
+                                context="timer-polarity"
                                 disabled={!enabled}
-                                onChange={(event) =>
-                                  setValue(`ch${channel}Complementary`, event.target.checked)
-                                }
+                                onChange={(value) => setValue(`ch${channel}Polarity`, value)}
                               />
                             </div>
-                          </div>
-                          {Boolean(params[`ch${channel}Complementary`]) && (
-                            <>
-                              <div className="watchdog-row">
-                                <span className="uart-label">CH{channel}N Polarity</span>
-                                <Dropdown
-                                  value={String(params[`ch${channel}PolarityN`] ?? 'high')}
-                                  options={[
-                                    { value: 'high', label: 'High' },
-                                    { value: 'low', label: 'Low' },
-                                  ]}
-                                  disabled={!enabled}
-                                  onChange={(value) => setValue(`ch${channel}PolarityN`, value)}
-                                />
+                            {params[`ch${channel}Mode`] !== 'input' && (
+                              <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
+                                <span className="uart-label">Output Compare Preload</span>
+                                <div className="uart-control">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(params[`ch${channel}Preload`])}
+                                    disabled={!enabled}
+                                    onChange={(event) => setValue(`ch${channel}Preload`, event.target.checked)}
+                                  />
+                                </div>
                               </div>
-                              <div className="watchdog-row">
-                                <span className="uart-label">CH{channel}N Idle State</span>
-                                <Dropdown
-                                  value={String(params[`ch${channel}IdleStateN`] ?? 'reset')}
-                                  options={[
-                                    { value: 'reset', label: 'Reset' },
-                                    { value: 'set', label: 'Set' },
-                                  ]}
-                                  disabled={!enabled}
-                                  onChange={(value) => setValue(`ch${channel}IdleStateN`, value)}
-                                />
-                              </div>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-            );
-          })}
-            </div>
-            </div>
-          </details>
+                            )}
+                            {params[`ch${channel}Mode`] !== 'input' && (
+                              <>
+                                <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
+                                  <span className="uart-label">Fast Mode</span>
+                                  <div className="uart-control">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(params[`ch${channel}FastMode`])}
+                                      disabled={!enabled}
+                                      onChange={(event) => setValue(`ch${channel}FastMode`, event.target.checked)}
+                                    />
+                                  </div>
+                                </div>
+                                {!isF0 && kind === 'advanced' && (
+                                  <div className="watchdog-row">
+                                    <span className="uart-label">CH Idle State</span>
+                                    <Dropdown
+                                      value={String(params[`ch${channel}IdleState`] ?? 'reset')}
+                                      options={[
+                                        { value: 'reset', label: 'Reset' },
+                                        { value: 'set', label: 'Set' },
+                                      ]}
+                                      disabled={!enabled}
+                                      onChange={(value) => setValue(`ch${channel}IdleState`, value)}
+                                    />
+                                  </div>
+                                )}
+                                {!isF0 && kind === 'advanced' && channel <= 3 && (
+                                  <>
+                                    <div className="watchdog-row">
+                                      <span className="uart-label">Complementary Output CH{channel}N</span>
+                                      <div className="uart-control">
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(params[`ch${channel}Complementary`])}
+                                          disabled={!enabled}
+                                          onChange={(event) =>
+                                            setValue(`ch${channel}Complementary`, event.target.checked)
+                                          }
+                                        />
+                                      </div>
+                                    </div>
+                                    {Boolean(params[`ch${channel}Complementary`]) && (
+                                      <>
+                                        <div className="watchdog-row">
+                                          <span className="uart-label">CH{channel}N Polarity</span>
+                                          <Dropdown
+                                            value={String(params[`ch${channel}PolarityN`] ?? 'high')}
+                                            options={[
+                                              { value: 'high', label: 'High' },
+                                              { value: 'low', label: 'Low' },
+                                            ]}
+                                            disabled={!enabled}
+                                            onChange={(value) => setValue(`ch${channel}PolarityN`, value)}
+                                          />
+                                        </div>
+                                        <div className="watchdog-row">
+                                          <span className="uart-label">CH{channel}N Idle State</span>
+                                          <Dropdown
+                                            value={String(params[`ch${channel}IdleStateN`] ?? 'reset')}
+                                            options={[
+                                              { value: 'reset', label: 'Reset' },
+                                              { value: 'set', label: 'Set' },
+                                            ]}
+                                            disabled={!enabled}
+                                            onChange={(value) => setValue(`ch${channel}IdleStateN`, value)}
+                                          />
+                                        </div>
+                                      </>
+                                    )}
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </details>
           )}
         </>
       )}
@@ -1122,34 +1132,32 @@ export default function TimerPanel({
           {timerIrqs.map((irq) => {
             const group = irqGroupDefs.find((item) => item.irq === irq.irq)!;
             return (
-            <div className="nvic-row" key={irq.irq}>
-              <span>{irq.name}</span>
-              <input
-                type="checkbox"
-                checked={irq.enabled}
-                disabled={!enabled}
-                onChange={(event) => updateTimerNvic(group, { enabled: event.target.checked })}
-              />
-              <input
-                type="text"
-                value={irq.preempt}
-                disabled={!enabled}
-                onChange={(event) => updateTimerNvic(group, { preempt: Number(event.target.value) })}
-              />
-              <input
-                type="text"
-                value={irq.sub}
-                disabled={!enabled}
-                onChange={(event) => updateTimerNvic(group, { sub: Number(event.target.value) })}
-              />
-            </div>
+              <div className="nvic-row" key={irq.irq}>
+                <span>{irq.name}</span>
+                <input
+                  type="checkbox"
+                  checked={irq.enabled}
+                  disabled={!enabled}
+                  onChange={(event) => updateTimerNvic(group, { enabled: event.target.checked })}
+                />
+                <input
+                  type="text"
+                  value={irq.preempt}
+                  disabled={!enabled}
+                  onChange={(event) => updateTimerNvic(group, { preempt: Number(event.target.value) })}
+                />
+                <input
+                  type="text"
+                  value={irq.sub}
+                  disabled={!enabled}
+                  onChange={(event) => updateTimerNvic(group, { sub: Number(event.target.value) })}
+                />
+              </div>
             );
           })}
         </div>
       )}
-      {!dmaCapable && (
-        <p className="hint">STM32F4 的 TIM9–TIM14 没有 DMA 请求通道，因此不提供 DMA 配置。</p>
-      )}
+      {!dmaCapable && <p className="hint">STM32F4 的 TIM9–TIM14 没有 DMA 请求通道，因此不提供 DMA 配置。</p>}
 
       {tab === 'dma' && dmaCapable && (
         <div className="uart-pane">
@@ -1163,10 +1171,18 @@ export default function TimerPanel({
               <span />
             </div>
             {dmaRows.map((row, index) => (
-              <div className={`dma-row ${selectedDma === index ? 'selected' : ''}`} key={row.request} onClick={() => setSelectedDma(index)}>
+              <div
+                className={`dma-row ${selectedDma === index ? 'selected' : ''}`}
+                key={row.request}
+                onClick={() => setSelectedDma(index)}
+              >
                 <span className="dma-cell">{row.request}</span>
                 <span className="dma-cell">{row.stream}</span>
-                {!legacyDma && <span className="dma-cell">CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}</span>}
+                {!legacyDma && (
+                  <span className="dma-cell">
+                    CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}
+                  </span>
+                )}
                 <span className="dma-cell">{directionLabel(row.direction)}</span>
                 <Dropdown
                   size="sm"
@@ -1179,7 +1195,11 @@ export default function TimerPanel({
                   ]}
                   context="dma-priority"
                   disabled={!enabled || !onConfig}
-                  onChange={(priority) => void onConfig?.(id, { dma: dmaRows.map((item) => item.request === row.request ? { ...item, priority } : item) })}
+                  onChange={(priority) =>
+                    void onConfig?.(id, {
+                      dma: dmaRows.map((item) => (item.request === row.request ? { ...item, priority } : item)),
+                    })
+                  }
                 />
                 <button className="icon-btn" onClick={() => removeDma(row.request)}>
                   ×
@@ -1187,16 +1207,24 @@ export default function TimerPanel({
               </div>
             ))}
           </div>
-          {selectedDmaRow && (<DmaSettings row={selectedDmaRow} family={family} busy={!enabled || !onConfig} onChange={(patch) => { const next = dmaRows.map((item, i) => i === selectedDma ? { ...item, ...patch } : item); void onConfig?.(id, { dma: next }); }} />)}
+          {selectedDmaRow && (
+            <DmaSettings
+              row={selectedDmaRow}
+              family={family}
+              busy={!enabled || !onConfig}
+              onChange={(patch) => {
+                const next = dmaRows.map((item, i) => (i === selectedDma ? { ...item, ...patch } : item));
+                void onConfig?.(id, { dma: next });
+              }}
+            />
+          )}
           <div className="form-actions">
             <button
               className="btn"
               disabled={
                 !enabled ||
                 !onConfig ||
-                allowedDmaRequests.every((spec) =>
-                  dmaRows.some((row) => row.request === spec.request),
-                )
+                allowedDmaRequests.every((spec) => dmaRows.some((row) => row.request === spec.request))
               }
               onClick={addDma}
             >

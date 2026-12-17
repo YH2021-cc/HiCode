@@ -28,7 +28,12 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
     return map;
   }, [state.pins]);
 
-  const setLine = async (line: number, pin: GuiPin | null, mode: 'interrupt' | 'event', edge: 'rising' | 'falling' | 'both') => {
+  const setLine = async (
+    line: number,
+    pin: GuiPin | null,
+    mode: 'interrupt' | 'event',
+    edge: 'rising' | 'falling' | 'both',
+  ) => {
     const previous = configured.get(line);
     if (previous && previous.name !== pin?.name) {
       await onAssign(previous.name, null);
@@ -45,7 +50,10 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
         <span className="badge">System Core</span>
       </div>
       <p className="hint">
-        {isF4 ? 'F4 使用 SYSCFG_EXTICR 把 EXTI0–15 映射到 GPIO，不存在 AFIO；EXTI16–22 为内部唤醒/系统事件。' : 'F1 使用 AFIO 把 EXTI0–15 映射到 GPIO。'} 每个 EXTI 线只能选择一个带 GPIO 功能的引脚，切换引脚会自动释放原引脚。
+        {isF4
+          ? 'F4 使用 SYSCFG_EXTICR 把 EXTI0–15 映射到 GPIO，不存在 AFIO；EXTI16–22 为内部唤醒/系统事件。'
+          : 'F1 使用 AFIO 把 EXTI0–15 映射到 GPIO。'}{' '}
+        每个 EXTI 线只能选择一个带 GPIO 功能的引脚，切换引脚会自动释放原引脚。
       </p>
       <div className="exti-table">
         <div className="exti-head">
@@ -69,8 +77,20 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
               <Dropdown
                 value={active?.name ?? ''}
                 options={[
-                  { value: '', label: candidates.length ? '未选择' : '无可用引脚', description: candidates.length ? '不把该 EXTI 线分配给任何引脚' : '当前封装没有可映射到该线的已分配引脚' },
-                  ...candidates.map((pin) => ({ value: pin.name, label: `${pin.name}${pin.signal ? ` · ${pin.signal}` : ' · 空闲'}`, description: pin.signal ? `把 ${pin.name} 映射到 EXTI${line}，当前信号 ${pin.signal}` : `把空闲引脚 ${pin.name} 设为 GPIO 输入并映射到 EXTI${line}` })),
+                  {
+                    value: '',
+                    label: candidates.length ? '未选择' : '无可用引脚',
+                    description: candidates.length
+                      ? '不把该 EXTI 线分配给任何引脚'
+                      : '当前封装没有可映射到该线的已分配引脚',
+                  },
+                  ...candidates.map((pin) => ({
+                    value: pin.name,
+                    label: `${pin.name}${pin.signal ? ` · ${pin.signal}` : ' · 空闲'}`,
+                    description: pin.signal
+                      ? `把 ${pin.name} 映射到 EXTI${line}，当前信号 ${pin.signal}`
+                      : `把空闲引脚 ${pin.name} 设为 GPIO 输入并映射到 EXTI${line}`,
+                  })),
                 ]}
                 disabled={busy || candidates.length === 0}
                 onChange={(name) => {
@@ -95,7 +115,11 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
                   if (value === 'disable') {
                     void onAssign(active.name, null);
                   } else {
-                    onPinConfig(active.name, { extiLine: line, extiMode: value as 'interrupt' | 'event', extiEdge: edge });
+                    onPinConfig(active.name, {
+                      extiLine: line,
+                      extiMode: value as 'interrupt' | 'event',
+                      extiEdge: edge,
+                    });
                   }
                 }}
               />
@@ -108,7 +132,12 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
                 ]}
                 disabled={busy || !active || mode === 'disable'}
                 onChange={(value) => {
-                  if (active) onPinConfig(active.name, { extiLine: line, extiMode: mode as 'interrupt' | 'event', extiEdge: value as 'rising' | 'falling' | 'both' });
+                  if (active)
+                    onPinConfig(active.name, {
+                      extiLine: line,
+                      extiMode: mode as 'interrupt' | 'event',
+                      extiEdge: value as 'rising' | 'falling' | 'both',
+                    });
                 }}
               />
             </div>

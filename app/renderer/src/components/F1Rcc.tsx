@@ -46,7 +46,10 @@ export function F1Rcc({ state, onRcc }: Props) {
     </select>
   );
   const toggle = (checked: boolean, save: (v: boolean) => void, disabled = false) => (
-    <select  value={(checked)?'1':'0'} disabled={disabled} onChange={(e) => save((e.target.value==='1'))} ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+    <select value={checked ? '1' : '0'} disabled={disabled} onChange={(e) => save(e.target.value === '1')}>
+      <option value="0">Disabled</option>
+      <option value="1">Enabled</option>
+    </select>
   );
   const number = (
     key: 'hseTimeoutMs' | 'lseTimeoutMs' | 'hsiTrim' | 'vdd' | 'irqPreempt' | 'irqSub',
@@ -88,13 +91,7 @@ export function F1Rcc({ state, onRcc }: Props) {
       <section>
         {row(
           'High Speed Clock (HSE)',
-          select(
-            r.hse,
-            modes,
-            (hse) => void onRcc({ hse: hse as RccConfig['hse'] }),
-            false,
-            rtcSource === 'hse',
-          ),
+          select(r.hse, modes, (hse) => void onRcc({ hse: hse as RccConfig['hse'] }), false, rtcSource === 'hse'),
           rtcSource === 'hse'
             ? 'RTC 正在使用 HSE / 128'
             : r.hse !== 'off'
@@ -117,10 +114,11 @@ export function F1Rcc({ state, onRcc }: Props) {
           toggle(r.mco !== 'none', (v) => void onRcc({ mco: v ? 'hsi' : 'none' })),
           r.mco !== 'none' ? 'PA8 · 输出源在时钟树中选择' : undefined,
         )}
-      {row(
-              'Clock Security System (CSS)',
-              toggle(r.css, (v) => void onRcc({ css: v }), r.hse === 'off'),
-            )}</section>
+        {row(
+          'Clock Security System (CSS)',
+          toggle(r.css, (v) => void onRcc({ css: v }), r.hse === 'off'),
+        )}
+      </section>
       <h3>Configuration</h3>
       <nav>
         {tabs.map((t, i) => (
@@ -162,7 +160,7 @@ export function F1Rcc({ state, onRcc }: Props) {
           </details>
           <details open>
             <summary>SPL Extensions</summary>
-            
+
             {row(
               'Low Speed Internal (LSI)',
               toggle(!!r.lsi, (v) => void onRcc({ lsi: v })),
@@ -187,8 +185,7 @@ export function F1Rcc({ state, onRcc }: Props) {
           <div className="rcc-strip">GPIO Settings · {lines.length}</div>
           {lines.map((k) => {
             const signal = 'RCC_' + k;
-            const pin =
-              pins.find((p) => p.signal === signal) ?? pins.find((p) => p.candidates.includes(signal));
+            const pin = pins.find((p) => p.signal === signal) ?? pins.find((p) => p.candidates.includes(signal));
             const conflict = pin?.signal && pin.signal !== signal;
             return (
               <div className="rcc-pin" key={k}>

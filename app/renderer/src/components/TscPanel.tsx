@@ -23,8 +23,7 @@ const DEFAULTS: Record<string, unknown> = {
 export default function TscPanel({ peripheral, config, pins, busy, onPeripheral, onAssignMany }: Props) {
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const setValue = (key: string, value: unknown) =>
-    onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
+  const setValue = (key: string, value: unknown) => onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const assigned = pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal ?? ''));
   const nextChannelPin = pins.find(
     (pin) => !pin.signal && pin.candidates.some((signal) => /^TSC_G\d+_IO\d+$/.test(signal)),
@@ -118,7 +117,9 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
           </label>
 
           <div className="adc-group-title">Touch Channels</div>
-          {assigned.length === 0 && <p className="hint">启用后自动分配 G1 IO1–IO4；也可在 GPIO 设置中手动分配。</p>}
+          {assigned.length === 0 && (
+            <p className="hint">启用后自动分配 G1 IO1–IO4；也可在 GPIO 设置中手动分配。</p>
+          )}
           <div className="watchdog-row">
             <span className="uart-label">Add channel</span>
             <button

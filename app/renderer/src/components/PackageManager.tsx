@@ -1,4 +1,6 @@
-import {Sheet,Search,Seg} from './LibraryControls';import Dropdown from './Dropdown';import {Icon} from './PackageDrawing';
+import { Sheet, Search, Seg } from './LibraryControls';
+import Dropdown from './Dropdown';
+import { Icon } from './PackageDrawing';
 import { useEffect, useState } from 'react';
 import type { AppInfo, FirmwareCatalog, FirmwareEntry } from '../../../shared/types';
 import { MIDDLEWARE_CATALOG } from '../middleware';
@@ -29,7 +31,10 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
 
   useEffect(refresh, []);
   useEffect(() => {
-    window.mgcode.getInstalledMiddleware().then(setMiddlewareInstalled).catch(() => undefined);
+    window.mgcode
+      .getInstalledMiddleware()
+      .then(setMiddlewareInstalled)
+      .catch(() => undefined);
   }, []);
   useEffect(() => {
     if (info.packageDir) setPackageDir(info.packageDir);
@@ -136,23 +141,169 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
     onToast({ message: result.message, bad: !result.ok });
     if (result.ok) setMiddlewareInstalled((current) => ({ ...current, [item.id]: false }));
   };
-const [q,Q]=useState(''),[status,T]=useState('全部'),[sel,S]=useState('');const mw=kind==='middleware'
-const rows=(mw?MIDDLEWARE_CATALOG.map(m=>({id:m.id,name:m.name,version:m.version,caption:m.category,installed:!!middlewareInstalled[m.id]})):all.map(f=>({id:f.id,name:f.name.replace(/\s*\([\d.]+\)$/,''),version:f.version,caption:'STMicroelectronics',installed:!!f.installed}))).filter(x=>(status==='全部'||(status==='已安装')===x.installed)&&[x.name,x.id,x.caption,x.version].join(' ').toLowerCase().includes(q.trim().toLowerCase()));const cur=rows.find(x=>x.id===sel)??rows[0],fw=all.find(x=>x.id===cur?.id),mid=MIDDLEWARE_CATALOG.find(x=>x.id===cur?.id);
-return <><Sheet title="固件包管理器" close={onClose}><div className="actions"><Seg list={["固件包","中间件"]} val={mw?"中间件":"固件包"} set={x=>{setKind(x==="中间件"?"middleware":"firmware");Q("");T("全部")}}/><Search val={q} set={Q} hint="搜索名称或版本"/><Dropdown value={status} options={["全部","已安装","未安装"].map(value=>({value,label:value}))} onChange={T}/></div><div className="catalog"><div className="rows">{rows.map(x=><button key={x.id} className={"packline "+(x===cur?"chosen":"")} onClick={()=>S(x.id)}><em>{mw?x.caption[0]:x.id.split(".")[2]?.slice(0,2).toUpperCase()}</em><div><b>{x.name}</b><small>{x.caption}　v{x.version}</small></div><i/>{x.installed?<span className="ok">已安装</span>:<small>{all.find(f=>f.id===x.id)?.unsupported?"暂不支持":"可安装"}</small>}<Icon n="right"/></button>)}{!rows.length&&<div className="nothing">没有匹配的软件包</div>}</div>{cur&&<aside><Icon n="box" s={26}/><h3>{cur.name}</h3><small>软件包标识</small><p>{cur.id}</p><small>版本</small><p>v{cur.version}</p><small>安装位置</small><p>{fw?.path||packageDir+"/"+(mw?"middleware/":"")+cur.id}</p>{busyId?<p>{progressText} {progress}%</p>:fw?.unsupported&&!fw.installed?<small>当前版本暂不支持此系列。</small>:<div className="packbuttons">{fw&&!fw.installed&&<><button className="act" onClick={()=>download(fw)}>下载</button><button onClick={()=>importFirmware(fw)}>导入 ZIP</button></>}{mid&&<button className="act" onClick={()=>downloadMiddleware(mid)}>{cur.installed?"重新下载":"下载"}</button>}{cur.installed&&<button onClick={()=>fw?uninstallFirmware(fw):mid&&uninstallMiddleware(mid)}>删除</button>}</div>}</aside>}</div><footer><Icon n="folder"/><b>packages</b><small>随软件安装目录</small><i/><button className="act" onClick={openDir}>打开目录</button></footer></Sheet>{downloadError && (
+  const [q, Q] = useState(''),
+    [status, T] = useState('全部'),
+    [sel, S] = useState('');
+  const mw = kind === 'middleware';
+  const rows = (
+    mw
+      ? MIDDLEWARE_CATALOG.map((m) => ({
+          id: m.id,
+          name: m.name,
+          version: m.version,
+          caption: m.category,
+          installed: !!middlewareInstalled[m.id],
+        }))
+      : all.map((f) => ({
+          id: f.id,
+          name: f.name.replace(/\s*\([\d.]+\)$/, ''),
+          version: f.version,
+          caption: 'STMicroelectronics',
+          installed: !!f.installed,
+        }))
+  ).filter(
+    (x) =>
+      (status === '全部' || (status === '已安装') === x.installed) &&
+      [x.name, x.id, x.caption, x.version].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  const cur = rows.find((x) => x.id === sel) ?? rows[0],
+    fw = all.find((x) => x.id === cur?.id),
+    mid = MIDDLEWARE_CATALOG.find((x) => x.id === cur?.id);
+  return (
+    <>
+      <Sheet title="固件包管理器" close={onClose}>
+        <div className="actions">
+          <Seg
+            list={['固件包', '中间件']}
+            val={mw ? '中间件' : '固件包'}
+            set={(x) => {
+              setKind(x === '中间件' ? 'middleware' : 'firmware');
+              Q('');
+              T('全部');
+            }}
+          />
+          <Search val={q} set={Q} hint="搜索名称或版本" />
+          <Dropdown
+            value={status}
+            options={['全部', '已安装', '未安装'].map((value) => ({ value, label: value }))}
+            onChange={T}
+          />
+        </div>
+        <div className="catalog">
+          <div className="rows">
+            {rows.map((x) => (
+              <button key={x.id} className={'packline ' + (x === cur ? 'chosen' : '')} onClick={() => S(x.id)}>
+                <em>{mw ? x.caption[0] : x.id.split('.')[2]?.slice(0, 2).toUpperCase()}</em>
+                <div>
+                  <b>{x.name}</b>
+                  <small>
+                    {x.caption}　v{x.version}
+                  </small>
+                </div>
+                <i />
+                {x.installed ? (
+                  <span className="ok">已安装</span>
+                ) : (
+                  <small>{all.find((f) => f.id === x.id)?.unsupported ? '暂不支持' : '可安装'}</small>
+                )}
+                <Icon n="right" />
+              </button>
+            ))}
+            {!rows.length && <div className="nothing">没有匹配的软件包</div>}
+          </div>
+          {cur && (
+            <aside>
+              <Icon n="box" s={26} />
+              <h3>{cur.name}</h3>
+              <small>软件包标识</small>
+              <p>{cur.id}</p>
+              <small>版本</small>
+              <p>v{cur.version}</p>
+              <small>安装位置</small>
+              <p>{fw?.path || packageDir + '/' + (mw ? 'middleware/' : '') + cur.id}</p>
+              {busyId ? (
+                <p>
+                  {progressText} {progress}%
+                </p>
+              ) : fw?.unsupported && !fw.installed ? (
+                <small>当前版本暂不支持此系列。</small>
+              ) : (
+                <div className="packbuttons">
+                  {fw && !fw.installed && (
+                    <>
+                      <button className="act" onClick={() => download(fw)}>
+                        下载
+                      </button>
+                      <button onClick={() => importFirmware(fw)}>导入 ZIP</button>
+                    </>
+                  )}
+                  {mid && (
+                    <button className="act" onClick={() => downloadMiddleware(mid)}>
+                      {cur.installed ? '重新下载' : '下载'}
+                    </button>
+                  )}
+                  {cur.installed && (
+                    <button onClick={() => (fw ? uninstallFirmware(fw) : mid && uninstallMiddleware(mid))}>
+                      删除
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+        <footer>
+          <Icon n="folder" />
+          <b>packages</b>
+          <small>随软件安装目录</small>
+          <i />
+          <button className="act" onClick={openDir}>
+            打开目录
+          </button>
+        </footer>
+      </Sheet>
+      {downloadError && (
         <div className="modal-backdrop pack-error-backdrop" onMouseDown={() => setDownloadError(null)}>
           <div className="modal pack-error-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="pack-error-icon">!</div>
             <h3>固件包下载失败</h3>
-            <p className="pack-error-sub">{downloadError.firmware.name} · v{downloadError.firmware.version}</p>
-            <div className="pack-error-reason"><b>失败原因</b><span>{downloadError.reason}</span></div>
-            <div className="pack-error-help"><b>解决办法</b><span>打开 ST 官方页面下载 ZIP，然后点击下方“导入本地 ZIP”完成安装。</span></div>
+            <p className="pack-error-sub">
+              {downloadError.firmware.name} · v{downloadError.firmware.version}
+            </p>
+            <div className="pack-error-reason">
+              <b>失败原因</b>
+              <span>{downloadError.reason}</span>
+            </div>
+            <div className="pack-error-help">
+              <b>解决办法</b>
+              <span>打开 ST 官方页面下载 ZIP，然后点击下方“导入本地 ZIP”完成安装。</span>
+            </div>
             <div className="pack-error-actions">
-              <button className="btn" onClick={() => setDownloadError(null)}>关闭</button>
-              <button className="btn" onClick={() => { void window.mgcode.openExternal(downloadError.firmware.url); }}>打开 ST 下载页</button>
-              <button className="btn primary" onClick={() => { const fw = downloadError.firmware; setDownloadError(null); void importFirmware(fw); }}>导入本地 ZIP</button>
+              <button className="btn" onClick={() => setDownloadError(null)}>
+                关闭
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  void window.mgcode.openExternal(downloadError.firmware.url);
+                }}
+              >
+                打开 ST 下载页
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  const fw = downloadError.firmware;
+                  setDownloadError(null);
+                  void importFirmware(fw);
+                }}
+              >
+                导入本地 ZIP
+              </button>
             </div>
           </div>
         </div>
       )}
-    </>}
-
+    </>
+  );
+}

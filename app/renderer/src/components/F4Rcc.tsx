@@ -25,9 +25,7 @@ export default function F4Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
           Low Speed Clock (LSE)
           <select
             value={r.lse || needsLse ? (r.lseBypass ? 'bypass' : 'on') : 'off'}
-            onChange={(e) =>
-              void onRcc({ lse: e.target.value !== 'off', lseBypass: e.target.value === 'bypass' })
-            }
+            onChange={(e) => void onRcc({ lse: e.target.value !== 'off', lseBypass: e.target.value === 'bypass' })}
           >
             <option value="off" disabled={!!needsLse}>
               Disabled
@@ -39,25 +37,34 @@ export default function F4Rcc({ state, onRcc }: Pick<Props, 'state' | 'onRcc'>) 
         {mco && (
           <label className="rcc-field">
             Master Clock Output 1 · {mco.name}
-            <select 
-              value={(r.mco !== 'none')?'1':'0'}
-              onChange={(e) => void onRcc({ mco: (e.target.value==='1') ? 'hsi' : 'none' })}
-            ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+            <select
+              value={r.mco !== 'none' ? '1' : '0'}
+              onChange={(e) => void onRcc({ mco: e.target.value === '1' ? 'hsi' : 'none' })}
+            >
+              <option value="0">Disabled</option>
+              <option value="1">Enabled</option>
+            </select>
           </label>
         )}
         {mco2 && (
           <label className="rcc-field">
             Master Clock Output 2 · {mco2.name}
-            <select 
+            <select
               disabled={!!mco2.signal && mco2.signal !== 'RCC_MCO_2' && (!r.mco2 || r.mco2 === 'none')}
-              value={(!!r.mco2 && r.mco2 !== 'none')?'1':'0'}
-              onChange={(e) => void onRcc({ mco2: (e.target.value==='1') ? 'sysclk' : 'none' })}
-            ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+              value={!!r.mco2 && r.mco2 !== 'none' ? '1' : '0'}
+              onChange={(e) => void onRcc({ mco2: e.target.value === '1' ? 'sysclk' : 'none' })}
+            >
+              <option value="0">Disabled</option>
+              <option value="1">Enabled</option>
+            </select>
           </label>
         )}
         <label className="rcc-field">
           Clock Security System (CSS)
-          <select  value={(r.css)?'1':'0'} onChange={(e) => void onRcc({ css: (e.target.value==='1') })} ><option value="0">Disabled</option><option value="1">Enabled</option></select>
+          <select value={r.css ? '1' : '0'} onChange={(e) => void onRcc({ css: e.target.value === '1' })}>
+            <option value="0">Disabled</option>
+            <option value="1">Enabled</option>
+          </select>
         </label>
       </section>
       <p>在时钟树中选择输出源和分频。{mco2 && 'MCO2 与 I2S_CKIN 共用 PC9。'}</p>
