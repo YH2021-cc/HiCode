@@ -62,12 +62,16 @@
   gap: 8px;
 }
 #root .review .editor .rtc-inline-checks {
+  margin-bottom: 16px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
   margin-top: 14px;
 }
 #root .review .editor .rtc-inline-checks .dma-check {
+  justify-self: stretch;
+  min-width: 0;
+  font-size: 12px;
   display: flex;
   align-items: stretch;
   flex-direction: column;

@@ -319,7 +319,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
 
   const sections: { id: Section; label: string; meta?: string }[] = isF1
     ? [
-        { id: 'clock', label: 'Clock and Time Base', meta: 'LSE / LSI' },
+        { id: 'clock', label: 'Clock and Time Base', meta: String(params.clockSource ?? 'LSE').toUpperCase() },
         { id: 'alarmA', label: 'Alarm', meta: params.alarmAEnable ? 'ON' : 'OFF' },
         { id: 'output', label: 'Output and Calibration' },
         { id: 'nvic', label: 'Interrupts / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
@@ -822,12 +822,12 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
                   <section className="rtc-group">
                     <h4>Counter</h4>
                     <label className="rtc-field">
-                    <span>Enable Alarm</span>
-                    <BooleanField
-                      checked={Boolean(params.alarmAEnable)}
-                      disabled={!enabled}
-                      onChange={(nextChecked) => setValue('alarmAEnable', nextChecked)}
-                    />
+                      <span>Enable Alarm</span>
+                      <BooleanField
+                        checked={Boolean(params.alarmAEnable)}
+                        disabled={!enabled}
+                        onChange={(nextChecked) => setValue('alarmAEnable', nextChecked)}
+                      />
                     </label>
                     <label className="rtc-field">
                       <span>Alarm Counter Value</span>
