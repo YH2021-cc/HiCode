@@ -26,9 +26,14 @@ export function requirements(s: GuiState, k: string) {
   if (/^USB/.test(k)) suffix = ['DM', 'DP'];
   if (k === 'HDMI_CEC' || k === 'CEC') return [s.pins.some((q) => q.candidates.includes('CEC')) ? 'CEC' : k];
   if (k === 'SDIO') suffix = ['CK', 'CMD', 'D0', 'D1', 'D2', 'D3'];
-  if (/^DAC\d*$/.test(k)) suffix=[...(p.out1===false?[]:['OUT1']),...(p.out2?['OUT2']:[])];
+  if (/^DAC\d*$/.test(k)) suffix = [...(p.out1 === false ? [] : ['OUT1']), ...(p.out2 ? ['OUT2'] : [])];
   if (k === 'ETH') suffix = ['REF_CLK', 'MDIO', 'MDC', 'CRS_DV', 'RXD0', 'RXD1', 'TX_EN', 'TXD0', 'TXD1'];
-  if (k === 'DCMI') suffix = ['PIXCLK', ...Array.from({ length: 8 }, (_, i) => 'D' + i), ...(p.syncMode==='external'?['HSYNC','VSYNC']:[])];
+  if (k === 'DCMI')
+    suffix = [
+      'PIXCLK',
+      ...Array.from({ length: 8 }, (_, i) => 'D' + i),
+      ...(p.syncMode === 'external' ? ['HSYNC', 'VSYNC'] : []),
+    ];
   if (/^(USART|UART)/.test(k)) {
     let c = s.peripherals.find((x) => x.instance === k),
       m = c?.mode || '';
@@ -43,7 +48,7 @@ export function requirements(s: GuiState, k: string) {
   }
   return suffix.map((x) => k + '_' + x);
 }
-export function autoRoute(s: GuiState, k: string, signals = requirements(s,k)) {
+export function autoRoute(s: GuiState, k: string, signals = requirements(s, k)) {
   const wanted = signals.filter((x) => !s.pins.some((p) => p.signal === x));
   const free = s.pins.filter((p) => !p.signal && !p.extiMode && !p.label);
   const byPin = new Map<GuiPin, string>();
