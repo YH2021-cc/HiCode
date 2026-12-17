@@ -1,18 +1,18 @@
 {
-  "version": "1.0.6",
-  "assetName": "HiCode-1.0.6-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-win32-x64.zip",
-  "sha256": "aceb03093b03336c850df7e286727c49e3ac9fd8b9d8bd939b6afefab03b51d1",
-  "publishedAt": "2026-12-17T01:17:00.180Z",
-  "notes": "## HiCode v1.0.6\n\n- 调整芯片配置页的封装图、引脚标识、外设列表和右侧面板，优化小窗口布局。串口配置支持跳转到关联引脚。\n- 统一下拉菜单、搜索框、开关、按钮和弹窗的浅色样式，更新 CAN、FreeRTOS 和 LVGL 的配置控件。\n- 更新首页和芯片选择器。代码生成页采用三栏布局，方便查看工程设置、浏览文件和复制代码。\n\n### 下载与升级\n\nWindows x64 用户可下载 Setup.exe 安装，或解压 win32-x64.zip 后运行 HiCode.exe。增量包仅供 v1.0.5 内置更新器使用。\n\n### 已知限制\n\nBGA 和 WLCSP 使用 I/O 引脚索引图。上一版已知的 FreeRTOS 时基、任务生成和中断映射问题本次未修复。\r\n",
+  "version": "1.0.7",
+  "assetName": "HiCode-1.0.7-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-win32-x64.zip",
+  "sha256": "4357c19ead3427ad1a9f0e045a132fe9357928dd2e8e7ea4a53b76210b3bac98",
+  "publishedAt": "2026-12-17T06:35:21.992Z",
+  "notes": "## HiCode v1.0.7\n\n- 外设列表采用固定顺序和统一开关。启用 SPI、I²C、USART 等接口后，可以在右侧查看引脚、切换关联引脚，再从底部按钮进入完整配置页。\n- ADC 和定时器等支持从候选引脚开始配置。候选列表显示已占用的引脚。无外部引脚的模块保留配置入口。\n- 更新 F0、F1、F4 的 RCC 页面，时钟源、时钟输出及安全系统使用下拉框。配置外设时可以直接从左侧切换模块。\n- 芯片选择器增加封装筛选、容量排序和型号搜索。固件包管理器增加搜索、状态筛选及详情栏。\n\n### 下载与升级\n\nWindows x64 用户可下载安装程序 Setup.exe，或解压 win32-x64.zip 后运行 HiCode.exe。增量包仅适用于 v1.0.6 内置更新器。\n\n### 验证范围与已知限制\n\n- 代表型号已进行桌面交互检查，未逐型号上板验证。请按实际电路核对引脚复用和时钟来源。\n- 测试套件中 117 项通过，3 项已有的 FreeRTOS 测试未通过，涉及 F0 任务和时基生成、F1 SysTick 中断映射。\r\n",
   "delta": {
-    "fromVersion": "1.0.5",
-    "assetName": "HiCode-1.0.6-delta-from-1.0.5.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.6/HiCode-1.0.6-delta-from-1.0.5.zip",
-    "sha256": "4ed748edd1a45087f06c7a82cd529dd2584fe7a6fc116b260927d6de0e665df9",
+    "fromVersion": "1.0.6",
+    "assetName": "HiCode-1.0.7-delta-from-1.0.6.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.7/HiCode-1.0.7-delta-from-1.0.6.zip",
+    "sha256": "7ad895dac1bd027f92d31bbef46b0d60d712bd5d37ed971eef3a0c508b7fdc16",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-DEeHsZHg.css",
-      "resources/app/app/dist/renderer/assets/index-Da9PbAzB.js"
+      "resources/app/app/dist/renderer/assets/index-By6etntb.css",
+      "resources/app/app/dist/renderer/assets/index-DfP5OCOG.js"
     ]
   }
 }
