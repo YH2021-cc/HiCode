@@ -654,4 +654,3 @@ body .config-modal .dropdown-item.active .dd-label {
 #root .config-modal input[type=checkbox]:not(.generic-enable input,.can-switch input,.frtos2-switch input,.lvgl-switch input,.rcc-field input) {
   accent-color:var(--blue);
 }
-
