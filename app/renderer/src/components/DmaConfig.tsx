@@ -48,6 +48,7 @@ export default function DmaConfig({ state, busy, scope, onConfig }: Props) {
       requests(id, s.owner).filter((spec) => {
         const p = active.find((a) => a.instance === s.owner);
         if (!p) return true;
+        if (s.owner === 'SAI1') return spec.request === 'SAI1_A';
         if (s.owner.startsWith('TIM') && /_CH[1-4]$/.test(spec.request)) {
           const n = spec.request.slice(-1);
           return !['disable', 'disabled'].includes(String(p.params['ch' + n + 'Mode'] ?? 'disable'));
@@ -80,13 +81,13 @@ export default function DmaConfig({ state, busy, scope, onConfig }: Props) {
     if (!spec) return;
     const source = sources.find((x) => x.owner === spec.instance)!;
     const target = slots(spec)[0]!;
-    const word = /^ADC|^DAC/.test(spec.request) ? 'halfword' : /SDIO|DCMI/.test(spec.request) ? 'word' : 'byte';
+    const word = /^ADC|^DAC|^SAI/.test(spec.request) ? 'halfword' : /SDIO|DCMI/.test(spec.request) ? 'word' : 'byte';
     const row: DmaRow = {
       ...DMA_DEFAULTS,
       request: spec.request,
       stream: target,
       channel: spec.slots[target],
-      direction: memory ? 'm2m' : spec.direction,
+      direction: memory ? 'm2m' : spec.instance === 'SAI1' && state.objectConfigs.SAI1?.params?.direction === 'rx' ? 'p2m' : spec.direction,
       priority: 'low',
       memDataWidth: word,
       periphDataWidth: word,

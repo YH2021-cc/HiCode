@@ -1869,7 +1869,6 @@ function genericFields(id: string): GenericField[] {
       num('mclkDiv', 'MCLK Divider', 0, 0, 63),
       num('saiDiv', 'SAI Clock Divider', 1, 1, 32),
       { key: 'autoPll', label: 'Auto PLLI2S', type: 'bool', default: true },
-      { key: 'useDma', label: 'DMA', type: 'bool', default: false },
       num('dmaBuffer', 'DMA Buffer', 0x20000000, 0, 0xffffffff),
     ];
   }
@@ -2551,7 +2550,6 @@ function GenericPanel({
   const enabled = Boolean(config?.mode);
   const fields = genericFields(id);
   const params = config?.params ?? {};
-  const defaults = Object.fromEntries(fields.map((field) => [field.key, field.default]));
   const device = state.peripherals.find((item) => item.instance === id);
   const [tab, setTab] = useState('params');
   const hasDma = requests(state.project.deviceId, id).length > 0;

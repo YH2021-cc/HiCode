@@ -1534,7 +1534,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
         'misc.c',
       ];
 
-  if (uarts.some((u) => u.dma.length > 0)) {
+  if (uarts.some((u) => u.dma.length > 0) || r.file.dmaMemory?.length || r.file.peripherals?.SAI1?.dma?.length || r.file.peripherals?.SAI1?.params?.useDma || r.file.peripherals?.DCMI?.params?.useDma) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
   }
 
@@ -2677,11 +2677,11 @@ function renderF4Dcmi(r: ResolvedProject): string {
 void DMA2_Stream${streamNo}_IRQHandler(void)
 {
     if (DMA_GetITStatus(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo}) != RESET) {
-        if (DMA_GetCurrentMemoryTarget(DMA2_Stream${streamNo}) == DMA_Memory_0) {
+        ${dbl ? `if (DMA_GetCurrentMemoryTarget(DMA2_Stream${streamNo}) == DMA_Memory_0) {
             DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_1);
         } else {
             DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0x20000000)}U, DMA_Memory_0);
-        }
+        }` : ''}
         DMA_ClearITPendingBit(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo});
     }
 }

@@ -1,3 +1,5 @@
+import { dmaInterrupts } from './dmaInterrupts.js';
+import { routing } from '../core/routes.js';
 ﻿import type { ResolvedProject } from '../core/types.js';
 
 function pinsByPort(r: ResolvedProject, prefix: string): Map<string, number[]> {
@@ -86,6 +88,17 @@ void STL_DMA2D_Init(void)
 export function renderF4Sai(r: ResolvedProject): string {
   const p = r.file.peripherals?.SAI1?.params ?? {};
   const gpio = gpioSetup(r, 'SAI1_', 'GPIO_AF_SAI1');
+  const cfg = r.file.peripherals?.SAI1;
+  const d = cfg?.dma?.find(x => x.request === 'SAI1_A');
+  const stream = d?.stream.replace(' ', '_') ?? (p.direction === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1');
+  const channel = d && routing(r.device.id)?.routes.SAI1_A?.[d.stream];
+  if (d && channel === undefined) throw new Error('Invalid SAI1_A DMA stream');
+  const events = d && dmaInterrupts(r.file).events[d.stream];
+  const nvic = (cfg?.irqs ?? []).filter(x => x.enabled && r.file.nvic?.initEnabled?.[x.irq] !== false &&
+    !r.file.nvic?.order?.includes(x.irq) && /^(SAI1|DMA2_Stream[0-7])_IRQn$/.test(x.irq))
+    .map(x => '    NVIC_SetPriority(' + x.irq + ', NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ' + x.preempt + ', ' + x.sub + '));\n    NVIC_EnableIRQ(' + x.irq + ');').join('\n');
+  const width = (s?: string) => s === 'byte' ? 'Byte' : s === 'word' ? 'Word' : 'HalfWord';
+  const burst = (s?: string) => s && /^inc(4|8|16)$/.test(s) ? s.toUpperCase() : 'Single';
   const protocol = String(p.protocol ?? 'i2s') === 'ac97'
     ? 'SAI_AC97_Protocol'
     : String(p.protocol) === 'spdif'
@@ -130,23 +143,30 @@ ${gpio.setup}
     SAI_Init(SAI1_Block_A, &SAI_InitStructure);
     SAI_FrameInit(SAI1_Block_A, &SAI_FrameInitStructure);
     SAI_SlotInit(SAI1_Block_A, &SAI_SlotInitStructure);
-    if (${p.useDma ? '1' : '0'}) {
+${nvic}
+    if (${d || p.useDma ? '1' : '0'}) {
         DMA_InitTypeDef DMA_InitStructure;
         RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
         DMA_StructInit(&DMA_InitStructure);
-        DMA_InitStructure.DMA_Channel = DMA_Channel_0;
+        DMA_InitStructure.DMA_Channel = DMA_Channel_${channel ?? 0};
         DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&SAI1_Block_A->DR;
         DMA_InitStructure.DMA_Memory0BaseAddr = ${Number(p.dmaBuffer ?? 0x20000000)}U;
         DMA_InitStructure.DMA_DIR = ${String(p.direction ?? 'tx') === 'rx' ? 'DMA_DIR_PeripheralToMemory' : 'DMA_DIR_MemoryToPeripheral'};
-        DMA_InitStructure.DMA_BufferSize = 1U;
-        DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-        DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
-        DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
-        DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
-        DMA_InitStructure.DMA_Mode = DMA_Mode_Circular;
-        DMA_InitStructure.DMA_Priority = DMA_Priority_High;
-        DMA_Init(${String(p.direction ?? 'tx') === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1'}, &DMA_InitStructure);
-        DMA_Cmd(${String(p.direction ?? 'tx') === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1'}, ENABLE);
+        DMA_InitStructure.DMA_BufferSize = ${Number(d?.bufferSize ?? (d ? 64 : 1))}U;
+        DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_${d?.periphInc?'Enable':'Disable'};
+        DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_${d?.memInc===false?'Disable':'Enable'};
+        DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_${width(d?.periphDataWidth)};
+        DMA_InitStructure.DMA_MemoryDataSize = DMA_MemoryDataSize_${width(d?.memDataWidth)};
+        DMA_InitStructure.DMA_Mode = DMA_Mode_${!d || d.mode==='circular'?'Circular':'Normal'};
+        DMA_InitStructure.DMA_Priority = DMA_Priority_${d?.priority==='veryhigh'?'VeryHigh':d?.priority==='medium'?'Medium':d?.priority==='low'?'Low':'High'};
+        DMA_InitStructure.DMA_FIFOMode = DMA_FIFOMode_${d?.useFifo?'Enable':'Disable'};
+        DMA_InitStructure.DMA_FIFOThreshold = DMA_FIFOThreshold_${d?.fifoThreshold==='quarter'?'1QuarterFull':d?.fifoThreshold==='half'?'HalfFull':d?.fifoThreshold==='threeQuarter'?'3QuartersFull':'Full'};
+        DMA_InitStructure.DMA_PeripheralBurst = DMA_PeripheralBurst_${burst(d?.periphBurst)};
+        DMA_InitStructure.DMA_MemoryBurst = DMA_MemoryBurst_${burst(d?.memBurst)};
+        DMA_Init(${stream}, &DMA_InitStructure);
+        ${d?.doubleBuffer ? 'DMA_DoubleBufferModeConfig('+stream+', '+Number(d.buffer2??0x20001000)+'U, DMA_Memory_0); DMA_DoubleBufferModeCmd('+stream+', ENABLE);' : ''}
+        ${events ? 'DMA_ITConfig('+stream+', '+events+', ENABLE);' : ''}
+        DMA_Cmd(${stream}, ENABLE);
         SAI_DMACmd(SAI1_Block_A, ENABLE);
     }
     SAI_Cmd(SAI1_Block_A, ENABLE);

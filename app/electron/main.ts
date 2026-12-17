@@ -3633,6 +3633,9 @@ app.whenReady().then(async () => {
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.instance === 'SAI1' && payload.params?.direction) {
+            for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
+          }
           if (payload.instance.startsWith('I2S')) {
             const previousMode = String(existing?.params?.i2sMode ?? '');
             const nextMode = String(payload.params?.i2sMode ?? '');
@@ -3726,6 +3729,7 @@ app.whenReady().then(async () => {
         if(dma){
           cfg.irqs=dmaVectors(project,instance,dma);
           cfg.dma=dma;
+          if(instance==='SAI1'||instance==='DCMI') (cfg.params??={}).useDma=dma.length>0;
         }
         if(patch.irqs){
           const max=limits(project.device.id,project.nvic?.priorityGroup??4);
