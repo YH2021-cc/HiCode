@@ -6,6 +6,9 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "stl_system_config.h"
+{%- for mod in extras %}
+#include "{{ mod.name }}.h"
+{%- endfor %}
 {%- if gpio.length %}
 #include "stl_gpio.h"
 {%- endif %}
@@ -143,7 +146,8 @@ int main(void)
     NVIC_SetPriority({{ line.irq }}, ({{ line.preempt }}U << (4U - {{ nvic.group }}U)) | {{ line.sub }}U);
     NVIC_EnableIRQ({{ line.irq }});
 {% endfor %}
-    /* USER CODE BEGIN 2 */
+{% for mod in extras %}    STL_{{ mod.id }}_Init();
+{% endfor %}    /* USER CODE BEGIN 2 */
     /* USER CODE END 2 */
 
 {% if middleware.freertos %}

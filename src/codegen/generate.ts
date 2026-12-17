@@ -1,5 +1,6 @@
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
 import {routing,splVector} from '../core/routes.js';
+import { extraModules } from './spl-extra.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -377,6 +378,7 @@ export interface CodegenModel {
   structure: 'legacy' | 'current';
   startupFile: string;
   deviceDefine: string;
+  extras: ReturnType<typeof extraModules>;
   coreSources: string[];
   splSources: string[];
   middleware: { freertos: boolean; cmsisV2: boolean; lvgl: boolean };
@@ -1598,6 +1600,11 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   }
   if (wdg?.iwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_iwdg.c' : 'stm32f4xx_iwdg.c');
   if (wdg?.wwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_wwdg.c' : 'stm32f4xx_wwdg.c');
+  const extras = extraModules(r);
+  for (const mod of extras) {
+    if (mod.source) coreSources.push('Core/Src/' + mod.name + '.c');
+    if (mod.driver) splSources.push(mod.driver);
+  }
   if (crc) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_crc.c' : 'stm32f4xx_crc.c');
 
   const chip = r.device.id.split('/')[1] ?? 'device';
@@ -1810,6 +1817,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     structure: r.file.codegen?.structure ?? 'legacy',
     startupFile,
     deviceDefine,
+    extras,
     coreSources,
     splSources,
     middleware: {
@@ -4354,6 +4362,14 @@ void OTG_FS_WKUP_IRQHandler(void)
     );
   }
 
+  for (const mod of model.extras) {
+    if (!mod.source) continue;
+    files.push(
+      { path: 'Core/Inc/' + mod.name + '.h', ownership: 'generated',
+        content: '#pragma once\nvoid STL_' + mod.id + '_Init(void);\n' },
+      { path: 'Core/Src/' + mod.name + '.c', ownership: 'generated', content: mod.source },
+    );
+  }
   if (r.file.peripherals?.DMA2D?.mode) {
     files.push(
       { path: 'Core/Inc/stl_dma2d.h', ownership: 'generated', content: '/* HiCode generated DMA2D header */\n#ifndef STL_DMA2D_H\n#define STL_DMA2D_H\n\nvoid STL_DMA2D_Init(void);\n\n#endif\n' },
