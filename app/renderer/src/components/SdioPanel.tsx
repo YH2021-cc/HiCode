@@ -1,3 +1,4 @@
+import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -280,139 +281,9 @@ export default function SdioPanel({
         </>
       )}
 
-      {tab === 'nvic' && (
-        <div className="nvic-table">
-          <div className="nvic-head">
-            <span>NVIC Interrupt Table</span>
-            <span>Enable</span>
-            <span>Preemption Priority</span>
-            <span>Sub Priority</span>
-          </div>
-          {nvicRows.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
-              <span>{irq.name}</span>
-              <input
-                type="checkbox"
-                checked={irq.enabled}
-                disabled={busy || !enabled}
-                onChange={(event) => updateNvic(irq, { enabled: event.target.checked })}
-              />
-              <input
-                type="text"
-                value={irq.preempt}
-                disabled={busy || !enabled}
-                onChange={(event) => updateNvic(irq, { preempt: Number(event.target.value) })}
-              />
-              <input
-                type="text"
-                value={irq.sub}
-                disabled={busy || !enabled}
-                onChange={(event) => updateNvic(irq, { sub: Number(event.target.value) })}
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'nvic' && <RouteTab type="nvic" />}
 
-      {tab === 'dma' && (
-        <div className="uart-pane">
-          <div className={`dma-table ${family?.startsWith('STM32F1') ? 'dma-f1' : 'dma-f4'}`}>
-            <div className="dma-head dma-head-row">
-              <span>DMA Request</span>
-              <span>{family?.startsWith('STM32F1') ? 'Channel' : 'Stream'}</span>
-              {!family?.startsWith('STM32F1') && <span>Channel</span>}
-              <span>Direction</span>
-              <span>Priority</span>
-              <span />
-            </div>
-            {dmaRows.map((row, index) => (
-              <div
-                className={`dma-row ${selectedDma === index ? 'selected' : ''}`}
-                key={row.request}
-                onClick={() => setSelectedDma(index)}
-              >
-                <span className="dma-cell">{row.request.startsWith('SDIO') ? 'SDIO' : row.request}</span>
-                <span className="dma-cell">{row.stream}</span>
-                {!family?.startsWith('STM32F1') && (
-                  <span className="dma-cell">
-                    CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}
-                  </span>
-                )}
-                <span className="dma-cell">
-                  {family?.startsWith('STM32F1') ? (
-                    <Dropdown
-                      size="sm"
-                      value={row.direction}
-                      options={[
-                        { value: 'p2m', label: 'Peripheral To Memory' },
-                        { value: 'm2p', label: 'Memory To Peripheral' },
-                      ]}
-                      disabled={busy || !enabled}
-                      onChange={(direction) => {
-                        const dma = dmaRows.map((item, i) => (i === index ? { ...item, direction } : item));
-                        void onConfig(peripheral.instance, { dma });
-                      }}
-                    />
-                  ) : (
-                    directionLabel(row.direction)
-                  )}
-                </span>
-                <span className="dma-cell">
-                  <Dropdown
-                    size="sm"
-                    value={row.priority}
-                    options={DMA_PRIORITIES}
-                    disabled={busy || !enabled}
-                    onChange={(priority) => {
-                      const dma = dmaRows.map((item, i) => (i === index ? { ...item, priority } : item));
-                      void onConfig(peripheral.instance, { dma });
-                    }}
-                  />
-                </span>
-                <button
-                  className="icon-btn"
-                  onClick={() =>
-                    void onConfig(peripheral.instance, {
-                      dma: dmaRows.filter((item) => item.request !== row.request),
-                    })
-                  }
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6" />
-                  </svg>
-                </button>
-              </div>
-            ))}
-          </div>
-          {selectedRow && (
-            <DmaSettings
-              row={selectedRow}
-              family={family}
-              busy={busy}
-              fixedWord
-              showPriority={false}
-              hideInterrupts
-              onChange={(patch) => {
-                const dma = dmaRows.map((item, i) => (i === selectedDma ? { ...item, ...patch } : item));
-                void onConfig(peripheral.instance, { dma });
-              }}
-            />
-          )}
-          <div className="form-actions">
-            <button className="btn" disabled={busy || !enabled || !canAddDma} onClick={addDma}>
-              Add
-            </button>
-          </div>
-        </div>
-      )}
+      {tab === 'dma' && <RouteTab type="dma" />}
 
       {tab === 'gpio' && (
         <GpioSettingsTable

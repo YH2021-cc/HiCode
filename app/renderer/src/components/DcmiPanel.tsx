@@ -1,3 +1,4 @@
+import {RouteTab} from './RouteTab';
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -279,65 +280,9 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
         </div>
       )}
 
-      {tab === 'nvic' && (
-        <div className="dcmi-settings">
-          <div className="dcmi-titlebar"><div><h3>NVIC Settings</h3><p>DCMI 与 DMA 中断统一在此配置</p></div><span>DCMI</span></div>
-          <div className="dcmi-card">
-            <header><b>NVIC Interrupt Table</b><span>DCMI global / DMA Stream global</span></header>
-            <div className="dcmi-irqs">
-              {nvicRows.length === 0 && <p className="dcmi-info">当前没有可配置中断。</p>}
-              {nvicRows.map((entry) => (
-                <div className="dcmi-irq" key={entry.irq}>
-                  <span><b>{entry.name || entry.irq}</b><small>{entry.irq}</small></span>
-                  <label><input type="checkbox" checked={entry.enabled} disabled={busy} onChange={(event) => {
-                    const next = nvicRows.map((item) => item.irq === entry.irq ? { ...item, enabled: event.target.checked } : item);
-                    void onConfig(peripheral.instance, { irqs: next });
-                  }} /> Enabled</label>
-                </div>
-              ))}
-            </div>
-          </div>
-          <p className="dcmi-info"><b>说明</b>DMA 中断不再放在 DMA 页面，统一在 NVIC 中配置。</p>
-        </div>
-      )}
+      {tab === 'nvic' && <RouteTab type="nvic" />}
 
-      {tab === 'dma' && (
-        <div className="dcmi-settings">
-          <div className="dcmi-titlebar"><div><h3>DMA Settings</h3><p>DCMI 数据搬运 DMA 配置</p></div><span>DCMI</span></div>
-          <div className="dcmi-card">
-            <header><b>DMA Request</b><span>DCMI → Memory</span></header>
-            {dma ? (
-              <div className="dcmi-dma">
-                <table className="dcmi-dma-table">
-                  <thead><tr><th>DMA Request</th><th>Stream</th><th>Direction</th><th>Priority</th><th /></tr></thead>
-                  <tbody>
-                    <tr>
-                      <td>DCMI</td>
-                      <td><Dropdown value={dma.stream} options={(peripheral.dmaStreams?.length ? peripheral.dmaStreams : ['DMA2 Stream1']).map((value) => ({ value, label: value }))} disabled={busy} onChange={changeStream} /></td>
-                      <td className="dcmi-direction">Peripheral → Memory</td>
-                      <td><Dropdown value={dma.priority ?? 'low'} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'veryhigh', label: 'Very High' }]} disabled={busy} onChange={(value) => void onConfig(peripheral.instance, { dma: [{ ...dma, priority: value }] })} /></td>
-                      <td><button className="icon-btn" title="删除" disabled={busy} onClick={removeDma}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></td>
-                    </tr>
-                  </tbody>
-                </table>
-                <DmaSettings
-                  row={dma}
-                  family="STM32F4"
-                  busy={busy}
-                  fixedWord
-                  memoryWordWhenNoFifo
-                  bursts={[{ value: 'single', label: 'Single' }, { value: 'inc4', label: '4 Increment' }]}
-                  hideBuffers
-                  hideInterrupts
-                  showPriority={false}
-                  onChange={(patch) => void onConfig(peripheral.instance, { dma: [{ ...dma, ...patch }] })}
-                />
-              </div>
-            ) : <p className="dcmi-info">当前未配置 DCMI DMA。</p>}
-            <button className="dcmi-add" disabled={busy || Boolean(dma)} onClick={addDma}>+ Add Request</button>
-          </div>
-        </div>
-      )}
+      {tab === 'dma' && <RouteTab type="dma" />}
 
       {tab === 'gpio' && (
         <div className="dcmi-settings">

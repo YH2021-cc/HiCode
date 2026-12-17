@@ -1,8 +1,10 @@
+import {routing} from '../../../../src/core/routes';
 import { useMemo, useState } from 'react';
 import type { GuiPin, GuiState, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
 
 interface Props {
+  scope?:string;
   state: GuiState;
   busy: boolean;
   onConfig: (
@@ -10,6 +12,7 @@ interface Props {
     patch: { irqs?: NvicEntry[] },
   ) => void | Promise<void>;
   onNvic: (patch: {
+    handlers?:Record<string,boolean>;
     priorityGroup?: number;
     forceDma?: boolean;
     core?: NvicEntry[];
@@ -53,10 +56,13 @@ const GROUPS = Array.from({ length: 5 }, (_, group) => ({
 
 const SHOW = [
   { value: 'available', label: 'available interrupts' },
+  {value:'enabled',label:'enabled interrupts'},
   { value: 'all', label: 'all interrupts' },
 ];
 
-export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig, onSys }: Props) {
+export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig, onSys }: Props) {
+  const [page,setPage]=useState('NVIC')
+  const profile=routing(state.project.deviceId)
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('available');
   const [sort, setSort] = useState(false);
@@ -235,7 +241,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     for (const pin of state.pins) {
       if (pin.extiMode !== 'interrupt') continue;
       const line = pin.extiLine ?? pin.index;
-      const group = line <= 4 ? `EXTI${line}` : line <= 9 ? 'EXTI9_5' : 'EXTI15_10';
+      const group = isF0?(line<2?'EXTI0_1':line<4?'EXTI2_3':'EXTI4_15'):line <= 4 ? `EXTI${line}` : line <= 9 ? 'EXTI9_5' : 'EXTI15_10';
       const irq = `${group}_IRQn`;
       const key = `irq:${irq}`;
       const existing = map.get(key);
@@ -260,6 +266,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
       });
     }
     for (const peripheral of state.peripherals) {
+      if(!peripheral.active)continue;
       for (const entry of peripheral.irqs ?? []) {
         if (result.some((row) => row.irq === entry.irq)) continue;
         const key = `irq:${entry.irq}`;
@@ -296,32 +303,27 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         if (row.name.includes('global') && !existing.name.includes('global')) existing.name = row.name;
       }
     }
+    const aliases:Record<string,string>={NonMaskableInt_IRQn:'NMI_IRQn',MemoryManagement_IRQn:'MemManage_IRQn',DebugMonitor_IRQn:'DebugMon_IRQn',SVC_IRQn:'SVCall_IRQn'};
+    if(profile){
+      const ordered=new Map<string,Row>();
+      for(const [raw,[name]] of Object.entries(profile.vectors)){
+        const irq=aliases[raw]??raw;
+        const row=unique.get(irq)??(irq==='RTC_Alarm_IRQn'?unique.get('RTCAlarm_IRQn'):undefined);
+        ordered.set(irq,row?{...row,name}:{key:'off:'+irq,irq,name,enabled:false,preempt:0,sub:0,owners:[],core:false,fixed:true});
+      }
+      return [...ordered.values()];
+    }
     return [...unique.values()];
   }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins, state.sys.systick]);
 
-  const filtered = rows.filter((row) => {
-    if (
-      (state.project.pack.startsWith('st.stm32f1') ||
-        state.project.family.startsWith('STM32F1')) &&
-      row.irq.startsWith('DMA') &&
-      !row.irq.includes('Channel')
-    ) {
-      return false;
-    }
-    if (search && !row.name.toLowerCase().includes(search.toLowerCase()) && !row.irq.toLowerCase().includes(search.toLowerCase())) {
-      return false;
-    }
-    const forced = forceDma && row.irq.startsWith('DMA');
-    if (show === 'available' && !row.core && !row.enabled && !forced) {
-      return false;
-    }
-    return true;
-  });
-
-  const visible = sort
-    ? [...filtered].sort((a, b) => a.preempt - b.preempt || a.sub - b.sub || a.irq.localeCompare(b.irq))
-    : filtered;
-
+  const enabled=(row:Row)=>row.core||row.enabled||(forceDma&&row.owners.length>0&&/^DMA[12]_/.test(row.irq))
+  const filtered=rows.filter(row=>{
+    if(scope&&!row.owners.includes(scope))return false;
+    if(!scope&&search&&!((row.name+' '+row.irq).toLowerCase().includes(search.trim().toLowerCase())))return false
+    if(!scope&&(page==='Code generation'||show==='enabled'))return enabled(row)
+    return scope||show==='all'||row.core||row.owners.length>0
+  })
+  const visible=sort?[...filtered].sort((a,b)=>a.preempt-b.preempt||a.sub-b.sub||a.irq.localeCompare(b.irq)):filtered;
   const updateCore = (row: Row, patch: Partial<NvicEntry>) => {
     const core = state.nvic.core.map((entry) =>
       entry.irq === row.irq ? { ...entry, ...patch } : entry,
@@ -393,7 +395,7 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
         continue;
       }
       const peripheral = state.peripherals.find((item) => item.instance === owner);
-      if (!peripheral) continue;
+      if (!peripheral?.active) continue;
       const irqs = (peripheral.irqs ?? []).map((entry) =>
         entry.irq === row.irq ? { ...entry, ...patch } : entry,
       );
@@ -416,118 +418,37 @@ export default function NvicConfig({ state, busy, onConfig, onNvic, onWwdg, onRt
     });
   };
 
-  return (
-    <div className="nvic-config">
-      <div className="nvic-toolbar">
-        <label>
-          Priority Group
-          {isF0 ? (
-            <span className="hint">STM32F0 Cortex-M0：2 位抢占优先级，无子优先级</span>
-          ) : (
-            <Dropdown
-              value={String(group)}
-              options={GROUPS}
-              disabled={busy}
-              onChange={(value) => {
-                const next = Number(value);
-                const nextPreempt = 2 ** next - 1;
-                const nextSub = 2 ** (4 - next) - 1;
-                const core = state.nvic.core.map((entry) => ({
-                  ...entry,
-                  preempt: Math.min(entry.preempt, nextPreempt),
-                  sub: Math.min(entry.sub, nextSub),
-                }));
-                void onNvic({ priorityGroup: next, core });
-              }}
-            />
-          )}
-        </label>
-      </div>
-
-      <div className="nvic-toolbar">
-        <input
-          className="nvic-search"
-          placeholder="Search (Ctrl+F)"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <label>
-          Show
-          <Dropdown value={show} options={SHOW} onChange={setShow} />
-        </label>
-        <label className="nvic-check">
-          <input
-            type="checkbox"
-            checked={forceDma}
-            onChange={(event) => {
-              const next = event.target.checked;
-              setForceView(next);
-              void Promise.resolve(onNvic({ forceDma: next })).finally(() =>
-                setForceView(null),
-              );
-            }}
-          />
-          Force DMA channels Interrupts
-        </label>
-        <label className="nvic-check">
-          <input
-            type="checkbox"
-            checked={sort}
-            onChange={(event) => setSort(event.target.checked)}
-          />
-          Sort by Preemption Priority and Sub Priority
-        </label>
-      </div>
-
-      <div className="nvic-table">
-        <div className="nvic-head">
-          <span>NVIC Interrupt Table</span>
-          <span>Enable</span>
-          <span>Preemption Priority</span>
-          <span>Sub Priority</span>
-        </div>
-        {visible.map((row) => {
-          const effective = { ...row, ...(pending[row.key] ?? {}) };
-          const forced = forceDma && row.irq.startsWith('DMA');
-          return (
-          <div className={`nvic-row ${row.core ? 'core' : ''}`} key={row.key}>
-            <span className="nvic-name" title={row.irq}>
-              {row.name}
-            </span>
-            <span>
-              <input
-                type="checkbox"
-                checked={row.core || forced ? true : effective.enabled}
-                disabled={row.core || forced}
-                onChange={(event) => apply(row, { enabled: event.target.checked })}
-              />
-            </span>
-            <span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={effective.preempt}
-                disabled={row.fixed}
-                onChange={(event) =>
-                  apply(row, { preempt: clampPreempt(Number(event.target.value)) })
-                }
-              />
-            </span>
-            <span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={effective.sub}
-                disabled={row.fixed}
-                onChange={(event) =>
-                  apply(row, { sub: clampSub(Number(event.target.value)) })
-                }
-              />
-            </span>
-          </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+  const levels=(max:number)=>Array.from({length:max+1},(_,n)=>({value:String(n),label:String(n)}))
+  const rtos=state.project.middlewareConfig.freertos.enabled
+  const code=page==='Code generation'
+  return <section className="route-nvic" onKeyDown={e=>{if(e.ctrlKey&&e.key==='f'){e.preventDefault();e.currentTarget.querySelector('input')?.focus()}}}>
+  {!scope&&<>
+    <div className="route-tabs">{['NVIC','Code generation'].map(p=><button key={p} className={page===p?'active':''} onClick={()=>setPage(p)}>{p}</button>)}</div>
+    {!code&&<div className="route-bar"><strong>Priority Group</strong>
+      {isF0?<span className="route-metric">2 bits for pre-emption priority</span>:<Dropdown value={String(group)} disabled={busy||rtos} options={GROUPS} onChange={v=>{
+        const n=Number(v);void onNvic({priorityGroup:n,core:state.nvic.core.map(e=>({...e,preempt:Math.min(e.preempt,2**n-1),sub:Math.min(e.sub,2**(4-n)-1)}))})
+      }}/>}
+    </div>}
+    <div className="route-bar route-filter"><input type="search" placeholder="Search interrupts" aria-label="Search interrupts" value={search} onChange={e=>setSearch(e.target.value)}/>
+    {!code&&<><span>Show</span><Dropdown options={SHOW} value={show} onChange={setShow}/></>}
+    <div className="route-space"/><span className="route-metric">{visible.length} interrupts</span></div>
+    {!code&&<div className="route-bar route-checks"><label title="强制开启已分配的 DMA 通道中断"><input type="checkbox" checked={forceDma} disabled={busy} onChange={e=>{const next=e.target.checked;setForceView(next);void Promise.resolve(onNvic({forceDma:next})).finally(()=>setForceView(null))}}/>Force DMA channels Interrupts</label>
+    <label title="优先级数值越小，响应越优先"><input type="checkbox" checked={sort} onChange={e=>setSort(e.target.checked)}/>Sort by Preemption Priority{!isF0&&' and Sub Priority'}</label></div>}
+  </>}
+  <div className={'route-grid '+(code?'code':isF0?'m0':'')}>
+    <div className="route-line heading"><span>{code?'Enabled interrupt table':'NVIC Interrupt Table'}</span>
+    {code?<span>Generate IRQ handler</span>:<><span>Enable</span><span>Preemption Priority</span>{!isF0&&<span>Sub Priority</span>}</>}</div>
+    {visible.map(row=>{
+     const item={...row,...pending[row.key]},forced=forceDma&&/^DMA[12]_/.test(row.irq)&&!!row.owners.length
+     const locked=busy||row.fixed||!enabled(row)
+     return <div key={row.key} className={'route-line '+(enabled(row)?'on':'')+(row.fixed&&!row.core?' muted':'')}>
+     <div className="route-vector"><span>{row.name}</span><small>{row.irq}</small></div>
+     {code?<label title={row.core?'系统异常由启动文件或系统时基管理':'生成对应的标准库中断入口'}><input type="checkbox" aria-label={'Generate '+row.irq} disabled={row.core||busy||row.irq==='SysTick_IRQn'} checked={state.nvic.handlers?.[row.irq]!==false} onChange={e=>void onNvic({handlers:{...state.nvic.handlers,[row.irq]:e.target.checked}})}/></label>:<>
+     <input type="checkbox" aria-label={row.irq} checked={row.core||forced||item.enabled} disabled={busy||row.fixed||row.core||forced} onChange={e=>apply(row,{enabled:e.target.checked})}/>
+     {row.fixed?<span>—</span>:<Dropdown options={levels(maxPreempt)} value={String(clampPreempt(item.preempt))} disabled={locked||!maxPreempt} onChange={v=>apply(row,{preempt:Number(v)})}/>}
+     {!isF0&&(row.fixed?<span>—</span>:<Dropdown options={levels(maxSub)} value={String(clampSub(item.sub))} disabled={locked||!maxSub} onChange={v=>apply(row,{sub:Number(v)})}/>)}</>}
+     </div>
+    })}
+    {!visible.length&&<div className="route-empty">No matching interrupts</div>}
+  </div></section>
 }

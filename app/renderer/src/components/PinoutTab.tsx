@@ -1,3 +1,4 @@
+import {RouteContext} from './RouteTab';
 import BooleanField from './BooleanField';
 import { routes } from '../../../shared/pinRoutes';
 import { Empty } from './PinFlow';
@@ -417,7 +418,7 @@ export default function PinoutTab({
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
         .map((item) => makeItem(item, category));
 
-    const hasDma = state.peripherals.some((p) => p.active && (p.dma?.length ?? 0) > 0);
+    const hasDma = !!state.dmaMemory?.length || state.peripherals.some((p) => p.active && (p.dma?.length ?? 0) > 0);
     const hasIrq =
       state.peripherals.some(
         (p) =>
@@ -1000,6 +1001,8 @@ export default function PinoutTab({
                 }
               }}
             >
+              <RouteContext.Provider value={{scope:selectedPeripheral?.instance??selection.id,state,busy,onConfig,onNvic,onSys,onPinConfig,
+                onTimer:(id,patch)=>onPeripheral(id,'Enabled',patch),onRtc:patch=>onPeripheral('RTC','Enabled',patch),onWwdg:patch=>onPeripheral('WWDG','Enabled',patch)}}>
               {selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
@@ -1289,6 +1292,7 @@ export default function PinoutTab({
               ) : (
                 <GenericPanel id={selection.id} state={state} onPeripheral={onPeripheral} onConfig={onConfig} />
               )}
+              </RouteContext.Provider>
             </div>
           </div>
         </div>

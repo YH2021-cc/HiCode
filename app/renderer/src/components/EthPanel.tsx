@@ -1,3 +1,4 @@
+import {RouteTab} from './RouteTab';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -487,41 +488,7 @@ export default function EthPanel({
         </>
       )}
 
-      {tab === 'nvic' && (
-        <div className="nvic-table">
-          <div className="nvic-head">
-            <span>NVIC Interrupt Table</span>
-            <span>Enable</span>
-            <span>Preemption Priority</span>
-            <span>Sub Priority</span>
-          </div>
-          {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.irq}>
-              <span>{irq.name}</span>
-              <input
-                type="checkbox"
-                checked={irq.enabled}
-                disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { enabled: event.target.checked })}
-              />
-              <input
-                type="text"
-                value={irq.preempt}
-                disabled={busy || !enabled}
-                onChange={(event) =>
-                  updateIrq(irq.irq, { preempt: Number(event.target.value) })
-                }
-              />
-              <input
-                type="text"
-                value={irq.sub}
-                disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.irq, { sub: Number(event.target.value) })}
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'nvic' && <RouteTab type="nvic" />}
 
       {tab === 'gpio' && (
         <GpioSettingsTable

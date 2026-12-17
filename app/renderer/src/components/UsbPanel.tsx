@@ -1,3 +1,4 @@
+import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -354,39 +355,7 @@ export default function UsbPanel({
         </div>
       )}
 
-      {tab === 'nvic' && (
-        <div className="nvic-table">
-          <div className="nvic-head">
-            <span data-tip="USB 中断向量表。F103 USB FS 使用 LP/HP 与 USBWakeUp；F105/F107 OTG 使用 OTG_FS 与 OTG_FS_WKUP">NVIC Interrupt Table</span>
-            <span data-tip="使能该中断向量">Enable</span>
-            <span data-tip="抢占优先级，数值越小越优先">Preemption Priority</span>
-            <span data-tip="子优先级，仅在同抢占优先级时比较">Sub Priority</span>
-          </div>
-          {irqs.map((irq) => (
-            <div className="nvic-row" key={irq.source ?? irq.irq}>
-              <span>{irq.name}</span>
-              <input
-                type="checkbox"
-                checked={irq.enabled}
-                disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.source ?? irq.irq, { enabled: event.target.checked })}
-              />
-              <input
-                type="text"
-                value={irq.preempt}
-                disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.source ?? irq.irq, { preempt: Number(event.target.value) })}
-              />
-              <input
-                type="text"
-                value={irq.sub}
-                disabled={busy || !enabled}
-                onChange={(event) => updateIrq(irq.source ?? irq.irq, { sub: Number(event.target.value) })}
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'nvic' && <RouteTab type="nvic" />}
 
       {tab === 'gpio' && (
         <GpioSettingsTable

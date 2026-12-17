@@ -1,3 +1,4 @@
+import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -367,15 +368,7 @@ export default function TimerPanel({
     void onConfig?.(id, { dma: dmaRows.filter((row) => row.request !== request) });
   };
 
-  useEffect(() => {
-    if (!enabled || !onConfig) return;
-    const allowed = new Set(allowedDmaRequests.map((spec) => spec.request));
-    const keep = dmaRows.filter((row) => allowed.has(row.request));
-    if (keep.length !== dmaRows.length) {
-      void onConfig(id, { dma: keep });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, JSON.stringify(params), dmaRows.length]);
+
 
   useEffect(() => {
     if (!onAssignMany) return;
@@ -1151,80 +1144,7 @@ export default function TimerPanel({
       )}
       {!dmaCapable && <p className="hint">STM32F4 的 TIM9–TIM14 没有 DMA 请求通道，因此不提供 DMA 配置。</p>}
 
-      {tab === 'dma' && dmaCapable && (
-        <div className="uart-pane">
-          <div className={`dma-table ${legacyDma ? 'dma-f1' : 'dma-f4'}`}>
-            <div className="dma-head dma-head-row">
-              <span>DMA Request</span>
-              <span>{legacyDma ? 'Channel' : 'Stream'}</span>
-              {!legacyDma && <span>Channel</span>}
-              <span>Direction</span>
-              <span>Priority</span>
-              <span />
-            </div>
-            {dmaRows.map((row, index) => (
-              <div
-                className={`dma-row ${selectedDma === index ? 'selected' : ''}`}
-                key={row.request}
-                onClick={() => setSelectedDma(index)}
-              >
-                <span className="dma-cell">{row.request}</span>
-                <span className="dma-cell">{row.stream}</span>
-                {!legacyDma && (
-                  <span className="dma-cell">
-                    CH{requestSpec(row.request, family)?.channel ?? row.channel ?? 0}
-                  </span>
-                )}
-                <span className="dma-cell">{directionLabel(row.direction)}</span>
-                <Dropdown
-                  size="sm"
-                  value={row.priority}
-                  options={[
-                    { value: 'low', label: 'Low', description: '低优先级：多个 DMA 请求竞争时最后仲裁' },
-                    { value: 'medium', label: 'Medium', description: '中优先级：低于高优先级请求' },
-                    { value: 'high', label: 'High', description: '高优先级：优先于低/中优先级' },
-                    { value: 'veryhigh', label: 'Very High', description: '最高优先级：最先获得总线' },
-                  ]}
-                  context="dma-priority"
-                  disabled={!enabled || !onConfig}
-                  onChange={(priority) =>
-                    void onConfig?.(id, {
-                      dma: dmaRows.map((item) => (item.request === row.request ? { ...item, priority } : item)),
-                    })
-                  }
-                />
-                <button className="icon-btn" onClick={() => removeDma(row.request)}>
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-          {selectedDmaRow && (
-            <DmaSettings
-              row={selectedDmaRow}
-              family={family}
-              busy={!enabled || !onConfig}
-              onChange={(patch) => {
-                const next = dmaRows.map((item, i) => (i === selectedDma ? { ...item, ...patch } : item));
-                void onConfig?.(id, { dma: next });
-              }}
-            />
-          )}
-          <div className="form-actions">
-            <button
-              className="btn"
-              disabled={
-                !enabled ||
-                !onConfig ||
-                allowedDmaRequests.every((spec) => dmaRows.some((row) => row.request === spec.request))
-              }
-              onClick={addDma}
-            >
-              Add
-            </button>
-          </div>
-        </div>
-      )}
+      {tab === 'dma' && <RouteTab type="dma" />}
 
       {tab === 'gpio' && (
         <GpioSettingsTable

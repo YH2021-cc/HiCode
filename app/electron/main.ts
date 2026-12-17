@@ -1647,7 +1647,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       handlers:project.nvic?.handlers,
       priorityGroup: project.nvic?.priorityGroup ?? 4,
       forceDma: project.nvic?.forceDma ?? false,
-      core: DEFAULT_NVIC_CORE.filter(e=>!isF0||/^(NMI|HardFault|SVCall|PendSV)_IRQn$/.test(e.irq)).map((entry) => {
+      core: DEFAULT_NVIC_CORE.filter(e=>!resolved.device.family.startsWith("STM32F0")||/^(NMI|HardFault|SVCall|PendSV)_IRQn$/.test(e.irq)).map((entry) => {
         const saved = project.nvic?.core?.find((item) => item.irq === entry.irq);
         return saved ? { ...entry, ...saved, enabled: true } : entry;
       }),
