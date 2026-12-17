@@ -50,6 +50,8 @@ export function planDma(project:ProjectFile,instance:string,rows:DmaConfig[]){
  return rows.map(row=>{
  const alias=row.request.replace(/^I2S(\d+)_(TX|RX)$/,'SPI$1_$2')
  const values=profile.routes[alias]??Object.entries(profile.routes).find(([key])=>key.startsWith(alias.split('_')[0]+'_')&&key.split('_')[1]?.split('/').includes(alias.split('_')[1]!))?.[1]
+ const key=instance.replace(/^I2S(\d+)$/,'SPI$1')
+ if(!(alias===key||alias.startsWith(key+'_')||key==='DAC'&&/^DAC[12]$/.test(alias)))throw new Error('DMA 请求冲突：'+row.request+' 不属于 '+instance)
  const channel=values?.[row.stream]
  if(channel===undefined)throw new Error('DMA 配置冲突：当前型号不支持 '+row.request+' → '+row.stream)
  const owner=occupied.get(row.stream)

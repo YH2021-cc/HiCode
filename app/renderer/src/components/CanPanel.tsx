@@ -238,13 +238,6 @@ export default function CanPanel({
       sub: 0,
     },
   ];
-  const irqs = (() => {
-    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
-    for (const entry of defaultIrqs) {
-      if (!rows.some((row) => row.irq === entry.irq)) rows.push({ ...entry });
-    }
-    return rows;
-  })();
 
   const prescaler = Math.max(1, Number(params.prescaler) || 1);
   const bs1 = Math.max(1, Number(params.bs1) || 1);

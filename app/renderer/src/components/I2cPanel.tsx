@@ -155,14 +155,6 @@ export default function I2cPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const irqs = (() => {
-    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
-    for (const [suffix, name] of [['EV', 'event'], ['ER', 'error']] as const) {
-      const irq = `${peripheral.instance}_${suffix}_IRQn`;
-      if (!rows.some((row) => row.irq === irq)) rows.push({ name: `${peripheral.instance} ${name} interrupt`, irq, enabled: false, preempt: 0, sub: 0 });
-    }
-    return rows;
-  })();
 
   return (
     <div className="adc-config">

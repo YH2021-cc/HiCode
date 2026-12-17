@@ -51,10 +51,6 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
     : (availableModes[availableModes.length - 1]?.value ?? 'embedded8');
   const info = MODES.find((item) => item.value === mode) ?? MODES[0]!;
   const embedded = info.sync === 'embedded';
-  const dma = peripheral.dma?.[0];
-  const irqs = peripheral.irqs ?? [];
-  const dmaStreamNumber = dma?.stream.match(/(\d+)/)?.[1] ?? '1';
-  const dmaIrq = `DMA2_Stream${dmaStreamNumber}_IRQn`;
 
   useEffect(() => {
     if (mode !== rawMode) {
@@ -62,12 +58,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
       void onPeripheral(peripheral.instance, 'Enabled', { dcmiMode: mode, dataWidth: next.width, syncMode: next.sync, jpeg: false });
     }
   }, [mode, rawMode, onPeripheral, peripheral.instance]);
-  useEffect(() => {
-    const stale = irqs.some((entry) => entry.irq.startsWith('DMA2_Stream') && entry.irq !== dmaIrq);
-    if (stale) {
-      void onConfig(peripheral.instance, { irqs: irqs.filter((entry) => !entry.irq.startsWith('DMA2_Stream') || entry.irq === dmaIrq) });
-    }
-  }, [dmaIrq, irqs, onConfig, peripheral.instance]);
+
   const dataCount = Number(info.width);
   const usedSignals = new Set<string>(['DCMI_PIXCLK']);
   for (let i = 0; i < dataCount; i += 1) usedSignals.add(`DCMI_D${i}`);

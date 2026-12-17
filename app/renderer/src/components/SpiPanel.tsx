@@ -188,14 +188,6 @@ export default function SpiPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const irqs = (() => {
-    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
-    const irq = `${peripheral.instance}_IRQn`;
-    if (!rows.some((row) => row.irq === irq)) {
-      rows.unshift({ name: `${peripheral.instance} global interrupt`, irq, enabled: false, preempt: 0, sub: 0 });
-    }
-    return rows;
-  })();
 
   return (
     <div className="adc-config">

@@ -49,11 +49,13 @@ it('rejects collisions before saving and uses channel numbers from the selected 
 it('renders advanced timer vectors separately and supports an application-owned handler',async()=>{
  const p=await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj')
  p.peripherals={TIM1:{mode:'Enabled',irqs:['TIM1_CC_IRQn','TIM1_BRK_IRQn'].map(irq=>({name:irq,irq,enabled:true,preempt:0,sub:0}))}}
- p.nvic={handlers:{TIM1_CC_IRQn:false}}
+ p.nvic={handlers:{TIM1_CC_IRQn:false},order:['TIM1_CC_IRQn'],initEnabled:{TIM1_BRK_IRQn:false}}
  p.dmaMemory=[{request:'MEMTOMEM',stream:'DMA1 Channel7',direction:'m2m',priority:'low'}]
  const files=renderProject(await resolveProject(p)).map(f=>f.content).join('\n')
  expect(files).toMatch(/#if 0 .*application.*\nvoid TIM1_CC_IRQHandler/)
  expect(files).toContain('void TIM1_BRK_IRQHandler')
+ expect(files).toContain('NVIC_EnableIRQ(TIM1_CC_IRQn);')
+ expect(files).not.toContain('nvic.NVIC_IRQChannel = TIM1_BRK_IRQn;')
  expect(files).toContain('STL_DMA1_Channel7_Copy')
 })
 

@@ -331,23 +331,7 @@ export default function DacPanel({
     });
   }
 
-  useEffect(() => {
-    if (!enabled) return;
-    if (peripheral.irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) return;
-    onConfig(peripheral.instance, {
-      irqs: [
-        ...peripheral.irqs,
-        {
-          name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
-          irq: 'TIM6_DAC_IRQn',
-          enabled: false,
-          preempt: 0,
-          sub: 0,
-        },
-      ],
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, peripheral.irqs.length]);
+
 
   return (
     <div className="adc-config">

@@ -148,7 +148,7 @@ export default function EthPanel({
       sub: 0,
     },
   ];
-  const irqs = peripheral.irqs.length > 0 ? peripheral.irqs : defaultIrqs;
+
 
   const toggle = (key: string) => (
     <Dropdown
