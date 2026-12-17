@@ -37,7 +37,9 @@ describe('STM32F0 FreeRTOS 生成', () => {
     expect(source).toContain('xSemaphoreCreateMutex');
     expect(source).toContain('xSemaphoreCreateRecursiveMutex');
     expect(source).toContain('xEventGroupCreate');
-    expect(source).toContain('vTaskStartScheduler');
+    const main = files.find(file => file.path === 'Core/Src/main.c')?.content;
+    expect(main).toContain('FREERTOS_Init();');
+    expect(main).toContain('vTaskStartScheduler();');
     const config = files.find((file) => file.path === 'Core/Inc/FreeRTOSConfig.h')?.content ?? '';
     expect(config).toContain('configENABLE_MPU                        0');
     expect(config).toContain('configTOTAL_HEAP_SIZE');
