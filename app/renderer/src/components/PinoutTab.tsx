@@ -356,7 +356,7 @@ export default function PinoutTab({
     if (pinConflictCount > 0) setPinConflictOpen(true);
   }, [pinConflictCount]);
 
-  const [leftWidth, setLeftWidth] = useState(Math.max(212,Math.min(288,Math.round(window.innerWidth*.172))));
+  const [leftWidth, setLeftWidth] = useState<number>();
   const [treeFilter, setTreeFilter] = useState('');
   const layout = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
@@ -431,7 +431,7 @@ export default function PinoutTab({
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
         .map((item) => makeItem(item, category));
 
-    const hasDma = state.peripherals.some((p) => (p.dma?.length ?? 0) > 0);
+    const hasDma = state.peripherals.some((p) => p.active && (p.dma?.length ?? 0) > 0);
     const hasIrq =
       state.peripherals.some(
         (p) =>
@@ -448,7 +448,7 @@ export default function PinoutTab({
       state.peripherals.some((peripheral) => pattern.test(peripheral.instance));
     const systemNames = explicitPeripherals
       ? SYSTEM_ORDER.filter((name) => {
-          if (name === 'DMA') return hasDma || instanceHas(/^DMA\d*$/);
+          if (name === 'DMA') return state.peripherals.some(p=>p.dma?.length) || instanceHas(/^DMA\d*$/);
           if (name === 'IWDG') return instanceHas(/^IWDG$/);
           if (name === 'WWDG') return instanceHas(/^WWDG$/);
           return true;
@@ -486,7 +486,7 @@ export default function PinoutTab({
     const display = categorized(/^(LTDC|DMA2D)$/, 'Display');
 
     return [
-      { name: 'System Core', items: system },
+      { name: 'System Core', items: system.filter(item=>!['SysTick','EXTI'].includes(item.key)) },
       { name: 'Connectivity', items: connectivity },
       { name: 'Analog', items: categorized(/^(ADC|DAC|COMP|TSC|TOUCHSENSING)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
@@ -494,6 +494,7 @@ export default function PinoutTab({
         name: 'Multimedia',
         items: multimedia,
       },
+      { name: '系统时基与中断', items:system.filter(item=>['SysTick','EXTI'].includes(item.key)) },
       { name: 'Middleware', items: middleware },
       {
         name: 'Computing',
@@ -614,7 +615,7 @@ export default function PinoutTab({
   }
   return (
     <div className="pinout-layout"  ref={layout}>
-      <aside className="pinout-left ref-ui" style={{ width: leftWidth }}>
+      <aside className="pinout-left ref-ui" style={{ width: leftWidth??'clamp(220px,17.2vw,288px)' }}>
         <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
         <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
         <div className="scroll peripheral-list pinout-tree"
@@ -629,7 +630,7 @@ export default function PinoutTab({
             if (!next?.closest?.('[data-tip]')) setHoverTip(null);
           }}
         >
-          {visibleGroups.map((group) => (
+          {visibleGroups.filter(group=>group.items.length).map((group) => (
             <section className="tree-group" key={group.name}>
               <button
                 className="group tree-group-head"
