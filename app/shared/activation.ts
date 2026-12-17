@@ -1,0 +1,70 @@
+import type { ProjectFile,PeripheralConfig } from '../../src/core/types'
+import type { GuiState } from './types'
+import { autoRoute, requirements, match } from './pinRoutes'
+
+type Change={instance:string; mode:string|null;params?:Record<string,unknown>}
+const controller=/^F(S)?MC$/
+const bank=/^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/
+const bus=(prefix:string,count:number)=>Array.from({length:count},(_,i)=>prefix+i)
+
+function bankSignals(id:string,config:PeripheralConfig,prefix:string){
+ const p=config.params??{},n=id.slice(-1)
+ let names:string[]
+ if(id.startsWith('FSMC_NOR')){
+  names=['NE'+(p.bank??n),'NOE','NWE',...bus('D',p.dataWidth==='8'?8:16)]
+  if(/^A\d+$/.test(String(p.lcdRegisterSelect)))names.push(String(p.lcdRegisterSelect))
+ }else if(id.startsWith('FSMC_SDRAM')){
+  const sel=String(p.bank??Number(n)-1)
+  names=['SDCLK','SDNRAS','SDNCAS','SDNWE','SDNE'+sel,'SDCKE'+sel,...bus('D',Number(p.dataWidth)||16),...bus('A',13),'BA0','BA1']
+ }else if(id.startsWith('FSMC_NAND')){
+  names=['NCE'+n,'NRE','NWE','CLE','ALE','NWAIT',...bus('D',p.dataWidth==='16'?16:8)]
+ }else names=['NCE4_1','NCE4_2','NIORD','NIOWR','NREG','INTR','NWAIT',...bus('D',16),...bus('A',11)]
+ return names.map(x=>prefix+'_'+x)
+}
+
+function memorySignals(project:ProjectFile,prefix:string){
+ return new Set(Object.entries(project.peripherals??{}).flatMap(([id,c])=>bank.test(id)&&c.mode==='Enabled'?bankSignals(id,c,prefix):[]))
+}
+
+// Validate the complete pin plan before committing any of it to the project.
+export function planActivation(project:ProjectFile,state:GuiState,change:Change){
+ const k=change.instance, enable=!!change.mode&&change.mode!=='Disabled'
+ const memory=controller.test(k)||bank.test(k)
+ const prefix=state.pins.some(p=>p.candidates.includes('FMC_NE1'))?'FMC':'FSMC'
+ const current=project.peripherals??{}
+ const next={...current}
+ const pins={...project.pins}
+ let needed:string[]=[]
+ const message=(text:string)=>new Error('引脚冲突：'+k+' 未启用。'+text)
+ if(memory){
+  const prior=memorySignals(project,prefix)
+  delete next.FMC;delete next.FSMC
+  if(controller.test(k)){
+   if(!enable){for(const id of Object.keys(next))if(bank.test(id))delete next[id]}
+   else if(!prior.size)next.FSMC_NOR1={mode:'Enabled',params:{bank:'1',chipSelect:'NE1',dataWidth:'16',memoryType:'lcd'}}
+  }else if(!enable)delete next[k]
+  else next[k]={...current[k],mode:'Enabled',params:{...current[k]?.params,...change.params}}
+  const selected=memorySignals({...project,peripherals:next},prefix)
+  for(const [pin,c] of Object.entries(pins)){
+   if(c.signal&&match(prefix,c.signal)&&!selected.has(c.signal)&&(!selected.size||prior.has(c.signal)))delete pins[pin]
+  }
+  needed=[...selected]
+ }else if(enable&&!current[k]?.mode){
+  const other=k.replace(/^(SPI|I2S)(\d+)$/,(_,kind,n)=>(kind==='SPI'?'I2S':'SPI')+n)
+  if(other!==k&&current[other]?.mode)throw message(other+' 已使用同一硬件接口，请先停用 '+other+'。')
+  needed=requirements(state,k)
+  if(k==='RTC'&&(change.params?.clockSource??'lse')==='lse'&&state.pins.some(p=>p.candidates.includes('RCC_OSC32_IN')))needed=['RCC_OSC32_IN','RCC_OSC32_OUT']
+ }
+ if(needed.length){
+  const live=state.pins.map(p=>({...p,signal:pins[p.name]?.signal??null,label:pins[p.name]?.label,extiMode:pins[p.name]?.extiMode}))
+  const planned=autoRoute({...state,pins:live},k,needed)
+  const assigned=new Set([...live.map(p=>p.signal),...planned.values()])
+  const missing=needed.filter(x=>!assigned.has(x))
+  if(missing.length)throw message(missing.map(x=>{
+   const options=live.filter(p=>p.candidates.includes(x))
+   return x+'：'+(options.length?options.map(p=>p.name+' 已被 '+(p.signal??p.label??p.extiMode??planned.get(p)??'其他功能')+' 占用').join('、'):'当前封装无可用引脚')
+  }).join('；')+'。请先释放引脚或调整配置。')
+  for(const [p,signal] of planned)pins[p.name]={...pins[p.name],signal}
+ }
+ return {pins,peripherals:next,memory}
+}
