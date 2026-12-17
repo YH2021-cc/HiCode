@@ -1,18 +1,18 @@
 {
-  "version": "1.0.8",
-  "assetName": "HiCode-1.0.8-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-win32-x64.zip",
-  "sha256": "51748f78155005fdc5ad1e1a0f2585e6145ff21951e1b9952aa406487a996af6",
-  "publishedAt": "2026-12-17T12:17:21.545Z",
-  "notes": "## HiCode v1.0.8\n\n- STM32F0、F1、F4 的 340 款芯片按型号匹配 DMA 请求和中断向量。外设 NVIC 与总 NVIC 同步显示 DMA 请求、启用状态和优先级。DMA 页面集中设置传输参数。\n- 调整共享中断处理和标准库代码生成，修正 F4 数据流中断调用、部分 F1 向量名及 F030x8 的 TIM6 启动向量。\n- 改进 FSMC 启用和引脚冲突提示，优化外设参数、FreeRTOS 与 LVGL 配置页布局。\n\n### Windows x64 下载与升级\n\n新装请下载 HiCode-1.0.8-Setup.exe。便携版请解压 HiCode-1.0.8-win32-x64.zip 后运行 HiCode.exe。增量包仅供 v1.0.7 内置更新器使用。\n\n### 验证范围与已知限制\n\n- 已核对 64 组芯片路由配置，并用 ARM GCC 和标准库头文件检查中断代码片段。未逐型号上板验证，也未在 CubeMX 中逐页人工比对。\n- SAI1 的 DMA 支持限于 A 块。完整回归测试 131 项通过，3 项已有的 FreeRTOS 测试未通过，涉及 F0 生成文件和 F1 SysTick 映射。\r\n",
+  "version": "1.0.9",
+  "assetName": "HiCode-1.0.9-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.9/HiCode-1.0.9-win32-x64.zip",
+  "sha256": "313b320492508f85f94fc315c7c1dd6652f6174d079494d53a74bcb8b903475e",
+  "publishedAt": "2026-12-17T17:49:39.101Z",
+  "notes": "## HiCode v1.0.9\n\n### 外设配置与标准库代码生成\n\n- 按 STM32F0、F1、F4 型号和封装调整定时器、ADC、串口、SPI 和 DMA 选项。补齐同步串口、多处理器地址与唤醒方式、F0 看门狗窗口和 CRC 参数，修正 F0 I²C 时序计算。\n- 增加 F0 IRTIM 路由和 F100 HDMI-CEC，恢复支持型号的 SAI1、LTDC、DMA2D 配置。补齐 F4 UART7/8、I²S、RNG、HASH 和 CRYP 初始化，修复 RTC 输出及校准参数未写入生成代码的问题。\n- 优化 RTC 布局，移除 DMA 页的 Buffer Size。代码生成默认打开工程信息，代码预览统一放在工程结构与代码中。\n\n### Windows x64\n\n新安装使用 HiCode-1.0.9-Setup.exe。便携版使用 HiCode-1.0.9-win32-x64.zip。增量包仅供 v1.0.8 内置更新器使用。\n\n### 验证范围与使用限制\n\n- 通过本机 CubeMX 数据库对照 340 款芯片、12,218 个外设实例。执行组件渲染、生成代码差异检查及代表型号的 ARM GCC 语法检查。未逐板验证，使用前请重新检查旧工程的模式、引脚和时钟。\n- F0 Modbus 接收超时仅对芯片与标准库均支持的串口开放。IRTIM 需另行配置载波与包络源，SAI1 DMA 限 A 块。LTDC 默认分配 RGB565，可补充其他颜色位。DMA2D 需应用配置有效缓冲区后启动传输。HASH 与 CRYP 提供初始化，密钥、初始向量和数据处理由应用负责。\n",
   "delta": {
-    "fromVersion": "1.0.7",
-    "assetName": "HiCode-1.0.8-delta-from-1.0.7.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.8/HiCode-1.0.8-delta-from-1.0.7.zip",
-    "sha256": "29481de88fa81aaa6545ee11d9e594bcda28072de3bdbcaa581c7d6dc7035e9e",
+    "fromVersion": "1.0.8",
+    "assetName": "HiCode-1.0.9-delta-from-1.0.8.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.9/HiCode-1.0.9-delta-from-1.0.8.zip",
+    "sha256": "17a28328e4de35a480b4c000884040d1538f34c02174fb04deef96ef4a657628",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-CEXjQUI3.css",
-      "resources/app/app/dist/renderer/assets/index-IqM6ulGr.js"
+      "resources/app/app/dist/renderer/assets/index-C_7VcpIx.css",
+      "resources/app/app/dist/renderer/assets/index-sxE6Mul6.js"
     ]
   }
 }
