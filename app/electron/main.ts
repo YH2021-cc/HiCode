@@ -3438,7 +3438,7 @@ app.whenReady().then(async () => {
     await saveProject();
     if (lastState) {
       const pins = lastState.pins.map((pin) => pin.name === payload.pin ? { ...pin, label: cfg.label } : pin);
-      lastState = { ...lastState, pins };
+      lastState = { ...lastState, pins, canUndoPin: !!lastPinEdit(project) };
       return lastState;
     }
     return getState();

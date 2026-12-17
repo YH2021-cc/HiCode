@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import type { GuiState, PreviewFile, ProjectPatch } from '../../../shared/types';
 import Dropdown from './Dropdown';
 import AppLogo from './AppLogo';
+import hljs from 'highlight.js/lib/core';
+import c from 'highlight.js/lib/languages/c';
+hljs.registerLanguage('c',c);
 
 interface Props {
   state: GuiState;
@@ -320,6 +323,10 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     ?? previewContent[selectedFile]
     ?? (previewBusy ? '正在分析当前配置…' : '该文件属于 SDK 或尚未生成，生成代码后可查看。');
 
+  const highlighted = useMemo(()=>/\.[ch]$/i.test(selectedFile)&&selectedContent.length<350000
+    ? hljs.highlight(selectedContent,{language:'c'}).value : null,[selectedContent,selectedFile]);
+  const [copied,setCopied]=useState('');
+  useEffect(()=>{if(!copied)return;const t=setTimeout(()=>setCopied(''),1500);return ()=>clearTimeout(t)},[copied]);
   const updateCopyMode = (mode: 'all' | 'necessary' | 'reference') => {
     if (mode === 'reference') {
       void onUpdate({ sdkMode: 'reference' });
@@ -471,7 +478,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
               <code>{state.project.path ? dirOf(state.project.path) : 'workspace'}</code>
             </div>
             {previewError && <p className="hint">预览失败：{previewError}</p>}
-            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><small>只读预览</small></div><pre>{selectedContent.split('\n').map((line,i)=><div key={i}><span className="line-number">{i+1}</span>{line}</div>)}</pre></div></div>
+            <div className="pm-preview-layout"><div className="pm-tree"><TreeView nodes={tree} expanded={expanded} toggle={toggle} selected={selectedFile} onSelect={setSelectedFile} /></div><div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}>{copied||'复制代码'}</button></div>
+            <pre key={selectedFile}><span className="line-number" aria-hidden="true">{selectedContent.split('\n').map((_,i)=>i+1).join('\n')}</span>{highlighted!==null?<code dangerouslySetInnerHTML={{__html:highlighted}}/>:<code>{selectedContent}</code>}</pre></div></div>
             <div className="pm-legend">
               <span><i className="g" />生成文件</span>
               <span><i className="c" />工程配置</span>

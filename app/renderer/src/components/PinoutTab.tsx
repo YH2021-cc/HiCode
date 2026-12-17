@@ -487,12 +487,9 @@ export default function PinoutTab({
 
     return [
       { name: 'System Core', items: system },
+      { name: 'Connectivity', items: connectivity },
       { name: 'Analog', items: categorized(/^(ADC|DAC|COMP|TSC|TOUCHSENSING)\d*$/, 'Analog') },
       { name: 'Timers', items: categorized(/^(TIM\d+|LPTIM\d*|RTC)$/, 'Timers') },
-      {
-        name: 'Connectivity',
-        items: connectivity,
-      },
       {
         name: 'Multimedia',
         items: multimedia,

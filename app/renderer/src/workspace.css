@@ -91,3 +91,12 @@ html[data-theme=b]{--blue:#245cf1;--accent:#245cf1;--tint:#edf3ff;--line:#e1e7f1
 .home-screen .home-intro .btn.primary{background:var(--blue);border-color:var(--blue);color:white}
 .pm-screen .pm-code-head{border-color:var(--line)}
 
+
+.pm-screen .pm-code-preview pre{display:flex;align-items:flex-start;color:#213758;line-height:1.75}
+.pm-screen .pm-code-preview code{font:inherit;white-space:pre}
+.pm-screen .pm-code-head{font-size:12px;min-height:42px}
+.pm-screen .pm-code-head button{height:28px;min-height:28px;font-size:12px}
+.pm-screen .line-number{flex:none}
+.pm-screen .pm-preview-refresh{display:none}
+.pm-screen .pm-preview-layout{grid-template-columns:clamp(230px,20vw,320px) minmax(0,1fr)}
+
