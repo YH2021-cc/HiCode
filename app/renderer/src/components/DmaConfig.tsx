@@ -24,6 +24,10 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  const specs=sources.filter(s=>scope?s.owner===scope:memory===(s.owner==='MEMTOMEM')).flatMap(s=>requests(id,s.owner).filter(spec=>{
  const p=active.find(a=>a.instance===s.owner)
  if(!p)return true
+ if(s.owner.startsWith('TIM')&&/_CH[1-4]$/.test(spec.request)){
+ const n=spec.request.slice(-1)
+ return !['disable','disabled'].includes(String(p.params['ch'+n+'Mode']??'disable'))
+ }
  if(s.owner.startsWith('I2S'))return spec.request.endsWith(String(p.params.i2sMode??'').includes('-rx-')?'_RX':'_TX')
  if(s.owner==='DAC')return spec.request.endsWith('2')?!!p.params.out2:p.params.out1!==false
  if(/^(USART|UART)/.test(s.owner)){
@@ -33,7 +37,12 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  return true
  }))
  const free=(slot:string,current?:Item)=>!all.some(i=>i.key!==current?.key&&i.row.stream===slot)
- const slots=(s:typeof specs[number])=>Object.keys(s.slots).filter(x=>(scope||memory||x.startsWith(tab+' '))&&free(x))
+ const mapped=(request:string,slot:string)=>{
+ if(!id.includes('STM32F100')||!(/^(TIM[67]_UP|DAC[12])$/.test(request)))return true
+ const hasDefault=Object.keys(profile.routes[request]??{}).some(k=>k.startsWith('DMA2'))
+ return !hasDefault||slot.startsWith(state.objectConfigs.DAC?.params?.tim67DacDmaRemap?'DMA1':'DMA2')
+ }
+ const slots=(s:typeof specs[number])=>Object.keys(s.slots).filter(x=>(scope||memory||x.startsWith(tab+' '))&&free(x)&&mapped(s.request,x))
  const available=specs.filter(s=>slots(s).length&&(memory||!all.some(i=>i.row.request===s.request)))
  const spec=available.find(x=>x.request===choice)??available[0]
  function add(){
@@ -58,7 +67,7 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  {adding&&<div className="route-bar route-pick"><Dropdown options={available.map(s=>({value:s.request,label:s.request,description:slots(s).join(' / ')}))} value={spec?.request??''} onChange={setChoice}/><button className="btn" onClick={()=>setAdding(false)}>Cancel</button><button className="btn primary" disabled={!spec||busy} onClick={add}>Add request</button></div>}
  <div className="route-grid"><div className="route-line heading"><span>DMA Request</span><span>{stream?'Stream':'Channel'}</span><span>Direction</span><span>Priority</span></div>
  {visible.map(i=>{
- const row=i.row,choices=profile.routes[row.request]??{},options=Object.keys(choices).filter(k=>free(k,i))
+ const row=i.row,choices=profile.routes[row.request]??{},options=Object.keys(choices).filter(k=>free(k,i)&&mapped(row.request,k))
  return <div key={i.key} className={'route-line '+(i===focus?'current':'')} onClickCapture={()=>setSelected(i.key)}>
  <button className="route-name" onClick={()=>setSelected(i.key)}>{row.request}{stream&&<small>CH{choices[row.stream]??row.channel}</small>}</button>
  <Dropdown value={row.stream} disabled={busy} options={[...new Set([...options,row.stream])].map(value=>({value,label:value}))} onChange={value=>change(i,{stream:value,channel:choices[value],remap:undefined})}/>

@@ -192,6 +192,7 @@ interface FsmcModel {
 }
 
 interface TimerModel {
+  handlers?: {handler:string; sources:{instance:string;source:string}[] }[];
   instance: string;
   bus: 'APB1' | 'APB2';
   afMacro: string;
@@ -1247,7 +1248,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
         }));
       const irqSources = (cfg.irqs ?? []).filter((entry) => entry.enabled && entry.source && !String(entry.irq).startsWith('DMA')).map((entry) => ({ source: entry.source!, name: entry.name }));
-      if (irqSources.length === 0 && (params.updateInterrupt || cfg.irqs?.some((entry) => entry.enabled && !entry.source))) irqSources.push({ source: 'TIM_IT_Update', name: 'Update interrupt' });
+      if (irqSources.length === 0 && (params.updateInterrupt || cfg.irqs?.some((entry) => entry.enabled && !entry.source && !entry.irq.startsWith('DMA')))) irqSources.push({ source: 'TIM_IT_Update', name: 'Update interrupt' });
       const dmaIrq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA'));
       const dmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
       const dmaMatch = dmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
@@ -1352,6 +1353,19 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       };
     });
 
+  // Several timers may share a vector, while one advanced timer may use four different vectors.
+  const byHandler=new Map<string,{instance:string;source:string}[]>();
+  for(const timer of timers as TimerModel[]){
+    timer.handlers=[];
+    const entries=r.file.peripherals?.[timer.instance]?.irqs??[];
+    for(const src of timer.irqSources??[]){
+      const irq=entries.find(e=>e.enabled&&e.source===src.source)?.irq??timer.irq;
+      const handler=irq.replace(/_IRQn$/,'_IRQHandler');
+      let sources=byHandler.get(handler);
+      if(!sources){sources=[];byHandler.set(handler,sources);timer.handlers.push({handler,sources})}
+      if(!sources.some(s=>s.instance===timer.instance&&s.source===src.source))sources.push({instance:timer.instance,source:src.source})
+    }
+  }
   const peripheralIrqs = new Map<string, { irq: string; preempt: number; sub: number }>();
   const forceDma = r.file.nvic?.forceDma ?? false;
   const wwdg = r.file.peripherals?.WWDG;
@@ -1389,6 +1403,9 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       peripheralIrqs.set(timer.dmaIrq, { irq: timer.dmaIrq, preempt: 0, sub: 0 });
     }
     if (!timer.irqEnabled) continue;
+    const explicit=(r.file.peripherals?.[timer.instance]?.irqs??[]).filter(e=>e.enabled&&!e.irq.startsWith('DMA'));
+    for(const entry of explicit)peripheralIrqs.set(entry.irq,{irq:entry.irq,sub:entry.sub,preempt:entry.preempt});
+    if(explicit.length)continue;
     peripheralIrqs.set(timer.irq, {
       irq: timer.irq,
       preempt: Number(timer.params.updatePreempt) || 0,

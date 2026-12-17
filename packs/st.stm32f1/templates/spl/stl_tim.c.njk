@@ -224,12 +224,12 @@ void STL_{{ t.instance }}_Init(void)
 {%- endif %}
     TIM_Cmd({{ t.instance }}, ENABLE);
 }
-{% if t.irqEnabled %}
-void {{ t.irqHandler }}(void)
+{% for vector in t.handlers %}
+void {{ vector.handler }}(void)
 {
-{%- for src in t.irqSources %}
-    if (TIM_GetITStatus({{ t.instance }}, {{ src.source }}) != RESET) {
-        TIM_ClearITPendingBit({{ t.instance }}, {{ src.source }});
+{%- for src in vector.sources %}
+    if (TIM_GetITStatus({{ src.instance }}, {{ src.source }}) != RESET) {
+        TIM_ClearITPendingBit({{ src.instance }}, {{ src.source }});
     }
 {%- endfor %}
 {% if t.clearDacUnderrun %}
@@ -241,7 +241,7 @@ void {{ t.irqHandler }}(void)
     }
 {% endif %}
 }
-{% endif %}
+{% endfor %}
 {% if t.dmaIrqEnabled and t.dmaIrqHandler %}
 void {{ t.dmaIrqHandler }}(void)
 {
