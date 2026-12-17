@@ -48,7 +48,7 @@ def profile(chip):
     dual = not f1 or chip.startswith(("STM32F105", "STM32F107")) or chip[10] in "CDEFG"
     vectors, slots = {}, {}
     for x in modes("NVIC", ips["NVIC"]).findall('.//{*}RefParameter[@Name="IRQn"]/{*}PossibleValue'):
-        if (x.get("Diagnostic") == "static" or x.get("Condition","").startswith("static:")) and not supported(x.get("Condition"), chip, ips):
+        if (x.get("Condition") == "MISC_REMAP_SEMAPHORE" or x.get("Diagnostic") == "static" or x.get("Condition","").startswith("static:")) and not supported(x.get("Condition"), chip, ips):
             continue
         irq, flags, names, controllers, ranges, *_ = (x.get("Value") + "::::").split(":")
         owners = names.split(",") if names else []
@@ -83,6 +83,12 @@ def profile(chip):
                 continue
             if source in ("DAC1","DAC2") and "DAC1" not in ips:
                 continue
+            if f1 and name == "SDIO":
+                for direction in ("RX", "TX"):
+                    routes.setdefault("SDIO_"+direction, {})[key] = index
+                continue
+            if f1 and name in ("DAC_CH1", "DAC_CH2"):
+                name = "DAC" + name[-1]
             routes.setdefault(name, {})[key] = index
     return dict(vectors=vectors, slots=slots, routes=routes)
 
@@ -97,4 +103,3 @@ for path in sorted(Path("packs").glob("st.stm32f[014]/devices/*.json")):
     devices[name] = profiles.index(data)
 print(len(devices), "devices,", len(profiles), "profiles")
 Path("src/core/cube-routes.json").write_text(json.dumps(dict(devices=devices, profiles=profiles), separators=(",", ":")).replace('},"slots"', '},\n"slots"').replace('},"routes"', '},\n"routes"').replace('}},{"vectors"', '}},\n{"vectors"')+"\n", encoding="utf8")
-

@@ -1,3 +1,4 @@
+import {requests} from '../../../../src/core/routes';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
@@ -163,7 +164,7 @@ export default function TimerPanel({
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const { kind, channels } = timerInfo(id);
-  const dmaCapable = /^TIM[1-8]$/.test(id);
+  const dmaCapable = requests(chip??'',id).length>0;
   const dmaRows = peripheral?.dma ?? [];
   const selectedDmaRow = dmaRows[selectedDma];
   const f1Family = Boolean(family?.startsWith('STM32F1'));
@@ -1106,44 +1107,7 @@ export default function TimerPanel({
         </>
       )}
 
-      {tab === 'nvic' && (
-        <div className="nvic-table">
-          <div className="nvic-head">
-            <span>NVIC Interrupt Table</span>
-            <span>Enable</span>
-            <span>Preemption Priority</span>
-            <span>Sub Priority</span>
-          </div>
-          {timerIrqs.map((irq) => {
-            const group = irqGroupDefs.find((item) => item.irq === irq.irq)!;
-            return (
-              <div className="nvic-row" key={irq.irq}>
-                <span>{irq.name}</span>
-                <input
-                  type="checkbox"
-                  checked={irq.enabled}
-                  disabled={!enabled}
-                  onChange={(event) => updateTimerNvic(group, { enabled: event.target.checked })}
-                />
-                <input
-                  type="text"
-                  value={irq.preempt}
-                  disabled={!enabled}
-                  onChange={(event) => updateTimerNvic(group, { preempt: Number(event.target.value) })}
-                />
-                <input
-                  type="text"
-                  value={irq.sub}
-                  disabled={!enabled}
-                  onChange={(event) => updateTimerNvic(group, { sub: Number(event.target.value) })}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {!dmaCapable && <p className="hint">STM32F4 的 TIM9–TIM14 没有 DMA 请求通道，因此不提供 DMA 配置。</p>}
-
+      {tab === 'nvic' && <RouteTab type="nvic" />}
       {tab === 'dma' && <RouteTab type="dma" />}
 
       {tab === 'gpio' && (

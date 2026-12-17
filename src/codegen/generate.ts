@@ -599,7 +599,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       })(),
       dmaIrqEnabled: Boolean(dmaIrq),
       dmaIrqHandler: dmaIrq
-        ? (String(dmaIrq.irq) === 'DMA2_Channel4_IRQn' || String(dmaIrq.irq) === 'DMA2_Channel5_IRQn'
+        ? (!routing(r.device.id)?.vectors[String(dmaIrq.irq)] && (String(dmaIrq.irq) === 'DMA2_Channel4_IRQn' || String(dmaIrq.irq) === 'DMA2_Channel5_IRQn')
             ? 'DMA2_Channel4_5_IRQHandler'
             : String(dmaIrq.irq).replace('_IRQn', '_IRQHandler'))
         : '',
@@ -937,7 +937,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
       dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
-      dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? (String(irq.irq) === 'DMA2_Channel4_IRQn' || String(irq.irq) === 'DMA2_Channel5_IRQn' ? 'DMA2_Channel4_5_IRQHandler' : String(irq.irq).replace('_IRQn', '_IRQHandler')) : ''; })(),
+      dmaIrqHandler: (() => { const irq = cfg.irqs?.find((entry) => entry.enabled && String(entry.irq).startsWith('DMA')); return irq ? (!routing(r.device.id)?.vectors[String(irq.irq)] && (String(irq.irq) === 'DMA2_Channel4_IRQn' || String(irq.irq) === 'DMA2_Channel5_IRQn') ? 'DMA2_Channel4_5_IRQHandler' : String(irq.irq).replace('_IRQn', '_IRQHandler')) : ''; })(),
       dmaIrqFlag: (() => { const stream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : ''; const m = stream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
     }));
 
@@ -1252,7 +1252,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       const dmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
       const dmaMatch = dmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
       const dmaNumber = Number(dmaMatch?.[3] ?? 0);
-      const dmaIrqHandler = dmaMatch
+      const dmaIrqHandler = dmaIrq ? dmaIrq.irq.replace('_IRQn','_IRQHandler') : dmaMatch
         ? dmaMatch[2] === 'Stream'
           ? `${dmaMatch[1]}_Stream${dmaNumber}_IRQHandler`
           : `${dmaMatch[1]}_Channel${dmaNumber}_IRQHandler`
@@ -3139,7 +3139,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
       else if (instance === 'DAC') add(cfg, irq, ['DAC_IT_DMAUDR']);
       else if (/^CAN\d*$/.test(instance)) add(cfg, irq, irq.includes('_TX_') ? ['CAN_IT_TME'] : irq.includes('_RX0_') ? ['CAN_IT_FMP0'] : irq.includes('_RX1_') ? ['CAN_IT_FMP1'] : ['CAN_IT_ERR']);
       else if (instance === 'SDIO') add(cfg, irq, ['SDIO_IT_CMDREND', 'SDIO_IT_DATAEND']);
-      else if (/^TIM\d+$/.test(instance)) add(cfg, irq, irq.includes('_UP') ? ['TIM_IT_Update'] : irq.includes('_BRK') ? ['TIM_IT_Break'] : irq.includes('_TRG_COM') ? ['TIM_IT_Trigger', 'TIM_IT_COM'] : irq.includes('_CC_') ? ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'] : ['TIM_IT_Update']);
+      else if (/^TIM\d+$/.test(instance)) add(cfg, irq, !['TIM1','TIM8'].includes(instance)||irq.includes('_UP') ? ['TIM_IT_Update'] : irq.includes('_BRK') ? ['TIM_IT_Break'] : irq.includes('_TRG_COM') ? ['TIM_IT_Trigger', 'TIM_IT_COM'] : irq.includes('_CC_') ? ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'] : ['TIM_IT_Update']);
     }
   }
 }

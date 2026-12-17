@@ -1487,6 +1487,11 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       const previous=p.irqs.find(x=>x.irq===irq);
       return [{enabled:false,preempt:0,sub:0,...previous,irq,name}];
     });
+    const params=project.peripherals?.[p.instance]?.params;
+    if(/^TIM\d+$/.test(p.instance)&&params?.updateInterrupt){
+      const update=rows.find(x=>!x.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(p.instance)||x.irq.includes('_UP')));
+      if(update)Object.assign(update,{enabled:true,preempt:Number(params.updatePreempt)||0,sub:Number(params.updateSub)||0});
+    }
     p.irqs=rows;
   }
   const pllNode = resolved.clockSpec.nodes.find((n) => n.type === 'pll');
@@ -3728,6 +3733,9 @@ app.whenReady().then(async () => {
           for(const row of patch.irqs){
             row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
             row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+            if(/^TIM\d+$/.test(instance)&&!row.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(instance)||row.irq.includes('_UP'))){
+              Object.assign(cfg.params??={},{updateInterrupt:row.enabled,updatePreempt:row.preempt,updateSub:row.sub});
+            }
             for(const [id,other] of Object.entries(project.peripherals??{})){
               if(id===instance||!other.mode)continue;
               if(!vectorNames(project.device.id,id,other.dma??[]).some(x=>x.irq===row.irq))continue;

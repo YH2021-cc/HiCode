@@ -62,7 +62,7 @@ export default function DmaConfig({state,busy,scope,onConfig}:Props){
  return <div key={i.key} className={'route-line '+(i===focus?'current':'')} onClickCapture={()=>setSelected(i.key)}>
  <button className="route-name" onClick={()=>setSelected(i.key)}>{row.request}{stream&&<small>CH{choices[row.stream]??row.channel}</small>}</button>
  <Dropdown value={row.stream} disabled={busy} options={[...new Set([...options,row.stream])].map(value=>({value,label:value}))} onChange={value=>change(i,{stream:value,channel:choices[value],remap:undefined})}/>
- <span>{memory?'Memory To Memory':directionLabel(row.direction)}</span>
+ {i.owner.startsWith('TIM')?<Dropdown value={row.direction} options={['m2p','p2m'].map(value=>({value,label:directionLabel(value)}))} disabled={busy} onChange={direction=>change(i,{direction})}/>:<span>{memory?'Memory To Memory':directionLabel(row.direction)}</span>}
  <Dropdown value={row.priority} options={DMA_PRIORITIES} disabled={busy} onChange={priority=>change(i,{priority})}/>
  </div>})}
  {!visible.length&&<div className="route-empty"><strong>{available.length?'No requests assigned':'No available DMA requests'}</strong><span>{available.length?'Select Add to assign a request.':scope?'Check the peripheral mode and channel availability.':'Enable a compatible peripheral or free a channel.'}</span></div>}</div>

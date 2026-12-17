@@ -65,6 +65,7 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
   const profile=routing(state.project.deviceId)
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('available');
+  const [alpha,setAlpha]=useState(false);
   const [sort, setSort] = useState(false);
   const [forceView, setForceView] = useState<boolean | null>(null);
   const [pending, setPending] = useState<Record<string, Partial<NvicEntry>>>({});
@@ -159,72 +160,6 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
         fixed: false,
       });
     }
-    const isF4 = state.project.family.startsWith('STM32F4');
-    const isF1 = state.project.family.startsWith('STM32F1');
-    const f100 = isF1 && state.project.deviceName.startsWith('STM32F100');
-    const f1Xl = isF1 && !f100 && state.project.flashKB > 512 && !/^STM32F10[57]/.test(state.project.deviceName);
-    const sharedTimerVector = (instance: string) => {
-      if (f100) {
-        if (instance === 'TIM15') return 'TIM1_BRK_TIM15_IRQn';
-        if (instance === 'TIM16') return 'TIM1_UP_TIM16_IRQn';
-        if (instance === 'TIM17') return 'TIM1_TRG_COM_TIM17_IRQn';
-      }
-      if (f1Xl) {
-        if (instance === 'TIM9') return 'TIM1_BRK_TIM9_IRQn';
-        if (instance === 'TIM10') return 'TIM1_UP_TIM10_IRQn';
-        if (instance === 'TIM11') return 'TIM1_TRG_COM_TIM11_IRQn';
-        if (instance === 'TIM12') return 'TIM8_BRK_TIM12_IRQn';
-        if (instance === 'TIM13') return 'TIM8_UP_TIM13_IRQn';
-        if (instance === 'TIM14') return 'TIM8_TRG_COM_TIM14_IRQn';
-      }
-      return `${instance}_IRQn`;
-    };
-    const timerVector = (instance: string, kind: 'BRK' | 'UP' | 'TRG_COM') => {
-      if (isF4) return `${instance}_${kind}_TIM${kind === 'BRK' ? (instance === 'TIM1' ? '9' : '12') : kind === 'UP' ? (instance === 'TIM1' ? '10' : '13') : (instance === 'TIM1' ? '11' : '14')}_IRQn`;
-      if (f100 && instance === 'TIM1') return `${instance}_${kind}_TIM${kind === 'BRK' ? '15' : kind === 'UP' ? '16' : '17'}_IRQn`;
-      if (f1Xl) return `${instance}_${kind}_TIM${kind === 'BRK' ? (instance === 'TIM1' ? '9' : '12') : kind === 'UP' ? (instance === 'TIM1' ? '10' : '13') : (instance === 'TIM1' ? '11' : '14')}_IRQn`;
-      return `${instance}_${kind}_IRQn`;
-    };
-    for (const [instance, config] of Object.entries(state.objectConfigs)) {
-      if (!/^TIM\d+$/.test(instance) || config.mode !== 'Enabled') continue;
-      const advanced = instance === 'TIM1' || instance === 'TIM8';
-      const defs = advanced
-        ? [
-            { name: `${instance} break interrupt`, irq: timerVector(instance, 'BRK'), sources: ['TIM_IT_Break'], update: false },
-            { name: `${instance} update interrupt`, irq: timerVector(instance, 'UP'), sources: ['TIM_IT_Update'], update: true },
-            { name: `${instance} trigger and commutation interrupts`, irq: timerVector(instance, 'TRG_COM'), sources: ['TIM_IT_Trigger', 'TIM_IT_COM'], update: false },
-            { name: `${instance} capture compare interrupt`, irq: `${instance}_CC_IRQn`, sources: ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'], update: false },
-          ]
-        : [
-            { name: `${instance} global interrupt`, irq: instance === 'TIM6' ? (f100 ? 'TIM6_DAC_IRQn' : 'TIM6_IRQn') : sharedTimerVector(instance), sources: ['TIM_IT_Update'], update: true },
-          ];
-      const peripheral = state.peripherals.find((item) => item.instance === instance);
-      for (const def of defs) {
-        const saved = (peripheral?.irqs ?? []).filter((entry) => entry.source && def.sources.includes(entry.source));
-        const enabled = def.update
-          ? Boolean(config.params?.updateInterrupt) || saved.some((entry) => entry.enabled)
-          : saved.some((entry) => entry.enabled);
-        const first = saved.find((entry) => entry.enabled) ?? saved[0];
-        const existing = result.find((row) => row.irq === def.irq);
-        if (existing) {
-          existing.owners.push(`__timer_${instance}`);
-          existing.enabled = existing.enabled || enabled;
-          existing.name = def.name;
-          continue;
-        }
-        result.push({
-          key: `irq:${def.irq}`,
-          name: def.name,
-          irq: def.irq,
-          enabled,
-          preempt: first?.preempt ?? (Number(config.params?.updatePreempt) || 0),
-          sub: first?.sub ?? (Number(config.params?.updateSub) || 0),
-          owners: [`__timer_${instance}`],
-          core: false,
-          fixed: false,
-        });
-      }
-    }
     if (state.sys.systick?.enabled) {
       result.push({
         key: 'irq:SysTick_IRQn',
@@ -269,6 +204,7 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
       if(!peripheral.active)continue;
       for (const entry of peripheral.irqs ?? []) {
         if (result.some((row) => row.irq === entry.irq)) continue;
+        if(entry.irq==='RTC_Alarm_IRQn'&&result.some(r=>r.irq==='RTCAlarm_IRQn'))continue;
         const key = `irq:${entry.irq}`;
         const existing = map.get(key);
         if (existing) {
@@ -323,7 +259,7 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
     if(!scope&&(page==='Code generation'||show==='enabled'))return enabled(row)
     return scope||show==='all'||row.core||row.owners.length>0
   })
-  const visible=sort?[...filtered].sort((a,b)=>a.preempt-b.preempt||a.sub-b.sub||a.irq.localeCompare(b.irq)):filtered;
+  const visible=alpha?[...filtered].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})):sort?[...filtered].sort((a,b)=>a.preempt-b.preempt||a.sub-b.sub||a.irq.localeCompare(b.irq)):filtered;
   const updateCore = (row: Row, patch: Partial<NvicEntry>) => {
     const core = state.nvic.core.map((entry) =>
       entry.irq === row.irq ? { ...entry, ...patch } : entry,
@@ -385,21 +321,13 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
         });
         continue;
       }
-      if (owner.startsWith('__timer_')) {
-        const instance = owner.slice('__timer_'.length);
-        await onTimer(instance, {
-          updateInterrupt: patch.enabled,
-          updatePreempt: patch.preempt,
-          updateSub: patch.sub,
-        });
-        continue;
-      }
       const peripheral = state.peripherals.find((item) => item.instance === owner);
       if (!peripheral?.active) continue;
       const irqs = (peripheral.irqs ?? []).map((entry) =>
         entry.irq === row.irq ? { ...entry, ...patch } : entry,
       );
       await onConfig(owner, { irqs });
+      break;
     }
   };
 
@@ -433,7 +361,8 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
     {!code&&<><span>Show</span><Dropdown options={SHOW} value={show} onChange={setShow}/></>}
     <div className="route-space"/><span className="route-metric">{visible.length} interrupts</span></div>
     {!code&&<div className="route-bar route-checks"><label title="强制开启已分配的 DMA 通道中断"><input type="checkbox" checked={forceDma} disabled={busy} onChange={e=>{const next=e.target.checked;setForceView(next);void Promise.resolve(onNvic({forceDma:next})).finally(()=>setForceView(null))}}/>Force DMA channels Interrupts</label>
-    <label title="优先级数值越小，响应越优先"><input type="checkbox" checked={sort} onChange={e=>setSort(e.target.checked)}/>Sort by Preemption Priority{!isF0&&' and Sub Priority'}</label></div>}
+    <label title="优先级数值越小，响应越优先"><input type="checkbox" checked={sort} onChange={e=>{setSort(e.target.checked);setAlpha(false)}}/>Sort by Preemption Priority{!isF0&&' and Sub Priority'}</label>
+    <label><input type="checkbox" checked={alpha} onChange={e=>{setAlpha(e.target.checked);setSort(false)}}/>Sort by interrupt name</label></div>}
   </>}
   <div className={'route-grid '+(code?'code':isF0?'m0':'')}>
     <div className="route-line heading"><span>{code?'Enabled interrupt table':'NVIC Interrupt Table'}</span>
