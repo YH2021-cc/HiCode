@@ -1488,6 +1488,15 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       return [{enabled:false,preempt:0,sub:0,...previous,irq,name}];
     });
     const params=project.peripherals?.[p.instance]?.params;
+    if(p.instance==='RTC'&&params){
+      for(const entry of rows){
+        const key=entry.irq==='RTC_WKUP_IRQn'?'wakeup':entry.irq==='TAMP_STAMP_IRQn'?'timestamp':
+          (/Alarm/.test(entry.irq)||resolved.device.family.startsWith('STM32F0'))?'alarm':'';
+        if(!key)continue;
+        const enabled=key==='alarm'?params.alarmAInterrupt||params.alarmBInterrupt:params[key+'Interrupt'];
+        if(enabled)Object.assign(entry,{enabled:true,preempt:Number(params[key+'Preempt']??entry.preempt),sub:Number(params[key+'Sub']??entry.sub)});
+      }
+    }
     if(/^TIM\d+$/.test(p.instance)&&params?.updateInterrupt){
       const update=rows.find(x=>!x.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(p.instance)||x.irq.includes('_UP')));
       if(update)Object.assign(update,{enabled:true,preempt:Number(params.updatePreempt)||0,sub:Number(params.updateSub)||0});
@@ -3736,6 +3745,19 @@ app.whenReady().then(async () => {
           for(const row of patch.irqs){
             row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
             row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+            if(instance==='RTC'&&!('source' in row&&row.source)){
+              const params=(cfg.params??={});
+              const key=row.irq==='RTC_WKUP_IRQn'?'wakeup':row.irq==='TAMP_STAMP_IRQn'?'timestamp':
+                (/Alarm/.test(row.irq)||project.device.id.includes('stm32f0'))?'alarm':'';
+              if(key){
+                params[key+'Preempt']=row.preempt;
+                params[key+'Sub']=row.sub;
+                if(key==='alarm'){
+                  params.alarmAInterrupt=row.enabled&&(!params.alarmBEnable||!!params.alarmAEnable);
+                  params.alarmBInterrupt=row.enabled&&!!params.alarmBEnable;
+                }else params[key+'Interrupt']=row.enabled;
+              }
+            }
             if(/^TIM\d+$/.test(instance)&&!row.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(instance)||row.irq.includes('_UP'))){
               Object.assign(cfg.params??={},{updateInterrupt:row.enabled,updatePreempt:row.preempt,updateSub:row.sub});
             }

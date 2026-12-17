@@ -134,46 +134,6 @@ export default function NvicConfig({
         fixed: false,
       });
     }
-    const rtc = state.objectConfigs.RTC;
-    if (rtc?.mode === 'Enabled' && (rtc.params?.alarmAEnable || rtc.params?.alarmBEnable)) {
-      result.push({
-        key: `irq:${isF0 ? 'RTC_IRQn' : state.project.family.startsWith('STM32F1') ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn'}`,
-        name: 'RTC alarm interrupt',
-        irq: isF0 ? 'RTC_IRQn' : state.project.family.startsWith('STM32F1') ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn',
-        enabled: Boolean(rtc.params.alarmAInterrupt || rtc.params.alarmBInterrupt),
-        preempt: Number(rtc.params.alarmPreempt) || 0,
-        sub: Number(rtc.params.alarmSub) || 0,
-        owners: ['__rtc_alarm'],
-        core: false,
-        fixed: false,
-      });
-    }
-    if (rtc?.mode === 'Enabled' && rtc.params?.wakeupEnable) {
-      result.push({
-        key: 'irq:RTC_WKUP_IRQn',
-        name: 'RTC wakeup interrupt',
-        irq: 'RTC_WKUP_IRQn',
-        enabled: Boolean(rtc.params.wakeupInterrupt),
-        preempt: Number(rtc.params.wakeupPreempt) || 0,
-        sub: Number(rtc.params.wakeupSub) || 0,
-        owners: ['__rtc_wakeup'],
-        core: false,
-        fixed: false,
-      });
-    }
-    if (rtc?.mode === 'Enabled' && rtc.params?.timestampEnable) {
-      result.push({
-        key: 'irq:TAMP_STAMP_IRQn',
-        name: 'Tamper and TimeStamp interrupts',
-        irq: 'TAMP_STAMP_IRQn',
-        enabled: Boolean(rtc.params.timestampInterrupt),
-        preempt: Number(rtc.params.timestampPreempt) || 0,
-        sub: Number(rtc.params.timestampSub) || 0,
-        owners: ['__rtc_timestamp'],
-        core: false,
-        fixed: false,
-      });
-    }
     if (state.sys.systick?.enabled) {
       result.push({
         key: 'irq:SysTick_IRQn',
@@ -232,7 +192,7 @@ export default function NvicConfig({
         const key = `irq:${entry.irq}`;
         const existing = map.get(key);
         if (existing) {
-          existing.owners.push(peripheral.instance);
+          if(!existing.owners.includes(peripheral.instance))existing.owners.push(peripheral.instance);
           if (entry.enabled) {
             existing.name = globalNameFor(peripheral.instance, entry.irq);
             existing.enabled = true;
@@ -323,30 +283,6 @@ export default function NvicConfig({
         if (patch.preempt !== undefined) wwdgPatch.ewiPreempt = patch.preempt;
         if (patch.sub !== undefined) wwdgPatch.ewiSub = patch.sub;
         await onWwdg(wwdgPatch);
-        continue;
-      }
-      if (owner === '__rtc_alarm') {
-        await onRtc({
-          alarmInterrupt: patch.enabled,
-          alarmPreempt: patch.preempt,
-          alarmSub: patch.sub,
-        });
-        continue;
-      }
-      if (owner === '__rtc_wakeup') {
-        await onRtc({
-          wakeupInterrupt: patch.enabled,
-          wakeupPreempt: patch.preempt,
-          wakeupSub: patch.sub,
-        });
-        continue;
-      }
-      if (owner === '__rtc_timestamp') {
-        await onRtc({
-          timestampInterrupt: patch.enabled,
-          timestampPreempt: patch.preempt,
-          timestampSub: patch.sub,
-        });
         continue;
       }
       if (owner === '__systick') {

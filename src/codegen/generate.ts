@@ -1042,9 +1042,10 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
             if (sources.some((entry) => entry.source === source)) return;
             sources.push({ source, irq, preempt: Number(preempt) || 0, sub: Number(sub) || 0 });
           };
-          if (params.alarmAInterrupt || params.alarmBInterrupt) {
+          if (params.alarmAInterrupt || (f1 && params.alarmBInterrupt)) {
             add(f1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', f1 ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn', params.alarmPreempt, params.alarmSub);
           }
+          if (!f1&&params.alarmBInterrupt) add('RTC_IT_ALRB','RTC_Alarm_IRQn',params.alarmPreempt,params.alarmSub);
           if (params.wakeupInterrupt) add('RTC_IT_WUT', 'RTC_WKUP_IRQn', params.wakeupPreempt, params.wakeupSub);
           if (params.timestampInterrupt) add('RTC_IT_TS', 'TAMP_STAMP_IRQn', params.timestampPreempt, params.timestampSub);
           return { params, irqEnabled: sources.length > 0, irqSources: sources };

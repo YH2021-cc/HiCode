@@ -1,9 +1,10 @@
+import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { f0RtcParams } from '../../../../src/solver/f0Profile';
 import { useState } from 'react';
 import Dropdown from './Dropdown';
 import type { GuiState, NvicEntry } from '../../../shared/types';
-import { INTERRUPT_SOURCES, groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
 
 interface Props {
   state?: Pick<GuiState, 'clock' | 'pins' | 'rcc'>;
@@ -299,7 +300,6 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
     };
   });
 
-  const displayRtcIrqs = groupGlobalIrqs(rtcIrqs, 'RTC');
 
   const setRtcIrq = (source: string, patch: Partial<NvicEntry>) => {
     void onConfig?.('RTC', {
@@ -315,19 +315,6 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
   const setAlarmPriority = (source: string, param: 'alarmPreempt' | 'alarmSub', value: number) => {
     setValue(param, value);
     setRtcIrq(source, param === 'alarmPreempt' ? { preempt: value } : { sub: value });
-  };
-
-  const updateRtcRow = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
-    void onConfig?.('RTC', { irqs: updateGlobalIrq(irqs, irq.irq, patch) });
-    if (/alarm/i.test(irq.name)) {
-      if (patch.enabled !== undefined) setValue('alarmAInterrupt', patch.enabled);
-      if (patch.preempt !== undefined) setValue('alarmPreempt', patch.preempt);
-      if (patch.sub !== undefined) setValue('alarmSub', patch.sub);
-    } else if (/wakeup/i.test(irq.name) && patch.enabled !== undefined) {
-      setValue('wakeupInterrupt', patch.enabled);
-    } else if (/timestamp/i.test(irq.name) && patch.enabled !== undefined) {
-      setValue('timestampInterrupt', patch.enabled);
-    }
   };
 
   const sections: { id: Section; label: string; meta?: string }[] = isF1
@@ -749,40 +736,6 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
     </>
   );
 
-  const renderNvic = () => (
-    <div className="nvic-table">
-      <div className="nvic-head">
-        <span>Interrupt</span>
-        <span>Enable</span>
-        <span>Preemption</span>
-        <span>Sub</span>
-      </div>
-      {displayRtcIrqs.map((irq) => (
-        <div className="nvic-row" key={irq.source ?? irq.irq}>
-          <span>{irq.name}</span>
-          <input
-            type="checkbox"
-            checked={irq.enabled}
-            disabled={!enabled}
-            onChange={(event) => updateRtcRow(irq, { enabled: event.target.checked })}
-          />
-          <input
-            type="text"
-            value={irq.preempt}
-            disabled={!enabled}
-            onChange={(event) => updateRtcRow(irq, { preempt: Number(event.target.value) })}
-          />
-          <input
-            type="text"
-            value={irq.sub}
-            disabled={!enabled}
-            onChange={(event) => updateRtcRow(irq, { sub: Number(event.target.value) })}
-          />
-        </div>
-      ))}
-    </div>
-  );
-
   const active = sections.find((item) => item.id === section) ?? sections[0]!;
 
   return (
@@ -936,7 +889,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             {section === 'alarmB' && !isF1 && renderAlarm('B')}
             {section === 'wakeup' && !isF1 && renderWakeup()}
             {section === 'output' && renderOutput()}
-            {section === 'nvic' && renderNvic()}
+            {section === 'nvic' && <RouteTab type="nvic" />}
           </div>
         </section>
       </div>

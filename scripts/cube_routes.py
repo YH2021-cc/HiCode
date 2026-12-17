@@ -51,6 +51,9 @@ def profile(chip):
         if (x.get("Condition") == "MISC_REMAP_SEMAPHORE" or x.get("Diagnostic") == "static" or x.get("Condition","").startswith("static:")) and not supported(x.get("Condition"), chip, ips):
             continue
         irq, flags, names, controllers, ranges, *_ = (x.get("Value") + "::::").split(":")
+        if f1:
+            irq = {"RTC_Alarm_IRQn": "RTCAlarm_IRQn", "USB_LP_IRQn": "USB_LP_CAN1_RX0_IRQn",
+                   "USB_HP_IRQn": "USB_HP_CAN1_TX_IRQn"}.get(irq, irq)
         owners = names.split(",") if names else []
         if irq.startswith("DMA2_") and not dual:
             continue

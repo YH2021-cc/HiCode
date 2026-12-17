@@ -39,6 +39,8 @@ it('maps combined and separate vectors by exact chip', () => {
   expect(routing('STM32F091RCTx')?.slots['DMA2 Channel2']).toBe('DMA1_Ch2_3_DMA2_Ch1_2_IRQn');
   expect(routing('STM32F103ZETx')?.slots['DMA2 Channel4']).toBe('DMA2_Channel4_5_IRQn');
   expect(routing('STM32F107VCTx')?.slots['DMA2 Channel4']).toBe('DMA2_Channel4_IRQn');
+  expect(routing('STM32F102C4Tx')?.vectors.USB_LP_CAN1_RX0_IRQn).toBeDefined();
+  expect(routing('STM32F103C8Tx')?.vectors.RTCAlarm_IRQn).toBeDefined();
   expect(routing('STM32F103C8Tx')?.slots['DMA2 Channel1']).toBeUndefined();
   expect(routing('STM32F407VGT6')?.routes.USART1_RX?.['DMA2 Stream2']).toBe(4);
   expect(vectorNames('STM32F072CBTx', 'USART3', []).map((x) => x.irq)).toContain('USART3_4_IRQn');
