@@ -16,7 +16,7 @@ export function owner(s: GuiState, x?: string | null) {
       ?.instance ?? x.match(/^(USB_OTG_FS|USB_OTG_HS|HDMI_CEC|[^_]+)/)?.[1]
   );
 }
-function requirements(s: GuiState, k: string) {
+export function requirements(s: GuiState, k: string) {
   const p = s.objectConfigs[k]?.params ?? {};
   let suffix: string[] = [];
   if (/^SPI\d/.test(k)) suffix = ['SCK', 'MISO', 'MOSI'];
@@ -26,6 +26,7 @@ function requirements(s: GuiState, k: string) {
   if (/^USB/.test(k)) suffix = ['DM', 'DP'];
   if (k === 'HDMI_CEC' || k === 'CEC') return [s.pins.some((q) => q.candidates.includes('CEC')) ? 'CEC' : k];
   if (k === 'SDIO') suffix = ['CK', 'CMD', 'D0', 'D1', 'D2', 'D3'];
+  if (/^DAC\d*$/.test(k)) suffix=['OUT1'];
   if (k === 'ETH') suffix = ['REF_CLK', 'MDIO', 'MDC', 'CRS_DV', 'RXD0', 'RXD1', 'TX_EN', 'TXD0', 'TXD1'];
   if (k === 'DCMI') suffix = ['PIXCLK', ...Array.from({ length: 8 }, (_, i) => 'D' + i)];
   if (/^(USART|UART)/.test(k)) {
@@ -42,8 +43,8 @@ function requirements(s: GuiState, k: string) {
   }
   return suffix.map((x) => k + '_' + x);
 }
-export function autoRoute(s: GuiState, k: string) {
-  const wanted = requirements(s, k).filter((x) => !s.pins.some((p) => p.signal === x));
+export function autoRoute(s: GuiState, k: string, signals = requirements(s,k)) {
+  const wanted = signals.filter((x) => !s.pins.some((p) => p.signal === x));
   const free = s.pins.filter((p) => !p.signal && !p.extiMode && !p.label);
   const byPin = new Map<GuiPin, string>();
   function find(x: string, seen: Set<GuiPin>): boolean {

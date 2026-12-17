@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
 
@@ -30,47 +30,12 @@ const DEFAULTS = {
 
 export default function SdramSection({ id, config, pins, family, onPeripheral, onAssignMany }: Props) {
   const enabled = config?.mode === 'Enabled';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const prefix = family?.startsWith('STM32F1')
-    ? 'FSMC'
-    : pins.some((pin) => pin.candidates.some((signal) => signal.startsWith('FMC_')))
-      ? 'FMC'
-      : 'FSMC';
-  const sig = (value: string) => value.replace(/^FMC/, prefix);
+  const params: Record<string, unknown> = { ...DEFAULTS, bank:id.endsWith("2")?"1":"0", ...(config?.params ?? {}) };
   const setValue = (key: string, value: unknown) => onPeripheral(id, 'Enabled', { ...params, [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
   };
-
-  useEffect(() => {
-    if (!enabled) return;
-    const bank = String(params.bank ?? '0');
-    const signals = [
-      'FMC_SDCLK',
-      'FMC_SDNRAS',
-      'FMC_SDNCAS',
-      'FMC_SDNWE',
-      `FMC_SDNE${bank}`,
-      `FMC_SDCKE${bank}`,
-      ...Array.from({ length: params.dataWidth === '8' ? 8 : 16 }, (_, i) => `FMC_D${i}`),
-      ...Array.from({ length: 13 }, (_, i) => `FMC_A${i}`),
-      'FMC_BA0',
-      'FMC_BA1',
-    ];
-    const entries: { pin: string; signal: string }[] = [];
-    for (const raw of signals) {
-      const signal = raw.replace(/^FMC/, prefix);
-      if (pins.some((pin) => pin.signal === signal)) continue;
-      const pin = pins.find(
-        (candidate) =>
-          candidate.candidates.includes(signal) && (!candidate.signal || candidate.signal.startsWith(prefix)),
-      );
-      if (pin) entries.push({ pin: pin.name, signal });
-    }
-    if (entries.length > 0) void onAssignMany(entries);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, params.bank, params.dataWidth]);
 
   const row = (label: string, control: ReactNode) => (
     <div className="watchdog-row">

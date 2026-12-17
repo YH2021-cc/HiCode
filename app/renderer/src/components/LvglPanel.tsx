@@ -500,19 +500,6 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
   return (
     <div className="lvgl-config">
       <div className="lvgl-top">
-        <div className="lvgl-card-lite slim">
-          <label className="lvgl-enable">
-            <input
-              type="checkbox"
-              checked={config.enabled}
-              onChange={(event) => onChange({ enabled: event.target.checked })}
-            />
-            <i />
-            <span>{config.enabled ? '已启用' : '已停用'}</span>
-          </label>
-          <span className="lvgl-slim-note">{installed === null ? '检测安装…' : config.enabled ? '运行中' : '未启用'}</span>
-        </div>
-
         <div className="lvgl-card-lite slim lvgl-version">
           <span className="lvgl-slim-label">版本</span>
           <Dropdown

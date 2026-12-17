@@ -1,6 +1,7 @@
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
-import {autoRoute,match as ownsSignal} from '../shared/pinRoutes';
+import {planActivation} from "../shared/activation";
+import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
@@ -3572,8 +3573,11 @@ app.whenReady().then(async () => {
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
-      if (!project.peripherals) project.peripherals = {};
-      if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
+      const snapshot=lastState?.project.deviceId===project.device.id ? lastState : await getState();
+const plan=planActivation(project,snapshot,payload);
+project.peripherals=plan.peripherals; project.pins=plan.pins;
+if (!plan.memory) {
+if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
         delete project.peripherals[payload.instance];
         if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
           if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
@@ -3628,13 +3632,6 @@ app.whenReady().then(async () => {
           }
         }
       }
-      const exclusive: Record<string, string> = { SPI1:'I2S1',I2S1:'SPI1', I2S2: 'SPI2', I2S3: 'SPI3', SPI2: 'I2S2', SPI3: 'I2S3' };
-      const other = exclusive[payload.instance];
-      if (payload.mode && other) {
-        delete project.peripherals[other];
-        for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
-          if (pinCfg.signal?.startsWith(`${other}_`)) delete project.pins?.[pinName];
-        }
       }
       if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
         const o = project.clocks.overrides;
@@ -3646,13 +3643,7 @@ app.whenReady().then(async () => {
         }
       }
       try {
- if(payload.mode && project.peripherals[payload.instance]?.mode && !backup.peripherals?.[payload.instance]?.mode && lastState?.project.deviceId===project.device.id){
- const pins=project.pins??={};
- for(const [pin,signal] of autoRoute(lastState,payload.instance)){
- if(!pins[pin.name]&&!Object.values(pins).some(x=>x.signal===signal))pins[pin.name]={signal};
- }
- }
- const state = await getState();
+        const state = await getState();
         await saveProject();
         return state;
       } catch (error) {

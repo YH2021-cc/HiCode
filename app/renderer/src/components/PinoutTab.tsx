@@ -396,7 +396,7 @@ export default function PinoutTab({
             key: item,
             label: item,
             kind: 'placeholder' as const,
-            active: item === 'FSMC' ? fsmcActive : objectOn(item),
+            active: (item==='FSMC'||item==='FMC') ? fsmcActive : objectOn(item),
             unsupported,
             tag,
             tagClass: timer?.kind,
@@ -663,7 +663,7 @@ export default function PinoutTab({
   const activeItem = (item: TreeItem) =>
     gates[item.key] ??
     Boolean(
-      item.key === 'FSMC'
+      (item.key === 'FSMC'||item.key==='FMC')
         ? fsmcTreeActive
         : item.active || item.peripheral?.active || state.objectConfigs[item.key]?.mode,
     );
@@ -1222,7 +1222,7 @@ export default function PinoutTab({
                     onConfig={onConfig}
                   />
                 )
-              ) : selection.id === 'FSMC' ? (
+              ) : (selection.id === 'FSMC'||selection.id==='FMC') ? (
                 <FsmcPanel
                   configs={state.objectConfigs}
                   pins={state.pins}

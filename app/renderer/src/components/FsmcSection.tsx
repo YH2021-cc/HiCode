@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
@@ -72,35 +72,6 @@ const DEFAULTS: Record<string, unknown> = {
   ioHiz: 0,
 };
 
-const NOR_PINS: Record<string, string> = {
-  PD0: 'FSMC_D2',
-  PD1: 'FSMC_D3',
-  PD4: 'FSMC_NOE',
-  PD5: 'FSMC_NWE',
-  PD8: 'FSMC_D13',
-  PD9: 'FSMC_D14',
-  PD10: 'FSMC_D15',
-  PD14: 'FSMC_D0',
-  PD15: 'FSMC_D1',
-  PE7: 'FSMC_D4',
-  PE8: 'FSMC_D5',
-  PE9: 'FSMC_D6',
-  PE10: 'FSMC_D7',
-  PE11: 'FSMC_D8',
-  PE12: 'FSMC_D9',
-  PE13: 'FSMC_D10',
-  PE14: 'FSMC_D11',
-  PE15: 'FSMC_D12',
-  PF12: 'FSMC_A6',
-};
-
-const NOR_NE: Record<string, { pin: string; signal: string }> = {
-  '1': { pin: 'PD7', signal: 'FSMC_NE1' },
-  '2': { pin: 'PG9', signal: 'FSMC_NE2' },
-  '3': { pin: 'PG10', signal: 'FSMC_NE3' },
-  '4': { pin: 'PG12', signal: 'FSMC_NE4' },
-};
-
 const ENABLE = [
   { value: 'disabled', label: 'Disabled' },
   { value: 'enabled', label: 'Enabled' },
@@ -127,8 +98,6 @@ export default function FsmcSection({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const syncRunning = useRef(false);
-  const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const kind = fsmcKind(id);
   const prefix = family?.startsWith('STM32F1')
     ? 'FSMC'
@@ -146,11 +115,6 @@ export default function FsmcSection({
   };
   const selectNe = (value: string) => {
     const bank = value.replace('NE', '');
-    const selected = native((NOR_NE[bank] ?? NOR_NE['1']!).signal);
-    const stale = pins
-      .filter((pin) => /^(?:FSMC|FMC)_NE\d$/.test(pin.signal ?? '') && pin.signal !== selected)
-      .map((pin) => ({ pin: pin.name, signal: null }));
-    if (stale.length > 0) void syncPins(stale);
     onPeripheral(id, 'Enabled', { bank, chipSelect: `NE${bank}` });
   };
 
@@ -215,96 +179,6 @@ export default function FsmcSection({
     if (!Number.isFinite(parsed)) return;
     setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
   };
-
-  const syncPins = async (entries: { pin: string; signal: string | null }[]) => {
-    if (syncRunning.current) {
-      syncQueued.current = entries;
-      return;
-    }
-    syncRunning.current = true;
-    try {
-      if (entries.length > 0) await onAssignMany(entries);
-    } finally {
-      syncRunning.current = false;
-      const queued = syncQueued.current;
-      syncQueued.current = null;
-      if (queued) void syncPins(queued);
-    }
-  };
-
-  useEffect(() => {
-    if (kind !== 'nor') return;
-    if (!enabled) {
-      const stale = pins
-        .filter((pin) => pin.signal?.startsWith(prefix))
-        .map((pin) => ({ pin: pin.name, signal: null }));
-      if (stale.length > 0) void syncPins(stale);
-      return;
-    }
-    const entries: { pin: string; signal: string | null }[] = [];
-    const ne = NOR_NE[String(params.bank)] ?? NOR_NE['1']!;
-    const selectedNe = ne ? native(ne.signal) : '';
-    for (const pin of pins) {
-      if (pin.signal && pin.signal !== selectedNe && /^(?:FSMC|FMC)_NE\d$/.test(pin.signal)) {
-        entries.push({ pin: pin.name, signal: null });
-      }
-    }
-    for (const [pinName, signal] of Object.entries(NOR_PINS)) {
-      const signalName = native(signal);
-      if (pins.some((pin) => pin.signal === signalName)) continue;
-      const pin = pins.find((candidate) => candidate.name === pinName);
-      if (pin && (!pin.signal || pin.signal.startsWith(prefix))) {
-        entries.push({ pin: pinName, signal: signalName });
-      }
-    }
-    if (ne && !pins.some((pin) => pin.signal === native(ne.signal))) {
-      const pin = pins.find((candidate) => candidate.name === ne.pin);
-      if (pin && (!pin.signal || pin.signal.startsWith(prefix))) {
-        entries.push({ pin: ne.pin, signal: native(ne.signal) });
-      }
-    }
-    if (entries.length > 0) void syncPins(entries);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, params.bank, kind]);
-
-  useEffect(() => {
-    if (kind === 'nor' || !enabled) return;
-    const bank = id.slice(-1);
-    const signals =
-      kind === 'nand'
-        ? [
-            `FSMC_NCE${bank}`,
-            'FSMC_NRE',
-            'FSMC_NWE',
-            'FSMC_CLE',
-            'FSMC_ALE',
-            'FSMC_NWAIT',
-            ...Array.from({ length: params.dataWidth === '16' ? 16 : 8 }, (_, i) => `FSMC_D${i}`),
-          ]
-        : [
-            'FSMC_NCE4_1',
-            'FSMC_NCE4_2',
-            'FSMC_NIORD',
-            'FSMC_NIOWR',
-            'FSMC_NREG',
-            'FSMC_INTR',
-            'FSMC_NWAIT',
-            ...Array.from({ length: 16 }, (_, i) => `FSMC_D${i}`),
-            ...Array.from({ length: 11 }, (_, i) => `FSMC_A${i}`),
-          ];
-    const entries: { pin: string; signal: string | null }[] = [];
-    for (const rawSignal of signals) {
-      const signal = native(rawSignal);
-      if (pins.some((pin) => pin.signal === signal)) continue;
-      const pin = pins.find(
-        (candidate) =>
-          candidate.candidates.includes(signal) && (!candidate.signal || candidate.signal.startsWith(prefix)),
-      );
-      if (pin) entries.push({ pin: pin.name, signal });
-    }
-    if (entries.length > 0) void syncPins(entries);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, kind, params.dataWidth, id]);
 
   const fsmcPins = pins.filter((pin) => pin.signal?.startsWith(prefix));
   const enableSelect = (key: string, forceDisabled = false) => (

@@ -74,7 +74,7 @@ export default function FsmcPanel({
     }
     return true;
   });
-  const [tab, setTab] = useState(entries[0]?.id ?? baseEntries[0]!.id);
+  const [tab, setTab] = useState(entries.find(e=>configs[e.id]?.mode==='Enabled')?.id??entries[0]?.id ?? baseEntries[0]!.id);
   const current =
     entries.find((entry) => entry.id === tab) ?? entries[0] ?? baseEntries[0]!;
 

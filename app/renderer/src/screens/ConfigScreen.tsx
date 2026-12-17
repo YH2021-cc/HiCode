@@ -59,7 +59,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
   const reportError = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('冲突')) {
-      setConflict(message);
+      setConflict(message.replace(/^.*?Error: /, ""));
     } else {
       onToast({ message, bad: true });
     }
@@ -401,7 +401,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
 
       {conflict && (
         <div className="modal-backdrop">
-          <div className="conflict-dialog">
+          <div className="conflict-dialog" role="alertdialog" aria-label="配置冲突">
             <h3>配置冲突</h3>
             <p>{conflict}</p>
             <div className="form-actions">
