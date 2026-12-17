@@ -6,171 +6,48 @@ import AppLogo from '../components/AppLogo';
 interface Props {
   info: AppInfo;
   brand: string | null;
-  onBack: () => void;
+  picker?:boolean;
+  resume?:()=>void;
   onOpen: (device: DeviceSummary) => void;
   onRecent: (path: string) => void;
   onManagePacks: () => void;
 }
 
-const COMMON: Record<string, string[]> = {
-  F1: ['STM32F103C8T6', 'STM32F103RCT6', 'STM32F103ZET6', 'STM32F103VET6', 'STM32F103T8U6', 'STM32F103C6T6'],
-  F4: ['STM32F407ZGT6', 'STM32F429IGT6', 'STM32F401CCU6', 'STM32F405RGT6', 'STM32F407VET6', 'STM32F429ZIT6'],
-};
 
-function familyOf(device: DeviceSummary): string {
-  return device.family.replace(/^STM32/, '').replace(/xx$/i, '') || device.family;
-}
-
-export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePacks }: Props) {
-  const availableBrands = info.brands.filter((item) => item.available);
-  const availableBrandIds = new Set(availableBrands.map((item) => item.id));
-  const configurableDevices = info.devices.filter((device) => availableBrandIds.has(device.packId.split('.')[0] ?? ''));
-  const initialBrand = brand && availableBrandIds.has(brand)
-    ? brand
-    : (availableBrands[0]?.id ?? null);
-  const [brandFilter, setBrandFilter] = useState<string | null>(initialBrand);
-  const [familyFilter, setFamilyFilter] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-
-  const scoped = useMemo(
-    () => (brandFilter ? configurableDevices.filter((device) => device.packId.startsWith(`${brandFilter}.`)) : configurableDevices),
-    [configurableDevices, brandFilter],
-  );
-  const families = useMemo(() => [...new Set(scoped.map(familyOf))].sort(), [scoped]);
-
-  useEffect(() => {
-    if (familyFilter && families.includes(familyFilter)) return;
-    setFamilyFilter(families[0] ?? null);
-  }, [families, familyFilter]);
-
-  const searching = Boolean(query.trim());
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return configurableDevices.filter((device) =>
-      `${device.name} ${device.family} ${device.core} ${device.packName}`.toLowerCase().includes(q),
-    );
-  }, [configurableDevices, query]);
-
-  const familyScoped = familyFilter ? scoped.filter((device) => familyOf(device) === familyFilter) : scoped;
-  const common = useMemo(() => {
-    const names = Object.values(COMMON).flat();
-    const preferred = familyScoped
-      .filter((device) => names.some((name) => device.name.startsWith(name)))
-      .sort((a, b) => names.findIndex((name) => a.name.startsWith(name)) - names.findIndex((name) => b.name.startsWith(name)));
-    return (preferred.length > 0 ? preferred : familyScoped).slice(0, 6);
-  }, [familyScoped]);
-  const visible = searching ? searchResults.slice(0, 24) : common;
-  const brandName = info.brands.find((item) => item.id === brandFilter)?.name ?? 'STMicroelectronics';
-
-  return (
-    <div className="screen home-screen">
-      <header className="home-header">
-        <div className="home-brand">
-          <AppLogo size={40} />
-          <div><strong>HiCode</strong><span>STM32 · STANDARD PERIPHERAL LIBRARY</span></div>
-        </div>
-      </header>
-
-      <main className="home-body">
-        <section className="home-intro">
-          <div><div className="home-eyebrow">HiCode　 /　 STM32</div>
-            <h1>新建工程</h1><p>从芯片选型、引脚和时钟配置，到生成标准库工程。</p>
-            <button className="btn primary" onClick={()=>document.querySelector<HTMLInputElement>('.home-search input')?.focus()}><Icon n="plus"/>选择芯片</button>
-          </div>
-          <div className="hero-package" aria-hidden="true"><PackageDrawing mini pins={Array.from({length:48},()=>({name:''}))} device="STM32F072CBTx" core="Cortex-M0" pkg="LQFP48"/></div>
-        </section>
-
-        <div className="home-search">
-          <svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="m12.7 12.7 4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索全部芯片型号、封装或 Flash 容量…"
-          />
-          {searching && <span className="home-search-scope">全局搜索 · {searchResults.length} 款</span>}
-          <span className="home-kbd"><kbd>Ctrl</kbd><kbd>K</kbd></span>
-        </div>
-
-        <div className="home-content">
-          <section className="home-selector">
-            <div className="home-filter">
-              <div className="home-filter-row">
-                <span className="home-filter-label">品牌</span>
-                <div className="home-chips">
-                  {info.brands.map((item) => (
-                    <button
-                      key={item.id}
-                      className={`home-chip-btn ${brandFilter === item.id ? 'on' : ''} ${item.available ? '' : 'muted'}`}
-                      disabled={!item.available}
-                      onClick={() => { if (!item.available) return; setBrandFilter(item.id); setFamilyFilter(null); }}
-                    >
-                      <i style={{ background: item.color }} />{item.name}
-                      {!item.available && <small className="home-chip-note">暂不支持</small>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="home-filter-row">
-                <span className="home-filter-label">系列</span>
-                <div className="home-chips">
-                  {families.map((family) => (
-                    <button key={family} className={`home-series-btn ${familyFilter === family ? 'on' : ''}`} onClick={() => setFamilyFilter(family)}>{family}</button>
-                  ))}
-                </div>
-                <span className="home-result-count">{searching ? '搜索覆盖全部品牌' : `${brandName} · ${familyFilter ?? '—'} · ${familyScoped.length} 款`}</span>
-              </div>
-            </div>
-
-            <div className="home-grid-head">
-              <strong>{searching ? '搜索结果' : '常用型号'}</strong>
-              <span>{searching ? '来自全部已安装器件包' : '点击卡片进入配置'}</span>
-            </div>
-
-            <div className="home-device-grid">
-              {visible.map((device) => (
-                <button className="home-device" key={device.id} onClick={() => onOpen(device)}>
-                  <span className="home-device-art" aria-hidden="true">
-                    <Icon n="cpu" s={24}/>
-                  </span>
-                  <div className="home-device-top">
-                    <div><strong>{device.name}</strong><span>{device.core} · {device.flashKB} KB Flash</span></div>
-                  </div>
-                  <div className="home-device-specs">
-                    <div><span>封装</span><b>{device.packages[0] ?? '—'}</b></div>
-                    <div><span>Flash</span><b>{device.flashKB} KB</b></div>
-                    <div><span>RAM</span><b>{device.ramKB} KB</b></div>
-                  </div>
-                  <div className="home-device-foot"><span>{device.family}</span></div>
-                </button>
-              ))}
-            </div>
-            {visible.length === 0 && (
-              <div className="home-empty">
-                <strong>{searching ? '没有匹配的芯片' : '该系列暂无常用型号'}</strong>
-                <span>可以搜索全部芯片，或打开包管理器安装器件包。</span>
-                <button className="btn primary" onClick={onManagePacks}>打开包管理器</button>
-              </div>
-            )}
-          </section>
-
-          <aside className="home-rail">
-            <div className="home-side-card home-recent-card">
-              <div className="home-side-title">最近项目 <span>{info.recents.length}</span></div>
-              {info.recents.length === 0 && <p className="home-side-empty">还没有项目，选择芯片开始创建。</p>}
-              <div className="home-recent-list">
-                {info.recents.slice(0, 8).map((item) => (
-                  <button className="home-recent-large" key={item.path} onClick={() => onRecent(item.path)}>
-                    <span className="home-recent-mark"><svg viewBox="0 0 20 20"><path d="M3.2 6.5A2.5 2.5 0 0 1 5.7 4h3l1.5 2h4.1a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H5.7a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" strokeWidth="1.4"/></svg></span>
-                    <span className="home-recent-body"><b>{item.name}</b><small>{item.deviceId.split('/')[1] ?? item.deviceId}</small></span>
-                    <span className="home-recent-side"><em>{new Date(item.modified).toLocaleDateString()}</em></span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </aside>
-        </div>
-      </main>
-    </div>
-  );
+export default function SelectScreen({info,brand,onOpen,onRecent,onManagePacks,picker,resume}:Props){
+ const [show,setShow]=useState(!!picker)
+ const [query,setQuery]=useState('')
+ const [family,setFamily]=useState('全部')
+ const [vendor,setVendor]=useState(brand??'')
+ const available=useMemo(()=>info.devices.filter(d=>info.brands.some(b=>b.available&&d.packId.startsWith(b.id+'.'))),[info])
+ const scoped=available.filter(d=>!vendor||d.packId.startsWith(vendor+'.'))
+ const series=(d:DeviceSummary)=>d.family.replace(/^STM32/,'').replace(/xx$/i,'')
+ const matches=scoped.filter(d=>(family==='全部'||series(d)===family)&&[d.name,d.id,d.family,d.core,d.packName,d.flashKB+' KB',...d.packages].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+ const cards=['F072CB','F103C8','F407VE','F429ZI'].map(n=>available.find(d=>d.name.startsWith('STM32'+n+'T'))).filter((d):d is DeviceSummary=>!!d)
+ useEffect(()=>{
+ const key=(e:KeyboardEvent)=>{if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();setShow(true)}if(e.key==='Escape')setShow(false)}
+ window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
+ },[])
+ useEffect(()=>{if(show)document.querySelector<HTMLInputElement>('.device-search input')?.focus()},[show])
+ return <div className="screen ref-ui landing-ui">
+ <div className="landing-bar"><AppLogo/><strong>HiCode</strong>{resume&&<button onClick={resume}><Icon n="cpu"/>返回当前工程</button>}</div>
+ <div className="home scroll"><div className="homebody">
+ <div className="hero"><div><b>HiCode　 /　 STM32</b><h1>新建工程</h1><p>从芯片选型、引脚和时钟配置，到生成标准库工程。</p>
+ <button className="primary" onClick={()=>setShow(true)}><Icon n="plus"/>选择芯片</button></div>
+ <div className="mini"><PackageDrawing mini pins={Array.from({length:48},()=>({name:''}))} device="STM32F072CBTx" core="Cortex-M0" pkg="LQFP48"/></div></div>
+ <div className="row"><h2>常用芯片</h2><span className="grow"/><button onClick={onManagePacks}><Icon n="box"/>器件包管理</button></div>
+ <div className="cards">{cards.map(d=><button key={d.id} onClick={()=>onOpen(d)}><div className="square"><Icon n="cpu" s={24}/></div><h3>{d.name}</h3><small>{d.packages[0]}　·　{d.flashKB} KB Flash</small></button>)}</div>
+ <h2>最近项目</h2>{!info.recents.length&&<p>还没有项目，选择芯片开始创建。</p>}
+ {info.recents.map(r=><button className="dev" key={r.path} title={r.path} onClick={()=>onRecent(r.path)}><Icon n="folder"/><b>{r.name}</b><span className="grow"/>{r.deviceId.split('/').pop()}<small>{new Date(r.modified).toLocaleDateString()}</small></button>)}
+ </div></div>
+ <div className="mask" style={{display:show?'grid':'none'}} onClick={()=>setShow(false)}>
+ <div className="dialog" role="dialog" aria-label="选择芯片" onClick={e=>e.stopPropagation()}>
+ <button className="close" onClick={()=>setShow(false)}><Icon n="x"/></button>
+ <div className="row"><h2>选择芯片</h2><small>{matches.length} 款</small></div>
+ <label className="search home-search device-search"><Icon n="search"/><input value={query} onChange={e=>{setShow(true);setQuery(e.target.value)}} placeholder="搜索型号、封装或 Flash 容量"/></label>
+ {info.brands.filter(b=>b.available).length>1&&<label className="field">品牌<select value={vendor} onChange={e=>{setVendor(e.target.value);setFamily('全部')}}><option value="">全部</option>{info.brands.map(b=><option key={b.id} disabled={!b.available} value={b.id}>{b.name}</option>)}</select></label>}
+ <div className="seg">{['全部',...new Set(scoped.map(series).sort())].map(x=><button key={x} className={family===x?'on':''} onClick={()=>setFamily(x)}>{x}</button>)}</div>
+ <div className="scroll" key={family+query}>{show&&matches.map(d=><button key={d.id} className="dev home-device" onClick={()=>onOpen(d)}><Icon n="cpu" s={22}/><div><b>{d.name}</b><small>{d.packages[0]}　{d.flashKB} KB Flash　{d.ramKB} KB RAM</small></div><Icon n="right"/></button>)}
+ {!matches.length&&<button onClick={onManagePacks}>没有匹配项 · 打开器件包管理器</button>}</div>
+ </div></div></div>
 }

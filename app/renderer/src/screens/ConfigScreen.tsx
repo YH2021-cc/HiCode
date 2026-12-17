@@ -22,7 +22,7 @@ type Toast = (toast: { message: string; bad?: boolean }) => void;
 
 interface Props {
   state: GuiState;
-  onBack: () => void;
+  onBack: (picker?:boolean) => void;
   onState: (state: GuiState) => void;
   onToast: Toast;
   onManagePacks: () => void;
@@ -263,7 +263,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
     <div className={`screen config-screen ${tab === 'project' ? 'project-mode' : ''}`}>
         <header className="config-header">
           <div className="config-logo"><AppLogo size={33} />HiCode</div>
-          <button className="config-back" onClick={onBack} title="返回选择">
+          <button className="config-back" onClick={()=>onBack(true)} title="返回选择">
             {state.project.deviceName} <Icon n="down" s={14}/>
           </button>
           <nav className="config-tabs">
@@ -281,7 +281,7 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
             </button>
           </nav>
           <div className="project-actions">
-          <button onClick={onBack} title="首页"><Icon n="home"/></button>
+          <button onClick={()=>onBack()} title="首页"><Icon n="home"/></button>
           <button onClick={onManagePacks} title="器件包管理"><Icon n="box"/></button>
           <button onClick={()=>setTab('project')} title={state.project.name}><Icon n="folder"/><span>{state.project.name}</span><Icon n="down" s={13}/></button>
           </div>

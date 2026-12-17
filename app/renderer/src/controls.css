@@ -78,3 +78,43 @@ body .btn.primary:hover{background:#174ddb!important}
 @media(max-width:1200px){#root .project-actions button:last-child{display:none}#root .config-header .config-tabs{gap:2px}#root .config-header .config-tab{padding:0 9px}}
 @media(max-width:1030px){#root .project-actions button:first-child{display:none}#root .config-header{gap:4px;padding-left:12px}}
 
+
+#root .ref-ui .tree-items{display:block;margin:0;padding:0}
+#root .ref-ui .peripheral-name{padding-left:9px}
+#root .ref-ui .item{margin-block:1px}
+#root .ref-ui .grow{flex:1}
+#root .ref-ui .mini svg{width:100%;height:100%}
+#root .landing-ui{display:flex;flex-direction:column;height:100%;padding:0;background:white}
+#root .landing-bar{display:flex;gap:9px;height:65px;align-items:center;padding:0 20px;-webkit-app-region:drag;border-bottom:1px solid var(--line);font-size:21px;font-weight:720;letter-spacing:-.9px}
+#root .landing-bar button{font-size:14px;-webkit-app-region:no-drag}
+#root .landing-ui .hero{background:linear-gradient(115deg,#fff 20%,#e5edff);display:flex;flex-direction:row;justify-content:flex-start;min-height:0}
+#root .landing-ui .hero h1{color:var(--text);line-height:1.3}
+#root .landing-ui .hero p{font-size:15px;margin:12px 0 20px}
+#root .landing-ui .dialog{display:flex;flex-direction:column;height:min(690px,88vh);padding-right:20px}
+#root .landing-ui .home-search{width:100%;margin:0;box-shadow:none;flex:none}
+#root .landing-ui .home-device{height:68px;min-height:0;border:0;border-bottom:1px solid #ecf0f7;background:none}
+#root .landing-ui .home-device:hover{background:var(--tint);transform:none}
+#root .generate-ui{height:100%;display:grid;grid-template-columns:clamp(220px,17.2vw,288px) minmax(0,1fr) clamp(278px,21.3vw,350px);background:white}
+#root .generate-ui aside:first-child{border-right:1px solid var(--line)}
+#root .generate-ui p{overflow-wrap:anywhere}
+#root .generate-ui .pm-code-preview{flex:1;border:none;border-radius:0;background:#f9fbfe}
+#root .generate-ui .pm-code-head{background:white;color:var(--text);border-bottom:1px solid var(--line);height:58px;padding:0 19px;font:600 14px "Segoe UI",sans-serif}
+#root .generate-ui .pm-code-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#root .generate-ui .pm-code-head button{border:1px solid var(--line);background:white;color:#445571}
+#root .generate-ui .pm-code-preview pre{display:flex;align-items:flex-start;overflow:auto;color:var(--text);font:14px/2 Consolas,monospace;padding:20px 0}
+#root .generate-ui .pm-code-preview code{font:inherit}
+#root .generate-ui .line-number{width:45px;color:#9daec6;text-align:right;flex:none;user-select:none;margin-right:24px}
+#root .generate-ui .dev{overflow:hidden;text-overflow:ellipsis}
+#root .generate-ui .dev.on{background:var(--tint);color:var(--blue)}
+#root .generate-ui .field{align-items:stretch}
+#root .generate-ui .dev svg:first-child{margin-left:0}
+#root .generate-ui .bar{justify-content:flex-start}
+#root .generate-ui .details{padding:20px}
+body :is(select,.dropdown-trigger):not(.f1diagram *):not([multiple]):not([size]){background-image:var(--control-arrow)!important;background-position:right 9px center!important;background-size:15px!important;background-repeat:no-repeat!important;padding-right:30px!important}
+body .config-modal .generic-enable input[type=checkbox]{width:27px;height:16px;border:0;background:#d9e1ed}
+body .config-modal .generic-enable input[type=checkbox]:checked{background:var(--blue)}
+body .config-modal .generic-enable input[type=checkbox]:before{width:12px;height:12px;left:2px;top:2px}
+body .config-modal .generic-enable input[type=checkbox]:checked:before{transform:translateX(11px)}
+body .config-modal .generic-enable{padding:10px 12px;border-radius:8px}
+@media(max-height:820px){#root .landing-bar{height:57px}#root .generate-ui .pm-code-head{height:51px}}
+

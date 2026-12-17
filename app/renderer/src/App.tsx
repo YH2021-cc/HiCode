@@ -9,6 +9,7 @@ import WindowControls from './components/WindowControls';
 
 type Screen = 'splash' | 'start' | 'select' | 'config';
 export default function App() {
+  const [picker,setPicker]=useState(false);
   const [screen, setScreen] = useState<Screen>('splash');
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
@@ -217,10 +218,8 @@ export default function App() {
         <SelectScreen
           info={info}
           brand={brand}
-          onBack={() => {
-            setBrand(null);
-            setScreen('start');
-          }}
+          picker={picker}
+          resume={state?()=>setScreen('config'):undefined}
           onOpen={openDevice}
           onRecent={openRecent}
           onManagePacks={() => setPmOpen(true)}
@@ -230,7 +229,7 @@ export default function App() {
       {screen === 'config' && state && (
         <ConfigScreen
           state={state}
-          onBack={() => setScreen('select')}
+          onBack={(pick=false) => {setPicker(pick);setScreen('select')}}
           onState={setState}
           onToast={setToast}
           onManagePacks={() => setPmOpen(true)}
