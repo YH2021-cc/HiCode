@@ -17,3 +17,4 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </React.StrictMode>,
 );
+import './parameter-layout.css';

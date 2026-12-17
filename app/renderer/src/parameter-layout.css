@@ -1,0 +1,76 @@
+/* Size to the editor pane, independently of sidebar width and window scale. */
+#root .review .editor .config-modal-body {
+  container: editor / inline-size;
+  padding: clamp(12px,1.55vw,26px);
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+#root .review .editor .config-modal-body > div:not(.modal-backdrop) {
+  width:100%;max-width:none!important;margin:0!important;flex:1 0 auto;
+  box-sizing:border-box;min-width:0;align-content:start;
+  padding:clamp(15px,1.6vw,28px);
+}
+#root .review .editor .config-modal-body > .serial-all {grid-auto-rows:max-content}
+#root .review .editor .config-modal-body > .watchdog-config {justify-content:flex-start}
+#root .review .editor .config-modal-body > .rtc-shell {display:flex;flex-direction:column}
+#root .review .editor .rtc-layout {flex:1;grid-template-columns:clamp(180px,20cqw,265px) minmax(0,1fr);gap:18px}
+#root .review .editor .rtc-nav button {min-height:46px;gap:6px;font-size:13px;align-items:center}
+#root .review .editor .rtc-nav button span {min-width:0;white-space:normal;line-height:1.4}
+#root .review .editor .rtc-panel {min-width:0;overflow:visible}
+#root .review .editor .rtc-panel-body {padding:clamp(14px,1.8cqw,26px)}
+#root .review .editor .rtc-form-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px}
+#root .review .editor .rtc-form-grid + .rtc-form-grid {margin-top:18px}
+#root .review .editor .rtc-field {min-width:0;gap:8px}
+#root .review .editor .rtc-inline-checks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:14px}
+#root .review .editor .rtc-inline-checks .dma-check {display:flex;align-items:stretch;flex-direction:column;gap:6px;order:initial}
+#root .review .editor .rtc-inline-checks .dma-check > span:not(.boolean-field) {order:-1}
+#root .review .editor .boolean-field {display:block;width:100%;min-width:0;text-align:left}
+#root .review .editor .boolean-field .dropdown {width:100%;min-width:0}
+#root .review .editor .boolean-field .dropdown-trigger {width:100%;justify-content:space-between}
+#root .review .editor :is(.can-filter-enable,.rtc-alarm-toggle,.sub-toggle,.frtos-kv) > .boolean-field {width:55%;max-width:440px}
+#root .review .editor .uart-control:has(> .boolean-field) {flex:1;width:100%;min-width:0}
+#root .review .editor .config-modal-body > .lvgl-config {height:100%;min-height:460px;flex:1 1 auto;gap:14px}
+#root .review .editor .lvgl-top {grid-template-columns:minmax(280px,365px) minmax(0,1fr);align-items:center;gap:16px}
+#root .review .editor .lvgl-top-hint {grid-column:auto;white-space:normal;flex-wrap:wrap}
+#root .review .editor .lvgl-main {grid-template-columns:clamp(164px,17cqw,210px) minmax(0,1fr);gap:14px}
+#root .review .editor .lvgl-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#root .review .editor .lvgl-row {grid-template-columns:minmax(0,1fr) minmax(130px,43%);min-height:48px;gap:10px;padding:6px 0}
+#root .review .editor .lvgl-control {max-width:100%;min-width:0}
+#root .review .editor .lvgl-control > * {min-width:0;width:100%;box-sizing:border-box}
+#root .review .editor .lvgl-label {white-space:normal;overflow-wrap:anywhere}
+#root .review .editor .lvgl-search {max-width:480px;min-width:160px;height:36px}
+#root .review .editor .lvgl-toolbar {flex-wrap:wrap;gap:8px}
+#root .review .editor .frtos-config {display:flex;flex-direction:column;gap:12px}
+#root .review .editor .frtos-config :is(.frtos-tabs,.frtos-subtabs) {margin:0;max-width:100%;display:flex;flex-wrap:wrap;gap:4px}
+#root .review .editor .frtos-config :is(.frtos-tabs,.frtos-subtabs) button {font-size:12px;padding:9px 12px}
+#root .review .editor .frtos-pane {padding:0;min-width:0;overflow:visible}
+#root .review .editor .frtos2-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#root .review .editor .frtos2-card {min-width:0}
+#root .review .editor .frtos2-row {min-height:49px;height:auto;padding:7px 0;grid-template-columns:minmax(0,1fr) minmax(144px,47%);gap:12px}
+#root .review .editor .frtos2-row :is(.help-label,.help-field) {white-space:normal;overflow-wrap:anywhere;min-width:0}
+#root .review .editor .frtos2-number,#root .review .editor .lvgl-num {display:flex;align-items:center;min-width:0;width:100%;height:35px;padding:0 10px;border-radius:8px;border:1px solid var(--e);background:#fff;gap:6px}
+#root .review .editor .config-modal-body :is(.frtos2-number,.lvgl-num,.lvgl-search) input:not([type=checkbox]) {
+  flex:1 1 0%;width:0!important;min-width:0!important;max-width:none!important;min-height:0!important;height:100%!important;
+  border:none!important;background:none!important;box-shadow:none!important;outline:0!important;padding:0!important;
+}
+#root .review .editor :is(.frtos2-number,.lvgl-num,.lvgl-search):focus-within {border-color:var(--b);box-shadow:0 0 0 3px #286aff16}
+#root .review .editor .frtos2-top {grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px}
+#root .review .editor .frtos2-summary {min-width:0}
+#root .review .editor .frtos2-summary .dropdown {min-width:0;width:100%}
+@container editor (max-width:1140px) {
+  #root .review .editor .lvgl-cards{grid-template-columns:minmax(0,1fr)}
+}
+@container editor (max-width:950px) {
+  #root .review .editor .frtos2-grid{grid-template-columns:minmax(0,1fr)}
+  #root .review .editor .frtos2-top {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #root .review .editor .lvgl-top {grid-template-columns:minmax(0,1fr)}
+  #root .review .editor .lvgl-top-hint {display:none}
+}
+@container editor (max-width:700px) {
+  #root .review .editor :is(.rtc-layout,.lvgl-main){grid-template-columns:minmax(0,1fr)}
+  #root .review .editor :is(.rtc-nav,.lvgl-nav){display:flex;flex-direction:row;overflow:auto;max-height:100px}
+  #root .review .editor :is(.rtc-nav,.lvgl-nav) button {flex:none;width:auto}
+}
+
