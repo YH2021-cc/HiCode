@@ -461,8 +461,8 @@ export async function resolveProject(
       device.id + ' 的 ' + instance + ' 不支持 ' + key + ' = ' + args[key], instance));
     if (/^TIM\d+$/.test(instance) && !/^TIM[1-58]$/.test(instance) && args.counterMode && args.counterMode !== 'up')
       invalidParam('counterMode');
-    if (/^ADC\d?$/.test(instance) && args.multiMode && args.multiMode !== 'independent' &&
-        !device.peripherals.some(d => d.instance === 'ADC2')) invalidParam('multiMode');
+    if (/^ADC\d?$/.test(instance) && args.commonMode && args.commonMode !== 'independent' &&
+        !device.peripherals.some(d => d.instance === 'ADC2')) invalidParam('commonMode');
     if (args.flowControl === 'rtscts' && (/^UART\d/.test(instance) ||
         !['RTS', 'CTS'].every(role => pkg.pins.some(pin => pin.mux?.some(m => m.signal === instance + '_' + role)))))
       invalidParam('flowControl');

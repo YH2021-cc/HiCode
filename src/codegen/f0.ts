@@ -597,6 +597,11 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   const modeLines: string[] = [];
   if (u.overSampling === '8') modeLines.push(`    USART_OverSampling8Cmd(${u.instance}, ENABLE);`);
   if (u.oneBitMethod) modeLines.push(`    USART_OneBitMethodCmd(${u.instance}, ENABLE);`);
+  if (u.mode === 'Modbus Communication') {
+    const timeout = Number(r.file.peripherals?.[u.instance]?.params?.receiverTimeout ?? 0);
+    modeLines.push(`    USART_SetReceiverTimeOut(${u.instance}, ${Math.min(0xffffff, Math.max(0, timeout))}U);
+    USART_ReceiverTimeOutCmd(${u.instance}, ENABLE);`);
+  }
   if (u.mode === 'Synchronous') {
     modeLines.push(`    USART_ClockInitTypeDef clock;
     USART_ClockStructInit(&clock);
@@ -1723,6 +1728,8 @@ ${lines}
   const rtc = r.file.peripherals?.RTC;
   if (rtc?.mode) {
     const p = rtc.params ?? {};
+    const calibration = Math.min(511, Math.max(0, Number(p.calibrationValue ?? 0)));
+    const plus = p.calibrationSign === 'positive' && calibration > 0;
     const format = 'RTC_Format_BIN';
     const hourFormat = String(p.hourFormat ?? '24') === '12' ? 'RTC_HourFormat_12' : 'RTC_HourFormat_24';
     const alarmMask = [
@@ -1782,6 +1789,10 @@ void STL_RTC_Init(void)
     RTC_DateStructure.RTC_WeekDay = ${Math.max(1, Math.min(7, Number(p.dateWeekDay ?? 1)))};
     RTC_SetDate(${format}, &RTC_DateStructure);
 ${alarmCode}${wakeupCode}    RTC_WriteProtectionCmd(ENABLE);
+    RTC_CalibOutputCmd(DISABLE);
+    RTC_OutputConfig(RTC_Output_${p.output === 'alarmA' ? 'AlarmA' : p.output === 'wakeup' ? 'WakeUp' : 'Disable'}, RTC_OutputPolarity_${p.outputPolarity === 'low' ? 'Low' : 'High'});
+    RTC_SmoothCalibConfig(RTC_SmoothCalibPeriod_32sec, RTC_SmoothCalibPlusPulses_${plus ? 'Set' : 'Reset'}, ${plus ? 512 - calibration : calibration}U);
+${p.calibrationOutput ? '    RTC_CalibOutputCmd(ENABLE);' : ''}
 }
 `;
     add('stl_rtc', source, 'stl_rtc.h', 'STL_RTC_Init');

@@ -14,7 +14,11 @@ void STL_{{ s.instance }}_Init(void)
     {{ nvic_init.init(nvicByInstance[s.instance]) }}
     {{ dma_init.init(dmaClockByInstance[s.instance], family) }}
 
+{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
+    I2S_InitTypeDef i2s;
+{% else %}
     SPI_InitTypeDef spi;
+{% endif %}
 {% if s.dma.length %}
     DMA_InitTypeDef dma;
 {% endif %}
@@ -53,6 +57,16 @@ void STL_{{ s.instance }}_Init(void)
 {% if family != 'STM32F1' %}
     SPI_DeInit({{ s.instance }});
 {% endif %}
+{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
+    I2S_StructInit(&i2s);
+    i2s.I2S_Mode = {% if s.params.i2sMode == 'half-rx-master' or s.params.i2sMode == 'master-rx' %}I2S_Mode_MasterRx{% elif s.params.i2sMode == 'half-rx-slave' or s.params.i2sMode == 'slave-rx' %}I2S_Mode_SlaveRx{% elif s.params.i2sMode == 'half-tx-slave' or s.params.i2sMode == 'slave-tx' %}I2S_Mode_SlaveTx{% else %}I2S_Mode_MasterTx{% endif %};
+    i2s.I2S_Standard = {% if s.params.i2sStandard == 'msb' %}I2S_Standard_MSB{% elif s.params.i2sStandard == 'lsb' %}I2S_Standard_LSB{% elif s.params.i2sStandard == 'pcm-long' %}I2S_Standard_PCMLong{% elif s.params.i2sStandard == 'pcm-short' or s.params.i2sStandard == 'pcm' %}I2S_Standard_PCMShort{% else %}I2S_Standard_Phillips{% endif %};
+    i2s.I2S_DataFormat = {% if s.params.i2sDataFormat == '16bextended' %}I2S_DataFormat_16bextended{% elif s.params.i2sDataFormat == '24' %}I2S_DataFormat_24b{% elif s.params.i2sDataFormat == '32' %}I2S_DataFormat_32b{% else %}I2S_DataFormat_16b{% endif %};
+    i2s.I2S_MCLKOutput = {% if s.params.i2sMclk %}I2S_MCLKOutput_Enable{% else %}I2S_MCLKOutput_Disable{% endif %};
+    i2s.I2S_AudioFreq = {{ s.params.i2sAudioFreq or 8000 }}U;
+    i2s.I2S_CPOL = {% if s.params.i2sCpol == 'high' %}I2S_CPOL_High{% else %}I2S_CPOL_Low{% endif %};
+    I2S_Init({{ s.instance }}, &i2s);
+{% else %}
     SPI_StructInit(&spi);
     spi.SPI_Direction = {% if s.params.direction == 'rx' %}SPI_Direction_1Line_RX{% elif s.params.direction == 'tx' %}SPI_Direction_1Line_TX{% else %}SPI_Direction_2Lines_FullDuplex{% endif %};
     spi.SPI_Mode = {% if s.params.mode == 'slave' %}SPI_Mode_Slave{% else %}SPI_Mode_Master{% endif %};
@@ -73,12 +87,17 @@ void STL_{{ s.instance }}_Init(void)
 {% if s.params.crc %}
     SPI_CalculateCRC({{ s.instance }}, ENABLE);
 {% endif %}
+{% endif %}
 {% if s.irqEnabled %}
 {% for src in s.irqSources %}
     SPI_I2S_ITConfig({{ s.instance }}, {{ src.source }}, ENABLE);
 {% endfor %}
 {% endif %}
+{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
+    I2S_Cmd({{ s.instance }}, ENABLE);
+{% else %}
     SPI_Cmd({{ s.instance }}, ENABLE);
+{% endif %}
 {% if s.dma.length %}
 {% for row in s.dma %}
     DMA_DeInit({{ row.stream|replace(' ', '_') }});

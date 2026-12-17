@@ -682,15 +682,17 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             value={String(params.output)}
             options={[
               { value: 'disable', label: 'Disable' },
-              { value: 'alarmA', label: 'Alarm A' },
-              { value: 'alarmB', label: 'Alarm B' },
-              { value: 'wakeup', label: 'Wake Up' },
+              { value: 'alarmA', label: isF1 ? 'Alarm' : 'Alarm A' },
+              ...(isF1 ? [{ value: 'second', label: 'Second' }] : [
+                ...(isF0 ? [] : [{ value: 'alarmB', label: 'Alarm B' }]),
+                { value: 'wakeup', label: 'Wake Up' },
+              ]),
             ]}
             disabled={!enabled}
-            onChange={(value) => setValue('output', value)}
+            onChange={(value) => onPeripheral('RTC', 'Enabled', { output: value, calibrationOutput: false })}
           />
         </label>
-        <label className="rtc-field">
+        {!isF1 && <label className="rtc-field">
           <span>Output Polarity</span>
           <Dropdown
             value={String(params.outputPolarity)}
@@ -701,11 +703,11 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             disabled={!enabled || params.output === 'disable'}
             onChange={(value) => setValue('outputPolarity', value)}
           />
-        </label>
+        </label>}
       </section>
       <section className="rtc-group">
         <h4>Calibration</h4>
-        <label className="rtc-field">
+        {!isF1 && <label className="rtc-field">
           <span>Calibration Sign</span>
           <Dropdown
             value={String(params.calibrationSign)}
@@ -716,7 +718,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             disabled={!enabled}
             onChange={(value) => setValue('calibrationSign', value)}
           />
-        </label>
+        </label>}
         <label className="rtc-field">
           <span>Calibration Value</span>
           <input
@@ -724,7 +726,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             inputMode="numeric"
             value={Number(params.calibrationValue)}
             disabled={!enabled}
-            onChange={(event) => setNumber('calibrationValue', event.target.value, 0, 127)}
+            onChange={(event) => setNumber('calibrationValue', event.target.value, 0, isF1 ? 127 : 511)}
           />
         </label>
         <label className="rtc-field">
@@ -732,7 +734,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
           <BooleanField
             checked={Boolean(params.calibrationOutput)}
             disabled={!enabled}
-            onChange={(nextChecked) => setValue('calibrationOutput', nextChecked)}
+            onChange={(nextChecked) => onPeripheral('RTC', 'Enabled', { calibrationOutput: nextChecked, output: 'disable' })}
           />
         </label>
       </section>

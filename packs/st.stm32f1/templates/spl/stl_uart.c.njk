@@ -47,6 +47,17 @@ void STL_{{ u.funcPrefix }}_Init(void)
 {%- if u.mode == 'Single Wire (Half-Duplex)' %}
     USART_HalfDuplexCmd({{ u.instance }}, ENABLE);
 {%- endif %}
+{%- if u.mode == 'Synchronous' %}
+    {
+        USART_ClockInitTypeDef clock;
+        USART_ClockStructInit(&clock);
+        clock.USART_Clock = USART_Clock_Enable;
+        clock.USART_CPOL = {{ u.clockPolarityMacro }};
+        clock.USART_CPHA = {{ u.clockPhaseMacro }};
+        clock.USART_LastBit = {{ u.lastBitMacro }};
+        USART_ClockInit({{ u.instance }}, &clock);
+    }
+{%- endif %}
 {%- if u.mode == 'Multiprocessor Communication' %}
     USART_SetAddress({{ u.instance }}, {{ u.address }});
     USART_WakeUpConfig({{ u.instance }}, {{ u.wakeUpMacro }});

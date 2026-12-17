@@ -44,6 +44,8 @@ void STL_RTC_Init(void)
         RTC_WaitForLastTask();
     }
 
+    BKP_RTCOutputConfig(BKP_RTCOutputSource_{% if rtc.params.calibrationOutput %}CalibClock{% elif rtc.params.output == 'alarmA' %}Alarm{% elif rtc.params.output == 'second' %}Second{% else %}None{% endif %});
+    BKP_SetRTCCalibrationValue({{ rtc.params.calibrationValue or 0 }}U);
 {% if rtc.params.alarmAEnable %}
     RTC_SetAlarm({{ rtc.params.alarmValue or 0 }}U);
     RTC_WaitForLastTask();

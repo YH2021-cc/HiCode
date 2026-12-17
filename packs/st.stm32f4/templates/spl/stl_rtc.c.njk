@@ -61,6 +61,12 @@ void STL_RTC_Init(void)
     init.RTC_AsynchPrediv = {{ rtc.params.asyncPrescaler or 127 }}U;
     init.RTC_SynchPrediv = {{ rtc.params.syncPrescaler or 255 }}U;
     RTC_Init(&init);
+    RTC_CalibOutputCmd(DISABLE);
+    RTC_OutputConfig(RTC_Output_{% if rtc.params.output == 'alarmA' %}AlarmA{% elif rtc.params.output == 'alarmB' %}AlarmB{% elif rtc.params.output == 'wakeup' %}WakeUp{% else %}Disable{% endif %}, RTC_OutputPolarity_{% if rtc.params.outputPolarity == 'low' %}Low{% else %}High{% endif %});
+    RTC_SmoothCalibConfig(RTC_SmoothCalibPeriod_32sec, RTC_SmoothCalibPlusPulses_{% if rtc.params.calibrationSign == 'positive' and rtc.params.calibrationValue %}Set, {{ 512 - rtc.params.calibrationValue }}{% else %}Reset, {{ rtc.params.calibrationValue or 0 }}{% endif %}U);
+{% if rtc.params.calibrationOutput %}
+    RTC_CalibOutputCmd(ENABLE);
+{% endif %}
     RTC_SetTime(RTC_Format_BIN, &(RTC_TimeTypeDef){ .RTC_Hours = {{ rtc.params.timeHour or 0 }}, .RTC_Minutes = {{ rtc.params.timeMinute or 0 }}, .RTC_Seconds = {{ rtc.params.timeSecond or 0 }} });
     RTC_SetDate(RTC_Format_BIN, &(RTC_DateTypeDef){ .RTC_Year = {{ rtc.params.dateYear or 0 }}, .RTC_Month = {{ rtc.params.dateMonth or 1 }}, .RTC_Date = {{ rtc.params.dateDay or 1 }}, .RTC_WeekDay = {{ rtc.params.dateWeekDay or 1 }} });
 {% if rtc.params.alarmAEnable %}
