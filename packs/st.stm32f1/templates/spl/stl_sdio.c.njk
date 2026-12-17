@@ -89,6 +89,9 @@ void STL_SDIO_Init(void)
     dma.DMA_Channel = DMA_Channel_4;
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+{% if dmaEvents[row.stream] %}
+    DMA_ITConfig({{ row.stream|replace(' ', '_') }}, {{ dmaEvents[row.stream] }}, ENABLE);
+{% endif %}
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
 {% endfor %}
     SDIO_DMACmd(ENABLE);

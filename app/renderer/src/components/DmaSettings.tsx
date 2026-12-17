@@ -87,6 +87,8 @@ export default function DmaSettings({
             options={[
               { value: 'normal', label: 'Normal' },
               { value: 'circular', label: 'Circular' },
+              ...(!legacyDma && row.request.startsWith('SDIO')
+                ? [{ value: 'peripheral', label: 'Peripheral Flow Control' }] : []),
             ]}
             disabled={busy || memory}
             onChange={(mode) => onChange({ mode })}

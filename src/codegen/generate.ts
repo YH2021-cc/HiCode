@@ -1,3 +1,4 @@
+import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
 import {routing} from '../core/routes.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
@@ -363,6 +364,7 @@ export interface CodegenModel {
   cans: CanModel[];
   sdios: SdioModel[];
   dmaControllers: string[];
+  dmaEvents: Record<string,string>;
   nvicByInstance: Record<string, { irq: string; preempt: number; sub: number }[]>;
   dmaClockByInstance: Record<string, string[]>;
   rtc?: RtcModel;
@@ -591,12 +593,12 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
           masks.push(spec.mask);
           grouped.set(spec.register, masks);
         }
-        if (grouped.size === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) grouped.set('CR1', ['USART_CR1_RXNEIE']);
+        if (grouped.size === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source && !entry.irq.startsWith('DMA'))) grouped.set('CR1', ['USART_CR1_RXNEIE']);
         return [...grouped.entries()].map(([register, masks]) => ({ register, mask: [...new Set(masks)].join(' | ') }));
       })(),
       irqSources: (() => {
         const rows = (cfg?.irqs ?? []).filter((entry) => entry.enabled && entry.source && !String(entry.irq).startsWith('DMA')).map((entry) => ({ source: entry.source!, name: entry.name }));
-        if (rows.length === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source)) rows.push({ source: 'USART_IT_RXNE', name: 'RXNE' });
+        if (rows.length === 0 && cfg?.irqs?.some((entry) => entry.enabled && !entry.source && !entry.irq.startsWith('DMA'))) rows.push({ source: 'USART_IT_RXNE', name: 'RXNE' });
         return rows;
       })(),
       dmaIrqEnabled: Boolean(dmaIrq),
@@ -1775,6 +1777,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     cans,
     sdios,
     dmaControllers,
+    dmaEvents: dmaInterrupts(r.file).events,
     nvicByInstance,
     dmaClockByInstance,
     rtc,
@@ -2659,7 +2662,7 @@ function renderF4Dcmi(r: ResolvedProject): string {
   const periphBurstMacro = dcmiDma?.periphBurst === 'inc4' ? 'DMA_PeripheralBurst_INC4' : dcmiDma?.periphBurst === 'inc8' ? 'DMA_PeripheralBurst_INC8' : dcmiDma?.periphBurst === 'inc16' ? 'DMA_PeripheralBurst_INC16' : 'DMA_PeripheralBurst_Single';
   const dmaIrqName = `DMA2_Stream${streamNo}_IRQn`;
   const dmaIrqConfig = (r.file.peripherals?.DCMI?.irqs ?? []).find((entry) => entry.irq === dmaIrqName);
-  const dmaIrqEnabled = Boolean(dcmiDma?.irqTc) || Boolean(dmaIrqConfig?.enabled) || dbl;
+  const dmaIrqEnabled = dmaIrqConfig?.enabled ?? (!dcmiDma && dbl);
   const dmaIrq = useDma && dmaIrqEnabled
     ? `
 void DMA2_Stream${streamNo}_IRQHandler(void)
@@ -2745,12 +2748,10 @@ ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
         if (${dbl ? '1' : '0'}) {
             DMA_DoubleBufferModeConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_0);
             DMA_DoubleBufferModeCmd(DMA2_Stream${streamNo}, ENABLE);
-            DMA_ITConfig(DMA2_Stream${streamNo}, DMA_IT_TC, ENABLE);
-            NVIC_EnableIRQ(DMA2_Stream${streamNo}_IRQn);
         }
-        if (${dmaIrqEnabled && !dbl ? '1' : '0'}) {
+        if (${dmaIrqEnabled ? '1' : '0'}) {
             DMA_ITConfig(DMA2_Stream${streamNo}, DMA_IT_TC, ENABLE);
-            NVIC_EnableIRQ(DMA2_Stream${streamNo}_IRQn);
+            ${r.file.nvic?.initEnabled?.[dmaIrqName] === false || r.file.nvic?.order?.includes(dmaIrqName) ? '' : 'NVIC_SetPriority(' + dmaIrqName + ', NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ' + (dmaIrqConfig?.preempt ?? 0) + ', ' + (dmaIrqConfig?.sub ?? 0) + ')); NVIC_EnableIRQ(' + dmaIrqName + ');'}
         }
         DMA_Cmd(DMA2_Stream${streamNo}, ENABLE);
         /* DCMI DMA has no separate SPL enable function; DCMI_CaptureCmd starts it. */
@@ -3175,22 +3176,16 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
- const profile=routing(input.device.id);
- if(file.nvic?.forceDma&&profile){
-   for(const cfg of Object.values(file.peripherals??{})){
-     for(const row of cfg.dma??[]){
-       const irq=profile.slots[row.stream];
-       if(!irq)continue;
-       const saved=(cfg.irqs??=[]).find(x=>x.irq===irq);
-       if(saved)saved.enabled=true;
-       else cfg.irqs.push({name:irq,irq,enabled:true,preempt:0,sub:0});
-     }
-   }
- }
- const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)
+ prepareDmaInterrupts(file);
+ const {handlers: dmaHandlers}=dmaInterrupts(file);
+  const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)
  const handlers=file.nvic?.handlers??{};
  for(const item of files){
    if(!item.path.endsWith('.c'))continue
+   if(dmaHandlers && /\/stm32f\w+_it\.c$/.test(item.path)){
+     const header=item.path.split('/').pop()!.replace('_it.c','_dma.h');
+     item.content+='\n#include "'+header+'"\n\n'+dmaHandlers+'\n';
+   }
    for(const [irq,allowed] of Object.entries(handlers)){
      if(allowed||!/^\w+_IRQn$/.test(irq))continue;
      const handler=irq.replace(/_IRQn$/,'_IRQHandler')

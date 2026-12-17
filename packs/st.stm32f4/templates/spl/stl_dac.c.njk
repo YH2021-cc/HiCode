@@ -134,6 +134,9 @@ void STL_DAC_Init(void)
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
         {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '        ') }}
+{% if dmaEvents[row.stream] %}
+        DMA_ITConfig({{ row.stream|replace(' ', '_') }}, {{ dmaEvents[row.stream] }}, ENABLE);
+{% endif %}
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         DAC_DMACmd({% if row.request == 'DAC2' %}DAC_Channel_2{% else %}DAC_Channel_1{% endif %}, ENABLE);
 {% endfor %}

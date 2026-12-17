@@ -91,19 +91,11 @@ void STL_{{ u.funcPrefix }}_Init(void)
         dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
         dma.DMA_M2M = DMA_M2M_Disable;
         DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+{% if dmaEvents[d.stream] %}
+        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, {{ dmaEvents[d.stream] }}, ENABLE);
+{% endif %}
         DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
         USART_DMACmd({{ u.instance }}, {% if d.direction == 'm2p' %}USART_DMAReq_Tx{% else %}USART_DMAReq_Rx{% endif %}, ENABLE);
-{% if u.dmaIrqEnabled %}
-{% if d.irqTc %}
-        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
-{% endif %}
-{% if d.irqHt %}
-        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_HT, ENABLE);
-{% endif %}
-{% if d.irqTe %}
-        DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TE, ENABLE);
-{% endif %}
-{% endif %}
 {%- endfor %}
 {%- endif %}
     USART_Cmd({{ u.instance }}, ENABLE);
@@ -142,20 +134,6 @@ void {{ u.instance }}_IRQHandler(void)
 {% endif %}
     }
 {%- endfor %}
-}
-{% endif %}
-{% if u.dmaIrqEnabled and u.dmaIrqHandler %}
-void {{ u.dmaIrqHandler }}(void)
-{
-    if (DMA_GetITStatus({{ u.dmaIrqFlag }}) != RESET) {
-        DMA_ClearITPendingBit({{ u.dmaIrqFlag }});
-    }
-    if (DMA_GetITStatus({{ u.dmaIrqFlag|replace('TC','HT') }}) != RESET) {
-        DMA_ClearITPendingBit({{ u.dmaIrqFlag|replace('TC','HT') }});
-    }
-    if (DMA_GetITStatus({{ u.dmaIrqFlag|replace('TC','TE') }}) != RESET) {
-        DMA_ClearITPendingBit({{ u.dmaIrqFlag|replace('TC','TE') }});
-    }
 }
 {% endif %}
 {%- endfor %}

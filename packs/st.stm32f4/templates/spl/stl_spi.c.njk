@@ -109,6 +109,9 @@ void STL_{{ s.instance }}_Init(void)
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
     {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '    ') }}
+{% if dmaEvents[row.stream] %}
+    DMA_ITConfig({{ row.stream|replace(' ', '_') }}, {{ dmaEvents[row.stream] }}, ENABLE);
+{% endif %}
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
     SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
 {% endfor %}

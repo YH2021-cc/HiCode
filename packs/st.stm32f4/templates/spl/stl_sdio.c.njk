@@ -92,7 +92,12 @@ void STL_SDIO_Init(void)
 {% endif %}
     DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
     {{ dma_f4.double_buffer(row, row.stream|replace(' ', '_'), '    ') }}
+{% if row.mode == 'peripheral' %}
     DMA_FlowControllerConfig({{ row.stream|replace(' ', '_') }}, DMA_FlowCtrl_Peripheral);
+{% endif %}
+{% if dmaEvents[row.stream] %}
+    DMA_ITConfig({{ row.stream|replace(' ', '_') }}, {{ dmaEvents[row.stream] }}, ENABLE);
+{% endif %}
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
 {% endfor %}
     SDIO_DMACmd(ENABLE);

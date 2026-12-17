@@ -142,19 +142,11 @@ void STL_{{ a.instance }}_Init(void)
 {% endif %}
     DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
     {{ dma_f4.double_buffer(d, d.stream|replace(' ', '_'), '    ') }}
+{% if dmaEvents[d.stream] %}
+    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, {{ dmaEvents[d.stream] }}, ENABLE);
+{% endif %}
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
     ADC_DMACmd({{ a.instance }}, ENABLE);
-{% if a.dmaIrqEnabled %}
-{% if d.irqTc %}
-    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
-{% endif %}
-{% if d.irqHt %}
-    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_HT, ENABLE);
-{% endif %}
-{% if d.irqTe %}
-    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, DMA_IT_TE, ENABLE);
-{% endif %}
-{% endif %}
 {% endfor %}
 {% endif %}
 
@@ -191,14 +183,6 @@ void {{ a.irqHandler }}(void)
         ADC_ClearITPendingBit({{ a.instance }}, {{ src.source }});
     }
 {% endfor %}
-}
-{% endif %}
-{% if a.dmaIrqEnabled and a.dmaHandler %}
-void {{ a.dmaHandler }}(void)
-{
-    if (DMA_GetITStatus({{ a.dmaFlag }}) != RESET) {
-        DMA_ClearITPendingBit({{ a.dmaFlag }});
-    }
 }
 {% endif %}
 {% endfor %}

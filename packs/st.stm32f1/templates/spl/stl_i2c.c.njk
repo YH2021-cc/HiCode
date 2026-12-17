@@ -125,19 +125,11 @@ void STL_{{ i.instance }}_Init(void)
         dma.DMA_FIFOMode = DMA_FIFOMode_Disable;
 {% endif %}
         DMA_Init({{ row.stream|replace(' ', '_') }}, &dma);
+{% if dmaEvents[row.stream] %}
+        DMA_ITConfig({{ row.stream|replace(' ', '_') }}, {{ dmaEvents[row.stream] }}, ENABLE);
+{% endif %}
         DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
         I2C_DMACmd({{ i.instance }}, ENABLE);
-{% if i.dmaIrqEnabled %}
-{% if row.irqTc %}
-        DMA_ITConfig({{ row.stream|replace(' ', '_') }}, DMA_IT_TC, ENABLE);
-{% endif %}
-{% if row.irqHt %}
-        DMA_ITConfig({{ row.stream|replace(' ', '_') }}, DMA_IT_HT, ENABLE);
-{% endif %}
-{% if row.irqTe %}
-        DMA_ITConfig({{ row.stream|replace(' ', '_') }}, DMA_IT_TE, ENABLE);
-{% endif %}
-{% endif %}
 {% endfor %}
 {% endif %}
 }
@@ -150,20 +142,6 @@ void {{ i.instance }}_EV_IRQHandler(void)
 void {{ i.instance }}_ER_IRQHandler(void)
 {
     I2C_ClearFlag({{ i.instance }}, I2C_FLAG_AF);
-}
-{% endif %}
-{% if i.dmaIrqEnabled and i.dmaIrqHandler %}
-void {{ i.dmaIrqHandler }}(void)
-{
-    if (DMA_GetITStatus({{ i.dmaIrqFlag }}) != RESET) {
-        DMA_ClearITPendingBit({{ i.dmaIrqFlag }});
-    }
-    if (DMA_GetITStatus({{ i.dmaIrqFlag|replace('TC','HT') }}) != RESET) {
-        DMA_ClearITPendingBit({{ i.dmaIrqFlag|replace('TC','HT') }});
-    }
-    if (DMA_GetITStatus({{ i.dmaIrqFlag|replace('TC','TE') }}) != RESET) {
-        DMA_ClearITPendingBit({{ i.dmaIrqFlag|replace('TC','TE') }});
-    }
 }
 {% endif %}
 {% endfor %}

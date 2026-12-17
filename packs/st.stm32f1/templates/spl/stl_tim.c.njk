@@ -210,6 +210,9 @@ void STL_{{ t.instance }}_Init(void)
 {% endif %}
 {% endif %}
     DMA_Init({{ d.stream|replace(' ', '_') }}, &dma);
+{% if dmaEvents[d.stream] %}
+    DMA_ITConfig({{ d.stream|replace(' ', '_') }}, {{ dmaEvents[d.stream] }}, ENABLE);
+{% endif %}
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
     TIM_DMACmd({{ t.instance }}, {% if ev == 'CH1' %}TIM_DMA_CC1{% elif ev == 'CH2' %}TIM_DMA_CC2{% elif ev == 'CH3' %}TIM_DMA_CC3{% elif ev == 'CH4' %}TIM_DMA_CC4{% elif ev == 'TRIG' %}TIM_DMA_Trigger{% elif ev == 'COM' %}TIM_DMA_COM{% else %}TIM_DMA_Update{% endif %}, ENABLE);
 {%- endfor %}
@@ -242,18 +245,4 @@ void {{ vector.handler }}(void)
 {% endif %}
 }
 {% endfor %}
-{% if t.dmaIrqEnabled and t.dmaIrqHandler %}
-void {{ t.dmaIrqHandler }}(void)
-{
-    if (DMA_GetITStatus({{ t.dmaIrqFlag }}) != RESET) {
-        DMA_ClearITPendingBit({{ t.dmaIrqFlag }});
-    }
-    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','HT') }}) != RESET) {
-        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','HT') }});
-    }
-    if (DMA_GetITStatus({{ t.dmaIrqFlag|replace('TC','TE') }}) != RESET) {
-        DMA_ClearITPendingBit({{ t.dmaIrqFlag|replace('TC','TE') }});
-    }
-}
-{% endif %}
 {%- endfor %}

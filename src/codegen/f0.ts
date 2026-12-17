@@ -1874,7 +1874,7 @@ ${body}
 }
 
 function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false): string {
-  const handlers = irqs.map((entry) => {
+  const handlers = irqs.filter(entry => !/^DMA[12]_/.test(entry.irq)).map((entry) => {
     const body = usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
     return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
