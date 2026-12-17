@@ -1059,7 +1059,7 @@ export default function PinoutTab({
                     onPeripheral={onPeripheral}
                     onAssignMany={onAssignMany}
                   />
-                ) : selectedPeripheral.kind === 'cec' ? (
+                ) : selectedPeripheral.kind === 'cec' && family !== 'STM32F1' ? (
                   <CecPanel
                     peripheral={selectedPeripheral}
                     config={state.objectConfigs[selectedPeripheral.instance]}
@@ -1663,7 +1663,7 @@ interface GenericField {
   max?: number;
 }
 
-function genericFields(id: string): GenericField[] {
+function genericFields(id: string, state: GuiState, params: Record<string, unknown>): GenericField[] {
   const num = (key: string, label: string, value: number, min = 0, max = 65535): GenericField => ({
     key,
     label,
@@ -1679,6 +1679,29 @@ function genericFields(id: string): GenericField[] {
     values: values.map(([v, l]) => ({ value: v, label: l })),
     default: value,
   });
+
+  const chip = state.project.deviceId;
+  const legacyHash = /STM32F41[57]/.test(chip);
+  const dataType = en('dataType', 'Data Type', [['32b','32-bit'],['16b','16-bit'],['8b','8-bit'],['1b','1-bit']], '32b');
+  if (id === 'HDMI_CEC' && chip.includes('STM32F100')) return [
+    en('timing', 'Bit Timing Error Mode', [['std','Standard'],['free','Error Free']], 'std'),
+    en('period', 'Bit Period Error Mode', [['std','Standard'],['flex','Flexible']], 'std'),
+    num('address', 'Own Address', 0, 0, 15),
+    num('prescaler', 'Prescaler', 0, 0, 16383),
+  ];
+  if (id === 'IRTIM') {
+    const sources = ['TIM16', 'USART1', 'USART4'].filter(name => state.peripherals.some(d => d.instance === name));
+    return [en('envelope', 'Envelope Source', sources.map(name => [name, name]), 'TIM16')];
+  }
+  if (id === 'CRC' && chip.includes('STM32F0')) return [
+    ...(/STM32F0(42|72)/.test(chip) ? [
+      en('width','Polynomial Size',[['32','32-bit'],['16','16-bit'],['8','8-bit'],['7','7-bit']], '32'),
+      num('polynomial','Generating Polynomial', 0x04c11db7, 1, 0xffffffff),
+    ] : []),
+    num('initial','Initial Value', 0xffffffff, 0, 0xffffffff),
+    en('reverseIn','Input Data Inversion',[['No','None'],['8bits','Byte'],['16bits','Half Word'],['32bits','Word']], 'No'),
+    en('reverseOut','Output Data Inversion',[['off','Disabled'],['on','Enabled']], 'off'),
+  ];
 
   if (id === 'DCMI') {
     return [
@@ -2230,33 +2253,18 @@ function genericFields(id: string): GenericField[] {
       num('clockDiv', 'Clock Divider', 0, 0, 255),
     ];
   }
-  if (/^HASH/.test(id)) {
+  if (id === 'HASH') {
+    const algorithms: [string,string][] = [['md5','MD5'],['sha1','SHA-1']];
+    if (!legacyHash) algorithms.push(['sha224','SHA-224'],['sha256','SHA-256']);
     return [
-      en(
-        'algorithm',
-        'Algorithm',
-        [
-          ['md5', 'MD5'],
-          ['sha1', 'SHA-1'],
-          ['sha224', 'SHA-224'],
-          ['sha256', 'SHA-256'],
-        ],
-        'sha256',
-      ),
-      en(
-        'dataType',
-        'Data Type',
-        [
-          ['8b', '8-bit'],
-          ['16b', '16-bit'],
-          ['32b', '32-bit'],
-        ],
-        '32b',
-      ),
+      en('algorithm','Algorithm', algorithms, legacyHash ? 'sha1' : 'sha256'),
+      en('hashMode','Mode',[['hash','HASH'],['hmac','HMAC']], 'hash'),
+      dataType,
     ];
   }
   if (/^CRYP/.test(id)) {
     return [
+      dataType,
       en(
         'algorithm',
         'Algorithm',
@@ -2273,7 +2281,8 @@ function genericFields(id: string): GenericField[] {
         [
           ['ecb', 'ECB'],
           ['cbc', 'CBC'],
-          ['ctr', 'CTR'],
+          ...(!params.algorithm || params.algorithm === 'aes'
+            ? [['ctr', 'CTR'] as [string,string]] : []),
         ],
         'cbc',
       ),
@@ -2549,8 +2558,8 @@ function GenericPanel({
 }) {
   const config = state.objectConfigs[id];
   const enabled = Boolean(config?.mode);
-  const fields = genericFields(id);
   const params = config?.params ?? {};
+  const fields = genericFields(id, state, params);
   const device = state.peripherals.find((item) => item.instance === id);
   const [tab, setTab] = useState('params');
   const hasDma = requests(state.project.deviceId, id).length > 0;
@@ -2576,7 +2585,11 @@ function GenericPanel({
                   value={String(params[field.key] ?? field.default)}
                   disabled={!enabled}
                   options={field.values ?? []}
-                  onChange={(value) => onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: value })}
+                  onChange={(value) => onPeripheral(id, config?.mode ?? 'Enabled', {
+                    [field.key]: value,
+                    ...(id === 'CRYP' && field.key === 'algorithm' && value !== 'aes' && params.mode === 'ctr'
+                      ? { mode: 'cbc' } : {}),
+                  })}
                 />
               ) : field.type === 'bool' ? (
                 <BooleanField

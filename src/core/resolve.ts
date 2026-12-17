@@ -466,6 +466,10 @@ export async function resolveProject(
     if (args.flowControl === 'rtscts' && (/^UART\d/.test(instance) ||
         !['RTS', 'CTS'].every(role => pkg.pins.some(pin => pin.mux?.some(m => m.signal === instance + '_' + role)))))
       invalidParam('flowControl');
+    if (instance === 'HASH' && /STM32F41[57]/.test(device.id) &&
+        ['sha224','sha256'].includes(String(args.algorithm))) invalidParam('algorithm');
+    if (instance === 'CRYP' && args.mode === 'ctr' && args.algorithm && args.algorithm !== 'aes')
+      invalidParam('mode');
     const ip = pack.ips.get(dev.ip);
     if (!ip) continue;
     if (pcfg.mode && !['Enabled', 'Disabled', 'Disable'].includes(pcfg.mode) && (dev.excludeModes?.includes(pcfg.mode) || !ip.modes.some((mode) => mode.id === pcfg.mode))) {

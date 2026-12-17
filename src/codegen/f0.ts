@@ -1559,6 +1559,24 @@ uint32_t STL_TSC_Read(uint8_t group)
 }
 `;
       add('stl_tsc', source, 'stl_tsc.h', 'STL_TSC_Init');
+    } else if (instance === 'IRTIM') {
+      const gpio = gpioLines(r.pins.filter(pin => pin.signal === 'IR_OUT'), 'GPIO_Mode_AF');
+      const env = cfg.params?.envelope;
+      const source = env === 'USART1' || env === 'USART4' ? env : 'TIM16';
+      add('stl_irtim', `#include "stm32f0xx.h"
+#include "stm32f0xx_syscfg.h"
+#include "stl_irtim.h"
+void STL_IRTIM_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+${gpio.clocks}
+    GPIO_StructInit(&GPIO_InitStructure);
+${gpio.lines}
+    /* Configure TIM17 carrier and the selected envelope separately. */
+    SYSCFG_IRDAEnvSelection(SYSCFG_IRDA_ENV_SEL_${source});
+}
+`, 'stl_irtim.h', 'STL_IRTIM_Init');
     } else if (instance === 'HDMI_CEC' || instance === 'CEC') {
       const cecPins = r.pins.filter((pin) => pin.signal === 'CEC');
       const gpio = gpioLines(cecPins, 'GPIO_Mode_AF');
@@ -1833,12 +1851,21 @@ ${p.ewi ? '    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${Math.max(64, Math.min(
   }
   const crc = r.file.peripherals?.CRC;
   if (crc?.mode) {
+    const p = crc.params ?? {};
+    const width = [7, 8, 16, 32].includes(Number(p.width)) ? Number(p.width) : 32;
+    const reverse = ['8bits', '16bits', '32bits'].find(v => v === p.reverseIn) ?? 'No';
+    const polynomial = /STM32F0(42|72)/.test(r.device.id)
+      ? `    CRC_PolynomialSizeSelect(CRC_PolSize_${width});
+    CRC_SetPolynomial(${Number(p.polynomial ?? 0x04c11db7) >>> 0}U);\n` : '';
     add('stl_crc', `#include "stm32f0xx.h"
 #include "stm32f0xx_crc.h"
 #include "stl_crc.h"
 void STL_CRC_Init(void)
 {
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
+${polynomial}    CRC_SetInitRegister(${Number(p.initial ?? 0xffffffff) >>> 0}U);
+    CRC_ReverseInputDataSelect(CRC_ReverseInputData_${reverse});
+    CRC_ReverseOutputDataCmd(${p.reverseOut === 'on' ? 'ENABLE' : 'DISABLE'});
     CRC_ResetDR();
 }
 `, 'stl_crc.h', 'STL_CRC_Init');

@@ -1,6 +1,7 @@
 import type { GuiState, GuiPin } from './types';
 export function match(k: string | null | undefined, x?: string | null) {
   if (!k || !x) return false;
+  if (k === 'IRTIM') return x === 'IR_OUT';
   if (k === 'Debug') return /^SYS_(SW|JT|NJ|TRACE)/.test(x);
   if (k === 'HDMI_CEC' || k === 'CEC') return /^(HDMI_CEC|CEC)(_|$)/.test(x);
   if (k === 'FSMC' || k === 'FMC') return /^(FMC|FSMC)_/.test(x);
@@ -18,6 +19,7 @@ export function owner(s: GuiState, x?: string | null) {
 }
 export function requirements(s: GuiState, k: string) {
   const p = s.objectConfigs[k]?.params ?? {};
+  if (k === 'IRTIM') return ['IR_OUT'];
   let suffix: string[] = [];
   if (/^SPI\d/.test(k)) suffix = ['SCK', 'MISO', 'MOSI'];
   if (/^I2S\d/.test(k)) suffix = ['CK', 'WS', 'SD'];
