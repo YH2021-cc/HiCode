@@ -320,7 +320,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
   const sections: { id: Section; label: string; meta?: string }[] = isF1
     ? [
         { id: 'clock', label: 'Clock and Time Base', meta: 'LSE / LSI' },
-        { id: 'alarmA', label: '闹钟', meta: params.alarmAEnable ? 'ON' : 'OFF' },
+        { id: 'alarmA', label: 'Alarm', meta: params.alarmAEnable ? 'ON' : 'OFF' },
         { id: 'output', label: 'Output and Calibration' },
         { id: 'nvic', label: 'Interrupts / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
       ]
@@ -543,8 +543,9 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
               setValue={setValue}
               setNumber={setNumber}
             />
-            <div className="rtc-inline-checks" style={{ marginTop: 12 }}>
-              <label className="dma-check">
+            <div className="rtc-group rtc-alarm-irq">
+              <h4>Interrupt</h4>
+              <label className="rtc-field">
                 <span>Alarm {prefix} Interrupt</span>
                 <BooleanField
                   checked={Boolean(params[interruptKey])}
@@ -672,8 +673,9 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
   );
 
   const renderOutput = () => (
-    <>
-      <div className="rtc-form-grid">
+    <div className="rtc-groups">
+      <section className="rtc-group">
+        <h4>Output Signal</h4>
         <label className="rtc-field">
           <span>RTC Output</span>
           <Dropdown
@@ -700,6 +702,9 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             onChange={(value) => setValue('outputPolarity', value)}
           />
         </label>
+      </section>
+      <section className="rtc-group">
+        <h4>Calibration</h4>
         <label className="rtc-field">
           <span>Calibration Sign</span>
           <Dropdown
@@ -722,9 +727,7 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             onChange={(event) => setNumber('calibrationValue', event.target.value, 0, 127)}
           />
         </label>
-      </div>
-      <div className="rtc-inline-checks">
-        <label className="dma-check">
+        <label className="rtc-field">
           <span>Calibration Output</span>
           <BooleanField
             checked={Boolean(params.calibrationOutput)}
@@ -732,8 +735,8 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             onChange={(nextChecked) => setValue('calibrationOutput', nextChecked)}
           />
         </label>
-      </div>
-    </>
+      </section>
+    </div>
   );
 
   const active = sections.find((item) => item.id === section) ?? sections[0]!;
@@ -808,23 +811,24 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
               <strong>{active.label}</strong>
               <span>{enabled ? 'RTC enabled' : 'RTC disabled'}</span>
             </div>
-            <span className="rtc-panel-badge">{active.meta ?? '—'}</span>
+            {active.meta && <span className="rtc-panel-badge">{active.meta}</span>}
           </header>
           <div className="rtc-panel-body">
             {section === 'clock' && renderClock()}
             {section === 'datetime' && !isF1 && renderDateTime()}
             {section === 'alarmA' &&
               (isF1 ? (
-                <>
-                  <label className="rtc-alarm-toggle">
+                <div className="rtc-groups">
+                  <section className="rtc-group">
+                    <h4>Counter</h4>
+                    <label className="rtc-field">
                     <span>Enable Alarm</span>
                     <BooleanField
                       checked={Boolean(params.alarmAEnable)}
                       disabled={!enabled}
                       onChange={(nextChecked) => setValue('alarmAEnable', nextChecked)}
                     />
-                  </label>
-                  <div className="rtc-form-grid">
+                    </label>
                     <label className="rtc-field">
                       <span>Alarm Counter Value</span>
                       <input
@@ -835,9 +839,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
                         onChange={(event) => setNumber('alarmValue', event.target.value, 0, 0xffffffff)}
                       />
                     </label>
-                  </div>
-                  <div className="rtc-inline-checks">
-                    <label className="dma-check">
+                  </section>
+                  <section className="rtc-group">
+                    <h4>Interrupt</h4>
+                    <label className="rtc-field">
                       <span>Alarm Interrupt</span>
                       <BooleanField
                         checked={Boolean(params.alarmAInterrupt)}
@@ -881,8 +886,8 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
                         </label>
                       </>
                     )}
-                  </div>
-                </>
+                  </section>
+                </div>
               ) : (
                 renderAlarm('A')
               ))}

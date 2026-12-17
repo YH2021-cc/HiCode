@@ -16,7 +16,7 @@ interface Props {
   progress?: { percent: number; label: string } | null;
 }
 
-type Section = 'preview' | 'project' | 'codegen' | 'structure';
+type Section = 'project' | 'codegen' | 'structure';
 type ToolchainView = 'cmake' | 'mdk';
 type Badge = 'user' | 'gen' | 'cfg' | 'sdk';
 
@@ -153,7 +153,7 @@ function TreeView({
 }
 
 export default function ProjectManager({ state, busy, onUpdate, onGenerate, onClose, progress }: Props) {
-  const [section, setSection] = useState<Section>('preview');
+  const [section, setSection] = useState<Section>('project');
   const [name, setName] = useState(state.project.name);
   const [heapSize, setHeapSize] = useState(state.project.heapSize);
   const [stackSize, setStackSize] = useState(state.project.stackSize);
@@ -174,7 +174,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   }, [state.project.name, state.project.heapSize, state.project.stackSize]);
 
   useEffect(() => {
-    if (section !== 'structure' && section!=='preview') return;
+    if (section !== 'structure') return;
     let cancelled = false;
     setPreviewBusy(true);
     setPreviewError('');
@@ -302,7 +302,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
   }, [previewFiles, state.files, selectedFile]);
 
   useEffect(() => {
-    if (selectedGenerated !== undefined) return;
+    if (section !== 'structure' || selectedGenerated !== undefined) return;
     if (previewContent[selectedFile] !== undefined) return;
     let cancelled = false;
     window.mgcode.readPreviewFile(selectedFile)
@@ -318,14 +318,14 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
         setPreviewContent((current) => ({ ...current, [selectedFile]: error instanceof Error ? error.message : String(error) }));
       });
     return () => { cancelled = true; };
-  }, [selectedFile, selectedGenerated, previewContent]);
+  }, [section, selectedFile, selectedGenerated, previewContent]);
 
   const selectedContent = selectedGenerated
     ?? previewContent[selectedFile]
     ?? (previewBusy ? '正在分析当前配置…' : '该文件属于 SDK 或尚未生成，生成代码后可查看。');
 
-  const highlighted = useMemo(()=>/\.[ch]$/i.test(selectedFile)&&selectedContent.length<350000
-    ? hljs.highlight(selectedContent,{language:'c'}).value : null,[selectedContent,selectedFile]);
+  const highlighted = useMemo(()=>section === 'structure' && /\.[ch]$/i.test(selectedFile)&&selectedContent.length<350000
+    ? hljs.highlight(selectedContent,{language:'c'}).value : null,[section,selectedContent,selectedFile]);
   const [copied,setCopied]=useState('');
   useEffect(()=>{if(!copied)return;const t=setTimeout(()=>setCopied(''),1500);return ()=>clearTimeout(t)},[copied]);
   const updateCopyMode = (mode: 'all' | 'necessary' | 'reference') => {
@@ -336,21 +336,8 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     }
   };
 
-  const sourcePane = (<div className="pm-code-preview"><div className="pm-code-head"><span><Icon n="code"/>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}><Icon n="copy"/>{copied||'复制'}</button></div>
+  const sourcePane = section === 'structure' && (<div className="pm-code-preview"><div className="pm-code-head"><span><Icon n="code"/>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}><Icon n="copy"/>{copied||'复制'}</button></div>
             <pre key={selectedFile}><span className="line-number" aria-hidden="true">{selectedContent.split('\n').map((_,i)=>i+1).join('\n')}</span>{highlighted!==null?<code dangerouslySetInnerHTML={{__html:highlighted}}/>:<code>{selectedContent}</code>}</pre></div>)
-  if(section==='preview')return <div className="ref-ui generate-ui">
-  <aside><div className="bar"><h3>工程设置</h3></div><div className="scroll details">
-  <label className="field">工程名称<input value={name} onChange={e=>setName(e.target.value)} onBlur={()=>name!==state.project.name&&onUpdate({name})}/></label>
-  <label className="field">工具链<select value={state.project.toolchain} onChange={e=>onUpdate({toolchain:e.target.value as 'mdk'|'cmake-gcc'})}><option value="mdk">Keil MDK</option><option value="cmake-gcc">CMake + GCC</option></select></label>
-  <h4>文件预览</h4>{previewPaths.filter(path=>/\.c$/i.test(path)&&!path.startsWith('Drivers/')&&!path.startsWith('Middlewares/')).sort((a,b)=>Number(b.endsWith('/main.c'))-Number(a.endsWith('/main.c'))).map(path=><button key={path} title={path} className={'dev '+(path===selectedFile?'on':'')} onClick={()=>setSelectedFile(path)}><Icon n="file"/>{path.split('/').pop()}</button>)}
-  <hr/><button className="dev" onClick={()=>setSection('structure')}><Icon n="folder"/>完整工程结构</button>
-  <button className="dev" onClick={()=>setSection('project')}><Icon n="sliders"/>工程信息与生成选项</button>
-  </div></aside>
-  <article>{previewError&&<p>{previewError}</p>}{sourcePane}</article>
-  <aside><div className="bar"><h3>生成概览</h3></div><div className="scroll details"><h2>{state.project.deviceName}</h2><p>{state.project.packageName}　·　{state.project.family}</p><hr/>
-  {Object.entries({'驱动库':'标准外设库 SPL','主频':+(state.clock.hclk/1e6).toFixed(3)+' MHz','已启用外设':state.peripherals.filter(p=>p.active).length,'已分配引脚':state.pins.filter(p=>p.signal).length}).map(([k,v])=><div className="dev" key={k}>{k}<span className="grow"/><b>{v}</b></div>)}<hr/>
-  <p>{state.project.path}</p><button className="primary" onClick={onGenerate} disabled={busy}><Icon n="code"/>{busy?'处理中…':'生成工程'}</button></div></aside>
-  </div>
   return (
     <div className="pm-screen">
       <aside className="pm-side">
@@ -360,7 +347,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
           <small>{state.project.family} · {state.project.packageName}</small>
           <span>工程管理</span>
         </div>
-        <nav className="pm-nav"><button onClick={()=>setSection('preview')}><Icon n="code"/>返回代码预览</button>
+        <nav className="pm-nav">
           <button className={section === 'project' ? 'on' : ''} onClick={() => setSection('project')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06a2 2 0 11-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 .34l-.06.06a2 2 0 11-4 0l-.06-.06A1.7 1.7 0 009 19.4a1.7 1.7 0 00-1.88.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-.34-1l-.06-.06a2 2 0 110-4l.06-.06A1.7 1.7 0 004.6 9a1.7 1.7 0 00.34-1.88l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-.34l.06-.06a2 2 0 114 0l.06.06A1.7 1.7 0 0015 4.6a1.7 1.7 0 001.88-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.15.35.4.68.74.94l.06.06a2 2 0 110 4l-.06.06c-.34.26-.59.59-.74.94z"/></svg>
             <b>1</b> 工程信息
@@ -468,7 +455,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
 
         {section === 'structure' && (
           <section className="panel-card">
-            <h2>工程结构预览</h2>
+            <h2>工程结构与代码</h2>
             <p className="hint">选择结构 1 或结构 2，预览目录与构建系统接入方式。此页面只读，不会写入文件。</p>
             <div className="pm-structure-modes">
               <button className={structureMode === 'legacy' ? 'on' : ''} onClick={() => setStructureMode('legacy')}>

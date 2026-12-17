@@ -385,85 +385,6 @@ body .btn.primary:hover {
   background: var(--tint);
   transform: none;
 }
-#root .generate-ui {
-  height: 100%;
-  display: grid;
-  grid-template-columns: clamp(220px, 17.2vw, 288px) minmax(0, 1fr) clamp(278px, 21.3vw, 350px);
-  background: white;
-}
-#root .generate-ui aside:first-child {
-  border-right: 1px solid var(--line);
-}
-#root .generate-ui p {
-  overflow-wrap: anywhere;
-}
-#root .generate-ui .pm-code-preview {
-  flex: 1;
-  border: none;
-  border-radius: 0;
-  background: #f9fbfe;
-}
-#root .generate-ui .pm-code-head {
-  background: white;
-  color: var(--text);
-  border-bottom: 1px solid var(--line);
-  height: 58px;
-  padding: 0 19px;
-  font:
-    600 14px 'Segoe UI',
-    sans-serif;
-}
-#root .generate-ui .pm-code-head span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#root .generate-ui .pm-code-head button {
-  border: 1px solid var(--line);
-  background: white;
-  color: #445571;
-}
-#root .generate-ui .pm-code-preview pre {
-  display: flex;
-  align-items: flex-start;
-  overflow: auto;
-  color: var(--text);
-  font:
-    14px/2 Consolas,
-    monospace;
-  padding: 20px 0;
-}
-#root .generate-ui .pm-code-preview code {
-  font: inherit;
-}
-#root .generate-ui .line-number {
-  width: 45px;
-  color: #9daec6;
-  text-align: right;
-  flex: none;
-  user-select: none;
-  margin-right: 24px;
-}
-#root .generate-ui .dev {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#root .generate-ui .dev.on {
-  background: var(--tint);
-  color: var(--blue);
-}
-#root .generate-ui .field {
-  align-items: stretch;
-}
-#root .generate-ui .dev svg:first-child {
-  margin-left: 0;
-}
-#root .generate-ui .bar {
-  justify-content: flex-start;
-}
-#root .generate-ui .details {
-  padding: 20px;
-}
 body .config-modal .generic-enable input[type='checkbox'] {
   width: 27px;
   height: 16px;
@@ -489,9 +410,6 @@ body .config-modal .generic-enable {
 @media (max-height: 820px) {
   #root .landing-bar {
     height: 57px;
-  }
-  #root .generate-ui .pm-code-head {
-    height: 51px;
   }
 }
 
@@ -535,13 +453,13 @@ body .config-modal .generic-enable {
   align-items: center;
   gap: 9px;
 }
-#root .generate-ui :is(.hljs-keyword, .hljs-meta) {
+#root .pm-screen :is(.hljs-keyword, .hljs-meta) {
   color: #2859e9;
 }
-#root .generate-ui .hljs-string {
+#root .pm-screen .hljs-string {
   color: #07805b;
 }
-#root .generate-ui .hljs-comment {
+#root .pm-screen .hljs-comment {
   color: #74908d;
 }
 
@@ -596,9 +514,6 @@ body .config-modal .dropdown-item.active .dd-label {
 }
 #root .workbench .details .option.on {
   font-weight: bold;
-}
-#root .generate-ui .pm-code-head button {
-  gap: 7px;
 }
 #root .ref-ui .hero {
   max-width: none;

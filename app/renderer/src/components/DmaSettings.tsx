@@ -49,23 +49,6 @@ export default function DmaSettings({
   return (
     <div className="dma-settings">
       <div className="dma-settings-title">DMA Request Settings</div>
-      {!hideBuffers && (
-        <div className="dma-settings-row">
-          <span>Buffer Size</span>
-          <input
-            type="number"
-            min={1}
-            max={65535}
-            value={row.bufferSize ?? ''}
-            placeholder="64"
-            disabled={busy}
-            onChange={(event) =>
-              onChange({ bufferSize: Math.max(1, Math.min(65535, Number(event.target.value) || 1)) })
-            }
-          />
-          <span />
-        </div>
-      )}
       {showPriority && (
         <div className="dma-settings-row">
           <span>Priority</span>
