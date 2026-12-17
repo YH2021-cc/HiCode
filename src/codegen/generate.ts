@@ -1,5 +1,5 @@
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
-import {routing} from '../core/routes.js';
+import {routing,splVector} from '../core/routes.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1447,7 +1447,8 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     core: (r.file.nvic?.core ?? [])
       .filter((entry) => entry.irq !== 'SysTick_IRQn')
       .map((entry) => ({
-        irq: entry.irq,
+        irq: entry.irq === 'MemManage_IRQn' ? 'MemoryManagement_IRQn' :
+          entry.irq === 'DebugMon_IRQn' ? 'DebugMonitor_IRQn' : entry.irq,
         enabled: true,
         preempt: entry.preempt,
         sub: entry.sub,
@@ -3185,6 +3186,17 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
+ const vector = (irq: string) => splVector(input.device.id,irq);
+ for(const cfg of Object.values(file.peripherals ?? {})) {
+   for(const entry of cfg.irqs ?? []) entry.irq = vector(entry.irq);
+ }
+ if(file.nvic){
+   file.nvic.order = file.nvic.order?.map(vector);
+   for(const key of ['handlers','initEnabled','usesRtos'] as const){
+     const flags = file.nvic[key];
+     if(flags) file.nvic[key] = Object.fromEntries(Object.entries(flags).map(([k,v])=>[vector(k),v]));
+   }
+ }
  prepareDmaInterrupts(file);
  const {handlers: dmaHandlers}=dmaInterrupts(file);
   const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)

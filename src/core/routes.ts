@@ -99,3 +99,18 @@ export function dmaVectors(project: ProjectFile, instance: string, dma: DmaConfi
   }
   return result;
 }
+
+// Keep CubeMX names in the editor. The SPL startup and CMSIS files group several
+// lines even on parts which only implement one of the sources.
+export function splVector(id: string, irq: string) {
+  if (/STM32F10[12]/.test(id) && irq === 'ADC1_IRQn') return 'ADC1_2_IRQn';
+  if (/STM32F101.[FG]/.test(id)) {
+    const xl: Record<string,string> = {
+      TIM9_IRQn:'TIM1_BRK_TIM9_IRQn', TIM10_IRQn:'TIM1_UP_TIM10_IRQn', TIM11_IRQn:'TIM1_TRG_COM_TIM11_IRQn',
+      TIM12_IRQn:'TIM8_BRK_TIM12_IRQn', TIM13_IRQn:'TIM8_UP_TIM13_IRQn', TIM14_IRQn:'TIM8_TRG_COM_TIM14_IRQn',
+    };
+    return xl[irq] ?? irq;
+  }
+  if (irq === 'VDDIO2_IRQn') return 'PVD_VDDIO2_IRQn';
+  return irq;
+}

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { dmaVectors, routing, vectorNames } from '../src/core/routes.js';
+import { f0TimerVector } from "../src/codegen/f0.js";
+import { splVector, dmaVectors, routing, vectorNames } from '../src/core/routes.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 import type { DmaConfig } from '../src/core/types.js';
@@ -59,4 +60,16 @@ it.each([
   expect(disabled).not.toContain('DMA_ClearITPendingBit('+flagA+');');
   expect(disabled).not.toContain('DMA_ITConfig('+a.replace(' ','_')+',');
   if(names.length>1)expect(disabled).toContain('DMA_ClearITPendingBit('+flagB+');');
+});
+
+it('uses the SPL vector names and fills only the x8 TIM6 startup entry',()=>{
+  expect(splVector('STM32F101RFTx','TIM11_IRQn')).toBe('TIM1_TRG_COM_TIM11_IRQn');
+  expect(splVector('STM32F102C8Tx','ADC1_IRQn')).toBe('ADC1_2_IRQn');
+  expect(splVector('STM32F048C6Ux','VDDIO2_IRQn')).toBe('PVD_VDDIO2_IRQn');
+  for(const op of ['DCD','.word']){
+    const startup='  '+op+' TIM3_IRQHandler ; TIM3\n  '+op+' 0 ; Reserved\n  '+op+' 0\n';
+    expect(f0TimerVector(startup,'STM32F030C8Tx',true)).toContain('TIM6_IRQHandler\n  '+op+' 0');
+    expect(f0TimerVector(startup,'STM32F030C6Tx',true)).toBe(startup);
+    expect(f0TimerVector(startup,'STM32F030C8Tx',false)).toBe(startup);
+  }
 });

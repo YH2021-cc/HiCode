@@ -1857,9 +1857,9 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
   return [...irqs.entries()].map(([irq, preempt]) => ({ irq, preempt }));
 }
 
-function renderNvic(irqs: F0Irq[]): string {
+function renderNvic(irqs: F0Irq[], id: string): string {
   if (irqs.length === 0) return '#include "stm32f0xx.h"\n#include "stl_nvic.h"\nvoid STL_NVIC_Init(void) { }\n';
-  const body = irqs.map((entry) => `    nvic.NVIC_IRQChannel = ${entry.irq};
+  const body = irqs.map((entry) => `    nvic.NVIC_IRQChannel = ${entry.irq === 'TIM6_IRQn' && /STM32F030[CR]8/.test(id) ? '17U /* TIM6 */' : entry.irq};
     nvic.NVIC_IRQChannelPriority = ${entry.preempt}U;
     nvic.NVIC_IRQChannelCmd = ENABLE;
     NVIC_Init(&nvic);`).join('\n');
@@ -2088,7 +2088,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
-    { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs) },
+    { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
@@ -2118,6 +2118,16 @@ void BSP_DelayMs(uint32_t ms);
   return files;
 }
 
+// The SPL F030 startup file shares a reserved entry with the smaller x6 parts.
+// Patch only the generated copy, and only for x8 projects which use TIM6.
+export function f0TimerVector(text: string, id: string, enabled: boolean) {
+  if (!enabled || !/STM32F030[CR]8/.test(id) || /TIM6_IRQHandler/.test(text)) return text;
+  const slot = /((?:DCD|\.word)\s+TIM3_IRQHandler[^\n]*\n[ \t]*(?:DCD|\.word)[ \t]+)0\b[^\n]*/;
+  if (!slot.test(text)) throw new GenerateError('STM32F030x8 TIM6 vector slot missing');
+  return text.replace(slot, '$1TIM6_IRQHandler').replace(/^(\s*)DCD\s+TIM6_IRQHandler/m,
+    '$1IMPORT  TIM6_IRQHandler\n$1DCD     TIM6_IRQHandler');
+}
+
 export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
   const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
   if (!sdk) throw new GenerateError('F0 SDK 路径未配置');
@@ -2125,7 +2135,7 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
   const startupFile = f0StartupFile(r.device.id);
   const startupFrom = join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/${startupFile}`);
   const files: VendorFile[] = [
-    { path: startupFile, from: startupFrom, content: patchF0Startup(readFileSync(startupFrom, 'utf8'), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
+    { path: startupFile, from: startupFrom, content: patchF0Startup(f0TimerVector(readFileSync(startupFrom, 'utf8'), r.device.id, f0Irqs(r).some(x=>x.irq==='TIM6_IRQn')), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
     { path: 'Drivers/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c', from: join(sdk, 'Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c') },
     ...['Include/stm32f0xx.h', 'Include/system_stm32f0xx.h'].map((name) => ({ path: `Drivers/CMSIS/Device/ST/STM32F0xx/${name}`, from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/${name}`) })),
     ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/src/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src', name) })),
