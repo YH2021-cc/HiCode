@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
@@ -463,11 +464,10 @@ export default function SpiPanel({
           <div className="watchdog-row">
             <span className="uart-label">CRC Enable</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.crc)}
                 disabled={!enabled}
-                onChange={(event) => setValue('crc', event.target.checked)}
+                onChange={(nextChecked) => setValue('crc', nextChecked)}
               />
             </div>
           </div>
@@ -491,11 +491,10 @@ export default function SpiPanel({
             <div className="watchdog-row">
               <span className="uart-label">TI Mode</span>
               <div className="uart-control">
-                <input
-                  type="checkbox"
+                <BooleanField
                   checked={Boolean(params.tiMode)}
                   disabled={!enabled}
-                  onChange={(event) => setValue('tiMode', event.target.checked)}
+                  onChange={(nextChecked) => setValue('tiMode', nextChecked)}
                 />
               </div>
             </div>
@@ -503,11 +502,10 @@ export default function SpiPanel({
           <div className="watchdog-row">
             <span className="uart-label">NSS Output</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.ssOutput)}
                 disabled={!enabled || params.nss !== 'hard'}
-                onChange={(event) => setValue('ssOutput', event.target.checked)}
+                onChange={(nextChecked) => setValue('ssOutput', nextChecked)}
               />
             </div>
           </div>

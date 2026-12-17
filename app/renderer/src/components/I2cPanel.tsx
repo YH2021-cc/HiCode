@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
@@ -424,11 +425,10 @@ export default function I2cPanel({
                 <div className="watchdog-row">
                   <span className="uart-label" title="I2C 模拟噪声滤波器使能">Analog Filter</span>
                   <div className="uart-control">
-                    <input
-                      type="checkbox"
+                    <BooleanField
                       checked={Boolean(params.analogFilter)}
                       disabled={!enabled}
-                      onChange={(event) => setValue('analogFilter', event.target.checked)}
+                      onChange={(nextChecked) => setValue('analogFilter', nextChecked)}
                     />
                   </div>
                 </div>

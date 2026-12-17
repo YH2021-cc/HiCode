@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
@@ -587,11 +588,10 @@ export default function TimerPanel({
                 <div className="watchdog-row">
                   <span className="uart-label">Auto-reload Preload</span>
                   <div className="uart-control">
-                    <input
-                      type="checkbox"
+                    <BooleanField
                       checked={Boolean(params.autoReloadPreload)}
                       disabled={!enabled}
-                      onChange={(event) => setValue('autoReloadPreload', event.target.checked)}
+                      onChange={(nextChecked) => setValue('autoReloadPreload', nextChecked)}
                     />
                   </div>
                 </div>
@@ -600,11 +600,10 @@ export default function TimerPanel({
                 <div className="watchdog-row">
                   <span className="uart-label">One Pulse Mode</span>
                   <div className="uart-control">
-                    <input
-                      type="checkbox"
+                    <BooleanField
                       checked={Boolean(params.onePulse)}
                       disabled={!enabled}
-                      onChange={(event) => setValue('onePulse', event.target.checked)}
+                      onChange={(nextChecked) => setValue('onePulse', nextChecked)}
                     />
                   </div>
                 </div>
@@ -765,33 +764,30 @@ export default function TimerPanel({
                     <div className="watchdog-row">
                       <span className="uart-label">OSSR State</span>
                       <div className="uart-control">
-                        <input
-                          type="checkbox"
+                        <BooleanField
                           checked={Boolean(params.ossr)}
                           disabled={!enabled}
-                          onChange={(event) => setValue('ossr', event.target.checked)}
+                          onChange={(nextChecked) => setValue('ossr', nextChecked)}
                         />
                       </div>
                     </div>
                     <div className="watchdog-row">
                       <span className="uart-label">OSSI State</span>
                       <div className="uart-control">
-                        <input
-                          type="checkbox"
+                        <BooleanField
                           checked={Boolean(params.ossi)}
                           disabled={!enabled}
-                          onChange={(event) => setValue('ossi', event.target.checked)}
+                          onChange={(nextChecked) => setValue('ossi', nextChecked)}
                         />
                       </div>
                     </div>
                     <div className="watchdog-row">
                       <span className="uart-label">Break Enable</span>
                       <div className="uart-control">
-                        <input
-                          type="checkbox"
+                        <BooleanField
                           checked={Boolean(params.breakEnable)}
                           disabled={!enabled}
-                          onChange={(event) => setValue('breakEnable', event.target.checked)}
+                          onChange={(nextChecked) => setValue('breakEnable', nextChecked)}
                         />
                       </div>
                     </div>
@@ -837,11 +833,10 @@ export default function TimerPanel({
                         <div className="watchdog-row">
                           <span className="uart-label">Automatic Output</span>
                           <div className="uart-control">
-                            <input
-                              type="checkbox"
+                            <BooleanField
                               checked={Boolean(params.automaticOutput)}
                               disabled={!enabled}
-                              onChange={(event) => setValue('automaticOutput', event.target.checked)}
+                              onChange={(nextChecked) => setValue('automaticOutput', nextChecked)}
                             />
                           </div>
                         </div>
@@ -1026,11 +1021,10 @@ export default function TimerPanel({
                               <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                                 <span className="uart-label">Output Compare Preload</span>
                                 <div className="uart-control">
-                                  <input
-                                    type="checkbox"
+                                  <BooleanField
                                     checked={Boolean(params[`ch${channel}Preload`])}
                                     disabled={!enabled}
-                                    onChange={(event) => setValue(`ch${channel}Preload`, event.target.checked)}
+                                    onChange={(nextChecked) => setValue(`ch${channel}Preload`, nextChecked)}
                                   />
                                 </div>
                               </div>
@@ -1040,11 +1034,10 @@ export default function TimerPanel({
                                 <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                                   <span className="uart-label">Fast Mode</span>
                                   <div className="uart-control">
-                                    <input
-                                      type="checkbox"
+                                    <BooleanField
                                       checked={Boolean(params[`ch${channel}FastMode`])}
                                       disabled={!enabled}
-                                      onChange={(event) => setValue(`ch${channel}FastMode`, event.target.checked)}
+                                      onChange={(nextChecked) => setValue(`ch${channel}FastMode`, nextChecked)}
                                     />
                                   </div>
                                 </div>
@@ -1067,12 +1060,11 @@ export default function TimerPanel({
                                     <div className="watchdog-row">
                                       <span className="uart-label">Complementary Output CH{channel}N</span>
                                       <div className="uart-control">
-                                        <input
-                                          type="checkbox"
+                                        <BooleanField
                                           checked={Boolean(params[`ch${channel}Complementary`])}
                                           disabled={!enabled}
-                                          onChange={(event) =>
-                                            setValue(`ch${channel}Complementary`, event.target.checked)
+                                          onChange={(nextChecked) =>
+                                            setValue(`ch${channel}Complementary`, nextChecked)
                                           }
                                         />
                                       </div>

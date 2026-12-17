@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin } from '../../../shared/types';
 import { DMA_DEFAULTS, F1_DAC_REMAP_REQUESTS, directionLabel, requestsForInstance } from '../../../shared/dma';
@@ -441,11 +442,10 @@ export default function DacPanel({
           <div className="watchdog-row">
             <span className="uart-label">OUT1 Configuration</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={out1}
                 disabled={!enabled}
-                onChange={(event) => setValue('out1', event.target.checked)}
+                onChange={(nextChecked) => setValue('out1', nextChecked)}
               />
             </div>
           </div>
@@ -453,11 +453,10 @@ export default function DacPanel({
           <div className="watchdog-row">
             <span className="uart-label">OUT2 Configuration</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={out2}
                 disabled={!enabled}
-                onChange={(event) => setValue('out2', event.target.checked)}
+                onChange={(nextChecked) => setValue('out2', nextChecked)}
               />
             </div>
           </div>
@@ -479,12 +478,11 @@ export default function DacPanel({
           <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
             <span className="uart-label">External Trigger</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.externalTrigger)}
                 disabled={!enabled}
-                onChange={(event) => {
-                  setValue('externalTrigger', event.target.checked);
+                onChange={(nextChecked) => {
+                  setValue('externalTrigger', nextChecked);
                 }}
               />
             </div>
@@ -496,11 +494,10 @@ export default function DacPanel({
               <div className="watchdog-row">
                 <span className="uart-label">Output Buffer</span>
                 <div className="uart-control">
-                  <input
-                    type="checkbox"
+                  <BooleanField
                     checked={Boolean(params.out1Buffer)}
                     disabled={!enabled}
-                    onChange={(event) => setValue('out1Buffer', event.target.checked)}
+                    onChange={(nextChecked) => setValue('out1Buffer', nextChecked)}
                   />
                 </div>
               </div>
@@ -508,11 +505,10 @@ export default function DacPanel({
               <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                 <span className="uart-label">DMA Underrun Interrupt</span>
                 <div className="uart-control">
-                  <input
-                    type="checkbox"
+                  <BooleanField
                     checked={Boolean(params.out1Underrun)}
                     disabled={!enabled}
-                    onChange={(event) => setUnderrun('out1Underrun', event.target.checked)}
+                    onChange={(nextChecked) => setUnderrun('out1Underrun', nextChecked)}
                   />
                 </div>
               </div>
@@ -559,11 +555,10 @@ export default function DacPanel({
               <div className="watchdog-row">
                 <span className="uart-label">Output Buffer</span>
                 <div className="uart-control">
-                  <input
-                    type="checkbox"
+                  <BooleanField
                     checked={Boolean(params.out2Buffer)}
                     disabled={!enabled}
-                    onChange={(event) => setValue('out2Buffer', event.target.checked)}
+                    onChange={(nextChecked) => setValue('out2Buffer', nextChecked)}
                   />
                 </div>
               </div>
@@ -571,11 +566,10 @@ export default function DacPanel({
               <div className={`watchdog-row${isF0 ? ' f0-hidden' : ''}`}>
                 <span className="uart-label">DMA Underrun Interrupt</span>
                 <div className="uart-control">
-                  <input
-                    type="checkbox"
+                  <BooleanField
                     checked={Boolean(params.out2Underrun)}
                     disabled={!enabled}
-                    onChange={(event) => setUnderrun('out2Underrun', event.target.checked)}
+                    onChange={(nextChecked) => setUnderrun('out2Underrun', nextChecked)}
                   />
                 </div>
               </div>

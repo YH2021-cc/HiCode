@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import {
@@ -234,22 +235,20 @@ export default function SdioPanel({
           <div className="watchdog-row">
             <span className="uart-label">SDIO Clock divider bypass</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.clockBypass)}
                 disabled={!enabled}
-                onChange={(event) => setValue('clockBypass', event.target.checked)}
+                onChange={(nextChecked) => setValue('clockBypass', nextChecked)}
               />
             </div>
           </div>
           <div className="watchdog-row">
             <span className="uart-label">SDIO Clock output enable when the bus is idle</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.clockPowerSave)}
                 disabled={!enabled}
-                onChange={(event) => setValue('clockPowerSave', event.target.checked)}
+                onChange={(nextChecked) => setValue('clockPowerSave', nextChecked)}
               />
             </div>
           </div>

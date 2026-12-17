@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect } from 'react';
 import type { GuiPeripheral, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -108,10 +109,9 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
             />
           </div>
           <label className="sub-toggle">
-            <input
-              type="checkbox"
+            <BooleanField
               checked={Boolean(params.interrupt)}
-              onChange={(event) => setValue('interrupt', event.target.checked)}
+              onChange={(nextChecked) => setValue('interrupt', nextChecked)}
             />
             <span>End of acquisition interrupt</span>
           </label>

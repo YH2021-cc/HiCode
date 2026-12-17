@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -404,15 +405,11 @@ export default function CanPanel({
             <>
               <div className="can-filter-enable">
                 <div><b>Enable Filter</b><small>开启验收滤波器</small></div>
-                <label className="can-switch">
-                  <input
-                    type="checkbox"
+                <BooleanField
                     checked={Boolean(params.filterEnabled)}
                     disabled={!enabled}
-                    onChange={(event) => setValue('filterEnabled', event.target.checked)}
+                    onChange={(nextChecked) => setValue('filterEnabled', nextChecked)}
                   />
-                  <span className="can-switch-track" />
-                </label>
               </div>
               {Boolean(params.filterEnabled) && (
                 <div className="can-filter-layout">

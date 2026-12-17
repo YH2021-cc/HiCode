@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import Dropdown from './Dropdown';
 
 interface Props {
@@ -154,11 +155,10 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
           <div className="watchdog-row">
             <span className="uart-label">Early Wakeup Interrupt</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={wwdgEwi}
                 disabled={!enabled}
-                onChange={(e) => setValue('ewi', e.target.checked)}
+                onChange={(nextChecked) => setValue('ewi', nextChecked)}
               />
             </div>
           </div>

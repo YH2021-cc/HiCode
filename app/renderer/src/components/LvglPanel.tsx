@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LvglConfig, LvglDirEntry, LvglDirListResult, LvglOptionValue } from '../../../shared/types';
 import { lvglDefaultValue, lvglValueEquals, renderLvglConf } from '../../../shared/lvgl';
@@ -143,16 +144,11 @@ function PropRow({
   let control: ReactNode;
   if (prop.t === 'bool') {
     control = (
-      <label className="lvgl-switch">
-        <input
-          type="checkbox"
+      <BooleanField
           checked={value === true}
           disabled={disabled}
-          onChange={(event) => onSet(prop.n, event.target.checked)}
+          onChange={(nextChecked) => onSet(prop.n, nextChecked)}
         />
-        <i />
-        <span>{value === true ? '启用' : '关闭'}</span>
-      </label>
     );
   } else if (prop.t === 'num') {
     control = (

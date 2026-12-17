@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect } from 'react';
 import type { GuiPeripheral, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -98,18 +99,16 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
             />
           </div>
           <label className="sub-toggle">
-            <input
-              type="checkbox"
+            <BooleanField
               checked={Boolean(params.listen)}
-              onChange={(event) => setValue('listen', event.target.checked)}
+              onChange={(nextChecked) => setValue('listen', nextChecked)}
             />
             <span>Listen mode only</span>
           </label>
           <label className="sub-toggle">
-            <input
-              type="checkbox"
+            <BooleanField
               checked={Boolean(params.interrupt)}
-              onChange={(event) => setValue('interrupt', event.target.checked)}
+              onChange={(nextChecked) => setValue('interrupt', nextChecked)}
             />
             <span>RX/TX interrupt</span>
           </label>

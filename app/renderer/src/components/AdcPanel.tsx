@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import { ADC_CHANNEL_PINS } from '../../../shared/adc';
@@ -576,11 +577,10 @@ export default function AdcPanel({
             <div className="watchdog-row">
               <span className="uart-label">Scan Conversion Mode</span>
               <div className="uart-control">
-                <input
-                  type="checkbox"
+                <BooleanField
                   checked={Boolean(params.scan)}
                   disabled={!enabled}
-                  onChange={(event) => setValue('scan', event.target.checked)}
+                  onChange={(nextChecked) => setValue('scan', nextChecked)}
                 />
               </div>
             </div>
@@ -588,11 +588,10 @@ export default function AdcPanel({
           <div className="watchdog-row">
             <span className="uart-label">Continuous Conversion Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.continuous)}
                 disabled={!enabled}
-                onChange={(event) => setValue('continuous', event.target.checked)}
+                onChange={(nextChecked) => setValue('continuous', nextChecked)}
               />
             </div>
           </div>
@@ -601,11 +600,10 @@ export default function AdcPanel({
           <div className="watchdog-row">
             <span className="uart-label">Discontinuous Conversion Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.discontinuous)}
                 disabled={!enabled}
-                onChange={(event) => setValue('discontinuous', event.target.checked)}
+                onChange={(nextChecked) => setValue('discontinuous', nextChecked)}
               />
             </div>
           </div>
@@ -632,11 +630,10 @@ export default function AdcPanel({
           <div className="watchdog-row">
             <span className="uart-label">DMA Continuous Requests</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.dmaContinuous)}
                 disabled={!enabled}
-                onChange={(event) => setValue('dmaContinuous', event.target.checked)}
+                onChange={(nextChecked) => setValue('dmaContinuous', nextChecked)}
               />
             </div>
           </div>
@@ -876,11 +873,10 @@ export default function AdcPanel({
           <div className="watchdog-row">
             <span className="uart-label">Enable Analog WatchDog Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.analogWatchdog)}
                 disabled={!enabled}
-                onChange={(event) => setValue('analogWatchdog', event.target.checked)}
+                onChange={(nextChecked) => setValue('analogWatchdog', nextChecked)}
               />
             </div>
           </div>

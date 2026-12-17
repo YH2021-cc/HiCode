@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { FreeRtosConfig } from '../../../shared/types';
 import { MIDDLEWARE_CATALOG } from '../middleware';
@@ -776,7 +777,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
               return (
                 <label className="frtos-kv clickable" key={key}>
                   <HelpTip label={INCLUDE_LABELS[key] ?? key} tip={INCLUDE_TIPS[key] ?? key} />
-                  <input type="checkbox" checked={value} onChange={(e) => onChange({ includeParams: { ...config.includeParams, [key]: e.target.checked } })} />
+                  <BooleanField checked={value} onChange={(nextChecked) => onChange({ includeParams: { ...config.includeParams, [key]: nextChecked } })} />
                 </label>
               );
             })}

@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { f0RtcParams } from '../../../../src/solver/f0Profile';
 import { useState } from 'react';
 import Dropdown from './Dropdown';
@@ -174,38 +175,34 @@ function AlarmFields({
       <div className="rtc-inline-checks">
         <label className="dma-check">
           <span>Date / Weekday</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(value('MaskDateWeekDay'))}
             disabled={!enabled}
-            onChange={(e) => setValue(key('MaskDateWeekDay'), e.target.checked)}
+            onChange={(nextChecked) => setValue(key('MaskDateWeekDay'), nextChecked)}
           />
         </label>
         <label className="dma-check">
           <span>Hours</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(value('MaskHours'))}
             disabled={!enabled}
-            onChange={(e) => setValue(key('MaskHours'), e.target.checked)}
+            onChange={(nextChecked) => setValue(key('MaskHours'), nextChecked)}
           />
         </label>
         <label className="dma-check">
           <span>Minutes</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(value('MaskMinutes'))}
             disabled={!enabled}
-            onChange={(e) => setValue(key('MaskMinutes'), e.target.checked)}
+            onChange={(nextChecked) => setValue(key('MaskMinutes'), nextChecked)}
           />
         </label>
         <label className="dma-check">
           <span>Seconds</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(value('MaskSeconds'))}
             disabled={!enabled}
-            onChange={(e) => setValue(key('MaskSeconds'), e.target.checked)}
+            onChange={(nextChecked) => setValue(key('MaskSeconds'), nextChecked)}
           />
         </label>
       </div>
@@ -543,11 +540,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
       <>
         <label className="rtc-alarm-toggle">
           <span>Enable Alarm {prefix}</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={isEnabled}
             disabled={!enabled}
-            onChange={(event) => setValue(enableKey, event.target.checked)}
+            onChange={(nextChecked) => setValue(enableKey, nextChecked)}
           />
         </label>
         {isEnabled && (
@@ -563,11 +559,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
             <div className="rtc-inline-checks" style={{ marginTop: 12 }}>
               <label className="dma-check">
                 <span>Alarm {prefix} Interrupt</span>
-                <input
-                  type="checkbox"
+                <BooleanField
                   checked={Boolean(params[interruptKey])}
                   disabled={!enabled}
-                  onChange={(event) => setAlarmInterrupt(source, interruptKey, event.target.checked)}
+                  onChange={(nextChecked) => setAlarmInterrupt(source, interruptKey, nextChecked)}
                 />
               </label>
               {isA && (
@@ -617,11 +612,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
     <>
       <label className="rtc-alarm-toggle">
         <span>Enable Wake Up Timer</span>
-        <input
-          type="checkbox"
+        <BooleanField
           checked={Boolean(params.wakeupEnable)}
           disabled={!enabled}
-          onChange={(event) => setValue('wakeupEnable', event.target.checked)}
+          onChange={(nextChecked) => setValue('wakeupEnable', nextChecked)}
         />
       </label>
       {Boolean(params.wakeupEnable) && (
@@ -657,11 +651,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
           <div className="rtc-inline-checks">
             <label className="dma-check">
               <span>Wake Up Interrupt</span>
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.wakeupInterrupt)}
                 disabled={!enabled}
-                onChange={(event) => setValue('wakeupInterrupt', event.target.checked)}
+                onChange={(nextChecked) => setValue('wakeupInterrupt', nextChecked)}
               />
             </label>
           </div>
@@ -673,20 +666,18 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
       <div className="rtc-inline-checks">
         <label className="dma-check">
           <span>Timestamp Enable</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(params.timestampEnable)}
             disabled={!enabled}
-            onChange={(event) => setValue('timestampEnable', event.target.checked)}
+            onChange={(nextChecked) => setValue('timestampEnable', nextChecked)}
           />
         </label>
         <label className="dma-check">
           <span>Timestamp Interrupt</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(params.timestampInterrupt)}
             disabled={!enabled || !params.timestampEnable}
-            onChange={(event) => setValue('timestampInterrupt', event.target.checked)}
+            onChange={(nextChecked) => setValue('timestampInterrupt', nextChecked)}
           />
         </label>
       </div>
@@ -748,11 +739,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
       <div className="rtc-inline-checks">
         <label className="dma-check">
           <span>Calibration Output</span>
-          <input
-            type="checkbox"
+          <BooleanField
             checked={Boolean(params.calibrationOutput)}
             disabled={!enabled}
-            onChange={(event) => setValue('calibrationOutput', event.target.checked)}
+            onChange={(nextChecked) => setValue('calibrationOutput', nextChecked)}
           />
         </label>
       </div>
@@ -875,11 +865,10 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
                 <>
                   <label className="rtc-alarm-toggle">
                     <span>Enable Alarm</span>
-                    <input
-                      type="checkbox"
+                    <BooleanField
                       checked={Boolean(params.alarmAEnable)}
                       disabled={!enabled}
-                      onChange={(event) => setValue('alarmAEnable', event.target.checked)}
+                      onChange={(nextChecked) => setValue('alarmAEnable', nextChecked)}
                     />
                   </label>
                   <div className="rtc-form-grid">
@@ -897,12 +886,11 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
                   <div className="rtc-inline-checks">
                     <label className="dma-check">
                       <span>Alarm Interrupt</span>
-                      <input
-                        type="checkbox"
+                      <BooleanField
                         checked={Boolean(params.alarmAInterrupt)}
                         disabled={!enabled || !params.alarmAEnable}
-                        onChange={(event) =>
-                          setAlarmInterrupt('RTC_IT_ALR', 'alarmAInterrupt', event.target.checked)
+                        onChange={(nextChecked) =>
+                          setAlarmInterrupt('RTC_IT_ALR', 'alarmAInterrupt', nextChecked)
                         }
                       />
                     </label>

@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { Icon } from './PackageDrawing';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
@@ -575,10 +576,9 @@ export default function UartConfig({
                     <div className="uart-row">
                       <span className="uart-label">One Bit Sampling</span>
                       <div className="uart-control">
-                        <input
-                          type="checkbox"
+                        <BooleanField
                           checked={Boolean(params.oneBitMethod)}
-                          onChange={(event) => setParam('oneBitMethod', event.target.checked)}
+                          onChange={(nextChecked) => setParam('oneBitMethod', nextChecked)}
                         />
                       </div>
                     </div>

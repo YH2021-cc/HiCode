@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import { routes } from '../../../shared/pinRoutes';
 import { Empty } from './PinFlow';
 import { Icon } from './PackageDrawing';
@@ -2615,11 +2616,10 @@ function GenericPanel({
                   onChange={(value) => onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: value })}
                 />
               ) : field.type === 'bool' ? (
-                <input
-                  type="checkbox"
+                <BooleanField
                   checked={Boolean(params[field.key] ?? field.default)}
                   disabled={!enabled}
-                  onChange={(e) => onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: e.target.checked })}
+                  onChange={(nextChecked) => onPeripheral(id, config?.mode ?? 'Enabled', { [field.key]: nextChecked })}
                 />
               ) : (
                 <input

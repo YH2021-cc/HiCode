@@ -1,3 +1,4 @@
+import BooleanField from './BooleanField';
 import Dropdown from './Dropdown';
 
 interface Props {
@@ -131,33 +132,30 @@ export default function AnalogPanel({ id, kind, config, onPeripheral }: Props) {
           <div className="watchdog-row">
             <span className="uart-label">Scan Conversion Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.scan)}
                 disabled={!enabled}
-                onChange={(event) => setValue('scan', event.target.checked)}
+                onChange={(nextChecked) => setValue('scan', nextChecked)}
               />
             </div>
           </div>
           <div className="watchdog-row">
             <span className="uart-label">Continuous Conversion Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.continuous)}
                 disabled={!enabled}
-                onChange={(event) => setValue('continuous', event.target.checked)}
+                onChange={(nextChecked) => setValue('continuous', nextChecked)}
               />
             </div>
           </div>
           <div className="watchdog-row">
             <span className="uart-label">Discontinuous Conversion Mode</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.discontinuous)}
                 disabled={!enabled}
-                onChange={(event) => setValue('discontinuous', event.target.checked)}
+                onChange={(nextChecked) => setValue('discontinuous', nextChecked)}
               />
             </div>
           </div>
@@ -227,11 +225,10 @@ export default function AnalogPanel({ id, kind, config, onPeripheral }: Props) {
           <div className="watchdog-row">
             <span className="uart-label">Output Buffer</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.outputBuffer)}
                 disabled={!enabled}
-                onChange={(event) => setValue('outputBuffer', event.target.checked)}
+                onChange={(nextChecked) => setValue('outputBuffer', nextChecked)}
               />
             </div>
           </div>
@@ -250,11 +247,10 @@ export default function AnalogPanel({ id, kind, config, onPeripheral }: Props) {
           <div className="watchdog-row">
             <span className="uart-label">Trigger Enable</span>
             <div className="uart-control">
-              <input
-                type="checkbox"
+              <BooleanField
                 checked={Boolean(params.triggerEnable)}
                 disabled={!enabled}
-                onChange={(event) => setValue('triggerEnable', event.target.checked)}
+                onChange={(nextChecked) => setValue('triggerEnable', nextChecked)}
               />
             </div>
           </div>
