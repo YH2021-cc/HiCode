@@ -319,7 +319,7 @@ export default function PinoutTab({
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core','Connectivity']));
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
-  const [compact,setCompact]=useState(false);
+  
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -544,14 +544,14 @@ export default function PinoutTab({
     const f0Lse = family.startsWith('STM32F0') && f0Branches(state.project.deviceName,state.clockOverrides,state.rcc,state.objectConfigs.RTC?.params?.clockSource,id=>!!state.objectConfigs[id]?.mode).lse;
     if (f0Lse || state.rcc.lse || rtcLse || (family.startsWith('STM32F4') && state.rcc.mco==='lse')) { add('RCC_OSC32_IN'); add('RCC_OSC32_OUT'); }
     const debug = state.sys.debug ?? 'swd';
-    const debugSignals =
+    const debugSignals = family.startsWith("STM32F0")&&debug==="swd"?["SYS_SWDIO","SYS_SWCLK"]:
       debug === 'jtag5' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO', 'SYS_NJTRST'] :
       debug === 'jtag4' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDI', 'SYS_JTDO-TRACESWO'] :
       debug === 'swd' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK'] :
       debug === 'trace' ? ['SYS_JTMS-SWDIO', 'SYS_JTCK-SWCLK', 'SYS_JTDO-TRACESWO'] : [];
     for (const signal of debugSignals) add(signal);
     const managed = (signal: string | null) =>
-      Boolean(signal && (/^SYS_(JT|NJTRST)/.test(signal) || signal.startsWith('RCC_OSC')));
+      Boolean(signal && (/^SYS_(JT|NJTRST|SWDIO|SWCLK)/.test(signal) || signal.startsWith('RCC_OSC')));
     const kept = new Set(desired.values());
     const changes: { pin: string; signal: string | null }[] = [];
     for (const pin of state.pins) {
@@ -569,6 +569,7 @@ export default function PinoutTab({
     const root = document.querySelector('.config-modal');
     if (!root) return;
     const apply = () => {
+root.querySelectorAll<HTMLElement>(".rcc-field").forEach(row=>{const label=row.textContent??"";const message=label.includes("High Speed Clock")?"选择外部高速时钟。旁路模式从 OSC_IN 输入时钟。":label.includes("Low Speed Clock")?"选择低速外部时钟源。RTC 使用 LSE 时不能关闭。":label.includes("Master Clock")?"启用时钟输出，在时钟树中选择输出源和分频。":label.includes("Clock Security")?"检测外部高速时钟故障，启用前请先配置 HSE。":"";const tip=message+(row.querySelector("small")?.textContent??"");if(tip)row.dataset.tip=tip})
       root.querySelectorAll<HTMLElement>('.uart-label, .dma-settings-row > span, .dma-field-label, .dma-check > span, .dma-head span, .nvic-head span').forEach((label) => {
         const text = label.textContent?.trim() ?? '';
         const tip = explainProperty(text);
@@ -601,7 +602,7 @@ export default function PinoutTab({
     });
   };
 
-  const only=false;const [gates,setGates]=useState<Record<string,boolean>>({});const allItems=groups.flatMap(g=>g.items);
+  const [gates,setGates]=useState<Record<string,boolean>>({});const allItems=groups.flatMap(g=>g.items);
   const activeItem=(item:TreeItem)=>gates[item.key]??Boolean(item.key==='FSMC'?fsmcTreeActive:item.active||item.peripheral?.active||state.objectConfigs[item.key]?.mode)
   const locked=!!selection&&!allItems.some(i=>i.key===selection.id&&activeItem(i));async function gate(item:TreeItem,on:boolean){
  const k=item.key,p=item.peripheral
@@ -618,7 +619,7 @@ export default function PinoutTab({
 }
 
 const [jump,inc]=useState(0)
-function preview(item:TreeItem){setSelection({kind:item.kind,id:item.key});setCompact(false);setModalOpen(false);setPinName(null);inc(i=>i+1);setHoverTip(null)}
+function preview(item:TreeItem){setSelection({kind:item.kind,id:item.key});setModalOpen(false);setPinName(null);inc(i=>i+1);setHoverTip(null)}
 const focusKey=selection?.id
 const route=focusKey?routes(state,focusKey):null
 const first=route?.linked.find(p=>p.name===pinName)??route?.linked[0]
@@ -631,7 +632,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
     if(!item)return
     if(item.unsupported){setUnavailable(item.key);return}
     setSelection({kind:item.kind,id:item.key});
-    setCompact(false)
+    
     setModalOpen(true)
   }
   return (
@@ -639,7 +640,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
       <aside className="pinout-left ref-ui" style={{ width: leftWidth??'clamp(220px,17.2vw,288px)' }}>
         <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
         <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
-        {!visibleGroups.some(g=>g.items.some(i=>!only||activeItem(i)))&&<div className="emptyTree">暂无匹配的外设</div>}<div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
+        {!visibleGroups.some(g=>g.items.some(i=>!activeItem(i)))&&<div className="emptyTree">暂无匹配的外设</div>}<div className="scroll peripheral-list pinout-tree" onClickCapture={()=>setHoverTip(null)}
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
@@ -651,7 +652,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
             if (!next?.closest?.('[data-tip]')) setHoverTip(null);
           }}
         >
-          {visibleGroups.map(g=>({...g,items:g.items.filter(i=>!only||activeItem(i))})).filter(group=>group.items.length).map((group) => (
+          {visibleGroups.map(g=>({...g,items:g.items.filter(i=>!activeItem(i))})).filter(group=>group.items.length).map((group) => (
             <section className="tree-group" key={group.name}>
               <button
                 className="group tree-group-head"
@@ -661,9 +662,9 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
               >
 
                 <Icon n={group.name==='Connectivity'?'link':group.name==='Timers'?'clock':group.name==='Analog'?'wave':group.name==='System Core'?'cpu':'layers'}/>{names[group.name]??group.name}
-                <span className="grow"/><small>{group.items.length}</small><Icon n={only||treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
+                <span className="grow"/><small>{group.items.length}</small><Icon n={treeFilter.trim()||expanded.has(group.name)?'down':'right'} s={14}/>
               </button>
-              {(only||treeFilter.trim()||expanded.has(group.name)) && (
+              {(treeFilter.trim()||expanded.has(group.name)) && (
                 <div className="tree-items">
                    {[...group.items].sort((a,b)=>group.name==='System Core'?rank(a)-rank(b):a.key.localeCompare(b.key,'en',{numeric:true})).map((item) => {
                     const dev=item.peripheral
@@ -708,7 +709,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
         <ChipView jump={jump} focusKey={focusKey} state={state} selected={focusKey?first?.name??null:pinName} open={open} undo={undo}
           related={route?.linked.map(p=>p.name)??[]}
           panel={focusKey&&(locked||!first)?<Empty state={state} k={focusKey} enabled={!locked} open={open} onAssign={onAssign} choose={setPinName}/>:undefined}
-          onSelect={(name,force)=>{setPinName(name);setCompact(false);if(force||!route?.linked.some(p=>p.name===name))setSelection(null)}}
+          onSelect={(name,force)=>{setPinName(name);if(force||!route?.linked.some(p=>p.name===name))setSelection(null)}}
           onPinConfig={onPinConfig}
           onAssign={onAssign}
           onLabel={onLabel}
@@ -745,11 +746,7 @@ const selectedSignal=state.pins.find(p=>p.name===(pinName??'PA9'))?.signal
                 <strong>{selectedPeripheral?.instance ?? selection.id}</strong>
                 <small>{({RCC:"Reset and Clock Control",IWDG:"Independent Watchdog",WWDG:"Window Watchdog",Debug:"System Debug",GPIO:"General Purpose I/O",DMA:"Direct Memory Access",NVIC:"Nested Vectored Interrupt Controller"} as any)[selection.id]??(selectedPeripheral?.kind==="serial"?"Serial Communication":state.project.packageName)}</small>
               </div>
-              {locked&&<span className="off-note" data-tip="请使用左侧外设名称旁的开关启用此项。">Disabled · Enable in the sidebar</span>}<button className="finish" onClick={()=>setModalOpen(false)}>Done</button><button hidden>
-                <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
+              {locked&&<span className="off-note" data-tip="请使用左侧外设名称旁的开关启用此项。">Disabled · Enable in the sidebar</span>}<button className="finish" onClick={()=>setModalOpen(false)}>Done</button>
             </header>
             <div key={selection.id} className="config-modal-body" data-id={selection.id} data-locked={locked} onClickCapture={e=>{if(locked&&!(e.target as HTMLElement).closest("nav, [class*=tabs], summary")){e.stopPropagation();e.preventDefault()}}}>
               {selectedPeripheral ? (

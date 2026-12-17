@@ -133,6 +133,42 @@ let ctx: ProjectContext | null = null;
 let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
+function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ const now=project.pins??{}
+ const signals=new Set(Object.values(now).map(p=>p.signal))
+ const changed=new Set<string>()
+ for(const key of new Set([...Object.keys(now),...Object.keys(before??{})])){
+  const old=before?.[key]?.signal,next=now[key]?.signal
+  if(old!==next){if(old)changed.add(old);if(next)changed.add(next)}
+ }
+ for(const x of changed){
+  const id=x.split('_')[0]!
+  const cfg=project.peripherals?.[id]
+  if(!cfg?.mode)continue
+  if(/^ADC\d*_IN\d+$/.test(x)){
+   const params=cfg.params??={}
+   const channels=(Array.isArray(params.channels)?params.channels:[]).filter(c=>!changed.has(id+'_IN'+c.channel)||signals.has(id+'_IN'+c.channel))
+   for(const sig of signals)if(sig?.startsWith(id+'_IN')&&changed.has(sig)){
+    const channel=sig.slice(id.length+3)
+    if(!channels.some(c=>String(c.channel)===channel))channels.push({channel,samplingTime:'3'})
+   }
+   Object.assign(params,{channels,nbrOfConversion:channels.length,scanConvMode:channels.length>1})
+  }
+  if(/^DAC\d*_OUT[12]$/.test(x)){
+   const params=cfg.params??={}
+   for(let n of [1,2])params['out'+n]=signals.has(id+'_OUT'+n)
+  }
+  const m=x.match(/^TIM\d+_CH(\d)N?$/)
+  if(m){
+   const params=cfg.params??={},field='ch'+m[1],main=id+'_CH'+m[1]
+   params[field+'Complementary']=signals.has(main+'N')
+   if(!signals.has(main)&&!signals.has(main+'N'))params[field+'Mode']='disable'
+   else if(!params[field+'Mode']||params[field+'Mode']==='disable')params[field+'Mode']='pwm'
+  }
+ }
+}
+
+
 function lastPinEdit(project:ProjectFile){
  const last=pinHistory.at(-1);
  return last?.project===project && last.after===JSON.stringify(project.pins)?last:undefined;
@@ -3316,6 +3352,8 @@ app.whenReady().then(async () => {
       if (!candidate.pins) candidate.pins = {};
       for (const entry of payload.entries) {
         if (entry.signal) {
+          const used=candidate.pins[entry.pin]?.signal;
+          if(used&&used!==entry.signal&&!payload.entries.some(x=>x.pin===entry.pin&&!x.signal))throw new Error(entry.pin+" 已用于 "+used+"，请先解除占用");
           for (const [name, cfg] of Object.entries(candidate.pins)) {
             if (name !== entry.pin && cfg.signal === entry.signal && !entry.signal.startsWith('GPIO_')) delete candidate.pins[name];
           }
@@ -3340,7 +3378,8 @@ app.whenReady().then(async () => {
     const {project}=requireContext();
     const last=lastPinEdit(project);
     if(!last)throw new Error('引脚已更改，无法撤销');
-    await resolveProject({...project,pins:last.before},{packsRoot});
+    const restored=structuredClone({...project,pins:last.before});syncPinChannels(restored,project.pins);
+    await resolveProject(restored,{packsRoot});project.peripherals=restored.peripherals;
     syncF1Mco(project,last.before);
     project.pins=last.before;
     pinHistory.pop();
@@ -3366,6 +3405,7 @@ app.whenReady().then(async () => {
     } else {
       delete candidate.pins[payload.pin];
     }
+    syncPinChannels(candidate,project.pins);
     try {
       await resolveProject(candidate, { packsRoot });
     } catch (error) {
@@ -3376,6 +3416,7 @@ app.whenReady().then(async () => {
     if(pinHistory.length>20)pinHistory.shift();
     syncF1Mco(project, candidate.pins);
     project.pins = candidate.pins;
+    project.peripherals=candidate.peripherals;
     await saveProject();
     return getState();
   });

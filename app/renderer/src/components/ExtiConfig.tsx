@@ -49,10 +49,10 @@ export default function ExtiConfig({ state, family = 'STM32F4', busy, onAssign, 
       </p>
       <div className="exti-table">
         <div className="exti-head">
-          <span>中断线</span>
-          <span>GPIO 引脚</span>
-          <span>模式</span>
-          <span>触发边沿</span>
+          <span>EXTI Line</span>
+          <span>GPIO Pin</span>
+          <span>Mode</span>
+          <span>Trigger</span>
         </div>
         {Array.from({ length: 16 }, (_, line) => {
           const active = configured.get(line);

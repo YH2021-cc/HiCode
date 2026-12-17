@@ -457,7 +457,7 @@ export default function TimerPanel({
       {tab === 'params' && (
         <>
           <details className="timer-section" open>
-            <summary className="timer-section-head"><span>Time Base</span><span className="timer-section-summary">计数单元与时基</span></summary>
+            <summary className="timer-section-head"><span>Time Base</span><span className="timer-section-summary">Counter and Time Base</span></summary>
             <div className="timer-section-body">
           <div className="watchdog-row">
             <span className="uart-label">Clock Source</span>
@@ -844,7 +844,7 @@ export default function TimerPanel({
 
           {channels > 0 && (
           <details className="timer-section" open>
-            <summary className="timer-section-head"><span>Channels</span><span className="timer-section-summary">通道独立配置</span></summary>
+            <summary className="timer-section-head"><span>Channels</span><span className="timer-section-summary">Channel Configuration</span></summary>
             <div className="timer-section-body">
             <div className="timer-channel-grid">
           {Array.from({ length: channels }, (_, index) => index + 1).map((channel) => {

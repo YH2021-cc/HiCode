@@ -335,19 +335,19 @@ export default function RtcPanel({ state, config, family, onPeripheral, onConfig
 
   const sections: { id: Section; label: string; meta?: string }[] = isF1
     ? [
-        { id: 'clock', label: '时钟与时基', meta: 'LSE / LSI' },
+        { id: 'clock', label: 'Clock and Time Base', meta: 'LSE / LSI' },
         { id: 'alarmA', label: '闹钟', meta: params.alarmAEnable ? 'ON' : 'OFF' },
-        { id: 'output', label: '输出与校准' },
-        { id: 'nvic', label: '中断 / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
+        { id: 'output', label: 'Output and Calibration' },
+        { id: 'nvic', label: 'Interrupts / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
       ]
     : [
-        { id: 'clock', label: '时钟与时基', meta: String(params.clockSource).toUpperCase() },
-        { id: 'datetime', label: '时间与日期', meta: `${String(params.timeHour).padStart(2, '0')}:${String(params.timeMinute).padStart(2, '0')}` },
+        { id: 'clock', label: 'Clock and Time Base', meta: String(params.clockSource).toUpperCase() },
+        { id: 'datetime', label: 'Time and Date', meta: `${String(params.timeHour).padStart(2, '0')}:${String(params.timeMinute).padStart(2, '0')}` },
         { id: 'alarmA', label: 'Alarm A', meta: params.alarmAEnable ? 'ON' : 'OFF' },
         ...(isF0 ? [] : [{ id: 'alarmB' as const, label: 'Alarm B', meta: params.alarmBEnable ? 'ON' : 'OFF' }]),
-        { id: 'wakeup', label: '唤醒与时间戳', meta: params.wakeupEnable ? 'ON' : 'OFF' },
-        { id: 'output', label: '输出与校准' },
-        { id: 'nvic', label: '中断 / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
+        { id: 'wakeup', label: 'Wakeup and Timestamp', meta: params.wakeupEnable ? 'ON' : 'OFF' },
+        { id: 'output', label: 'Output and Calibration' },
+        { id: 'nvic', label: 'Interrupts / NVIC', meta: String(rtcIrqs.filter((row) => row.enabled).length) },
       ];
 
   const renderClock = () => (
