@@ -14,6 +14,7 @@ interface AdcChannel {
 }
 
 interface Props {
+  hasDma?: boolean;
   peripheral: GuiPeripheral;
   config?: { mode?: string; params?: Record<string, unknown> };
   pins: GuiPin[];
@@ -214,6 +215,7 @@ const DEFAULTS: Record<string, unknown> = {
 };
 
 export default function AdcPanel({
+  hasDma = true,
   peripheral,
   config,
   pins,
@@ -381,9 +383,9 @@ export default function AdcPanel({
         <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
           NVIC Settings
         </button>
-        <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
+        {hasDma && <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
           DMA Settings
-        </button>
+        </button>}
         <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
           GPIO Settings
         </button>

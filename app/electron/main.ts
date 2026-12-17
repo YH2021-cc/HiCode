@@ -1081,7 +1081,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
             'SmartCard',
           ].map((id) => ({ id }))
         : [];
-    const availableModes: any[] = (ip?.modes ?? fallbackSerialModes).filter(
+    const availableModes: any[] = (['IRTIM', 'HDMI_CEC'].includes(dev.instance) && !ip?.modes?.length
+      ? [{ id: 'Enabled' }] : ip?.modes ?? fallbackSerialModes).filter(
       (m) => !dev.excludeModes?.includes(m.id),
     );
     const modeSpec: any =
@@ -1094,7 +1095,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     }
     Object.assign(params, cfg?.params ?? {});
     const assignedPins = resolved.pins
-      .filter((p) => p.signal.startsWith(`${dev.instance}_`))
+      .filter((p) => p.signal.startsWith(`${dev.instance}_`) ||
+        (dev.instance === 'IRTIM' && p.signal === 'IR_OUT') ||
+        (dev.instance === 'HDMI_CEC' && p.signal === 'CEC'))
       .map((p) => p.name);
     const isF1 = resolved.device.family.startsWith('STM32F1');
     const isF0 = resolved.device.family.startsWith('STM32F0');

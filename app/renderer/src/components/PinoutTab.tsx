@@ -241,7 +241,6 @@ function propertyTip(text: string): string | undefined {
   return PROPERTY_TIPS[text] ?? PROPERTY_TIPS[base];
 }
 
-const F4_UNSUPPORTED = new Set<string>();
 
 const CATALOG: Record<string, string[]> = {
   Analog: ['ADC1', 'ADC2', 'ADC3', 'DAC'],
@@ -385,14 +384,12 @@ export default function PinoutTab({
             : timer
               ? 'General'
               : undefined;
-      const unsupported = isF4Baseline && F4_UNSUPPORTED.has(item);
       return peripheral
         ? {
             key: item,
             label: item,
             kind: 'peripheral' as const,
             peripheral,
-            unsupported,
             tag,
             tagClass: timer?.kind,
           }
@@ -401,7 +398,6 @@ export default function PinoutTab({
             label: item,
             kind: 'placeholder' as const,
             active: (item==='FSMC'||item==='FMC') ? fsmcActive : objectOn(item),
-            unsupported,
             tag,
             tagClass: timer?.kind,
           };
@@ -1007,6 +1003,7 @@ export default function PinoutTab({
               {selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
+                    hasDma={requests(state.project.deviceId, selectedPeripheral.instance).length > 0}
                     packagePins={state.pins}
                     peripheral={selectedPeripheral}
                     pins={state.pins.filter((pin) => pin.signal?.startsWith(`${selectedPeripheral.instance}_`))}
@@ -1020,6 +1017,7 @@ export default function PinoutTab({
                   />
                 ) : selectedPeripheral.kind === 'adc' ? (
                   <AdcPanel
+                    hasDma={requests(state.project.deviceId, selectedPeripheral.instance).length > 0}
                     peripheral={selectedPeripheral}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     pins={state.pins}
@@ -1417,12 +1415,8 @@ export default function PinoutTab({
       {unavailable && (
         <div className="modal-backdrop">
           <div className="conflict-dialog">
-            <h3>{unavailable && F4_UNSUPPORTED.has(unavailable) ? '外设暂不支持' : '中间件暂不可用'}</h3>
-            <p>
-              {unavailable && F4_UNSUPPORTED.has(unavailable)
-                ? `${unavailable} 在当前机型上暂不支持配置和代码生成。`
-                : `${unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。`}
-            </p>
+            <h3>中间件暂不可用</h3>
+            <p>{unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。</p>
             <div className="form-actions">
               <button className="btn primary" onClick={() => setUnavailable(null)}>
                 知道了

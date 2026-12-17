@@ -20,7 +20,9 @@ function gpioSetup(r: ResolvedProject, prefix: string, af: string): { clocks: st
   const lines: string[] = [];
   for (const [port, numbers] of ports) {
     for (const number of numbers) {
-      lines.push(`    GPIO_PinAFConfig(GPIO${port}, GPIO_PinSource${number}, ${af});`);
+      const pin = r.pins.find(p => p.port === port && p.index === number);
+      const mux = prefix === 'LTDC_' && /^(AF)?9$/.test(String(pin?.af)) ? 'GPIO_AF9_LTDC' : af;
+      lines.push(`    GPIO_PinAFConfig(GPIO${port}, GPIO_PinSource${number}, ${mux});`);
     }
     lines.push(`    GPIO_InitStructure.GPIO_Pin = ${numbers.map((n) => `GPIO_Pin_${n}`).join(' | ')};`);
     lines.push(`    GPIO_Init(GPIO${port}, &GPIO_InitStructure);`);
@@ -80,7 +82,7 @@ void STL_DMA2D_Init(void)
         }
         DMA2D_BGConfig(&bg);
     }
-    DMA2D_StartTransfer();
+    /* Call DMA2D_StartTransfer() after configuring valid application buffers. */
 }
 `;
 }

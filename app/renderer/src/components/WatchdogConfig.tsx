@@ -43,7 +43,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
   const lsi = isF4 ? 32000 : 40000;
 
   const iwdgPrescaler = Number(params.prescaler) || 4;
-  const iwdgReload = Number(params.reload) || 4095;
+  const iwdgReload = Number(params.reload ?? 4095);
   const iwdgTimeout = (iwdgPrescaler * (iwdgReload + 1) * 1000) / lsi;
 
   const wwdgPrescaler = Number(params.prescaler) || 1;

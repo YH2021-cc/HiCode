@@ -8,6 +8,7 @@ import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
+  hasDma?: boolean;
   compact?: boolean;
   jumpToPin?: (name: string) => void;
   peripheral: GuiPeripheral;
@@ -116,6 +117,7 @@ const GPIO_MODE: Record<string, string> = {
 };
 
 export default function UartConfig({
+  hasDma = true,
   compact,
   jumpToPin,
   peripheral,
@@ -372,9 +374,9 @@ export default function UartConfig({
         <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>
           NVIC Settings
         </button>
-        <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
+        {hasDma && <button className={tab === 'dma' ? 'active' : ''} onClick={() => setTab('dma')}>
           DMA Settings
-        </button>
+        </button>}
         <button className={tab === 'gpio' ? 'active' : ''} onClick={() => setTab('gpio')}>
           GPIO Settings
         </button>

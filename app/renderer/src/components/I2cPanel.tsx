@@ -255,7 +255,18 @@ export default function I2cPanel({
                   />
                 </div>
               </div>
-              {params.speedMode === 'fast' && (
+              {isF0 && [
+                ['riseNs', 'Rise Time (ns)', 100, 1000],
+                ['fallNs', 'Fall Time (ns)', 10, 300],
+              ].map(([key, label, initial, max]) => (
+                <div className="watchdog-row" key={key}>
+                  <span className="uart-label">{label}</span>
+                  <div className="uart-control"><input type="number" min={0} max={max}
+                    value={Number(params[String(key)] ?? initial)} disabled={!enabled}
+                    onChange={event => setNumber(String(key), event.target.value, 0, Number(max))} /></div>
+                </div>
+              ))}
+              {!isF0 && params.speedMode === 'fast' && (
                 <div className="watchdog-row">
                   <span className="uart-label" title="Fast 模式下 SCL 高/低电平占空比；2/16 或 16/9">Fast Mode Duty Cycle</span>
                   <Dropdown

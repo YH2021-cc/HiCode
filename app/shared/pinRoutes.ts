@@ -20,6 +20,12 @@ export function owner(s: GuiState, x?: string | null) {
 export function requirements(s: GuiState, k: string) {
   const p = s.objectConfigs[k]?.params ?? {};
   if (k === 'IRTIM') return ['IR_OUT'];
+  if (k === 'SAI1') suffix = ['FS_A', 'SCK_A', 'SD_A'];
+  if (k === 'LTDC') {
+    // RGB565 plus the four timing signals. Wider panels can add the remaining low bits.
+    suffix = ['CLK', 'HSYNC', 'VSYNC', 'DE', 'R3', 'R4', 'R5', 'R6', 'R7',
+      'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'B3', 'B4', 'B5', 'B6', 'B7'];
+  }
   let suffix: string[] = [];
   if (/^SPI\d/.test(k)) suffix = ['SCK', 'MISO', 'MOSI'];
   if (/^I2S\d/.test(k)) suffix = ['CK', 'WS', 'SD'];

@@ -160,34 +160,33 @@ function adcTrigger(value: unknown): { edge: string; source: string } {
   return { edge: 'ADC_ExternalTrigConvEdge_Rising', source: map[key] ?? 'ADC_ExternalTrigConv_T1_TRGO' };
 }
 
-function i2cTiming(pclkHz: number, speedHz: number, duty: unknown): string {
-  const period = 1e9 / Math.max(10_000, speedHz);
-  const fast = speedHz > 100_000;
-  const minScll = fast ? 1300 : 4700;
-  const minSclh = fast ? 600 : 4000;
-  const minSdadel = fast ? 100 : 250;
-  const minScldel = fast ? 300 : 4700;
-  let best: { timing: number; error: number } | null = null;
-  for (let presc = 0; presc < 16; presc += 1) {
-    const tick = ((presc + 1) * 1e9) / Math.max(1, pclkHz);
-    const ticks = period / tick;
-    if (ticks < 8 || ticks > 400) continue;
-    const highRatio = String(duty) === '16' ? 16 / 25 : 0.5;
-    const sclh = Math.max(1, Math.round(ticks * highRatio)) - 1;
-    const scll = Math.max(1, Math.round(ticks * (1 - highRatio))) - 1;
-    const scldel = Math.max(1, Math.ceil(minScldel / tick)) - 1;
-    const sdadel = Math.max(0, Math.ceil(minSdadel / tick) - 1);
-    if (sclh > 255 || scll > 255 || scldel > 15 || sdadel > 15) continue;
-    const actual = (presc + 1) * (sclh + scll + 2) * tick;
-    const error = Math.abs(actual - period);
+// F0 TIMINGR. Work in ns and include synchronization and filter delays once per edge.
+function i2cTiming(pclkHz: number, speedHz: number, p: Record<string, unknown>): string {
+  const period = 1e9 / Math.max(10000, Math.min(400000, speedHz));
+  const fast = speedHz > 100000;
+  const rise = Number(p.riseNs ?? 100), fall = Number(p.fallNs ?? 10);
+  const clk = 1e9 / pclkHz;
+  const filter = p.analogFilter === false ? 0 : 50;
+  const digital = Math.max(0, Math.min(15, Number(p.digitalFilter ?? 0)));
+  const sync = filter + (digital + 2) * clk;
+  const lowMin = (fast ? 1300 : 4700) - sync;
+  const highMin = (fast ? 600 : 4000) - sync;
+  let best: { timing: number; error: number } | undefined;
+  for (let presc = 0; presc < 16; presc++) {
+    const tick = (presc + 1) * clk;
+    const scldel = Math.ceil((rise + (fast ? 100 : 250)) / tick) - 1;
+    const sdadel = Math.max(0, Math.ceil((fall - filter - (digital + 3) * clk) / tick));
+    const total = Math.ceil((period - rise - fall - 2 * sync) / tick);
+    const low = Math.max(1, Math.ceil(lowMin / tick), Math.ceil(total / 2));
+    const high = Math.max(1, Math.ceil(highMin / tick), total - low);
+    if (low > 256 || high > 256 || scldel > 15 || sdadel > 15) continue;
+    const error = (low + high) * tick + rise + fall + 2 * sync - period;
     if (!best || error < best.error) {
-      best = {
-        timing: ((presc & 0xf) << 28) | ((scldel & 0xf) << 20) | ((sdadel & 0xf) << 16) | ((sclh & 0xff) << 8) | (scll & 0xff),
-        error,
-      };
+      best = { timing: (presc << 28) | (scldel << 20) | (sdadel << 16) | ((high - 1) << 8) | (low - 1), error };
     }
   }
-  return `0x${((best?.timing ?? 0x00201d2b) >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+  if (!best) throw new GenerateError('I2C 时钟与时序参数无法匹配，请检查上升和下降时间');
+  return '0x' + (best.timing >>> 0).toString(16).toUpperCase().padStart(8, '0');
 }
 
 function timCounterMode(value: unknown): string {
@@ -1268,7 +1267,7 @@ ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_
           : 'I2C_Mode_SMBusDevice'
         : 'I2C_Mode_I2C';
       const speed = Number(p.clockSpeed ?? (String(p.speedMode ?? 'fast') === 'standard' ? 100_000 : 400_000));
-      const timing = i2cTiming(instance === 'I2C1' ? (r.file.clocks?.overrides?.i2c1Source==='sysclk'?r.clock.sysclk:8e6) : r.clock.pclk1, speed, p.dutyCycle);
+      const timing = i2cTiming(instance === 'I2C1' ? (r.file.clocks?.overrides?.i2c1Source==='sysclk'?r.clock.sysclk:8e6) : r.clock.pclk1, speed, p);
       const analog = p.analogFilter === false ? 'I2C_AnalogFilter_Disable' : 'I2C_AnalogFilter_Enable';
       const digital = Math.max(0, Math.min(15, Number(p.digitalFilter ?? 0)));
       const ownAddress = Math.max(0, Math.min(0x3ff, Number(p.ownAddress1 ?? 0)));
