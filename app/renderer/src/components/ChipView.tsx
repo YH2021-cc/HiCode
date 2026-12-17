@@ -48,12 +48,14 @@ export default function ChipView({
   undo,
 }: Props) {
   const { project, pins } = state;
+  const indexed = /BGA|WLCSP/i.test(project.packageName);
   const pads = useMemo<Pad[]>(() => {
     const io = new Map(pins.map((p) => [p.name, p]));
     return (state.packagePins ?? pins.map((p) => ({ name: p.name, io: true, number: undefined })))
+      .filter((p) => !indexed || p.io)
       .map((p) => ({ name: p.name, number: p.number, pin: p.io ? io.get(p.name) : undefined }))
       .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
-  }, [state.packagePins, pins]);
+  }, [state.packagePins, pins, indexed]);
   const [pos, setPos] = useState(-1),
     [view, set] = useState(initial),
     [list, L] = useState(false),
@@ -225,6 +227,7 @@ export default function ChipView({
                 </div>
               </div>
             )}
+            {indexed && <div className="ball-notice">I/O 引脚索引图 · 不表示实际球位</div>}
             <div className="legend">
               {['未分配', '电源', '系统', '已分配', '选中'].map((t, i) => (
                 <span key={t}>

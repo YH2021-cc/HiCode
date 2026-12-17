@@ -999,3 +999,14 @@ html[data-theme='b'] {
 .pm-screen .pm-preview-layout {
   grid-template-columns: clamp(230px, 20vw, 320px) minmax(0, 1fr);
 }
+.workbench .ball-notice {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  background: white;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #526987;
+  font-size: 12px;
+}
