@@ -613,7 +613,7 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   if (u.mode === 'Single Wire (Half-Duplex)') modeLines.push(`    USART_HalfDuplexCmd(${u.instance}, ENABLE);`);
   if (u.mode === 'Multiprocessor Communication') {
     modeLines.push(`    USART_SetAddress(${u.instance}, ${Math.max(0, Math.min(15, Number(u.address ?? 0)))}U);`);
-    modeLines.push(`    USART_WakeUpConfig(${u.instance}, ${u.wakeUp === 'idle' ? 'USART_WakeUp_IdleLine' : 'USART_WakeUp_Address'});`);
+    modeLines.push(`    USART_MuteModeWakeUpConfig(${u.instance}, ${u.wakeUp === 'idle' ? 'USART_WakeUp_IdleLine' : 'USART_WakeUp_AddressMark'});`);
   }
   if (u.mode === 'IrDA') {
     modeLines.push(`    USART_IrDAConfig(${u.instance}, ${u.irdaMode === 'lowpower' ? 'USART_IrDAMode_LowPower' : 'USART_IrDAMode_Normal'});`);
@@ -1817,7 +1817,7 @@ ${p.calibrationOutput ? '    RTC_CalibOutputCmd(ENABLE);' : ''}
   const iwdg = r.file.peripherals?.IWDG;
   if (iwdg?.mode) {
     const p = iwdg.params ?? {};
-    const prescaler = [4, 8, 16, 32, 64, 128, 256].includes(Number(p.prescaler)) ? Number(p.prescaler) : 64;
+    const prescaler = [4, 8, 16, 32, 64, 128, 256].includes(Number(p.prescaler)) ? Number(p.prescaler) : 4;
     add('stl_iwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_iwdg.h"
 #include "stl_iwdg.h"

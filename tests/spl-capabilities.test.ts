@@ -17,6 +17,7 @@ async function sample(chip: string, pkg: string, mhz: number) {
 it('uses F0 SPI widths, watchdog window, CRC and RTC configuration', async () => {
   const p = await sample('STM32F072CBTx', 'LQFP48', 48);
   p.peripherals = {
+    USART1: { mode: 'Multiprocessor Communication', params: { address: 2, wakeUp: 'address' } },
     SPI1: { mode: 'Enabled', params: { dataSize: '12' } },
     CRC: { mode: 'Enabled', params: { initial: 42, reverseIn: '8bits' } },
     IWDG: { mode: 'Enabled', params: { window: 1234 } },
@@ -26,7 +27,7 @@ it('uses F0 SPI widths, watchdog window, CRC and RTC configuration', async () =>
   const resolved = await resolveProject(p);
   expect(resolved.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
   const src = renderProject(resolved).filter(f => f.path.endsWith('.c')).map(f => f.content).join('\n');
-  for (const token of ['SPI_DataSize_12b', 'CRC_SetInitRegister(42U)', 'IWDG_SetWindowValue(1234U)',
+  for (const token of ['USART_MuteModeWakeUpConfig(USART1, USART_WakeUp_AddressMark)', 'SPI_DataSize_12b', 'CRC_SetInitRegister(42U)', 'IWDG_SetWindowValue(1234U)',
     'RTC_Output_AlarmA', 'RTC_SmoothCalibPlusPulses_Reset, 18U', 'STL_IRTIM_Init();']) expect(src).toContain(token);
 });
 
