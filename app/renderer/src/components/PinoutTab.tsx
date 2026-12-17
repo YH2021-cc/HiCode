@@ -241,7 +241,7 @@ function propertyTip(text: string): string | undefined {
   return PROPERTY_TIPS[text] ?? PROPERTY_TIPS[base];
 }
 
-const F4_UNSUPPORTED = new Set(['LTDC', 'DMA2D', 'SAI1']);
+const F4_UNSUPPORTED = new Set<string>();
 
 const CATALOG: Record<string, string[]> = {
   Analog: ['ADC1', 'ADC2', 'ADC3', 'DAC'],
@@ -474,7 +474,7 @@ export default function PinoutTab({
       /^(USART|UART|SPI|I2C|FMPI2C|CAN|CEC|HDMI_CEC|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SPDIFRX)\d*$/,
       'Connectivity',
     );
-    const multimedia = categorized(/^(I2S\d+|SAI\d+|DCMI)$/, 'Multimedia');
+    const multimedia = categorized(/^(I2S\d+|SAI\d+|DCMI|IRTIM)$/, 'Multimedia');
     const display = categorized(/^(LTDC|DMA2D)$/, 'Display');
 
     return [
@@ -1007,6 +1007,7 @@ export default function PinoutTab({
               {selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
+                    packagePins={state.pins}
                     peripheral={selectedPeripheral}
                     pins={state.pins.filter((pin) => pin.signal?.startsWith(`${selectedPeripheral.instance}_`))}
                     family={family}

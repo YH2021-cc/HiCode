@@ -108,6 +108,12 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
               <small>{hex(iwdgReload)}</small>
             </div>
           </div>
+          {family.startsWith('STM32F0') && <div className="watchdog-row">
+            <span className="uart-label" title="计数器低于窗口值后才允许喂狗，4095 表示关闭窗口限制">Window (12-bit)</span>
+            <div className="uart-control"><input type="number" min={0} max={4095}
+              value={Number(params.window ?? 4095)} disabled={!enabled}
+              onChange={e => setValue('window', Math.min(4095, Math.max(0, Number(e.target.value))))} /></div>
+          </div>}
           <div className="kv">
             <span>Timeout</span>
             <strong>{iwdgTimeout.toFixed(2)} ms</strong>

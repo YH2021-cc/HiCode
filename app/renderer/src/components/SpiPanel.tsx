@@ -308,7 +308,9 @@ export default function SpiPanel({
             <span className="uart-label">Data Size</span>
             <Dropdown
               value={String(params.dataSize)}
-              options={[
+              options={isF0 ? Array.from({ length: 13 }, (_, i) => ({
+                value: String(i + 4), label: (i + 4) + '-bit',
+              })) : [
                 { value: '8', label: '8-bit' },
                 { value: '16', label: '16-bit' },
               ]}

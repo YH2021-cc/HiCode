@@ -456,9 +456,19 @@ export async function resolveProject(
       }
       continue;
     }
+    const args = pcfg.params ?? {};
+    const invalidParam = (key: string) => diagnostics.push(err('PERIPHERAL_PARAMETER_UNSUPPORTED',
+      device.id + ' 的 ' + instance + ' 不支持 ' + key + ' = ' + args[key], instance));
+    if (/^TIM\d+$/.test(instance) && !/^TIM[1-58]$/.test(instance) && args.counterMode && args.counterMode !== 'up')
+      invalidParam('counterMode');
+    if (/^ADC\d?$/.test(instance) && args.multiMode && args.multiMode !== 'independent' &&
+        !device.peripherals.some(d => d.instance === 'ADC2')) invalidParam('multiMode');
+    if (args.flowControl === 'rtscts' && (/^UART\d/.test(instance) ||
+        !['RTS', 'CTS'].every(role => pkg.pins.some(pin => pin.mux?.some(m => m.signal === instance + '_' + role)))))
+      invalidParam('flowControl');
     const ip = pack.ips.get(dev.ip);
     if (!ip) continue;
-    if (pcfg.mode && !['Enabled', 'Disabled', 'Disable'].includes(pcfg.mode) && !ip.modes.some((mode) => mode.id === pcfg.mode)) {
+    if (pcfg.mode && !['Enabled', 'Disabled', 'Disable'].includes(pcfg.mode) && (dev.excludeModes?.includes(pcfg.mode) || !ip.modes.some((mode) => mode.id === pcfg.mode))) {
       diagnostics.push(err('PERIPHERAL_MODE_UNSUPPORTED', `${device.id} 的 ${instance} 不支持模式 ${pcfg.mode}`, instance));
       continue;
     }

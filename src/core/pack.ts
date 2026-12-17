@@ -38,6 +38,32 @@ async function loadPackUncached(dir: string): Promise<LoadedPack> {
   for (const pattern of manifest.contributes.devices) {
     for (const file of await expand(dir, pattern)) {
       const device = await readValidated<DeviceDescriptor>('device', file);
+      const chip = device.id.split('/').pop()!;
+      const f0 = chip.startsWith('STM32F0');
+      const hasSignal = (name: string) => device.packages.some(pkg =>
+        pkg.pins.some(pin => pin.mux?.some(m => m.signal === name)));
+      if (chip.startsWith('STM32F100') && hasSignal('CEC') &&
+          !device.peripherals.some(d => d.instance.endsWith('CEC'))) {
+        device.peripherals.push({ instance: 'HDMI_CEC', ip: 'cec-f1', base: '0x40007800',
+          bus: 'APB1', signals: ['CEC'], irq: ['CEC_IRQn'] });
+      }
+      for (const dev of device.peripherals) {
+        const name = dev.instance;
+        if (!/^U(S)?ART\d+$/.test(name)) continue;
+        if (/^UART[78]$/.test(name)) dev.ip = 'uart-f4';
+        const exclude = new Set(dev.excludeModes);
+        // F0 sci2_v2_0 lacks LIN, IrDA and smart card. SPL extended functions require USART1..3.
+        const reduced = (name === 'USART2' && /^STM32F0(30.8|42|48|51|58|70.6)/.test(chip))
+          || (name === 'USART3' && /^STM32F07[0128]/.test(chip));
+        if (f0 && (reduced || /^USART[4-8]$/.test(name))) {
+          for (const mode of ['LIN', 'IrDA', 'SmartCard', 'Modbus Communication']) exclude.add(mode);
+        }
+        if (!hasSignal(name + '_CK') || name.startsWith('UART')) {
+          exclude.add('Synchronous');
+          exclude.add('SmartCard');
+        }
+        dev.excludeModes = [...exclude];
+      }
       devices.set(device.id, device);
     }
   }
@@ -46,6 +72,14 @@ async function loadPackUncached(dir: string): Promise<LoadedPack> {
   for (const pattern of manifest.contributes.ip ?? []) {
     for (const file of await expand(dir, pattern)) {
       const ip = await readValidated<IpSpec>('ip', file);
+      const asyncMode = ip.modes.find(m => m.id === 'Asynchronous');
+      if (ip.kind === 'serial' && asyncMode) {
+        if (!ip.modes.some(m => m.id === 'Synchronous'))
+          ip.modes.splice(1, 0, { ...asyncMode, id: 'Synchronous', label: { en: 'Synchronous' },
+            requires: ['TX', 'RX', 'CK'], optional: [] });
+        if (manifest.id === 'st.stm32f0')
+          ip.modes.push({ ...asyncMode, id: 'Modbus Communication', label: { en: 'Modbus Communication' } });
+      }
       ips.set(ip.id, ip);
     }
   }

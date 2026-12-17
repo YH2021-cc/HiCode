@@ -160,6 +160,7 @@ export default function TimerPanel({
 
   const isF0 = Boolean(family?.startsWith('STM32F0'));
 
+  const hasEtr = pins.some(pin => pin.candidates.some(sig => sig.startsWith(id + '_') && sig.includes('ETR')));
   const supportsEncoder = ['TIM1', 'TIM2', 'TIM3', 'TIM4', 'TIM5', 'TIM8'].includes(id);
 
   const pinSync = useRef(false);
@@ -276,7 +277,7 @@ export default function TimerPanel({
                       ? [{ value: 'internal', label: 'Internal Clock' }]
                       : [
                           { value: 'internal', label: 'Internal Clock' },
-                          { value: 'etr', label: 'External Clock (ETR)' },
+                          ...(hasEtr ? [{ value: 'etr', label: 'External Clock (ETR)' }] : []),
                           { value: 'itr', label: 'Internal Trigger (ITRx)' },
                         ]
                   }
@@ -324,9 +325,9 @@ export default function TimerPanel({
               <div className="watchdog-row">
                 <span className="uart-label">Counter Mode</span>
                 <Dropdown
-                  value={String(params.counterMode)}
+                  value={supportsEncoder ? String(params.counterMode) : 'up'}
                   options={
-                    kind === 'basic'
+                    !supportsEncoder
                       ? [{ value: 'up', label: 'Up' }]
                       : [
                           { value: 'up', label: 'Up' },
@@ -479,7 +480,7 @@ export default function TimerPanel({
                           { value: 'ti1f_ed', label: 'TI1F_ED' },
                           { value: 'ti1fp1', label: 'TI1FP1' },
                           { value: 'ti2fp2', label: 'TI2FP2' },
-                          { value: 'etrf', label: 'ETRF' },
+                          ...(hasEtr ? [{ value: 'etrf', label: 'ETRF' }] : []),
                         ]}
                         disabled={!enabled}
                         onChange={(value) => setValue('triggerSource', value)}

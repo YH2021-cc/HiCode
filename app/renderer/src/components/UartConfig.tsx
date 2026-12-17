@@ -12,6 +12,7 @@ interface Props {
   jumpToPin?: (name: string) => void;
   peripheral: GuiPeripheral;
   pins: GuiPin[];
+  packagePins?: GuiPin[];
   family: string;
   clock?: { pclk1: number; pclk2: number };
   busy: boolean;
@@ -74,6 +75,7 @@ const MODE_LABELS: Record<string, string> = {
   clockPolarity: 'Clock Polarity',
   clockPhase: 'Clock Phase',
   lastBit: 'Last Bit',
+  receiverTimeout: 'Receiver Timeout (bits)',
   address: 'USART Address',
   wakeUp: 'WakeUp Method',
   irdaMode: 'IrDA Mode',
@@ -97,7 +99,9 @@ const MODE_KEYS = Object.keys(MODE_LABELS);
 
 const MODE_PARAM_KEYS: Record<string, string[]> = {
   'Single Wire (Half-Duplex)': [],
-  Multiplexed: ['address', 'wakeUp'],
+  Synchronous: ['clockPolarity', 'clockPhase', 'lastBit'],
+  'Modbus Communication': ['receiverTimeout'],
+  'Multiprocessor Communication': ['address', 'wakeUp'],
   IrDA: ['irdaMode'],
   LIN: ['linBreak'],
   SmartCard: ['guardTime', 'prescaler', 'smartcardNack'],
@@ -116,6 +120,7 @@ export default function UartConfig({
   jumpToPin,
   peripheral,
   pins,
+  packagePins = pins,
   family,
   clock,
   busy,
@@ -131,7 +136,7 @@ export default function UartConfig({
   const mode = peripheral.mode ?? '';
   const modeParamKeys = MODE_PARAM_KEYS[mode] ?? [];
   const active = Boolean(mode);
-  const uart45 = /^UART[45]$/.test(peripheral.instance);
+  const uart45 = /^UART[4578]$/.test(peripheral.instance);
   const modeChoices = (peripheral.modes.length > 0 ? peripheral.modes : ['Asynchronous']).filter(
     (item) => !uart45 || !['SmartCard', 'Synchronous'].includes(item),
   );
@@ -335,7 +340,8 @@ export default function UartConfig({
         />
       </div>
 
-      {!uart45 && (
+      {!uart45 && ['RTS', 'CTS'].every(role => packagePins.some(pin =>
+        pin.candidates.includes(peripheral.instance + '_' + role))) && (
         <div className="uart-mode-row">
           <label className="uart-label">Hardware Flow Control (RS232)</label>
           <Dropdown

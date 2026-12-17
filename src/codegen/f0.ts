@@ -1207,7 +1207,8 @@ ${filterCode}
               ? 'SPI_Direction_1Line_Tx'
               : 'SPI_Direction_2Lines_FullDuplex';
       const slave = spiMode.endsWith('-slave');
-      const dataSize = String(p.dataSize ?? '8') === '16' ? 'SPI_DataSize_16b' : 'SPI_DataSize_8b';
+      const bits = Math.max(4, Math.min(16, Math.trunc(Number(p.dataSize)) || 8));
+      const dataSize = 'SPI_DataSize_' + bits + 'b';
       const cpol = String(p.cpol ?? 'low') === 'high' ? 'SPI_CPOL_High' : 'SPI_CPOL_Low';
       const cpha = String(p.cpha ?? '1edge') === '2edge' ? 'SPI_CPHA_2Edge' : 'SPI_CPHA_1Edge';
       const nss = String(p.nss ?? 'soft') === 'hard' ? 'SPI_NSS_Hard' : 'SPI_NSS_Soft';
@@ -1245,6 +1246,7 @@ ${spi.lines}
     SPI_InitStructure.SPI_FirstBit = ${firstBit};
     SPI_InitStructure.SPI_CRCPolynomial = ${Number(p.crcPolynomial ?? 7)}U;
     SPI_Init(${instance}, &SPI_InitStructure);
+    SPI_RxFIFOThresholdConfig(${instance}, SPI_RxFIFOThreshold_${bits <= 8 ? 'QF' : 'HF'});
 ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}${dmaCode}    SPI_Cmd(${instance}, ENABLE);
 }
 `;
@@ -1796,6 +1798,7 @@ void STL_IWDG_Init(void)
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
     IWDG_SetPrescaler(IWDG_Prescaler_${prescaler});
     IWDG_SetReload(${Math.max(0, Math.min(4095, Number(p.reload ?? 4095)))}U);
+    IWDG_SetWindowValue(${Math.max(0, Math.min(4095, Number(p.window ?? 4095)))}U);
     IWDG_ReloadCounter();
     IWDG_Enable();
 }

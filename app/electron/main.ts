@@ -1099,7 +1099,6 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     const isF1 = resolved.device.family.startsWith('STM32F1');
     const isF0 = resolved.device.family.startsWith('STM32F0');
     if (isF1 && /^USB/.test(dev.instance)) continue;
-    if (isF0 && ['IRTIM'].includes(dev.instance)) continue;
     if (
       isF0 &&
       dev.instance === 'TOUCHSENSING' &&

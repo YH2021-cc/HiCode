@@ -414,7 +414,7 @@ export default function AdcPanel({
                 <span className="uart-label">Mode</span>
                 <Dropdown
                   value={String(params.commonMode)}
-                  options={family?.startsWith('STM32F1') ? ADC_MODES_F1 : f4AdcModes}
+                  options={family?.startsWith('STM32F1') ? (hasAdc2 && peripheral.instance !== 'ADC3' ? ADC_MODES_F1 : ADC_MODES_F1.slice(0, 1)) : f4AdcModes}
                   disabled={!enabled}
                   onChange={(value) => setValue('commonMode', value)}
                 />
