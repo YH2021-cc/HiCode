@@ -1,18 +1,18 @@
-import {routing} from '../../../../src/core/routes';
+import { routing } from '../../../../src/core/routes';
 import { useMemo, useState } from 'react';
 import type { GuiPin, GuiState, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
 
 interface Props {
-  scope?:string;
+  scope?: string;
   state: GuiState;
   busy: boolean;
-  onConfig: (
-    instance: string,
-    patch: { irqs?: NvicEntry[] },
-  ) => void | Promise<void>;
+  onConfig: (instance: string, patch: { irqs?: NvicEntry[] }) => void | Promise<void>;
   onNvic: (patch: {
-    handlers?:Record<string,boolean>; initEnabled?:Record<string,boolean>; order?:string[]; usesRtos?:Record<string,boolean>;
+    handlers?: Record<string, boolean>;
+    initEnabled?: Record<string, boolean>;
+    order?: string[];
+    usesRtos?: Record<string, boolean>;
     priorityGroup?: number;
     forceDma?: boolean;
     core?: NvicEntry[];
@@ -33,7 +33,10 @@ interface Props {
     instance: string,
     patch: { updateInterrupt?: boolean; updatePreempt?: number; updateSub?: number },
   ) => void | Promise<void>;
-  onPinConfig: (pin: string, patch: { extiPreempt?: number; extiSub?: number; extiMode?: 'interrupt' | 'event' }) => void | Promise<void>;
+  onPinConfig: (
+    pin: string,
+    patch: { extiPreempt?: number; extiSub?: number; extiMode?: 'interrupt' | 'event' },
+  ) => void | Promise<void>;
   onSys: (patch: Partial<import('../../../shared/types').SysConfig>) => void | Promise<void>;
 }
 
@@ -56,16 +59,27 @@ const GROUPS = Array.from({ length: 5 }, (_, group) => ({
 
 const SHOW = [
   { value: 'available', label: 'available interrupts' },
-  {value:'enabled',label:'enabled interrupts'},
+  { value: 'enabled', label: 'enabled interrupts' },
   { value: 'all', label: 'all interrupts' },
 ];
 
-export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg, onRtc, onTimer, onPinConfig, onSys }: Props) {
-  const [page,setPage]=useState('NVIC')
-  const profile=routing(state.project.deviceId)
+export default function NvicConfig({
+  scope,
+  state,
+  busy,
+  onConfig,
+  onNvic,
+  onWwdg,
+  onRtc,
+  onTimer,
+  onPinConfig,
+  onSys,
+}: Props) {
+  const [page, setPage] = useState('NVIC');
+  const profile = routing(state.project.deviceId);
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('available');
-  const [alpha,setAlpha]=useState(false);
+  const [alpha, setAlpha] = useState(false);
   const [sort, setSort] = useState(false);
   const [forceView, setForceView] = useState<boolean | null>(null);
   const [pending, setPending] = useState<Record<string, Partial<NvicEntry>>>({});
@@ -176,7 +190,17 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
     for (const pin of state.pins) {
       if (pin.extiMode !== 'interrupt') continue;
       const line = pin.extiLine ?? pin.index;
-      const group = isF0?(line<2?'EXTI0_1':line<4?'EXTI2_3':'EXTI4_15'):line <= 4 ? `EXTI${line}` : line <= 9 ? 'EXTI9_5' : 'EXTI15_10';
+      const group = isF0
+        ? line < 2
+          ? 'EXTI0_1'
+          : line < 4
+            ? 'EXTI2_3'
+            : 'EXTI4_15'
+        : line <= 4
+          ? `EXTI${line}`
+          : line <= 9
+            ? 'EXTI9_5'
+            : 'EXTI15_10';
       const irq = `${group}_IRQn`;
       const key = `irq:${irq}`;
       const existing = map.get(key);
@@ -201,10 +225,10 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
       });
     }
     for (const peripheral of state.peripherals) {
-      if(!peripheral.active)continue;
+      if (!peripheral.active) continue;
       for (const entry of peripheral.irqs ?? []) {
         if (result.some((row) => row.irq === entry.irq)) continue;
-        if(entry.irq==='RTC_Alarm_IRQn'&&result.some(r=>r.irq==='RTCAlarm_IRQn'))continue;
+        if (entry.irq === 'RTC_Alarm_IRQn' && result.some((r) => r.irq === 'RTCAlarm_IRQn')) continue;
         const key = `irq:${entry.irq}`;
         const existing = map.get(key);
         if (existing) {
@@ -239,31 +263,55 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
         if (row.name.includes('global') && !existing.name.includes('global')) existing.name = row.name;
       }
     }
-    const aliases:Record<string,string>={NonMaskableInt_IRQn:'NMI_IRQn',MemoryManagement_IRQn:'MemManage_IRQn',DebugMonitor_IRQn:'DebugMon_IRQn',SVC_IRQn:'SVCall_IRQn'};
-    if(profile){
-      const ordered=new Map<string,Row>();
-      for(const [raw,[name]] of Object.entries(profile.vectors)){
-        const irq=aliases[raw]??raw;
-        const row=unique.get(irq)??(irq==='RTC_Alarm_IRQn'?unique.get('RTCAlarm_IRQn'):undefined);
-        ordered.set(irq,row?{...row,name}:{key:'off:'+irq,irq,name,enabled:false,preempt:0,sub:0,owners:[],core:false,fixed:true});
+    const aliases: Record<string, string> = {
+      NonMaskableInt_IRQn: 'NMI_IRQn',
+      MemoryManagement_IRQn: 'MemManage_IRQn',
+      DebugMonitor_IRQn: 'DebugMon_IRQn',
+      SVC_IRQn: 'SVCall_IRQn',
+    };
+    if (profile) {
+      const ordered = new Map<string, Row>();
+      for (const [raw, [name]] of Object.entries(profile.vectors)) {
+        const irq = aliases[raw] ?? raw;
+        const row = unique.get(irq) ?? (irq === 'RTC_Alarm_IRQn' ? unique.get('RTCAlarm_IRQn') : undefined);
+        ordered.set(
+          irq,
+          row
+            ? { ...row, name }
+            : {
+                key: 'off:' + irq,
+                irq,
+                name,
+                enabled: false,
+                preempt: 0,
+                sub: 0,
+                owners: [],
+                core: false,
+                fixed: true,
+              },
+        );
       }
       return [...ordered.values()];
     }
     return [...unique.values()];
   }, [state.nvic.core, state.peripherals, state.objectConfigs, state.pins, state.sys.systick]);
 
-  const enabled=(row:Row)=>row.core||row.enabled||(forceDma&&row.owners.length>0&&/^DMA[12]_/.test(row.irq))
-  const filtered=rows.filter(row=>{
-    if(scope&&!row.owners.includes(scope))return false;
-    if(!scope&&search&&!((row.name+' '+row.irq).toLowerCase().includes(search.trim().toLowerCase())))return false
-    if(!scope&&(page==='Code generation'||show==='enabled'))return enabled(row)
-    return scope||show==='all'||row.core||row.owners.length>0
-  })
-  const visible=alpha?[...filtered].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})):sort?[...filtered].sort((a,b)=>a.preempt-b.preempt||a.sub-b.sub||a.irq.localeCompare(b.irq)):filtered;
+  const enabled = (row: Row) =>
+    row.core || row.enabled || (forceDma && row.owners.length > 0 && /^DMA[12]_/.test(row.irq));
+  const filtered = rows.filter((row) => {
+    if (scope && !row.owners.includes(scope)) return false;
+    if (!scope && search && !(row.name + ' ' + row.irq).toLowerCase().includes(search.trim().toLowerCase()))
+      return false;
+    if (!scope && (page === 'Code generation' || show === 'enabled')) return enabled(row);
+    return scope || show === 'all' || row.core || row.owners.length > 0;
+  });
+  const visible = alpha
+    ? [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+    : sort
+      ? [...filtered].sort((a, b) => a.preempt - b.preempt || a.sub - b.sub || a.irq.localeCompare(b.irq))
+      : filtered;
   const updateCore = (row: Row, patch: Partial<NvicEntry>) => {
-    const core = state.nvic.core.map((entry) =>
-      entry.irq === row.irq ? { ...entry, ...patch } : entry,
-    );
+    const core = state.nvic.core.map((entry) => (entry.irq === row.irq ? { ...entry, ...patch } : entry));
     return onNvic({ core });
   };
 
@@ -346,52 +394,270 @@ export default function NvicConfig({ scope,state, busy, onConfig, onNvic, onWwdg
     });
   };
 
-  const levels=(max:number)=>Array.from({length:max+1},(_,n)=>({value:String(n),label:String(n)}))
-  const rtos=state.project.middlewareConfig.freertos.enabled
-  const code=page==='Code generation'
-  const order=state.nvic.order??[]
-  const swap=(irq:string,delta:number)=>{
-    const next=[...order],i=next.indexOf(irq)
-    if(i===-1||i+delta<0||i+delta>=next.length)return
-    next.splice(i,1);next.splice(i+delta,0,irq);void onNvic({order:next})
-  }
-  return <section className="route-nvic" onKeyDown={e=>{if(e.ctrlKey&&e.key==='f'){e.preventDefault();e.currentTarget.querySelector('input')?.focus()}}}>
-  {!scope&&<>
-    <div className="route-tabs">{['NVIC','Code generation'].map(p=><button key={p} className={page===p?'active':''} onClick={()=>setPage(p)}>{p}</button>)}</div>
-    {!code&&<div className="route-bar"><strong>Priority Group</strong>
-      {isF0?<span className="route-metric">2 bits for pre-emption priority</span>:<Dropdown value={String(group)} disabled={busy||rtos} options={GROUPS} onChange={v=>{
-        const n=Number(v);void onNvic({priorityGroup:n,core:state.nvic.core.map(e=>({...e,preempt:Math.min(e.preempt,2**n-1),sub:Math.min(e.sub,2**(4-n)-1)}))})
-      }}/>}
-    </div>}
-    <div className="route-bar route-filter"><input type="search" placeholder="Search interrupts" aria-label="Search interrupts" value={search} onChange={e=>setSearch(e.target.value)}/>
-    {!code&&<><span>Show</span><Dropdown options={SHOW} value={show} onChange={setShow}/></>}
-    <div className="route-space"/><span className="route-metric">{visible.length} interrupts</span></div>
-    {!code&&<div className="route-bar route-checks"><label title="强制开启已分配的 DMA 通道中断"><input type="checkbox" checked={forceDma} disabled={busy} onChange={e=>{const next=e.target.checked;setForceView(next);void Promise.resolve(onNvic({forceDma:next})).finally(()=>setForceView(null))}}/>Force DMA channels Interrupts</label>
-    <label title="优先级数值越小，响应越优先"><input type="checkbox" checked={sort} onChange={e=>{setSort(e.target.checked);setAlpha(false)}}/>Sort by Preemption Priority{!isF0&&' and Sub Priority'}</label>
-    <label><input type="checkbox" checked={alpha} onChange={e=>{setAlpha(e.target.checked);setSort(false)}}/>Sort by interrupt name</label></div>}
-  </>}
-  <div className={'route-grid '+(code?('code'+(rtos&&!isF0?' rtos':'')):isF0?'m0':'')}>
-    <div className="route-line heading"><span>{code?'Enabled interrupt table':'NVIC Interrupt Table'}</span>
-    {code?<><span>Generate Enable in Init</span><span>Generate IRQ handler</span><span>Init sequence</span>{rtos&&!isF0&&<span>Uses FreeRTOS functions</span>}</>:<><span>Enable</span><span>Preemption Priority</span>{!isF0&&<span>Sub Priority</span>}</>}</div>
-    {visible.map(row=>{
-     const item={...row,...pending[row.key]},forced=forceDma&&/^DMA[12]_/.test(row.irq)&&!!row.owners.length
-     const locked=busy||row.fixed||!enabled(row)
-     const init=!row.core&&row.owners.some(x=>!x.startsWith('__'))&&row.irq!=='SysTick_IRQn'
-     const initEnabled=state.nvic.initEnabled?.[row.irq]!==false
-     const uses=state.nvic.usesRtos?.[row.irq]&&rtos&&!isF0
-     return <div key={row.key} className={'route-line '+(enabled(row)?'on':'')+(row.fixed&&!row.core?' muted':'')}>
-     <div className="route-vector"><span>{row.name}</span><small>{row.irq}</small></div>
-     {code?<><label title="在初始化时使能中断，取消后由用户代码自行使能"><input aria-label={'Init '+row.irq} type="checkbox" disabled={!init||busy} checked={initEnabled} onChange={e=>void onNvic({initEnabled:{...state.nvic.initEnabled,[row.irq]:e.target.checked},order:order.filter(k=>k!==row.irq)})}/></label><label title={row.core?'系统异常由启动文件或系统时基管理':'生成对应的标准库中断入口'}><input type="checkbox" aria-label={'Generate '+row.irq} disabled={row.core||busy||row.irq==='SysTick_IRQn'} checked={state.nvic.handlers?.[row.irq]!==false} onChange={e=>void onNvic({handlers:{...state.nvic.handlers,[row.irq]:e.target.checked}})}/></label>
-     <label title="选中后移到全部外设初始化完成时按指定顺序开启"><input type="checkbox" aria-label={'Sequence '+row.irq} checked={order.includes(row.irq)} disabled={busy||!init||!initEnabled} onChange={e=>void onNvic({order:e.target.checked?[...order,row.irq]:order.filter(k=>k!==row.irq)})}/></label>
-     {rtos&&!isF0&&<label title="调用 FreeRTOS API 的中断抢占优先级数值不能小于 5"><input type="checkbox" disabled={!init||busy} checked={!!uses} onChange={async e=>{const next=e.target.checked;if(next&&item.preempt<5)await updatePeripheral(row,{preempt:5});void onNvic({usesRtos:{...state.nvic.usesRtos,[row.irq]:next}})}}/></label>}
-     </>:<>
-     <input type="checkbox" aria-label={row.irq} checked={row.core||forced||item.enabled} disabled={busy||row.fixed||row.core||forced} onChange={e=>apply(row,{enabled:e.target.checked})}/>
-     {row.fixed?<span>—</span>:<Dropdown options={levels(maxPreempt).filter(v=>!uses||Number(v.value)>=5)} value={String(clampPreempt(item.preempt))} disabled={locked||!maxPreempt} onChange={v=>apply(row,{preempt:Number(v)})}/>}
-     {!isF0&&(row.fixed?<span>—</span>:<Dropdown options={levels(maxSub)} value={String(clampSub(item.sub))} disabled={locked||!maxSub} onChange={v=>apply(row,{sub:Number(v)})}/>)}</>}
-     </div>
-    })}
-    {!visible.length&&<div className="route-empty">No matching interrupts</div>}
-  </div>
-  {code&&order.length>0&&<><strong>Interrupt unmasking order</strong><div className="route-grid">{order.map((irq,i)=>rows.some(row=>row.irq===irq&&enabled(row))&&<div className="route-bar route-order" key={irq}><small>{i+1}</small>{irq}<div className="route-space"/><button className="btn" disabled={!i||busy} onClick={()=>swap(irq,-1)}>Move up</button><button className="btn" disabled={i===order.length-1||busy} onClick={()=>swap(irq,1)}>Move down</button></div>)}</div></>}
-  </section>
+  const levels = (max: number) =>
+    Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), label: String(n) }));
+  const rtos = state.project.middlewareConfig.freertos.enabled;
+  const code = page === 'Code generation';
+  const order = state.nvic.order ?? [];
+  const swap = (irq: string, delta: number) => {
+    const next = [...order],
+      i = next.indexOf(irq);
+    if (i === -1 || i + delta < 0 || i + delta >= next.length) return;
+    next.splice(i, 1);
+    next.splice(i + delta, 0, irq);
+    void onNvic({ order: next });
+  };
+  return (
+    <section
+      className="route-nvic"
+      onKeyDown={(e) => {
+        if (e.ctrlKey && e.key === 'f') {
+          e.preventDefault();
+          e.currentTarget.querySelector('input')?.focus();
+        }
+      }}
+    >
+      {!scope && (
+        <>
+          <div className="route-tabs">
+            {['NVIC', 'Code generation'].map((p) => (
+              <button key={p} className={page === p ? 'active' : ''} onClick={() => setPage(p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+          {!code && (
+            <div className="route-bar">
+              <strong>Priority Group</strong>
+              {isF0 ? (
+                <span className="route-metric">2 bits for pre-emption priority</span>
+              ) : (
+                <Dropdown
+                  value={String(group)}
+                  disabled={busy || rtos}
+                  options={GROUPS}
+                  onChange={(v) => {
+                    const n = Number(v);
+                    void onNvic({
+                      priorityGroup: n,
+                      core: state.nvic.core.map((e) => ({
+                        ...e,
+                        preempt: Math.min(e.preempt, 2 ** n - 1),
+                        sub: Math.min(e.sub, 2 ** (4 - n) - 1),
+                      })),
+                    });
+                  }}
+                />
+              )}
+            </div>
+          )}
+          <div className="route-bar route-filter">
+            <input
+              type="search"
+              placeholder="Search interrupts"
+              aria-label="Search interrupts"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {!code && (
+              <>
+                <span>Show</span>
+                <Dropdown options={SHOW} value={show} onChange={setShow} />
+              </>
+            )}
+            <div className="route-space" />
+            <span className="route-metric">{visible.length} interrupts</span>
+          </div>
+          {!code && (
+            <div className="route-bar route-checks">
+              <label title="强制开启已分配的 DMA 通道中断">
+                <input
+                  type="checkbox"
+                  checked={forceDma}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setForceView(next);
+                    void Promise.resolve(onNvic({ forceDma: next })).finally(() => setForceView(null));
+                  }}
+                />
+                Force DMA channels Interrupts
+              </label>
+              <label title="优先级数值越小，响应越优先">
+                <input
+                  type="checkbox"
+                  checked={sort}
+                  onChange={(e) => {
+                    setSort(e.target.checked);
+                    setAlpha(false);
+                  }}
+                />
+                Sort by Preemption Priority{!isF0 && ' and Sub Priority'}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={alpha}
+                  onChange={(e) => {
+                    setAlpha(e.target.checked);
+                    setSort(false);
+                  }}
+                />
+                Sort by interrupt name
+              </label>
+            </div>
+          )}
+        </>
+      )}
+      <div className={'route-grid ' + (code ? 'code' + (rtos && !isF0 ? ' rtos' : '') : isF0 ? 'm0' : '')}>
+        <div className="route-line heading">
+          <span>{code ? 'Enabled interrupt table' : 'NVIC Interrupt Table'}</span>
+          {code ? (
+            <>
+              <span>Generate Enable in Init</span>
+              <span>Generate IRQ handler</span>
+              <span>Init sequence</span>
+              {rtos && !isF0 && <span>Uses FreeRTOS functions</span>}
+            </>
+          ) : (
+            <>
+              <span>Enable</span>
+              <span>Preemption Priority</span>
+              {!isF0 && <span>Sub Priority</span>}
+            </>
+          )}
+        </div>
+        {visible.map((row) => {
+          const item = { ...row, ...pending[row.key] },
+            forced = forceDma && /^DMA[12]_/.test(row.irq) && !!row.owners.length;
+          const locked = busy || row.fixed || !enabled(row);
+          const init = !row.core && row.owners.some((x) => !x.startsWith('__')) && row.irq !== 'SysTick_IRQn';
+          const initEnabled = state.nvic.initEnabled?.[row.irq] !== false;
+          const uses = state.nvic.usesRtos?.[row.irq] && rtos && !isF0;
+          return (
+            <div
+              key={row.key}
+              className={'route-line ' + (enabled(row) ? 'on' : '') + (row.fixed && !row.core ? ' muted' : '')}
+            >
+              <div className="route-vector">
+                <span>{row.name}</span>
+                <small>{row.irq}</small>
+              </div>
+              {code ? (
+                <>
+                  <label title="在初始化时使能中断，取消后由用户代码自行使能">
+                    <input
+                      aria-label={'Init ' + row.irq}
+                      type="checkbox"
+                      disabled={!init || busy}
+                      checked={initEnabled}
+                      onChange={(e) =>
+                        void onNvic({
+                          initEnabled: { ...state.nvic.initEnabled, [row.irq]: e.target.checked },
+                          order: order.filter((k) => k !== row.irq),
+                        })
+                      }
+                    />
+                  </label>
+                  <label title={row.core ? '系统异常由启动文件或系统时基管理' : '生成对应的标准库中断入口'}>
+                    <input
+                      type="checkbox"
+                      aria-label={'Generate ' + row.irq}
+                      disabled={row.core || busy || row.irq === 'SysTick_IRQn'}
+                      checked={state.nvic.handlers?.[row.irq] !== false}
+                      onChange={(e) =>
+                        void onNvic({ handlers: { ...state.nvic.handlers, [row.irq]: e.target.checked } })
+                      }
+                    />
+                  </label>
+                  <label title="选中后移到全部外设初始化完成时按指定顺序开启">
+                    <input
+                      type="checkbox"
+                      aria-label={'Sequence ' + row.irq}
+                      checked={order.includes(row.irq)}
+                      disabled={busy || !init || !initEnabled}
+                      onChange={(e) =>
+                        void onNvic({
+                          order: e.target.checked ? [...order, row.irq] : order.filter((k) => k !== row.irq),
+                        })
+                      }
+                    />
+                  </label>
+                  {rtos && !isF0 && (
+                    <label title="调用 FreeRTOS API 的中断抢占优先级数值不能小于 5">
+                      <input
+                        type="checkbox"
+                        disabled={!init || busy}
+                        checked={!!uses}
+                        onChange={async (e) => {
+                          const next = e.target.checked;
+                          if (next && item.preempt < 5) await updatePeripheral(row, { preempt: 5 });
+                          void onNvic({ usesRtos: { ...state.nvic.usesRtos, [row.irq]: next } });
+                        }}
+                      />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <>
+                  <input
+                    type="checkbox"
+                    aria-label={row.irq}
+                    checked={row.core || forced || item.enabled}
+                    disabled={busy || row.fixed || row.core || forced}
+                    onChange={(e) => apply(row, { enabled: e.target.checked })}
+                  />
+                  {row.fixed ? (
+                    <span>—</span>
+                  ) : (
+                    <Dropdown
+                      options={levels(maxPreempt).filter((v) => !uses || Number(v.value) >= 5)}
+                      value={String(clampPreempt(item.preempt))}
+                      disabled={locked || !maxPreempt}
+                      onChange={(v) => apply(row, { preempt: Number(v) })}
+                    />
+                  )}
+                  {!isF0 &&
+                    (row.fixed ? (
+                      <span>—</span>
+                    ) : (
+                      <Dropdown
+                        options={levels(maxSub)}
+                        value={String(clampSub(item.sub))}
+                        disabled={locked || !maxSub}
+                        onChange={(v) => apply(row, { sub: Number(v) })}
+                      />
+                    ))}
+                </>
+              )}
+            </div>
+          );
+        })}
+        {!visible.length && <div className="route-empty">No matching interrupts</div>}
+      </div>
+      {code && order.length > 0 && (
+        <>
+          <strong>Interrupt unmasking order</strong>
+          <div className="route-grid">
+            {order.map(
+              (irq, i) =>
+                rows.some((row) => row.irq === irq && enabled(row)) && (
+                  <div className="route-bar route-order" key={irq}>
+                    <small>{i + 1}</small>
+                    {irq}
+                    <div className="route-space" />
+                    <button className="btn" disabled={!i || busy} onClick={() => swap(irq, -1)}>
+                      Move up
+                    </button>
+                    <button className="btn" disabled={i === order.length - 1 || busy} onClick={() => swap(irq, 1)}>
+                      Move down
+                    </button>
+                  </div>
+                ),
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
