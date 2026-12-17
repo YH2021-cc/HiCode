@@ -276,6 +276,7 @@ const CATALOG: Record<string, string[]> = {
     'CAN1',
     'CAN2',
     'FSMC',
+    'FMC',
     'SDIO',
     'USB',
     'USB_OTG_FS',
@@ -929,7 +930,7 @@ export default function PinoutTab({
               selection.id.startsWith('ADC') ||
               selection.id === 'DAC' ||
               selection.id === 'RTC' ||
-              selection.id === 'FSMC' ||
+              selection.id === 'FSMC' || selection.id === 'FMC' ||
               /^TIM\d+$/.test(selection.id) ||
               /^(I2C|SPI|I2S)\d+$/.test(selection.id) ||
               selection.id === 'USB' ||

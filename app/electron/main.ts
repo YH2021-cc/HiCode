@@ -1,6 +1,6 @@
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
-import {planActivation} from "../shared/activation";
+import { planActivation } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -3573,65 +3573,66 @@ app.whenReady().then(async () => {
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
-      const snapshot=lastState?.project.deviceId===project.device.id ? lastState : await getState();
-const plan=planActivation(project,snapshot,payload);
-project.peripherals=plan.peripherals; project.pins=plan.pins;
-if (!plan.memory) {
-if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
-        delete project.peripherals[payload.instance];
-        if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
-          if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
-          if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
-        }
-        for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
-          if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
-        }
-      } else {
-        const existing = project.peripherals[payload.instance];
-        project.peripherals[payload.instance] = {
-          ...existing,
-          mode: payload.mode,
-          params: { ...existing?.params, ...payload.params },
-        };
-        if (payload.instance.startsWith('I2S')) {
-          const previousMode = String(existing?.params?.i2sMode ?? '');
-          const nextMode = String(payload.params?.i2sMode ?? '');
-          const current = project.peripherals[payload.instance];
-          if (previousMode && nextMode && previousMode.includes('-rx-') !== nextMode.includes('-rx-') && current) {
-            current.dma = [];
-            current.irqs = (current.irqs ?? []).filter((entry) => !String(entry.irq).startsWith('DMA'));
+      const snapshot = lastState?.project.deviceId === project.device.id ? lastState : await getState();
+      const plan = planActivation(project, snapshot, payload);
+      project.peripherals = plan.peripherals;
+      project.pins = plan.pins;
+      if (!plan.memory) {
+        if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
+          delete project.peripherals[payload.instance];
+          if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
+            if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
+            if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
           }
-        }
-        if (payload.instance === 'DAC') {
-          const dac = project.peripherals.DAC;
-          if (dac) {
-            const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');
-            if (!irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
-              irqs.push({
-                name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
-                irq: 'TIM6_DAC_IRQn',
-                enabled: false,
-                preempt: 0,
-                sub: 0,
-              });
+          for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
+            if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
+          }
+        } else {
+          const existing = project.peripherals[payload.instance];
+          project.peripherals[payload.instance] = {
+            ...existing,
+            mode: payload.mode,
+            params: { ...existing?.params, ...payload.params },
+          };
+          if (payload.instance.startsWith('I2S')) {
+            const previousMode = String(existing?.params?.i2sMode ?? '');
+            const nextMode = String(payload.params?.i2sMode ?? '');
+            const current = project.peripherals[payload.instance];
+            if (previousMode && nextMode && previousMode.includes('-rx-') !== nextMode.includes('-rx-') && current) {
+              current.dma = [];
+              current.irqs = (current.irqs ?? []).filter((entry) => !String(entry.irq).startsWith('DMA'));
             }
-            if (dac.params?.externalTrigger) {
-              if (!irqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')) {
+          }
+          if (payload.instance === 'DAC') {
+            const dac = project.peripherals.DAC;
+            if (dac) {
+              const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');
+              if (!irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
                 irqs.push({
-                  name: 'EXTI Line 9-5 interrupt',
-                  irq: 'EXTI9_5_IRQn',
-                  enabled: Boolean(dac.params.extiInterrupt),
-                  preempt: Number(dac.params.extiPreempt) || 0,
-                  sub: Number(dac.params.extiSub) || 0,
+                  name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
+                  irq: 'TIM6_DAC_IRQn',
+                  enabled: false,
+                  preempt: 0,
+                  sub: 0,
                 });
               }
-            } else {
-              dac.irqs = irqs.filter((entry) => entry.irq !== 'EXTI9_5_IRQn');
+              if (dac.params?.externalTrigger) {
+                if (!irqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')) {
+                  irqs.push({
+                    name: 'EXTI Line 9-5 interrupt',
+                    irq: 'EXTI9_5_IRQn',
+                    enabled: Boolean(dac.params.extiInterrupt),
+                    preempt: Number(dac.params.extiPreempt) || 0,
+                    sub: Number(dac.params.extiSub) || 0,
+                  });
+                }
+              } else {
+                dac.irqs = irqs.filter((entry) => entry.irq !== 'EXTI9_5_IRQn');
+              }
+              if (dac.params?.externalTrigger) dac.irqs = irqs;
             }
-            if (dac.params?.externalTrigger) dac.irqs = irqs;
           }
         }
-      }
       }
       if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
         const o = project.clocks.overrides;

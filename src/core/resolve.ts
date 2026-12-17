@@ -81,10 +81,10 @@ function autoElectrical(signal: string, family = 'STM32F4'): {
   if (/^DCMI_.*(HSYNC|VSYNC|PIXCLK|D\d)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^F(?:S)?MC_.*(NWAIT)/.test(signal)) {
+  if (/^FS?MC_.*(NWAIT)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^F(?:S)?MC_/.test(signal)) {
+  if (/^FS?MC_/.test(signal)) {
     return output();
   }
   if (/^TIM\d+_(ETR|BKIN)$/.test(signal)) {
@@ -448,7 +448,7 @@ export async function resolveProject(
         if (device.peripherals.some(({ instance: controller }) =>
           (controller === 'FSMC' || controller === 'FMC') &&
           pkg.pins.some(pin => pin.mux?.some(m => m.signal === controller + '_' + select)))) continue;
-        diagnostics.push(err('PERIPHERAL_NOT_PRESENT', device.id + ' does not support ' + instance, instance));
+        diagnostics.push(err('PERIPHERAL_NOT_PRESENT', device.id + ' 当前封装不支持存储区 ' + instance, instance));
         continue;
       }
       if (device.family.startsWith('STM32F4')) {
