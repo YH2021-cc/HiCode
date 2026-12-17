@@ -1,18 +1,18 @@
 {
-  "version": "1.0.4",
-  "assetName": "HiCode-1.0.4-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.4/HiCode-1.0.4-win32-x64.zip",
-  "sha256": "f690c4cc63157e52fd366bbecedfcc531d61036f57124ef488afacae47ce0346",
-  "publishedAt": "2026-12-16T09:57:29.354Z",
-  "notes": "## HiCode v1.0.4\r\n\r\n本次更新覆盖 STM32F100、F101、F102、F103、F105 和 F107 共 125 个型号。\r\n\r\n- 在时钟树上直接切换时钟源、设置分频，按目标 HCLK 自动计算 PLL 参数。蓝色表示主时钟，青绿色表示已启用的外设分支。\r\n- 在「芯片配置」中启用外设后，对应时钟分支才可编辑。HSE、LSE、CSS 和 MCO 集中在「System Core → RCC」。\r\n- 支持 F105、F107 的 PLL2、PLL3、PREDIV 和 I²S 时钟选择。修正 HSI / 2、USB 分频和工程 HSE_VALUE 的生成逻辑。\r\n\r\n### 下载与升级\r\n\r\nWindows x64 用户可下载 Setup.exe 安装，或下载 win32-x64.zip 完整包。增量包仅供 v1.0.3 的内置更新器使用。\r\n\r\n### 验证与已知问题\r\n\r\n125 个型号的时钟初始化文件均通过 Arm GCC 编译，未逐型号上板验证。原版本已有的 3 项 FreeRTOS 回归测试仍未通过，涉及 F0 任务与时基生成、F1 SysTick 中断映射。\r\n",
+  "version": "1.0.5",
+  "assetName": "HiCode-1.0.5-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.5/HiCode-1.0.5-win32-x64.zip",
+  "sha256": "08ba529ea5c644bf9191be7886ac2076902d06c7b20109b94faccbdb0cff2f7e",
+  "publishedAt": "2026-12-17T00:33:57.189Z",
+  "notes": "## HiCode v1.0.5\n\n- 统一浅色界面，更新首页、芯片视图、外设配置和代码预览。支持切换引脚列表、搜索、缩放、撤销引脚分配和复制代码。\n- 重构 STM32F0、F4 时钟树和 RCC 配置，按型号显示时钟源与分频选项。先在芯片配置中启用外设，再设置对应的时钟分支。\n- 适配标准外设库时钟初始化代码，更新 F1 时钟配置和校验。\n\n### 下载与升级\n\nWindows x64 用户可下载安装程序 Setup.exe 或完整包 win32-x64.zip。增量包仅供 v1.0.4 内置更新器使用。\n\n### 验证和已知限制\n\n- 已验证 F0 器件包内 111 个型号的时钟求解和系统时钟代码编译，未逐型号上板测试。\n- BGA 和 WLCSP 使用 I/O 引脚索引图，不表示实际焊球位置。\n- 3 项已有的 FreeRTOS 测试仍未通过，涉及 F0 任务和时基生成、F1 SysTick 中断映射。\r\n",
   "delta": {
-    "fromVersion": "1.0.3",
-    "assetName": "HiCode-1.0.4-delta-from-1.0.3.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.4/HiCode-1.0.4-delta-from-1.0.3.zip",
-    "sha256": "6c024e3d3a42f15879c99dc7d06095840764fc1cee06ba24a6306c40c62c1521",
+    "fromVersion": "1.0.4",
+    "assetName": "HiCode-1.0.5-delta-from-1.0.4.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.5/HiCode-1.0.5-delta-from-1.0.4.zip",
+    "sha256": "68717f20459bdeef2498a31a61c1700c51b47afc727ae7c59d9fba7dced6b770",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-D3WOt0dh.js",
-      "resources/app/app/dist/renderer/assets/index-DKlni48X.css"
+      "resources/app/app/dist/renderer/assets/index-C7_Uc_pw.js",
+      "resources/app/app/dist/renderer/assets/index-k1AdYsrJ.css"
     ]
   }
 }
