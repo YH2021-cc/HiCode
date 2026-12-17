@@ -12,12 +12,12 @@ function bankSignals(id:string,config:PeripheralConfig,prefix:string){
  let names:string[]
  if(id.startsWith('FSMC_NOR')){
   names=['NE'+(p.bank??n),'NOE','NWE',...bus('D',p.dataWidth==='8'?8:16)]
-  if(/^A\d+$/.test(String(p.lcdRegisterSelect)))names.push(String(p.lcdRegisterSelect))
+  if((p.memoryType??'lcd')==='lcd'){if(/^A\d+$/.test(String(p.lcdRegisterSelect)))names.push(String(p.lcdRegisterSelect))}else{names.push(...bus('A',Number(p.addressWidth)||0));if(p.byteEnable)names.push('NBL0','NBL1');if(p.waitMode&&p.waitMode!=='disable')names.push('NWAIT');if(p.clockMode&&p.clockMode!=='disable')names.push('CLK')}
  }else if(id.startsWith('FSMC_SDRAM')){
   const sel=String(p.bank??Number(n)-1)
-  names=['SDCLK','SDNRAS','SDNCAS','SDNWE','SDNE'+sel,'SDCKE'+sel,...bus('D',Number(p.dataWidth)||16),...bus('A',13),'BA0','BA1']
+  names=['SDCLK','SDNRAS','SDNCAS','SDNWE','SDNE'+sel,'SDCKE'+sel,...bus('D',Number(p.dataWidth)||16),...bus('A',Number(p.rowBits)||12),'BA0','BA1']
  }else if(id.startsWith('FSMC_NAND')){
-  names=['NCE'+n,'NRE','NWE','CLE','ALE','NWAIT',...bus('D',p.dataWidth==='16'?16:8)]
+  names=['NCE'+n,'NOE','NWE','CLE','ALE','NWAIT',...bus('D',p.dataWidth==='16'?16:8)]
  }else names=['NCE4_1','NCE4_2','NIORD','NIOWR','NREG','INTR','NWAIT',...bus('D',16),...bus('A',11)]
  return names.map(x=>prefix+'_'+x)
 }
@@ -49,7 +49,7 @@ export function planActivation(project:ProjectFile,state:GuiState,change:Change)
    if(c.signal&&match(prefix,c.signal)&&!selected.has(c.signal)&&(!selected.size||prior.has(c.signal)))delete pins[pin]
   }
   needed=[...selected]
- }else if(enable&&!current[k]?.mode){
+ }else if(enable&&(!current[k]?.mode||current[k]?.mode==='Disabled')){
   const other=k.replace(/^(SPI|I2S)(\d+)$/,(_,kind,n)=>(kind==='SPI'?'I2S':'SPI')+n)
   if(other!==k&&current[other]?.mode)throw message(other+' 已使用同一硬件接口，请先停用 '+other+'。')
   needed=requirements(state,k)
@@ -57,7 +57,17 @@ export function planActivation(project:ProjectFile,state:GuiState,change:Change)
  }
  if(needed.length){
   const live=state.pins.map(p=>({...p,signal:pins[p.name]?.signal??null,label:pins[p.name]?.label,extiMode:pins[p.name]?.extiMode}))
-  const planned=autoRoute({...state,pins:live},k,needed)
+  // Select the default route independently of other functions. Never silently
+  // move a requested connection to a different physical pin to avoid a conflict.
+  const defaults=live.map(p=>p.signal&&needed.includes(p.signal)?p:{...p,signal:null,label:undefined,extiMode:undefined})
+  const planned=autoRoute({...state,pins:defaults},k,needed)
+  const conflicts:string[]=[]
+  for(const [pin,signal] of planned){
+    const used=pins[pin.name]
+    const owner=used?.signal||used?.extiMode||used?.label
+    if(owner)conflicts.push(signal+'：'+pin.name+' 已被 '+owner+' 占用')
+  }
+  if(conflicts.length)throw message(conflicts.join('；')+'。请先释放引脚或调整配置。')
   const assigned=new Set([...live.map(p=>p.signal),...planned.values()])
   const missing=needed.filter(x=>!assigned.has(x))
   if(missing.length)throw message(missing.map(x=>{

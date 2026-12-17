@@ -3494,7 +3494,7 @@ app.whenReady().then(async () => {
       for (const [pin,signal,source] of [['PA8','RCC_MCO_1',patch.mco],['PC9','RCC_MCO_2',patch.mco2]] as const) {
         if (source === undefined) continue;
         if (source !== 'none') {
-          if (pins[pin] && pins[pin].signal !== signal) throw new Error(pin+' 已分配给 '+pins[pin].signal);
+          if (pins[pin] && pins[pin].signal !== signal) throw new Error('引脚冲突：'+pin+' 已分配给 '+pins[pin].signal);
           pins[pin] = {...pins[pin],signal};
         } else if (pins[pin]?.signal === signal) delete pins[pin];
       }
@@ -3506,7 +3506,7 @@ app.whenReady().then(async () => {
         if(patch.mco==='none'){
           for(const pin of ['PA8','PA9'])if(pins[pin]?.signal==='RCC_MCO')delete pins[pin];
         }else if(pins.PA9?.signal!=='RCC_MCO'){
-          if(pins.PA8 && pins.PA8.signal!=='RCC_MCO')throw new Error('PA8 已分配给 '+pins.PA8.signal);
+          if(pins.PA8 && pins.PA8.signal!=='RCC_MCO')throw new Error('引脚冲突：PA8 已分配给 '+pins.PA8.signal);
           pins.PA8={...pins.PA8,signal:'RCC_MCO'};
         }
       }
@@ -3519,7 +3519,7 @@ app.whenReady().then(async () => {
     if (project.device.id.startsWith('st.stm32f1/') && patch.mco !== undefined) {
       const pins = project.pins ??= {};
       if (patch.mco !== 'none') {
-        if (pins.PA8 && pins.PA8.signal !== 'RCC_MCO') throw new Error('PA8 已分配给 ' + pins.PA8.signal);
+        if (pins.PA8 && pins.PA8.signal !== 'RCC_MCO') throw new Error('引脚冲突：PA8 已分配给 ' + pins.PA8.signal);
         pins.PA8 = { ...pins.PA8, signal:'RCC_MCO' };
       } else if (pins.PA8?.signal === 'RCC_MCO') delete pins.PA8;
     }

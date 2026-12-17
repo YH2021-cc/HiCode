@@ -36,3 +36,14 @@ it('enables and releases NOR1 on every listed FSMC/FMC package without overwriti
  expect(counts.FSMC).toBeGreaterThanOrEqual(59);
  expect(counts.FMC).toBeGreaterThanOrEqual(56);
 },30000);
+
+it('rejects occupied default pins even if a different route exists and preserves explicit routing',async()=>{
+ const base=await loadProjectFile(join(repoRoot,'workspace','STM32F103C8Tx','STM32F103C8Tx.mgproj'));
+ const state={objectConfigs:{},peripherals:[],pins:['PA9','PA10','PB6','PB7'].map((name,i)=>({name,candidates:[i%2?'USART1_RX':'USART1_TX']}))} as unknown as GuiState;
+ const project={...base,peripherals:{},pins:{PA9:{signal:'GPIO_Output'}}};
+ const command={instance:'USART1',mode:'Asynchronous'};
+ expect(()=>planActivation(project,state,command)).toThrow(/引脚冲突.*PA9.*GPIO_Output/);
+ const manual={...project,pins:{...project.pins,PB6:{signal:'USART1_TX'},PB7:{signal:'USART1_RX'}}};
+ expect(planActivation(manual,state,command).pins).toEqual(manual.pins);
+ expect(()=>planActivation({...project,peripherals:{SPI2:{mode:'Enabled'}}},state,{instance:'I2S2',mode:'Enabled'})).toThrow(/冲突.*SPI2/);
+});
