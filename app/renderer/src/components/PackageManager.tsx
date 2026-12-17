@@ -62,7 +62,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
       if (result.ok) {
         if (result.info) onInstalled(result.info);
         onToast({ message: result.message });
-        setTab('installed');
+        T('已安装');
         refresh();
       } else {
         setDownloadError({ firmware, reason: result.message });
@@ -90,7 +90,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
       onToast({ message: result.message });
       if (result.ok) {
         if (result.info) onInstalled(result.info);
-        setTab('installed');
+        T('已安装');
         refresh();
       }
     } catch (error) {
@@ -155,3 +155,4 @@ return <><Sheet title="固件包管理器" close={onClose}><div className="actio
         </div>
       )}
     </>}
+
