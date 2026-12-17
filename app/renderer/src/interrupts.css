@@ -1,0 +1,53 @@
+#root .review .editor .config-modal-body :is(.route-nvic,.route-dma){
+ width:100%;min-width:0;grid-column:1/-1;display:flex;flex-direction:column;gap:16px;color:#192e50;font-size:13px;line-height:1.45;
+ --rule:#dfe7f4;--muted:#627694;--ink:#192e50;--tone:#255bfa;
+ & .route-tabs{display:flex;gap:12px;border-bottom:1px solid var(--rule)}
+ & .route-tabs button{padding:10px 15px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--muted);border-radius:8px 8px 0 0;font-weight:600}
+ & .route-tabs button:is(:hover,.active){color:var(--tone);background:#eff4ff}
+ & .route-tabs button.active{border-bottom-color:var(--tone)}
+ & small,& .route-metric{display:inline-block;font-variant-numeric:tabular-nums;color:#526a93;border-radius:5px;background:#eff4fc;padding:3px 8px;font-size:11px}
+ & .route-tabs small,& .route-name small{margin-left:9px;background:#e4ecfb;color:inherit}
+ & .route-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+ & .route-space{flex:1}
+ & .route-bar strong{font-size:14px;font-weight:650;margin-right:6px}
+ & .route-bar .dropdown{min-width:160px;width:min(100%,440px)}
+ & .route-bar .btn{min-height:34px;padding:6px 16px}
+ & .route-filter .dropdown{width:204px}
+ & .route-filter input[type=search]{width:min(100%,300px)!important;border:1px solid var(--rule);background:#f7f9fd;padding:0 12px;outline:none;border-radius:8px;height:36px}
+ & .route-filter input[type=search]:focus{border-color:var(--tone);box-shadow:0 0 0 3px #255bfa11}
+ & .route-checks{column-gap:25px;color:var(--muted)}
+ & label{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit}
+ & input[type=checkbox]{appearance:auto;accent-color:var(--tone);margin:0;width:16px!important;height:16px!important;min-height:0!important;cursor:pointer;flex:none}
+ & .route-grid{border:1px solid var(--rule);border-radius:12px;overflow:auto}
+ & .route-line{display:grid;align-items:center;grid-template-columns:minmax(185px,1fr) 76px minmax(142px,18%) minmax(118px,16%);padding:10px 16px;gap:14px;min-width:596px;border-bottom:1px solid #e9eef7}
+ & .route-line:last-child{border:0}
+ & .route-line:hover:not(.heading){background:#f7faff}
+ & .route-line.current{background:#eff5ff;box-shadow:inset 3px 0 var(--tone)}
+ & .route-line .dropdown,& .route-line .dropdown-trigger{min-width:0;width:100%}
+ & .route-line .dropdown-trigger{min-height:32px;height:32px;padding:0 10px}
+ & .route-line.heading{background:#f4f7fc;color:#536a8e;font-size:12px;font-weight:600;min-height:42px}
+ & .route-vector{display:flex;align-items:flex-start;gap:3px;flex-direction:column}
+ & .route-vector small{background:none;padding:0;color:#7085a6;font:11px Consolas,monospace;overflow-wrap:anywhere}
+ & .on .route-vector small{color:var(--tone)}
+ & .muted{color:#8797b1}
+ & .m0 .route-line{grid-template-columns:minmax(180px,1fr) 80px minmax(148px,23%);min-width:465px}
+ & .code .route-line{grid-template-columns:minmax(185px,1fr) 180px;min-width:416px}
+ & .route-empty{padding:clamp(30px,8vh,90px) 18px;display:grid;justify-items:center;gap:6px;color:var(--muted);text-align:center}
+ & .route-empty strong{color:var(--ink);font-size:15px}
+ & .route-name{background:none;border:0;text-align:left;color:var(--ink);font:600 13px Consolas,monospace;padding:5px 0;overflow-wrap:anywhere}
+ & .route-pick{background:#f4f7fd;border-radius:10px;padding:12px}
+ & .dma-settings{margin:0;padding:0;border:1px solid var(--rule);border-radius:12px;overflow:hidden;display:block;background:white}
+ & .dma-settings-title{background:#f6f9fe;color:var(--ink);font-size:14px;font-weight:650;padding:14px 18px;margin:0}
+ & .dma-settings-row{padding:10px 18px;display:grid;align-items:center;gap:16px;grid-template-columns:minmax(140px,25%) repeat(2,minmax(0,1fr));border-top:1px solid #e9eef7;margin:0;font-size:13px;min-height:46px}
+ & .dma-settings-row>span:first-child{font-size:13px;color:var(--muted)}
+ & .dma-settings-row.dma-interrupts{grid-template-columns:minmax(140px,25%) repeat(3,minmax(0,1fr))}
+ & .dma-span2{grid-column:2/-1}
+ & .dma-field-label{font-size:12px;color:var(--muted)}
+}
+#root .review .editor .config-modal-body .route-dma .route-line{grid-template-columns:1.05fr 1.1fr 1.2fr 1fr;min-width:630px}
+#root .review .editor .route-nvic .route-line>:not(:first-child){justify-self:center;text-align:center}
+#root .review .editor .route-nvic .route-line .dropdown {max-width:146px}
+@container editor (max-width:780px){
+ #root .review .editor .config-modal-body .route-dma .dma-settings-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #root .review .editor .config-modal-body .route-dma .dma-settings-row>span:first-child,#root .review .editor .config-modal-body .route-dma .dma-span2{grid-column:1/-1}
+}
