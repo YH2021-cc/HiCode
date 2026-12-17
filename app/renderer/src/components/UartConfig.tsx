@@ -7,6 +7,7 @@ import { requestSpec, requestsForInstance } from '../../../shared/dma';
 import DmaRemapField from './DmaRemapField';
 
 interface Props {
+  compact?:boolean;
   peripheral: GuiPeripheral;
   pins: GuiPin[];
   family: string;
@@ -158,6 +159,7 @@ const streamLabel = (stream: string) => stream.replace(/Stream(\d+)/, 'stream$1'
 const streamIrq = (stream: string) => `${stream.replace(' ', '_')}_IRQn`;
 
 export default function UartConfig({
+  compact,
   peripheral,
   pins,
   family,
@@ -336,8 +338,19 @@ export default function UartConfig({
     onConfig(peripheral.instance, { dma: next });
   };
 
+  if(compact)return <>
+    <div className="row heading"><h2>{peripheral.instance}</h2><span className="grow"/>
+    <button className="device-switch" role="switch" aria-label="启用串口" aria-checked={active} disabled={busy} onClick={()=>void setUartEnabled(!active)}/></div>
+    <label className="field">模式<select disabled={!active||busy} value={mode||modeChoices[0]} onChange={e=>void onPeripheral(peripheral.instance,e.target.value,params)}>{modeChoices.map(x=><option key={x}>{x}</option>)}</select></label>
+    <label className="field">波特率<input disabled={!active||busy} type="number" value={baud} onChange={e=>setBaud(e.target.value)} onBlur={()=>commitBaud(baud)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
+    {Object.entries({wordLength:'字长',stopBits:'停止位',parity:'校验'}).map(([key,label])=>{
+      const values=peripheral.paramSpecs[key]?.values
+      return values?.length?<label key={key} className="field">{label}<select disabled={!active||busy} value={String(params[key])} onChange={e=>setParam(key,values[e.target.selectedIndex])}>{values.map(v=><option key={String(v)}>{String(v)}</option>)}</select></label>:null
+    })}
+    <h4>关联引脚</h4>{pins.map(p=><p key={p.name}>{p.name}　{p.signal}</p>)}
+  </>
   return (
-    <div className="uart-config" key={mode || 'disabled'}>
+    <div className="uart-config"  key={mode || 'disabled'}>
       <label className="generic-enable">
         <input
           type="checkbox"

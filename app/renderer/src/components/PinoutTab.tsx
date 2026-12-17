@@ -318,6 +318,7 @@ export default function PinoutTab({
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['System Core','Connectivity']));
   const [selection, setSelection] = useState<{ kind: string; id: string } | null>(null);
   const [pinName, setPinName] = useState<string | null>(null);
+  const [compact,setCompact]=useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -606,7 +607,9 @@ export default function PinoutTab({
     const item=allItems.find(t=>t.key===id)??allItems.find(t=>id.startsWith(t.key+'_'))??allItems.find(t=>t.key==='GPIO')
     if(!item)return
     if(item.unsupported){setUnavailable(item.key);return}
-    setSelection({kind:item.kind,id:item.key});setModalOpen(true)
+    setSelection({kind:item.kind,id:item.key});
+    setCompact(item.peripheral?.kind==='serial')
+    setModalOpen(item.peripheral?.kind!=='serial')
   }
   return (
     <div className="pinout-layout"  ref={layout}>
@@ -666,7 +669,8 @@ export default function PinoutTab({
                         }
                         setSelection({ kind: item.kind, id: item.key });
                         setPinName(null);
-                        setModalOpen(true);
+                        setCompact(item.peripheral?.kind==='serial');
+                        setModalOpen(item.peripheral?.kind!=='serial');
                       }}
                     >
                       <span
@@ -712,7 +716,10 @@ export default function PinoutTab({
         )}
         <ChipView state={state} selected={pinName} open={open} undo={undo}
           related={selectedPeripheral?.pins ?? (selection?.id === 'Debug' ? state.pins.filter((p) => /^SYS_(JT|NJTRST)/.test(p.signal ?? '')).map((p) => p.name) : [])}
-          onSelect={setPinName}
+          panel={compact&&selectedPeripheral?.kind==='serial'?<aside className="pin-panel"><div className="bar"><h3>外设详情</h3><span className="grow"/><button onClick={()=>setCompact(false)}>×</button></div>
+          <div className="scroll details"><UartConfig compact key={selectedPeripheral.instance} peripheral={selectedPeripheral} pins={state.pins.filter(pin=>pin.signal?.startsWith(selectedPeripheral.instance+'_'))} family={family} busy={busy} onPeripheral={onPeripheral} onConfig={onConfig} onPinConfig={onPinConfig} onLabel={onLabel} onAssignMany={onAssignMany}/></div>
+          <div className="bottom"><button className="primary" onClick={()=>setModalOpen(true)}>完整配置 · DMA / NVIC</button></div></aside>:undefined}
+          onSelect={name=>{setPinName(name);setCompact(false);setSelection(null)}}
           onPinConfig={onPinConfig}
           onAssign={onAssign}
           onLabel={onLabel}

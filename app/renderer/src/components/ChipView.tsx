@@ -3,6 +3,7 @@ import type {GuiState,GuiPin} from '../../../shared/types'
 import {Icon,PackageDrawing,tones,type Pad} from './PackageDrawing'
 type Attr=Partial<Pick<GuiPin,'pull'|'speed'|'otype'|'init'|'extiLine'|'extiMode'|'extiEdge'>>
 interface Props{
+ panel?:React.ReactNode;
  state:GuiState;related:string[];selected:string|null;onSelect:(name:string)=>void;onAssign:(name:string,s:string|null)=>void|Promise<void>;onLabel:(name:string,v:string)=>void;onPinConfig:(name:string,v:Attr)=>void;open:(id:string)=>void;undo?:()=>void
 }
 const initial={z:1,x:0,y:0}
@@ -11,7 +12,7 @@ function Label({pin,save}:{pin:GuiPin;save:Props['onLabel']}){
  useEffect(()=>set(pin.label??''),[pin.name,pin.label])
  return <label className="field">用户标签<input placeholder="输入引脚别名" value={text} onChange={e=>set(e.target.value)} onBlur={()=>{if(text!==(pin.label??''))save(pin.name,text.trim())}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
 }
-export default function ChipView({state,related,selected,onSelect,onAssign,onLabel,onPinConfig,open,undo}:Props){
+export default function ChipView({panel,state,related,selected,onSelect,onAssign,onLabel,onPinConfig,open,undo}:Props){
  const {project,pins}=state
  const pads=useMemo<Pad[]>(()=>{
  const io=new Map(pins.map(p=>[p.name,p]))
@@ -44,7 +45,7 @@ export default function ChipView({state,related,selected,onSelect,onAssign,onLab
  {tip&&<div className="tip" style={{left:tip.x+16,top:tip.y-65}}><b>{tip.p.name}</b>　{tip.p.number&&'#'+tip.p.number}<div>{tip.p.pin?.signal??(tip.p.pin?'未分配':'专用引脚')} {tip.p.pin?.label}</div></div>}
  <div className="legend">{['未分配','电源','系统','已分配','选中'].map((t,i)=><span key={t}><i style={{background:Object.values(tones)[i]?.[0]}}/>{t}</span>)}</div>
  <div className="zoom"><button title="缩小" onClick={()=>zoom(z-.15)}><Icon n="minus"/></button><button onClick={()=>set(initial)}>{Math.round(z*100)}%</button><button title="放大" onClick={()=>zoom(z+.15)}><Icon n="plus"/></button><span className="sep"/><button title="适应画布" onClick={()=>set(initial)}><Icon n="fit"/></button></div></div>}
- </article><aside className="inspector"><div className="bar"><h3>引脚配置</h3><span className="grow"/><small>{pad.number?'PIN　'+pad.number:project.packageName}</small></div>
+ </article>{panel??<aside className="pin-panel"><div className="bar"><h3>引脚配置</h3><span className="grow"/><small>{pad.number?'PIN　'+pad.number:project.packageName}</small></div>
  <div className="scroll details" key={pad.name}><div className="row heading"><div className="square"><Icon n="pin" s={22}/></div><div><h2>{pad.name}</h2><small>{mode||(p?'未分配':'专用引脚')}</small></div><span className="grow"/>{p&&v&&<button className="subtle" onClick={()=>onAssign(p.name,null)}>复位</button>}</div>
  {!p?<p>专用引脚，无可配置的复用功能。</p>:<><div className="tabs">{['功能选择','电气参数'].map((t,i)=><button key={i} className={tab===i?'current':''} onClick={()=>T(i)}>{t}</button>)}</div>
  {tab===0?<><h4>引脚功能</h4>{[...p.candidates].sort((a,b)=>Number(b===v)-Number(a===v)||Number(b.startsWith('GPIO_'))-Number(a.startsWith('GPIO_'))).map(s=><button key={s} className={'option '+(v===s?'on':'')} onClick={()=>onAssign(p.name,s)}><i className="radio"/>{s}{v===s&&<Icon n="check" s={15}/>}</button>)}</>:!v?<p>请先分配引脚功能。</p>:<>
@@ -57,5 +58,5 @@ export default function ChipView({state,related,selected,onSelect,onAssign,onLab
  {v&&<Label pin={p} save={onLabel}/>}
  {id&&<><hr/><h4>关联引脚</h4><div className="wrap">{linked.map(a=><button key={a.name} className={p===a?'on':''} onClick={()=>pick(pads.find(t=>t.pin===a)!)}>{a.name}</button>)}</div></>}
  </>}
- </div>{id&&<div className="bottom"><button className="primary" onClick={()=>open(id)}><Icon n="sliders"/>配置 {id}<Icon n="arrow"/></button></div>}</aside></div>
+ </div>{id&&<div className="bottom"><button className="primary" onClick={()=>open(id)}><Icon n="sliders"/>配置 {id}<Icon n="arrow"/></button></div>}</aside>}</div>
 }

@@ -149,7 +149,7 @@ function TreeView({
 }
 
 export default function ProjectManager({ state, busy, onUpdate, onGenerate, onClose, progress }: Props) {
-  const [section, setSection] = useState<Section>('project');
+  const [section, setSection] = useState<Section>('structure');
   const [name, setName] = useState(state.project.name);
   const [heapSize, setHeapSize] = useState(state.project.heapSize);
   const [stackSize, setStackSize] = useState(state.project.stackSize);
@@ -348,7 +348,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
           </button>
           <button className={section === 'structure' ? 'on' : ''} onClick={() => setSection('structure')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7h6v5H3zM15 3h6v5h-6zM15 16h6v5h-6z"/><path d="M9 9.5h3v9h3"/></svg>
-            <b>3</b> 工程结构
+            <b>3</b> 工程结构与代码
           </button>
         </nav>
         <div className="pm-overview"><strong>生成概览</strong><b>{state.project.deviceName}</b><span>{state.project.packageName} · {state.project.toolchain==='mdk'?'Keil MDK':'CMake + GCC'}</span><span>HCLK　{+(state.clock.hclk/1e6).toFixed(3)} MHz</span><span>已启用外设　{state.peripherals.filter(p=>p.active).length}</span><span>已分配引脚　{state.pins.filter(p=>p.signal).length}</span></div>
