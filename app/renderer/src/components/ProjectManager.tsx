@@ -336,7 +336,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     }
   };
 
-  const sourcePane = (<div className="pm-code-preview"><div className="pm-code-head"><span>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}>{copied||'复制代码'}</button></div>
+  const sourcePane = (<div className="pm-code-preview"><div className="pm-code-head"><span><Icon n="code"/>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}><Icon n="copy"/>{copied||'复制'}</button></div>
             <pre key={selectedFile}><span className="line-number" aria-hidden="true">{selectedContent.split('\n').map((_,i)=>i+1).join('\n')}</span>{highlighted!==null?<code dangerouslySetInnerHTML={{__html:highlighted}}/>:<code>{selectedContent}</code>}</pre></div>)
   if(section==='preview')return <div className="ref-ui generate-ui">
   <aside><div className="bar"><h3>工程设置</h3></div><div className="scroll details">

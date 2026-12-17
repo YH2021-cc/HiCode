@@ -268,15 +268,15 @@ export default function ConfigScreen({ state, onBack, onState, onToast, onManage
           </button>
           <nav className="config-tabs">
             <button className={`config-tab ${tab === 'pinout' ? 'active' : ''}`} onClick={() => setTab('pinout')}>
-              <svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.5 2v2.2M12.5 2v2.2M7.5 15.8V18M12.5 15.8V18M2 7.5h2.2M2 12.5h2.2M15.8 7.5H18M15.8 12.5H18" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+              <Icon n="cpu"/>
               芯片配置
             </button>
             <button className={`config-tab ${tab === 'clock' ? 'active' : ''}`} onClick={() => setTab('clock')}>
-              <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M10 5.8v4.6l3.1 1.9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+              <Icon n="clock"/>
               时钟配置
             </button>
             <button className={`config-tab ${tab === 'project' ? 'active' : ''}`} onClick={() => setTab('project')}>
-              <svg viewBox="0 0 20 20"><path d="M3.2 6.5A2.5 2.5 0 0 1 5.7 4h3l1.5 2h4.1a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H5.7a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7.2 10.5h5.6M10 7.7v5.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+              <Icon n="code"/>
               代码生成
             </button>
           </nav>

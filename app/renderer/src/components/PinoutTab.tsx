@@ -617,7 +617,7 @@ export default function PinoutTab({
       <aside className="pinout-left ref-ui" style={{ width: leftWidth }}>
         <div className="bar"><h3>外设配置</h3><span className="grow"/><small>{allItems.filter(activeItem).length} 项已启用</small></div>
         <div className="pad"><label className="search pinout-pane-search"><Icon n="search" s={16}/><input value={treeFilter} onChange={(event)=>setTreeFilter(event.target.value)} placeholder="搜索外设"/>{treeFilter&&<button onClick={()=>setTreeFilter('')}><Icon n="x"/></button>}</label></div>
-        <div className="scroll peripheral-list"
+        <div className="scroll peripheral-list pinout-tree"
           onMouseOver={(event) => {
             const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
             if (!el) return;
@@ -630,9 +630,9 @@ export default function PinoutTab({
           }}
         >
           {visibleGroups.map((group) => (
-            <section key={group.name}>
+            <section className="tree-group" key={group.name}>
               <button
-                className="group"
+                className="group tree-group-head"
                 data-tip={GROUP_TIPS[group.name] ?? `${group.name} 分类`}
                 aria-label={`${group.name}：${GROUP_TIPS[group.name] ?? ''}`}
                 onClick={() => toggle(group.name)}
@@ -649,7 +649,7 @@ export default function PinoutTab({
                     const on=activeItem(item)
                     return <div className={'item '+(selectedOwner===item.key?'on':'')} key={item.key}><button
                       data-tip={treeTip(item.key)} aria-label={item.label+'：'+treeTip(item.key)}
-                      className="peripheral-name"
+                      className="peripheral-name tree-item"
                       onClick={() => {
                         if (item.unsupported || (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')) { setUnavailable(item.key); return; }
                         if (item.kind === 'middleware' && item.key === 'LVGL') {

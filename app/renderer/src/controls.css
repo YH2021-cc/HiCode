@@ -41,7 +41,7 @@ body :is(select,.dropdown-trigger,input:is([type=text],[type=number],:not([type]
  font:400 13px "Segoe UI","Microsoft YaHei UI",sans-serif!important;
  padding:0 10px!important;min-width:0;min-height:0!important;height:var(--control-height)!important;box-shadow:none!important;
 }
-body :is(select,.dropdown-trigger):not(.f1diagram *){
+body :is(select,.dropdown-trigger):not(.f1diagram *):not([multiple]):not([size]){
  padding-right:30px!important;background-image:var(--control-arrow)!important;
  background-repeat:no-repeat!important;background-position:right 9px center!important;background-size:15px!important;
  cursor:pointer;text-align:left;align-items:center;
@@ -110,11 +110,31 @@ body .btn.primary:hover{background:#174ddb!important}
 #root .generate-ui .dev svg:first-child{margin-left:0}
 #root .generate-ui .bar{justify-content:flex-start}
 #root .generate-ui .details{padding:20px}
-body :is(select,.dropdown-trigger):not(.f1diagram *):not([multiple]):not([size]){background-image:var(--control-arrow)!important;background-position:right 9px center!important;background-size:15px!important;background-repeat:no-repeat!important;padding-right:30px!important}
 body .config-modal .generic-enable input[type=checkbox]{width:27px;height:16px;border:0;background:#d9e1ed}
 body .config-modal .generic-enable input[type=checkbox]:checked{background:var(--blue)}
-body .config-modal .generic-enable input[type=checkbox]:before{width:12px;height:12px;left:2px;top:2px}
-body .config-modal .generic-enable input[type=checkbox]:checked:before{transform:translateX(11px)}
+body .config-modal .generic-enable input[type=checkbox]::after{width:12px;height:12px;left:2px;top:2px}
+body .config-modal .generic-enable input[type=checkbox]:checked::after{transform:translateX(11px)}
 body .config-modal .generic-enable{padding:10px 12px;border-radius:8px}
 @media(max-height:820px){#root .landing-bar{height:57px}#root .generate-ui .pm-code-head{height:51px}}
+
+
+#root .landing-ui .hero{max-width:none;width:100%}
+#root .landing-ui .hero h1{margin:17px 0 0}
+#root .ref-ui .pinout-tree{padding:0;background:white;border:0}
+#root .ref-ui .tree-group{margin:0;border-radius:0;background:white;border:0;border-bottom:1px solid #ecf0f6}
+#root .ref-ui .tree-group-head{letter-spacing:0;text-transform:none}
+#root .ref-ui .tree-item{margin:0;min-height:0;height:100%;text-align:left}
+#root .ref-ui .tree-item:hover{color:var(--blue)}
+#root .ref-ui .item .tree-item small{font-size:10px}
+#root .ref-ui .pm-code-head span{display:flex;align-items:center;gap:9px}
+#root .generate-ui :is(.hljs-keyword,.hljs-meta){color:#2859e9}
+#root .generate-ui .hljs-string{color:#07805b}
+#root .generate-ui .hljs-comment{color:#74908d}
+body .config-modal .generic-enable input[type=checkbox]::after{width:12px;height:12px;top:2px;left:2px}
+body .config-modal .generic-enable input[type=checkbox]:checked::after{transform:translateX(11px)}
+body .config-modal .generic-enable input[type=checkbox]:not(:checked){background:#d9e1ed}
+body .config-modal .generic-enable input[type=checkbox]:checked{background:var(--blue)}
+body .config-modal .generic-enable input[type=checkbox]{appearance:none;position:relative;border-radius:12px;flex:none}
+body .config-modal :is(select,input,.dropdown-trigger):disabled{opacity:1}
+body .config-modal .dropdown-item.active .dd-label{color:var(--blue)}
 
