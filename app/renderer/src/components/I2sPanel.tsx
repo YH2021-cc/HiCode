@@ -2,9 +2,8 @@ import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import { DMA_DEFAULTS, DMA_PRIORITIES, requestsForInstance } from '../../../shared/dma';
+
 import GpioSettingsTable from './GpioSettingsTable';
-import DmaRemapField from './DmaRemapField';
 
 interface Props {
   peripheral: GuiPeripheral;
@@ -79,7 +78,6 @@ const realAudioFreq = (sysclk: number, params: Record<string, unknown>) => {
   return source / (frame * 2 * (2 * i2sdiv + i2sodd) * mclkDiv);
 };
 
-
 const PREFERRED: Record<string, Record<string, string>> = {
   I2S2: { WS: 'PB12', CK: 'PB13', SD: 'PB15', MCK: 'PC6' },
   I2S3: { WS: 'PA15', CK: 'PB3', SD: 'PB5', MCK: 'PC7' },
@@ -106,7 +104,7 @@ export default function I2sPanel({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const [selectedDma, setSelectedDma] = useState<string | null>(null);
+
   const [draftConstant, setDraftConstant] = useState({ name: '', value: '' });
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
@@ -178,42 +176,9 @@ export default function I2sPanel({
 
   const i2sPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
   const irqs = peripheral.irqs ?? [];
-  const dmaRequests = requestsForInstance(peripheral.instance.replace('I2S', 'SPI'), family ?? 'STM32F1').filter(
-    (spec) => spec.streams.some((stream) => peripheral.dmaControllers.some((controller) => stream.startsWith(controller))),
-  );
+
   const isReceive = String(params.i2sMode).includes('-rx-');
   const isMaster = !String(params.i2sMode).includes('-slave');
-  const dmaSuffix = isReceive ? '_RX' : '_TX';
-  const modeDmaRows = (peripheral.dma ?? []).filter((row) => row.request.endsWith(dmaSuffix));
-  const selectedDmaRow = modeDmaRows.find((row) => row.request === selectedDma);
-  const updateDmaRow = (patch: Partial<DmaRow>) => {
-    if (!selectedDmaRow) return;
-    void onConfig(peripheral.instance, {
-      dma: (peripheral.dma ?? []).map((row) => row.request === selectedDmaRow.request ? { ...row, ...patch } : row),
-    });
-  };
-  const addDma = () => {
-    const spec = dmaRequests.find((item) => item.request.endsWith(dmaSuffix));
-    if (!spec) return;
-    const row = {
-      ...DMA_DEFAULTS,
-      request: spec.request,
-      stream: spec.streams[0] ?? '',
-      direction: spec.direction,
-      priority: 'low',
-      periphDataWidth: 'halfword',
-      memDataWidth: 'halfword',
-    };
-    void onConfig(peripheral.instance, { dma: [...(peripheral.dma ?? []), row] });
-    setSelectedDma(row.request);
-  };
-  const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
-    void onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) =>
-        (entry.source ?? entry.irq) === irq ? { ...entry, ...patch } : entry,
-      ),
-    });
-  };
 
   return (
     <div className="adc-config">

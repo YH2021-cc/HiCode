@@ -2,16 +2,9 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import {
-  DMA_DEFAULTS,
-  DMA_PRIORITIES,
-  directionLabel,
-  requestSpec,
-  requestsForInstance,
-} from '../../../shared/dma';
-import DmaSettings from './DmaSettings';
+
 import Dropdown from './Dropdown';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -59,7 +52,7 @@ export default function SdioPanel({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const [selectedDma, setSelectedDma] = useState(0);
+
   const configuredMode = config?.mode ?? 'Disabled';
   const mode = configuredMode === 'Enabled' ? 'SD 4 bits Wide bus' : configuredMode;
   const enabled = Boolean(mode && mode !== 'Disabled');
@@ -122,68 +115,6 @@ export default function SdioPanel({
   const supports8Bit = ['SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7'].every((signal) =>
     availableSdioSignals.has(signal),
   );
-  const dmaRows = peripheral.dma ?? [];
-  const selectedRow = dmaRows[selectedDma];
-  const maxDmaRows = family?.startsWith('STM32F1') ? 1 : 2;
-  const canAddDma = dmaRows.length < maxDmaRows;
-  const addDma = () => {
-    const spec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
-      (item) => !dmaRows.some((row) => row.request === item.request),
-    );
-    if (!spec) return;
-    void onConfig(peripheral.instance, {
-      dma: [
-        ...dmaRows,
-        {
-          request: spec.request,
-          stream: spec.streams[0]!,
-          direction: spec.direction,
-          priority: 'low',
-          ...DMA_DEFAULTS,
-          periphDataWidth: 'word',
-        },
-      ],
-    });
-  };
-  const sdioGlobal = groupGlobalIrqs(peripheral.irqs, peripheral.instance).filter(
-    (entry) => entry.irq === 'SDIO_IRQn',
-  );
-  const dmaIrqDefs = (() => {
-    if (dmaRows.length === 0) return [];
-    if (family?.startsWith('STM32F1')) {
-      return [{ name: 'DMA2 channel4 and channel5 global interrupts', irq: 'DMA2_Channel4_5_IRQn' }];
-    }
-    return [...new Set(dmaRows.map((row) => row.stream))].filter(Boolean).map((stream) => ({
-      name: stream.replace(/Stream(\d+)/, 'Stream$1') + ' global interrupt',
-      irq: stream.replace(' ', '_') + '_IRQn',
-    }));
-  })();
-  const nvicRows: NvicEntry[] = [
-    {
-      name: 'SDIO global interrupt',
-      irq: 'SDIO_IRQn',
-      enabled: Boolean(sdioGlobal[0]?.enabled),
-      preempt: sdioGlobal[0]?.preempt ?? 0,
-      sub: sdioGlobal[0]?.sub ?? 0,
-    },
-    ...dmaIrqDefs.map((def) => {
-      const saved = peripheral.irqs.find((entry) => entry.irq === def.irq);
-      return {
-        name: def.name,
-        irq: def.irq,
-        enabled: saved?.enabled ?? false,
-        preempt: saved?.preempt ?? 0,
-        sub: saved?.sub ?? 0,
-      };
-    }),
-  ];
-  const updateNvic = (row: NvicEntry, patch: Partial<NvicEntry>) => {
-    if (row.irq === 'SDIO_IRQn') {
-      void onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, row.irq, patch) });
-      return;
-    }
-    void onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, row.irq, patch) });
-  };
 
   return (
     <div className="adc-config">

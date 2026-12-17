@@ -2,12 +2,10 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { ADC_CHANNEL_PINS } from '../../../shared/adc';
-import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+
 import Dropdown from './Dropdown';
-import { requestSpec } from '../../../shared/dma';
-import DmaRemapField from './DmaRemapField';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
+import { groupGlobalIrqs } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface AdcChannel {
@@ -215,26 +213,6 @@ const DEFAULTS: Record<string, unknown> = {
   watchdogMode: 'single',
 };
 
-const DMA_WIDTHS = [
-  { value: 'byte', label: 'Byte' },
-  { value: 'halfword', label: 'Half Word' },
-  { value: 'word', label: 'Word' },
-];
-
-const DMA_BURSTS = [
-  { value: 'single', label: 'Single' },
-  { value: 'inc4', label: '4 Beats' },
-  { value: 'inc8', label: '8 Beats' },
-  { value: 'inc16', label: '16 Beats' },
-];
-
-const DMA_THRESHOLDS = [
-  { value: 'quarter', label: '1/4' },
-  { value: 'half', label: '1/2' },
-  { value: 'threeQuarter', label: '3/4' },
-  { value: 'full', label: 'Full' },
-];
-
 export default function AdcPanel({
   peripheral,
   config,
@@ -251,9 +229,7 @@ export default function AdcPanel({
   deviceName,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const [selectedDma, setSelectedDma] = useState<string | null>(
-    peripheral.dma[0]?.request ?? null,
-  );
+
   const pinSyncRunning = useRef(false);
   const pinSyncQueued = useRef<AdcChannel[] | null>(null);
   const enabled = config?.mode === 'Enabled';
@@ -300,7 +276,7 @@ export default function AdcPanel({
     !availablePeripherals || availablePeripherals.includes(name);
   const f1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
-  const legacyDma = f1 || isF0;
+
   const hasAdc2 = timerAvailable('ADC2');
   const hasAdc3 = timerAvailable('ADC3');
   const f4AdcModes = ADC_MODES_F4.filter((mode) => mode.value === 'independent' || (mode.value.startsWith('dual') ? hasAdc2 : hasAdc2 && hasAdc3));
@@ -389,47 +365,9 @@ export default function AdcPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, channels.map((item) => item.channel).join(',')]);
 
-  const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers)[0];
-  const addDma = () => {
-    if (!dmaSpec) return;
-    const used = new Set(peripheral.dma.map((row) => row.stream));
-    const stream = dmaSpec.streams.find((item) => !used.has(item)) ?? dmaSpec.streams[0]!;
-    const row: DmaRow = {
-      request: dmaSpec.request,
-      stream,
-      direction: dmaSpec.direction,
-      priority: 'low',
-      ...DMA_DEFAULTS,
-    };
-    onConfig(peripheral.instance, { dma: [...peripheral.dma, row] });
-    setSelectedDma(row.request);
-  };
-
-  const updateDma = (request: string, patch: Partial<DmaRow>) => {
-    onConfig(peripheral.instance, {
-      dma: peripheral.dma.map((row) =>
-        row.request === request ? { ...row, ...patch } : row,
-      ),
-    });
-  };
-
-  const removeDma = (request: string) => {
-    onConfig(peripheral.instance, {
-      dma: peripheral.dma.filter((row) => row.request !== request),
-    });
-  };
-
   const adcPins = pins.filter((pin) =>
     pin.signal?.startsWith(`${peripheral.instance}_IN`),
   );
-  const selectedDmaRow =
-    peripheral.dma.find((row) => row.request === selectedDma) ?? null;
-
-  useEffect(() => {
-    if (!selectedDmaRow && peripheral.dma.length > 0) {
-      setSelectedDma(peripheral.dma[0]!.request);
-    }
-  }, [peripheral.dma.length, selectedDmaRow]);
 
   const adcIrq = family?.startsWith('STM32F1')
     ? peripheral.instance === 'ADC3'
@@ -445,10 +383,6 @@ export default function AdcPanel({
     }
     return rows;
   })();
-
-  const updateIrq = (irq: NvicEntry, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, irq.irq, patch) });
-  };
 
   return (
     <div className="adc-config">

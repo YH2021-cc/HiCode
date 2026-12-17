@@ -2,7 +2,6 @@ import {RouteTab} from './RouteTab';
 import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import DmaSettings from './DmaSettings';
 
 type DcmiMode = 'embedded8' | 'external8' | 'external10' | 'external12' | 'external14';
 
@@ -56,11 +55,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
   const irqs = peripheral.irqs ?? [];
   const dmaStreamNumber = dma?.stream.match(/(\d+)/)?.[1] ?? '1';
   const dmaIrq = `DMA2_Stream${dmaStreamNumber}_IRQn`;
-  const dmaOnlyIrqs = irqs.filter((entry) => !entry.irq.startsWith('DMA2_Stream'));
-  const currentDmaIrq = irqs.find((entry) => entry.irq === dmaIrq);
-  const nvicRows = dma
-    ? [...dmaOnlyIrqs, currentDmaIrq ?? { name: `${dma.stream} global interrupt`, irq: dmaIrq, enabled: false, preempt: 0, sub: 0 }]
-    : dmaOnlyIrqs;
+
   useEffect(() => {
     if (mode !== rawMode) {
       const next = MODES.find((item) => item.value === mode)!;
@@ -122,7 +117,6 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
     if (entries.length > 0) void onAssignMany(entries);
   }, [enabled, mode, pins, onAssignMany, signalOrder, preferred]);
 
-
   const setParam = (key: string, value: unknown) => {
     void onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   };
@@ -135,29 +129,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
       jpeg: false,
     });
   };
-  const addDma = () => {
-    if (dma) return;
-    const irq = 'DMA2_Stream1_IRQn';
-    const nextIrqs = irqs.some((entry) => entry.irq === irq)
-      ? irqs
-      : [...irqs, { name: 'DMA2 Stream1 global interrupt', irq, enabled: false, preempt: 0, sub: 0 }];
-    void onConfig(peripheral.instance, {
-      dma: [{ request: 'DCMI', stream: 'DMA2 Stream1', channel: 1, direction: 'P2M', priority: 'low' }],
-      irqs: nextIrqs,
-    });
-  };
-  const removeDma = () => {
-    void onConfig(peripheral.instance, { dma: [], irqs: irqs.filter((entry) => !entry.irq.startsWith('DMA2_Stream')) });
-  };
-  const changeStream = (stream: string) => {
-    if (!dma) return;
-    const old = irqs.find((entry) => entry.irq.startsWith('DMA2_Stream'));
-    const n = stream.match(/(\d+)/)?.[1] ?? '1';
-    const irq = `DMA2_Stream${n}_IRQn`;
-    const nextIrqs = irqs.filter((entry) => !entry.irq.startsWith('DMA2_Stream'));
-    nextIrqs.push({ name: `${stream} global interrupt`, irq, enabled: old?.enabled ?? false, preempt: old?.preempt ?? 0, sub: old?.sub ?? 0 });
-    void onConfig(peripheral.instance, { dma: [{ ...dma, stream }], irqs: nextIrqs });
-  };
+
   const code = (key: string) => {
     const n = Number(params[key] ?? 0);
     return `0x${(Number.isFinite(n) ? n : 0).toString(16).toUpperCase().padStart(2, '0')}`;
@@ -292,7 +264,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
             <table className="dcmi-pins">
               <thead><tr><th>Signal</th><th>Pin</th><th>Mode</th><th>AF</th><th>Status</th></tr></thead>
               <tbody>
-                
+
                 {gpioRows.map((row) => (
                   <tr key={row.signal}><td>{row.signal}</td><td><b>{row.pin}</b></td><td>{row.mode}</td><td>{row.af}</td><td>{row.assigned ? 'OK' : '未分配'}</td></tr>
                 ))}

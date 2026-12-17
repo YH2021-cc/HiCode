@@ -2,11 +2,10 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+
 import Dropdown from './Dropdown';
-import { requestSpec } from '../../../shared/dma';
-import DmaRemapField from './DmaRemapField';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
+import { groupGlobalIrqs } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -59,26 +58,6 @@ const PREFERRED_PINS: Record<string, Record<string, string>> = {
   I2C3: { SCL: 'PA8', SDA: 'PC9' },
 };
 
-const DMA_WIDTHS = [
-  { value: 'byte', label: 'Byte' },
-  { value: 'halfword', label: 'Half Word' },
-  { value: 'word', label: 'Word' },
-];
-
-const DMA_BURSTS = [
-  { value: 'single', label: 'Single' },
-  { value: 'inc4', label: '4 Beats' },
-  { value: 'inc8', label: '8 Beats' },
-  { value: 'inc16', label: '16 Beats' },
-];
-
-const DMA_THRESHOLDS = [
-  { value: 'quarter', label: '1/4' },
-  { value: 'half', label: '1/2' },
-  { value: 'threeQuarter', label: '3/4' },
-  { value: 'full', label: 'Full' },
-];
-
 export default function I2cPanel({
   peripheral,
   config,
@@ -101,14 +80,14 @@ export default function I2cPanel({
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
-  const legacyDma = isF1 || isF0;
+
   const modeValue = String(params.mode ?? 'i2c') === 'smbus-device'
     ? 'smbus-two-wire'
     : String(params.mode ?? 'i2c') === 'smbus-host'
       ? 'smbus-alert'
       : String(params.mode ?? 'i2c');
   const displayedMode = isF0 ? (modeValue === 'disable' ? 'disable' : 'i2c') : modeValue;
-  const fixedDmaWidth = isF1;
+
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
@@ -176,31 +155,6 @@ export default function I2cPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
-    (spec) => !peripheral.dma.some((row) => row.request === spec.request),
-  );
-
-  const addDma = () => {
-    if (!dmaSpec) return;
-    const row: DmaRow = {
-      request: dmaSpec.request,
-      stream: dmaSpec.streams[0]!,
-      direction: dmaSpec.direction,
-      priority: 'low',
-      ...DMA_DEFAULTS,
-    };
-    onConfig(peripheral.instance, { dma: [...peripheral.dma, row] });
-    setSelectedDma(row.request);
-  };
-
-  const updateDma = (request: string, patch: Partial<DmaRow>) => {
-    onConfig(peripheral.instance, {
-      dma: peripheral.dma.map((row) =>
-        row.request === request ? { ...row, ...patch } : row,
-      ),
-    });
-  };
-
   const irqs = (() => {
     const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
     for (const [suffix, name] of [['EV', 'event'], ['ER', 'error']] as const) {
@@ -209,9 +163,6 @@ export default function I2cPanel({
     }
     return rows;
   })();
-  const updateIrq = (key: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
-  };
 
   return (
     <div className="adc-config">

@@ -2,11 +2,10 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { DMA_DEFAULTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+
 import Dropdown from './Dropdown';
-import { requestSpec } from '../../../shared/dma';
-import { F0_DMA_REMAP } from '../../../shared/dma-f0-remap.generated';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
+import { groupGlobalIrqs } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -55,26 +54,6 @@ const DEFAULTS: Record<string, unknown> = {
   i2sAudioFreq: 8000,
   i2sCpol: 'low',
 };
-
-const DMA_WIDTHS = [
-  { value: 'byte', label: 'Byte' },
-  { value: 'halfword', label: 'Half Word' },
-  { value: 'word', label: 'Word' },
-];
-
-const DMA_BURSTS = [
-  { value: 'single', label: 'Single' },
-  { value: 'inc4', label: '4 Beats' },
-  { value: 'inc8', label: '8 Beats' },
-  { value: 'inc16', label: '16 Beats' },
-];
-
-const DMA_THRESHOLDS = [
-  { value: 'quarter', label: '1/4' },
-  { value: 'half', label: '1/2' },
-  { value: 'threeQuarter', label: '3/4' },
-  { value: 'full', label: 'Full' },
-];
 
 const spiDirection = (mode: string) => {
   if (mode.startsWith('full')) return 'full';
@@ -127,10 +106,7 @@ export default function SpiPanel({
   const isI2s = String(params.spiMode).startsWith('i2s');
   const i2sPrefix = `I2S${peripheral.instance.slice(-1)}`;
   const signalPrefix = isI2s ? i2sPrefix : peripheral.instance;
-  const legacyDma = family?.startsWith('STM32F1') || family?.startsWith('STM32F0');
-  const fixedDmaWidth = legacyDma
-    ? (String(params.dataSize) === '16' ? 'halfword' : 'byte')
-    : undefined;
+
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
   const setNumber = (key: string, value: string, min: number, max: number) => {
@@ -212,39 +188,6 @@ export default function SpiPanel({
     }
   }, [peripheral.dma.length, selectedDmaRow]);
 
-  const dmaChannel = selectedDmaRow
-    ? selectedDmaRow.channel ?? Number(/Channel\s*(\d+)/.exec(String(selectedDmaRow.stream ?? ''))?.[1] ?? 1)
-    : 1;
-  const remapOptions = family?.startsWith('STM32F0') ? F0_DMA_REMAP[String(dmaChannel)] ?? [] : [];
-  const defaultRemap = remapOptions.find((option) => option.value.endsWith(`_${selectedDmaRow?.request ?? ''}`))?.value
-    ?? remapOptions[0]?.value
-    ?? '';
-
-  const dmaSpec = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers).find(
-    (spec) => !peripheral.dma.some((row) => row.request === spec.request),
-  );
-
-  const addDma = () => {
-    if (!dmaSpec) return;
-    const row: DmaRow = {
-      request: dmaSpec.request,
-      stream: dmaSpec.streams[0]!,
-      direction: dmaSpec.direction,
-      priority: 'low',
-      ...DMA_DEFAULTS,
-    };
-    onConfig(peripheral.instance, { dma: [...peripheral.dma, row] });
-    setSelectedDma(row.request);
-  };
-
-  const updateDma = (request: string, patch: Partial<DmaRow>) => {
-    onConfig(peripheral.instance, {
-      dma: peripheral.dma.map((row) =>
-        row.request === request ? { ...row, ...patch } : row,
-      ),
-    });
-  };
-
   const irqs = (() => {
     const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
     const irq = `${peripheral.instance}_IRQn`;
@@ -253,9 +196,6 @@ export default function SpiPanel({
     }
     return rows;
   })();
-  const updateIrq = (key: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
-  };
 
   return (
     <div className="adc-config">

@@ -149,11 +149,7 @@ export default function EthPanel({
     },
   ];
   const irqs = peripheral.irqs.length > 0 ? peripheral.irqs : defaultIrqs;
-  const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) => (entry.irq === irq ? { ...entry, ...patch } : entry)),
-    });
-  };
+
   const toggle = (key: string) => (
     <Dropdown
       value={params[key] ? 'enabled' : 'disabled'}

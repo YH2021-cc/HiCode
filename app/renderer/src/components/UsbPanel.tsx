@@ -115,13 +115,6 @@ export default function UsbPanel({
 
   const usbPins = pins.filter((pin) => (pin.signal ?? '').startsWith(`${signalPrefix}_`));
   const irqs = peripheral.irqs ?? [];
-  const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
-    void onConfig(peripheral.instance, {
-      irqs: irqs.map((entry) =>
-        (entry.source ?? entry.irq) === irq ? { ...entry, ...patch } : entry,
-      ),
-    });
-  };
 
   return (
     <div className="adc-config">

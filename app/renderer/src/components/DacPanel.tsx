@@ -2,11 +2,10 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin } from '../../../shared/types';
-import { DMA_DEFAULTS, F1_DAC_REMAP_REQUESTS, directionLabel, requestsForInstance } from '../../../shared/dma';
+import { F1_DAC_REMAP_REQUESTS, requestsForInstance } from '../../../shared/dma';
 import Dropdown from './Dropdown';
-import { requestSpec } from '../../../shared/dma';
-import DmaRemapField from './DmaRemapField';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
+import { groupGlobalIrqs } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -106,26 +105,6 @@ const DEFAULTS: Record<string, unknown> = {
   extiSub: 0,
 };
 
-const DMA_WIDTHS = [
-  { value: 'byte', label: 'Byte' },
-  { value: 'halfword', label: 'Half Word' },
-  { value: 'word', label: 'Word' },
-];
-
-const DMA_BURSTS = [
-  { value: 'single', label: 'Single' },
-  { value: 'inc4', label: '4 Beats' },
-  { value: 'inc8', label: '8 Beats' },
-  { value: 'inc16', label: '16 Beats' },
-];
-
-const DMA_THRESHOLDS = [
-  { value: 'quarter', label: '1/4' },
-  { value: 'half', label: '1/2' },
-  { value: 'threeQuarter', label: '3/4' },
-  { value: 'full', label: 'Full' },
-];
-
 const EXTI_PINS = ['PA9', 'PB9', 'PC9', 'PD9', 'PE9', 'PF9', 'PG9', 'PH9', 'PI9'].map(
   (pin) => ({ value: pin, label: pin }),
 );
@@ -156,7 +135,7 @@ export default function DacPanel({
 
   const enabled = config?.mode === 'Enabled';
   const isF0 = Boolean(family?.startsWith('STM32F0'));
-  const legacyDma = Boolean(family?.startsWith('STM32F1') || family?.startsWith('STM32F0'));
+
   const dacPrefix = peripheral.instance === 'DAC1' ? 'DAC1' : 'DAC';
   const hasOut2 = pins.some(
     (pin) => pin.signal === `${dacPrefix}_OUT2` || pin.candidates.includes(`${dacPrefix}_OUT2`),
@@ -322,30 +301,6 @@ export default function DacPanel({
       setSelectedDma(peripheral.dma[0]!.request);
     }
   }, [peripheral.dma.length, selectedDmaRow]);
-  const dmaSpec = dacSpecs.find(
-    (spec) => !peripheral.dma.some((row) => row.request === spec.request),
-  );
-
-  const addDma = () => {
-    if (!dmaSpec) return;
-    const row: DmaRow = {
-      request: dmaSpec.request,
-      stream: dmaSpec.streams[0]!,
-      direction: dmaSpec.direction,
-      priority: 'low',
-      ...DMA_DEFAULTS,
-    };
-    onConfig(peripheral.instance, { dma: [...peripheral.dma, row] });
-    setSelectedDma(row.request);
-  };
-
-  const updateDma = (request: string, patch: Partial<DmaRow>) => {
-    onConfig(peripheral.instance, {
-      dma: peripheral.dma.map((row) =>
-        row.request === request ? { ...row, ...patch } : row,
-      ),
-    });
-  };
 
   const dacPins = pins.filter(
     (pin) => pin.signal?.startsWith(`${dacPrefix}_OUT`) || pin.label === 'DAC_EXTI9',
@@ -375,15 +330,6 @@ export default function DacPanel({
       sub: Number(params.extiSub) || 0,
     });
   }
-
-  const updateIrq = (irq: string, patch: Partial<{ enabled: boolean; preempt: number; sub: number }>) => {
-    if (irq === 'EXTI9_5_IRQn') {
-      if (patch.enabled !== undefined) setValue('extiInterrupt', patch.enabled);
-      if (patch.preempt !== undefined) setValue('extiPreempt', patch.preempt);
-      if (patch.sub !== undefined) setValue('extiSub', patch.sub);
-    }
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, irq, patch) });
-  };
 
   useEffect(() => {
     if (!enabled) return;

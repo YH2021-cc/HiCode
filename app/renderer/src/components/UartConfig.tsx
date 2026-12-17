@@ -1,13 +1,11 @@
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { Icon } from './PackageDrawing';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPeripheralParam, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+
 import GpioSettingsTable from './GpioSettingsTable';
-import { requestSpec, requestsForInstance } from '../../../shared/dma';
-import DmaRemapField from './DmaRemapField';
 
 interface Props {
   compact?: boolean;
@@ -106,57 +104,12 @@ const MODE_PARAM_KEYS: Record<string, string[]> = {
   Asynchronous: [],
 };
 
-const DMA_STREAMS: Record<string, Record<string, string[]>> = {
-  STM32F4: {
-    USART1_RX: ['DMA2 Stream2', 'DMA2 Stream5'],
-    USART1_TX: ['DMA2 Stream7'],
-    USART2_RX: ['DMA1 Stream5'],
-    USART2_TX: ['DMA1 Stream6'],
-    USART3_RX: ['DMA1 Stream1'],
-    USART3_TX: ['DMA1 Stream3', 'DMA1 Stream4'],
-    USART6_RX: ['DMA2 Stream1', 'DMA2 Stream2'],
-    USART6_TX: ['DMA2 Stream6', 'DMA2 Stream7'],
-    UART4_RX: ['DMA1 Stream2'],
-    UART4_TX: ['DMA1 Stream4'],
-    UART5_RX: ['DMA1 Stream0'],
-    UART5_TX: ['DMA1 Stream7'],
-  },
-  STM32F1: {
-    USART1_RX: ['DMA1 Channel5'],
-    USART1_TX: ['DMA1 Channel4'],
-    USART2_RX: ['DMA1 Channel6'],
-    USART2_TX: ['DMA1 Channel7'],
-    USART3_RX: ['DMA1 Channel3'],
-    USART3_TX: ['DMA1 Channel2'],
-    UART4_RX: ['DMA2 Channel3'],
-    UART4_TX: ['DMA2 Channel5'],
-  },
-};
-
-const DMA_DEFAULTS = {
-  mode: 'normal',
-  periphInc: false,
-  memInc: true,
-  useFifo: false,
-  fifoThreshold: 'full',
-  periphDataWidth: 'byte',
-  memDataWidth: 'byte',
-  periphBurst: 'single',
-  memBurst: 'single',
-  irqTc: false,
-  irqHt: false,
-  irqTe: false,
-};
-
 const GPIO_MODE: Record<string, string> = {
   af: 'Alternate Function',
   'gpio-out': 'Output',
   'gpio-in': 'Input',
   analog: 'Analog',
 };
-
-const streamLabel = (stream: string) => stream.replace(/Stream(\d+)/, 'stream$1');
-const streamIrq = (stream: string) => `${stream.replace(' ', '_')}_IRQn`;
 
 export default function UartConfig({
   compact,
@@ -174,8 +127,7 @@ export default function UartConfig({
 }: Props) {
   const [tab, setTab] = useState<Tab>('params');
   const [baud, setBaud] = useState(String(peripheral.params.baudRate ?? 115200));
-  const [selectedDma, setSelectedDma] = useState(0);
-  const settingsRef = useRef<HTMLDivElement>(null);
+
   const mode = peripheral.mode ?? '';
   const modeParamKeys = MODE_PARAM_KEYS[mode] ?? [];
   const active = Boolean(mode);
@@ -280,48 +232,6 @@ export default function UartConfig({
     mode && mode !== 'Asynchronous'
       ? `${mode} 的初始化代码已接入标准库（HalfDuplex / IrDA / LIN / SmartCard），生成时会按该模式输出。`
       : '';
-
-  const familyKey = family.startsWith('STM32F4') ? 'STM32F4' : family;
-  const legacyDma = family.startsWith('STM32F1') || family.startsWith('STM32F0');
-  const streamMap = DMA_STREAMS[familyKey] ?? {};
-  const dmaSpecs = requestsForInstance(peripheral.instance, family, peripheral.dmaControllers);
-  const instanceRequests = [
-    ...new Set([
-      ...Object.keys(streamMap).filter((request) => request.startsWith(`${peripheral.instance}_`)),
-      ...dmaSpecs.map((spec) => spec.request),
-    ]),
-  ];
-  const usedDma = new Set(peripheral.dma.map((row) => row.request));
-  const nextDma = instanceRequests.find((request) => !usedDma.has(request));
-  const streamOptions = (request: string) =>
-    dmaSpecs.find((spec) => spec.request === request)?.streams ?? streamMap[request] ?? [];
-  const directionFor = (request: string) => (request.endsWith('_RX') ? 'p2m' : 'm2p');
-  const selectedRow = peripheral.dma[selectedDma];
-  const dmaCaps = familyKey === 'STM32F4' ? { fifo: true, burst: true } : { fifo: false, burst: false };
-
-  const irqRows = (() => {
-    const rows = groupGlobalIrqs(peripheral.irqs, peripheral.instance);
-    const usartIrq = `${peripheral.instance}_IRQn`;
-    if (!rows.some((row) => row.irq === usartIrq)) {
-      rows.unshift({
-        name: `${peripheral.instance} global interrupt`,
-        irq: usartIrq,
-        enabled: false,
-        preempt: 0,
-        sub: 0,
-      });
-    }
-    return rows;
-  })();
-
-  const updateIrq = (key: string, patch: Partial<{ enabled: boolean; preempt: number; sub: number }>) => {
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, key, patch) });
-  };
-
-  const updateDma = (index: number, patch: Record<string, unknown>) => {
-    const next = peripheral.dma.map((row, i) => (i === index ? { ...row, ...patch } : row));
-    onConfig(peripheral.instance, { dma: next });
-  };
 
   if (compact)
     return (

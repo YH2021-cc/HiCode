@@ -3,17 +3,9 @@ import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
-import { INTERRUPT_SOURCES } from '../../../shared/interrupts';
-import {
-  DMA_DEFAULTS,
-  F1_TIM67_REMAP_REQUESTS,
-  directionLabel,
-  requestSpec,
-  requestsForInstance,
-} from '../../../shared/dma';
+
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
-import DmaSettings from './DmaSettings';
 
 interface Props {
   id: string;
@@ -160,21 +152,16 @@ export default function TimerPanel({
   onLabel,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const [selectedDma, setSelectedDma] = useState(0);
+
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
   const { kind, channels } = timerInfo(id);
   const dmaCapable = requests(chip??'',id).length>0;
-  const dmaRows = peripheral?.dma ?? [];
-  const selectedDmaRow = dmaRows[selectedDma];
-  const f1Family = Boolean(family?.startsWith('STM32F1'));
-  const legacyDma = f1Family || family?.startsWith('STM32F0') === true;
+
   const isF0 = Boolean(family?.startsWith('STM32F0'));
-  const f100 = f1Family && Boolean(chip?.startsWith('STM32F100'));
-  const f1Xl = f1Family && !f100 && Number(flashKB) > 512 && !/^STM32F10[57]/.test(chip ?? '');
-  const advanced = id === 'TIM1' || id === 'TIM8';
+
   const supportsEncoder = ['TIM1', 'TIM2', 'TIM3', 'TIM4', 'TIM5', 'TIM8'].includes(id);
-  const isF4=family?.startsWith('STM32F4');
+
   const pinSync = useRef(false);
   const pinSyncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const setValue = (key: string, value: unknown) => onPeripheral(id, 'Enabled', { [key]: value });

@@ -3,7 +3,7 @@ import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
-import { groupGlobalIrqs, updateGlobalIrq } from '../../../shared/interrupts';
+import { groupGlobalIrqs } from '../../../shared/interrupts';
 import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
@@ -245,9 +245,7 @@ export default function CanPanel({
     }
     return rows;
   })();
-  const updateIrq = (irq: string, patch: Partial<NvicEntry>) => {
-    onConfig(peripheral.instance, { irqs: updateGlobalIrq(peripheral.irqs, irq, patch) });
-  };
+
   const prescaler = Math.max(1, Number(params.prescaler) || 1);
   const bs1 = Math.max(1, Number(params.bs1) || 1);
   const bs2 = Math.max(1, Number(params.bs2) || 1);
