@@ -1,18 +1,18 @@
 {
-  "version": "1.0.10",
-  "assetName": "HiCode-1.0.10-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.10/HiCode-1.0.10-win32-x64.zip",
-  "sha256": "ca93efd7521aeedb96d64c9600dd6481d32f2bce0c99b5edabc2ac620eff103b",
-  "publishedAt": "2026-12-18T07:47:54.290Z",
-  "notes": "## HiCode v1.0.10\n\n### 标准库代码生成\n\n- Keil 工程按芯片容量配置 Flash 和主 RAM，修正链接区域沿用固定容量的问题。\n- F0 修正 USART6/7/8 外设时钟，GCC 固件统一生成 .elf 文件，复制模式使用工程内的标准库与 CMSIS。\n- F1 修复 USB 端点回调和 EXTI 驱动缺失，补齐 ARMCC 的 USB OTG 对齐定义。RTC 初始化标记改为 16 位，避免复位后重复初始化。\n- F4 按型号区分 FMC 与 FSMC 驱动，修正外部存储器时序结构初始化。\n- 补齐 USB、ETH、DCMI 初始化调用及 Keil 的 USB 和以太网驱动依赖。\n\n### 界面与更新\n\n- 精简顶部工具栏，统一悬浮提示。最近项目支持移除记录，保留磁盘上的工程文件。\n- 更新文件改用独立临时目录，更新重启时隐藏命令窗口。\n\n### 安装与验证\n\nWindows x64 新安装请下载 HiCode-1.0.10-Setup.exe，便携版请下载 HiCode-1.0.10-win32-x64.zip。增量包仅供 v1.0.9 内置更新器使用。已有工程请先备份，再重新生成并编译，以应用生成器修复。\n\n340 款 F0、F1、F4 芯片的 GCC 和 Keil 基线工程均已编译链接通过。另检查了 12,218 个外设实例和 7,815 个串口模式组合，完成 84 项专项编译链接和 148 项自动化测试。未逐板烧录验证。\n",
+  "version": "1.0.11",
+  "assetName": "HiCode-1.0.11-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.11/HiCode-1.0.11-win32-x64.zip",
+  "sha256": "18f9c86d230ff2658ce05e8659dc3cd88a764f0abd93808f0efdaaf5f4cea849",
+  "publishedAt": "2026-12-18T09:40:56.030Z",
+  "notes": "## HiCode v1.0.11\n\n### 芯片配置与标准库代码生成\n\n- STM32F101、STM32F103 高密度型号（容量代码 C、D、E）在 FSMC 与 PB7 上的 I2C1_SDA 或 TIM4_CH2 输出冲突时弹出提示。可从状态栏重新查看，已自行分时访问的工程仍可生成代码。\n- F1 将调试引脚重映射放入公共时钟初始化。仅配置 SPI3 时也能释放 PB3、PB4，并保留 SWD。\n- F0、F1、F4 的 GPIO 输出先预置初始电平，再切换输出模式。低有效片选请将初始电平设为高。已有工程请重新生成并编译。\n- 修复 CMSIS-RTOS2 所需的 FreeRTOS 配置和 LVGL 内存参数未按工程设置生成的问题。\n\n### 界面与中间件\n\n- 移除代码生成页重复的 RTOS 选择框，优化代码预览栏与复制操作。\n- 中间件管理暂时仅开放 FreeRTOS 和 LVGL，保留其他已安装的中间件文件。\n\n### 下载\n\nWindows 用户可选择 Setup.exe 安装包或 win32-x64.zip 完整包。增量包仅适用于从 v1.0.10 更新。\n",
   "delta": {
-    "fromVersion": "1.0.9",
-    "assetName": "HiCode-1.0.10-delta-from-1.0.9.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.10/HiCode-1.0.10-delta-from-1.0.9.zip",
-    "sha256": "4ea551f8f472c77e1e401eec5bfbc0ecd4ee3a0d19a4e4cfe155acaf6e9c561a",
+    "fromVersion": "1.0.10",
+    "assetName": "HiCode-1.0.11-delta-from-1.0.10.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.11/HiCode-1.0.11-delta-from-1.0.10.zip",
+    "sha256": "cf0f19bdcf96ea8c3244ba07f1b4e5c332ab59cf6232107b14131d7b0bb381f9",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-B-MDqT8_.css",
-      "resources/app/app/dist/renderer/assets/index-CFBM4efs.js"
+      "resources/app/app/dist/renderer/assets/index-BSDMss0n.js",
+      "resources/app/app/dist/renderer/assets/index-DTgWUj13.css"
     ]
   }
 }

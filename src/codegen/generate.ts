@@ -3682,7 +3682,11 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
   const systemSource = files.find((file) => file.path === 'Core/Src/stl_system_config.c');
   const systemHeader = files.find((file) => file.path === 'Core/Inc/stl_system_config.h');
   if (systemSource && systemHeader) {
-    const body = [...clockCalls].sort().map((call) => `    ${call}`).join('\n');
+    // SPI3 and other AF-only projects may have no standalone GPIO module.
+    if (model.debugRemap) clockCalls.add('RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);');
+    const calls = [...clockCalls].sort();
+    if (model.debugRemap) calls.push(`GPIO_PinRemapConfig(${model.debugRemap}, ENABLE);`);
+    const body = calls.map((call) => `    ${call}`).join('\n');
     systemSource.content += `\nvoid STL_Clock_Init(void)\n{\n${body}\n}\n`;
     systemHeader.content = systemHeader.content.replace(
       'void STL_System_Init(void);',

@@ -553,8 +553,8 @@ function renderGpio(r: ResolvedProject): string {
     GPIO_InitStructure.GPIO_Mode = ${mode};
     GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
     GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
-    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${init}`;
+    GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};${init}
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);`;
   }).join('\n');
   return `#include "stm32f0xx.h"
 #include "stl_gpio.h"

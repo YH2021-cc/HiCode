@@ -133,6 +133,7 @@ describe('STM32F1 重映射生成', () => {
       };
       project.peripherals = {};
     });
-    expect(files.get('Core/Src/stl_gpio.c')).toContain('GPIO_Remap_SWJ_Disable');
+    expect(files.get('Core/Src/stl_system_config.c')).toContain('GPIO_Remap_SWJ_Disable');
+    expect(files.get('Core/Src/main.c')).toMatch(/STL_Clock_Init\(\);[\s\S]*STL_GPIO_Init\(\);/);
   });
 });

@@ -28,9 +28,9 @@ void STL_GPIO_Init(void)
 {% if not p.input and not p.analog %}
     gpio.GPIO_Speed = {{ p.speedMacro }};
 {% endif %}
-    GPIO_Init({{ p.portName }}, &gpio);
 {% if not p.input and not p.analog %}
     GPIO_WriteBit({{ p.portName }}, {{ p.pinMacro }}, {{ p.initLevel }});
 {% endif %}
+    GPIO_Init({{ p.portName }}, &gpio);
 {%- endfor %}
 }

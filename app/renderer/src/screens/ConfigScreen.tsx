@@ -54,6 +54,10 @@ export default function ConfigScreen({ state, onState, onToast, onManagePacks }:
   useEffect(() => window.mgcode.onGenerateProgress((next) => setGenerateProgress(next)), []);
 
   const errors = state.diagnostics.filter((d) => d.severity === 'error').length;
+  const fsmcWarning = state.diagnostics.find(d => d.code === 'FSMC_NADV_PB7')?.message;
+  useEffect(() => {
+    if (fsmcWarning) setConflict(fsmcWarning);
+  }, [fsmcWarning, state.project.path]);
 
   const reportError = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
@@ -313,8 +317,10 @@ export default function ConfigScreen({ state, onState, onToast, onManagePacks }:
       </div>
 
       <footer className="workspace-status">
-        <Icon n={state.diagnostics.some(d=>d.severity==='error')?'wave':'ok'} s={15}/>
-        {state.diagnostics.filter(d=>d.severity==='error').length? <span title={state.diagnostics.filter(d=>d.severity==='error').map(d=>d.message).join('\n')}>存在配置错误</span>:'配置有效'}
+        <Icon n={errors || fsmcWarning ? 'wave' : 'ok'} s={15}/>
+        {errors > 0 ? <span title={state.diagnostics.filter(d=>d.severity==='error').map(d=>d.message).join('\n')}>存在配置错误</span> : !fsmcWarning && '配置有效'}
+        {fsmcWarning && <button type="button" title={fsmcWarning} onClick={() => setConflict(fsmcWarning)}
+          style={{ color: '#a35408', fontWeight: 600 }}>PB7 复用冲突</button>}
         <i/>{state.project.packageName}<i/>Cortex-M{state.project.family.startsWith('STM32F4')?'4':state.project.family.startsWith('STM32F0')?'0':'3'}<i/><Icon n="clock" s={14}/> HCLK {+(state.clock.hclk/1e6).toFixed(4)} MHz
         <span className="grow"/>已分配　{state.pins.filter(p=>p.signal).length} / {state.pins.length}
         <progress max={state.pins.length||1} value={state.pins.filter(p=>p.signal).length}/><i/>STM32 SPL

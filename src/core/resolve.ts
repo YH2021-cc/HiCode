@@ -626,6 +626,30 @@ export async function resolveProject(
     a.port === b.port ? a.index - b.index : a.port.localeCompare(b.port),
   );
 
+  // ST high-density F101/F103 errata §2.3.9. NADV can drive PB7 even
+  // without an explicit NADV pin assignment. Time-sharing remains possible.
+  const peripherals = project.peripherals ?? {};
+  if (/\/STM32F10[13][A-Z][CDE]/.test(device.id) &&
+      device.peripherals.some(p => p.instance === 'FSMC') &&
+      Object.entries(peripherals).some(([id, cfg]) =>
+        /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')) {
+    const signal = resolved.get('PB7')?.signal;
+    const tim = peripherals.TIM4;
+    const i2c = signal === 'I2C1_SDA' && peripherals.I2C1?.mode === 'Enabled';
+    const output = signal === 'TIM4_CH2' && tim?.mode === 'Enabled' &&
+      ['output', 'pwm', 'pwm1', 'pwm2', 'compare'].includes(String(tim.params?.ch2Mode));
+    if (i2c || output) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'FSMC_NADV_PB7',
+        message: `PB7 上的 ${signal} 与 FSMC_NADV 冲突。根据 ST 芯片勘误 2.3.9，` +
+          (i2c ? '请在接线允许时将 I2C1 重映射到 PB8/PB9，或确保没有外部存储器访问后，在 I2C1 通信期间暂停 FSMC 时钟。'
+               : '使用 FSMC 时请勿在 PB7 输出 TIM4_CH2，请改用其他可用引脚或通道。'),
+        subjects: [{ kind: 'peripheral', id: 'FSMC' }, { kind: 'peripheral', id: i2c ? 'I2C1' : 'TIM4' }],
+      });
+    }
+  }
+
   return {
     file: project,
     packDir: pack.dir,
