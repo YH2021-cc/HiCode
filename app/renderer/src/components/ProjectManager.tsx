@@ -336,7 +336,21 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
     }
   };
 
-  const sourcePane = section === 'structure' && (<div className="pm-code-preview"><div className="pm-code-head"><span><Icon n="code"/>{selectedFile}</span><button className="btn" onClick={()=>void navigator.clipboard.writeText(selectedContent).then(()=>setCopied('已复制'),()=>setCopied('复制失败'))}><Icon n="copy"/>{copied||'复制'}</button></div>
+  const split = selectedFile.lastIndexOf('/') + 1;
+  useEffect(() => setCopied(''), [selectedFile]);
+  const sourcePane = section === 'structure' && (
+    <div className="pm-code-preview">
+      <div className="pm-code-head">
+        <div className="pm-path" title={selectedFile}>
+          <i><Icon n="code" s={16} /></i>
+          <small>{selectedFile.slice(0, split)}</small>
+          <b>{selectedFile.slice(split)}</b>
+        </div>
+        <button className="btn" type="button" disabled={!selectedContent} aria-live="polite"
+          onClick={() => void navigator.clipboard.writeText(selectedContent).then(() => setCopied('已复制'), () => setCopied('复制失败'))}>
+          <Icon n="copy" s={14} />{copied || '复制代码'}
+        </button>
+      </div>
             <pre key={selectedFile}><span className="line-number" aria-hidden="true">{selectedContent.split('\n').map((_,i)=>i+1).join('\n')}</span>{highlighted!==null?<code dangerouslySetInnerHTML={{__html:highlighted}}/>:<code>{selectedContent}</code>}</pre></div>)
   return (
     <div className="pm-screen">
@@ -406,17 +420,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             <div className="field"><span>Standard Peripheral Library</span>
               <div className="sdk-summary"><b>{library}</b><small>来自器件包 {state.project.pack.split('@')[0]}</small><span>{family}xx</span></div>
             </div>
-            <div className="field"><span>RTOS</span>
-              <Dropdown
-                value={state.project.rtosMode}
-                options={[
-                  { value: 'none', label: '不使用 RTOS' },
-                  { value: 'cmsis-rtos-v2', label: 'FreeRTOS + CMSIS-RTOS v2' },
-                ]}
-                onChange={(value) => onUpdate({ rtosMode: value as 'none' | 'freertos' | 'cmsis-rtos-v2' })}
-              />
-            </div>
-            <p className="hint">标准库由器件包提供。F0 芯片显示 STM32F0xx，F1 芯片显示 STM32F1xx，F4 芯片显示 STM32F4xx。RTOS 需先在包管理器下载 FreeRTOS LTS；CMSIS-RTOS 仅在 FreeRTOS 封装模式下可用。</p>
+            <p className="hint">标准库由器件包提供。F0 芯片显示 STM32F0xx，F1 芯片显示 STM32F1xx，F4 芯片显示 STM32F4xx。</p>
           </section>
         )}
 

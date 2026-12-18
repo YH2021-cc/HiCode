@@ -3,7 +3,7 @@ import Dropdown from './Dropdown';
 import { Icon } from './PackageDrawing';
 import { useEffect, useState } from 'react';
 import type { AppInfo, FirmwareCatalog, FirmwareEntry } from '../../../shared/types';
-import { MIDDLEWARE_CATALOG } from '../middleware';
+import { MIDDLEWARE_CATALOG, availableMiddleware } from '../middleware';
 
 interface Props {
   info: AppInfo;
@@ -153,6 +153,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
           version: m.version,
           caption: m.category,
           installed: !!middlewareInstalled[m.id],
+          disabled: !availableMiddleware(m.id),
         }))
       : all.map((f) => ({
           id: f.id,
@@ -160,13 +161,14 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
           version: f.version,
           caption: 'STMicroelectronics',
           installed: !!f.installed,
+          disabled: false,
         }))
   ).filter(
     (x) =>
       (status === '全部' || (status === '已安装') === x.installed) &&
       [x.name, x.id, x.caption, x.version].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   );
-  const cur = rows.find((x) => x.id === sel) ?? rows[0],
+  const cur = rows.find((x) => !x.disabled && x.id === sel) ?? rows.find(x => !x.disabled) ?? rows[0],
     fw = all.find((x) => x.id === cur?.id),
     mid = MIDDLEWARE_CATALOG.find((x) => x.id === cur?.id);
   return (
@@ -192,7 +194,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
         <div className="catalog">
           <div className="rows">
             {rows.map((x) => (
-              <button key={x.id} className={'packline ' + (x === cur ? 'chosen' : '')} onClick={() => S(x.id)}>
+              <button key={x.id} disabled={x.disabled} className={'packline ' + (x === cur ? 'chosen' : '')} onClick={() => S(x.id)}>
                 <em>{mw ? x.caption[0] : x.id.split('.')[2]?.slice(0, 2).toUpperCase()}</em>
                 <div>
                   <b>{x.name}</b>
@@ -201,7 +203,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                   </small>
                 </div>
                 <i />
-                {x.installed ? (
+                {x.disabled ? <small>暂未开放</small> : x.installed ? (
                   <span className="ok">已安装</span>
                 ) : (
                   <small>{all.find((f) => f.id === x.id)?.unsupported ? '暂不支持' : '可安装'}</small>
@@ -221,7 +223,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
               <p>v{cur.version}</p>
               <small>安装位置</small>
               <p>{fw?.path || packageDir + '/' + (mw ? 'middleware/' : '') + cur.id}</p>
-              {busyId ? (
+              {cur.disabled ? <small>此中间件暂未开放，已安装的文件将保留。</small> : busyId ? (
                 <p>
                   {progressText} {progress}%
                 </p>

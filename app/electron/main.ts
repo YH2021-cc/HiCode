@@ -1,3 +1,4 @@
+import { availableMiddleware } from '../shared/middleware.js';
 import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
@@ -4112,6 +4113,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('mg:uninstall-middleware', async (_event, payload: { id: string }) => {
     const id = path.basename(String(payload.id));
     if (!id || id !== payload.id) return { ok: false, message: '中间件 ID 无效' };
+    if (!availableMiddleware(id)) return { ok: false, message: '此中间件暂未开放' };
     const target = path.join(middlewareDir, id);
     await rm(target, { recursive: true, force: true });
     return { ok: true, message: `已删除中间件 ${id}`, info: await appInfo() };
@@ -4170,7 +4172,8 @@ app.whenReady().then(async () => {
       event,
       payload: { item: { id: string; name: string; version: string; url: string } },
     ): Promise<InstallPackResult> => {
-      const { item } = payload;
+      const item = availableMiddleware(payload.item.id);
+      if (!item) return { ok: false, message: '此中间件暂未开放' };
       if (!/^https?:\/\//i.test(item.url)) return { ok: false, message: '中间件下载地址无效' };
       const middlewareRoot = middlewareDir;
       const target = path.join(middlewareRoot, item.id);

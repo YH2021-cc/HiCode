@@ -604,3 +604,24 @@ body .config-modal .dropdown-item.active .dd-label {
 }
 #root .recent-entry .hint-button::before { top:auto; bottom:calc(100% + 5px); transform:translateX(-50%) rotate(225deg); }
 #root .recent-remove::after { left:auto; right:0; transform:none; }
+
+#root .pm-screen .pm-code-head {
+  min-height: 46px; padding: 0 14px; gap: 12px; background: #f7faff;
+  color: #1d3458; border-bottom: 1px solid #dfe8f6;
+}
+#root .pm-path, #root .pm-path i, #root .pm-code-head .btn {
+  display: flex; align-items: center; min-width: 0;
+}
+#root .pm-path i {
+  flex: none; width: 26px; height: 26px; justify-content: center;
+  margin-right: 9px; border-radius: 7px; color: #245aff; background: #e7efff;
+}
+#root .pm-path :is(small,b) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+#root .pm-path small { color: #62799b; }
+#root .pm-path b { flex-shrink: 0; max-width: 70%; }
+#root .pm-code-head .btn {
+  flex: none; justify-content: center; gap: 6px; padding: 0 10px; height: 30px; min-height: 30px;
+  border: 1px solid #d6e1f6; border-radius: 8px; background: white; color: #315789;
+}
+#root .pm-code-head .btn:hover:not(:disabled) { background: #edf3ff; color: #2255ea; border-color: #acc6ff; }
+#root .review .sheet .packline:disabled { opacity: .58; cursor: not-allowed; background: #f7f9fc; }
