@@ -1,3 +1,4 @@
+import { withMdkMemory } from './mdk-memory.js';
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
 import {routing,splVector} from '../core/routes.js';
 import { extraModules } from './spl-extra.js';
@@ -2025,7 +2026,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
   ].join(';').replaceAll('.\\', '..\\');
   const ram = `0x${(model.linker.ramK * 1024).toString(16).toUpperCase()}`;
   const flash = `0x${(model.linker.flashK * 1024).toString(16).toUpperCase()}`;
-  return base
+  return withMdkMemory(base, ram, flash)
     .replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${model.mdkDevice}</Device>`)
     .replace(/<PackID>[\s\S]*?<\/PackID>/, `<PackID>${isF1 ? 'Keil.STM32F1xx_DFP.2.4.1' : 'Keil.STM32F4xx_DFP.3.1.1'}</PackID>`)
     .replace(

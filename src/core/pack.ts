@@ -50,6 +50,7 @@ async function loadPackUncached(dir: string): Promise<LoadedPack> {
       for (const dev of device.peripherals) {
         const name = dev.instance;
         if (!/^U(S)?ART\d+$/.test(name)) continue;
+        if (f0 && /^USART[678]$/.test(name)) dev.bus = 'APB2';
         if (/^UART[78]$/.test(name)) dev.ip = 'uart-f4';
         const exclude = new Set(dev.excludeModes);
         // F0 sci2_v2_0 lacks LIN, IrDA and smart card. SPL extended functions require USART1..3.

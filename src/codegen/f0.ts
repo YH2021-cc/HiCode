@@ -1,3 +1,4 @@
+import { withMdkMemory } from './mdk-memory.js';
 import { f0Branches, f0Sys, f0Usb } from '../solver/f0Profile.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -916,15 +917,18 @@ ${r.uarts.map((u) => `void STL_${u.instance}_Init(void);`).join('\n')}
 }
 
 function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean, freertos = false, usb = false): string {
-  const sdk = (r.file.sdk.path ?? '').replaceAll('\\', '/');
+  const libraries = r.file.sdk.mode === 'reference'
+    ? (r.file.sdk.path ?? '').replaceAll('\\', '/') + '/Libraries'
+    : '${CMAKE_CURRENT_SOURCE_DIR}/Drivers';
   const startup = f0StartupFile(r.device.id);
   const structure = r.file.codegen?.structure ?? 'legacy';
   return `cmake_minimum_required(VERSION 3.22)
 include(\${CMAKE_CURRENT_SOURCE_DIR}/cmake/arm-none-eabi.cmake)
 project(${r.file.name || 'stm32f0_project'} C ASM)
 set(CMAKE_C_STANDARD 11)
-set(SPL "${sdk}/Libraries/STM32F0xx_StdPeriph_Driver")
-set(CMSIS "${sdk}/Libraries/CMSIS")
+set(CMAKE_EXECUTABLE_SUFFIX ".elf")
+set(SPL "${libraries}/STM32F0xx_StdPeriph_Driver")
+set(CMSIS "${libraries}/CMSIS")
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c")
 file(GLOB SPL_SOURCES CONFIGURE_DEPENDS "\${SPL}/src/*.c")
 ${structure === 'current' ? `file(GLOB BSP_SOURCES CONFIGURE_DEPENDS
@@ -1067,10 +1071,14 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
         ${middlewareGroup}
         ${usbGroup}
       </Groups>`;
-  xml = xml.replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
+  const ram = '0x' + r.device.memory.ram.toString(16);
+  const flash = '0x' + r.device.memory.flash.toString(16);
+  xml = withMdkMemory(xml, ram, flash)
+    .replace(/<CreateHexFile>.*?<\/CreateHexFile>/, '<CreateHexFile>1</CreateHexFile>')
+    .replace(/<Device>[\s\S]*?<\/Device>/, `<Device>${r.device.id.split('/')[1]}</Device>`)
     .replace(/<PackID>[\s\S]*?<\/PackID>/, '<PackID>Keil.STM32F0xx_DFP.1.0.1</PackID>')
     .replace(/<Define>[\s\S]*?<\/Define>/g, `<Define>USE_STDPERIPH_DRIVER,${f0DeviceMacro(r.device.id)},HSE_VALUE=${r.file.clocks?.sources?.HSE?.freq ?? 8e6}UL</Define>`)
-    .replace(/<Cpu>[\s\S]*?<\/Cpu>/, `<Cpu>IRAM(0x20000000,${Math.round(r.device.memory.ram / 1024)}) IROM(0x08000000,${Math.round(r.device.memory.flash / 1024)}) CPUTYPE("Cortex-M0") CLOCK(8000000) ELITTLE</Cpu>`)
+    .replace(/<Cpu>[\s\S]*?<\/Cpu>/, `<Cpu>IRAM(0x20000000,${ram}) IROM(0x08000000,${flash}) CPUTYPE("Cortex-M0") CLOCK(8000000) ELITTLE</Cpu>`)
     .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${r.file.name || 'stm32f0_project'}</OutputName>`)
     .replace(/<OutputDirectory>[\s\S]*?<\/OutputDirectory>/, '<OutputDirectory>..\\build\\</OutputDirectory>')
     .replace(/<ListingPath>[\s\S]*?<\/ListingPath>/, '<ListingPath>..\\build\\</ListingPath>')
