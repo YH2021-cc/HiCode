@@ -121,6 +121,8 @@ void STL_{{ f.id }}_Init(void)
 {% else %}
     RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_{{ ctl }}, ENABLE);
 {% endif %}
+    nand.{{ ctl }}_CommonSpaceTimingStruct = &common;
+    nand.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
     {{ ctl }}_NANDStructInit(&nand);
     common.{{ ctl }}_SetupTime = {{ f.params.commonSetup or 1 }}U;
     common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData or 1 }}U;
@@ -158,6 +160,9 @@ void STL_{{ f.id }}_Init(void)
 {% else %}
     RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_{{ ctl }}, ENABLE);
 {% endif %}
+    card.{{ ctl }}_CommonSpaceTimingStruct = &common;
+    card.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
+    card.{{ ctl }}_IOSpaceTimingStruct = &io;
     {{ ctl }}_PCCARDStructInit(&card);
     common.{{ ctl }}_SetupTime = {{ f.params.commonSetup or 1 }}U;
     common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData or 1 }}U;

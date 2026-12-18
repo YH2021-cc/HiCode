@@ -1992,6 +1992,36 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
   const coreFiles = model.coreSources.map((source) => `.\\${source.replaceAll('/', '\\')}`);
   const startup = `.\\${model.startupFile}`;
   const middlewareGroups: string[] = [];
+  const driverIncludes: string[] = [];
+  const addDriver = (folder: string, sources: string[]) => {
+    const dir = p('./Drivers/' + folder);
+    driverIncludes.push(dir + '\\inc');
+    middlewareGroups.push(groupXml(folder, sources.map(source => dir + '\\src\\' + source + '.c')));
+  };
+  if (model.eth) {
+    if (isF1) addDriver('STM32_ETH_Driver', ['stm32_eth']);
+    else addDriver('STM32F4x7_ETH_Driver', ['stm32f4x7_eth']);
+  }
+  if (model.usb?.instance === 'USB') {
+    addDriver('STM32_USB-FS-Device_Driver', ['usb_core', 'usb_init', 'usb_int', 'usb_mem', 'usb_regs', 'usb_sil']);
+  } else if (model.usb) {
+    const role = model.usb.params.usbRole;
+    const host = role === 'host' || (isF1 && role === 'otg');
+    const device = role !== 'host';
+    addDriver('STM32_USB_OTG_Driver', [
+      'usb_core', ...(isF1 ? ['usb_otg'] : []),
+      ...(host ? ['usb_hcd', 'usb_hcd_int'] : []),
+      ...(device ? ['usb_dcd', 'usb_dcd_int'] : []),
+    ]);
+    if (host) {
+      addDriver('STM32_USB_HOST_Library/Core', ['usbh_core', 'usbh_hcs', 'usbh_ioreq', 'usbh_stdreq']);
+      addDriver('STM32_USB_HOST_Library/Class/HID', ['usbh_hid_core', 'usbh_hid_keybd', 'usbh_hid_mouse']);
+    }
+    if (device) {
+      addDriver('STM32_USB_Device_Library/Core', ['usbd_core', 'usbd_ioreq', 'usbd_req']);
+      addDriver('STM32_USB_Device_Library/Class/HID', ['usbd_hid_core']);
+    }
+  }
   if (model.middleware.freertos) {
     middlewareGroups.push(
       groupXml('FreeRTOS', [
@@ -2020,6 +2050,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
   ].join('\n').replaceAll('.\\', '..\\');
   const includePath = [
     '.\\Core\\Inc',
+    ...driverIncludes,
     `${cmsis}\\Include`,
     copy ? '.\\Drivers\\CMSIS\\Include' : `${p(model.sdkPath)}\\Libraries\\CMSIS\\Include`,
     `${spl}\\inc`,

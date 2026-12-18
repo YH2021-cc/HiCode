@@ -117,6 +117,8 @@ void STL_{{ f.id }}_Init(void)
 {% else %}
     RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FSMC, ENABLE);
 {% endif %}
+    nand.FSMC_CommonSpaceTimingStruct = &common;
+    nand.FSMC_AttributeSpaceTimingStruct = &attr;
     FSMC_NANDStructInit(&nand);
     common.FSMC_SetupTime = {{ f.params.commonSetup or 1 }}U;
     common.FSMC_WaitSetupTime = {{ f.params.commonData or 1 }}U;
@@ -154,6 +156,9 @@ void STL_{{ f.id }}_Init(void)
 {% else %}
     RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FSMC, ENABLE);
 {% endif %}
+    card.FSMC_CommonSpaceTimingStruct = &common;
+    card.FSMC_AttributeSpaceTimingStruct = &attr;
+    card.FSMC_IOSpaceTimingStruct = &io;
     FSMC_PCCARDStructInit(&card);
     common.FSMC_SetupTime = {{ f.params.commonSetup or 1 }}U;
     common.FSMC_WaitSetupTime = {{ f.params.commonData or 1 }}U;
