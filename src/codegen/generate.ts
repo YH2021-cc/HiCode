@@ -373,6 +373,8 @@ export interface CodegenModel {
   wdg?: WdgModel;
   crc?: CrcModel;
   fsmcs: FsmcModel[];
+  useFmc: boolean;
+  dcmi: boolean;
   usb?: { instance: string; params: Record<string, unknown> };
   eth?: { params: Record<string, unknown> };
   family: string;
@@ -1059,6 +1061,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
         })()
       : undefined;
 
+  const useFmc = r.device.peripherals.some(p => p.instance === 'FMC');
   const fsmcPins = r.pins.filter((pin) => /^(FSMC|FMC)_/.test(pin.signal)).map(toGpioPin);
   const fsmcGpioGroups = [...new Set(fsmcPins.map((pin) => pin.port))].map((port) => ({ port, pins: fsmcPins.filter((pin) => pin.port === port) }));
   const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
@@ -1505,7 +1508,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (r.file.peripherals?.LTDC?.mode) coreSources.push('Core/Src/stl_ltdc.c');
   if (r.file.middleware?.freertos?.enabled) coreSources.push('Core/Src/freertos.c');
   if (r.file.peripherals?.USB?.mode) {
-    coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
+    coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_endp.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
   }
   if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
     coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_bsp.c');
@@ -1542,7 +1545,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
   }
 
-  if (exti.length > 0) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
+  if (exti.length > 0 || r.file.peripherals?.USB?.mode) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
@@ -1597,7 +1600,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     if (r.device.family.startsWith('STM32F1')) splSources.push('stm32f10x_bkp.c');
   }
   if (fsmcs.length > 0) {
-    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_fsmc.c' : 'stm32f4xx_fsmc.c');
+    splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_fsmc.c' : useFmc ? 'stm32f4xx_fmc.c' : 'stm32f4xx_fsmc.c');
   }
   if (wdg?.iwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_iwdg.c' : 'stm32f4xx_iwdg.c');
   if (wdg?.wwdg) splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_wwdg.c' : 'stm32f4xx_wwdg.c');
@@ -1802,6 +1805,8 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     wdg,
     crc,
     fsmcs,
+    useFmc,
+    dcmi: Boolean(r.file.peripherals?.DCMI?.mode),
     eth: r.file.peripherals?.ETH?.mode ? { params: r.file.peripherals.ETH.params ?? {} } : undefined,
     usb: (() => {
       const config = r.file.peripherals?.USB ?? r.file.peripherals?.USB_OTG_FS ?? r.file.peripherals?.USB_OTG_HS;
@@ -4510,6 +4515,7 @@ ${resetCode}
       { path: 'Core/Inc/usb_prop.h', ownership: 'generated', content: renderUsbStatic('usb_prop.h', r.templatesRoot) },
       { path: 'Core/Src/usb_prop.c', ownership: 'generated', content: renderUsbStatic('usb_prop.c', r.templatesRoot) },
       { path: 'Core/Inc/usb_istr.h', ownership: 'generated', content: renderUsbStatic('usb_istr.h', r.templatesRoot) },
+      { path: 'Core/Src/usb_endp.c', ownership: 'generated', content: renderUsbStatic('usb_endp.c', r.templatesRoot) },
       { path: 'Core/Src/usb_istr.c', ownership: 'generated', content: renderUsbStatic('usb_istr.c', r.templatesRoot) },
       { path: 'Core/Inc/usb_pwr.h', ownership: 'generated', content: renderUsbStatic('usb_pwr.h', r.templatesRoot) },
       { path: 'Core/Src/usb_pwr.c', ownership: 'generated', content: renderUsbStatic('usb_pwr.c', r.templatesRoot) },

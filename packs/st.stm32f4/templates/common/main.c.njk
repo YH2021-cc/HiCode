@@ -51,6 +51,15 @@
 {%- if crc %}
 #include "stl_crc.h"
 {%- endif %}
+{%- if usb %}
+#include "stl_usb.h"
+{%- endif %}
+{%- if eth %}
+#include "stl_eth.h"
+{%- endif %}
+{%- if dcmi %}
+#include "stl_dcmi.h"
+{%- endif %}
 {%- if middleware.freertos %}
 #include "freertos_app.h"
 {%- endif %}
@@ -141,6 +150,15 @@ int main(void)
 {%- if crc %}
     STL_CRC_Init();
 {%- endif %}
+{%- if usb %}
+    STL_USB_Init();
+{%- endif %}
+{%- if eth %}
+    STL_ETH_Init();
+{%- endif %}
+{%- if dcmi %}
+    STL_DCMI_Init();
+{%- endif %}
 
 {% for line in nvic.deferred %}
     NVIC_SetPriority({{ line.irq }}, ({{ line.preempt }}U << (4U - {{ nvic.group }}U)) | {{ line.sub }}U);
@@ -163,6 +181,9 @@ int main(void)
     while (1)
     {
         /* USER CODE END WHILE */
+{%- if usb and (usb.params.usbRole == 'host' or usb.params.usbRole == 'otg') %}
+        STL_USB_Process();
+{%- endif %}
         /* USER CODE BEGIN 3 */
         /* USER CODE END 3 */
     }
