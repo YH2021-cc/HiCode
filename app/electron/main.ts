@@ -567,6 +567,7 @@ async function installUpdate(
       `"start $(Get-Date -Format o)" | Set-Content -LiteralPath $log`,
       `"src=$src" | Add-Content -LiteralPath $log`,
       `"dst=$dst" | Add-Content -LiteralPath $log`,
+      'Set-Content -LiteralPath (Join-Path $PSScriptRoot "ready") -Value "ready"',
       `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }`,
       'while (Get-Process -Name HiCode -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installExe }) { Start-Sleep -Milliseconds 300 }',
       'Start-Sleep -Milliseconds 1000',
@@ -609,16 +610,26 @@ async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
   if (!pendingUpdate) return { ok: false, message: '没有待完成的更新' };
   const script = defer ? pendingUpdate.deferScript : pendingUpdate.nowScript;
   try {
-    // A detached console process can flash a new console before PowerShell reads its arguments.
-    // No shell or scheduled task. The helper keeps running after Electron releases its handle.
-    const child = spawn('powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-      { windowsHide: true, stdio: 'ignore', cwd: app.getPath('temp') });
+    // Use a GUI host so detaching never creates a new console. Wait for the
+    // PowerShell worker itself before letting Electron close.
+    const dir = path.dirname(script);
+    const host = path.join(dir, 'launch.vbs');
+    await writeFile(host, '\\uFEFF' + [
+      'Set shell = CreateObject("WScript.Shell")',
+      'cmd = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "',
+      'shell.Run cmd & Chr(34) & WScript.Arguments(0) & Chr(34), 0, False',
+    ].join('\\r\\n'), 'utf16le');
+    const child = spawn('wscript.exe', ['//B', '//NoLogo', host, script],
+      { windowsHide: true, detached: true, stdio: 'ignore', cwd: app.getPath('temp') });
     await new Promise<void>((resolve, reject) => {
       child.once('error', reject);
       child.once('spawn', resolve);
     });
     child.unref();
+    const ready = path.join(dir, 'ready');
+    for (let i = 0; i < 100 && !existsSync(ready); i++)
+      await new Promise(resolve => setTimeout(resolve, 100));
+    if (!existsSync(ready)) throw new Error('更新助手未启动，请检查 Windows 脚本宿主是否可用。');
     pendingUpdate = null;
     if (!defer) setTimeout(() => app.quit(), 700);
     return { ok: true };
