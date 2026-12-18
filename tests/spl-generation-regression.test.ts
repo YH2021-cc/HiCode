@@ -11,7 +11,7 @@ async function generate(chip: string, peripherals: ProjectFile['peripherals'], k
   const device = (await loadPack('packs/' + pack)).devices.get(id)!;
   const resolved = await resolveProject({
     schema: 'mgcode.project/v1', name: 'test',
-    device: { id, pack, package: device.packages[0].name },
+    device: { id, pack, package: device.packages[0]!.name },
     sdk: { adapter: 'st-spl-f' + family, mode: 'copy', path: 'packages/st.spl.f' + family },
     toolchain: keil ? { id: 'mdk', compiler: 'armcc' } : { id: 'cmake-gcc', compiler: 'gcc' },
     clocks: { sources: { HSE: { enabled: true, freq: 8000000 } }, targets: { SYSCLK: Math.min(device.core.maxClockHz, 168e6) } },
@@ -27,8 +27,8 @@ it.each(['STM32F030C6Tx', 'STM32F103ZETx', 'STM32F407IEHx'])('uses actual memory
   const { memory } = (await loadPack('packs/' + pack)).devices.get(pack + '/' + chip)!;
   const xml = (await generate(chip, {}, true))('Project.uvprojx');
   for (const [tag, bytes] of Object.entries({ IRAM: memory.ram, IROM: memory.flash, OCR_RVCT4: memory.flash, OCR_RVCT9: memory.ram })) {
-    const region = xml.split('<' + tag + '>')[1].split('</' + tag + '>')[0];
-    expect(Number(region.match(/<Size>([^<]+)/)![1])).toBe(bytes);
+    const region = xml.split('<' + tag + '>')[1]?.split('</' + tag + '>')[0];
+    expect(Number(region?.match(/<Size>([^<]+)/)?.[1])).toBe(bytes);
   }
 });
 
@@ -62,7 +62,7 @@ it.each([['STM32F407IEHx', 'FSMC'], ['STM32F427AGHx', 'FMC']])('selects the corr
 
 it.each(['ETH', 'DCMI', 'USB_OTG_FS', 'USB_OTG_HS'])('calls %s initialization exactly once', async instance => {
   const source = await generate('STM32F407IEHx', { [instance]: { mode: 'Enabled', params: { usbRole: 'device' } } });
-  const name = instance.split('_')[0];
+  const name = instance.startsWith('USB_') ? 'USB' : instance;
   expect(source('main.c')).toContain('#include "stl_' + name.toLowerCase() + '.h"');
   expect(source('main.c').split('STL_' + name + '_Init();')).toHaveLength(2);
 });
