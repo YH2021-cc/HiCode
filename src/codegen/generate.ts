@@ -3943,7 +3943,10 @@ USBD_Usr_cb_TypeDef USR_cb = { STL_USBD_Init, STL_USBD_Reset, STL_USBD_Configure
 #define TX2_FIFO_FS_SIZE 0
 #define TX3_FIFO_FS_SIZE 0
 
-#if defined(__GNUC__)
+#if defined(__CC_ARM)
+#define __ALIGN_BEGIN __align(4)
+#define __ALIGN_END
+#elif defined(__GNUC__)
 #define __ALIGN_BEGIN
 #define __ALIGN_END __attribute__((aligned(4)))
 #define __packed __attribute__((packed))
@@ -4150,7 +4153,10 @@ void OTG_FS_WKUP_IRQHandler(void)
 #define TXH_NP_HS_FIFOSIZ 128
 #define TXH_P_HS_FIFOSIZ 128
 
-#if defined(__GNUC__)
+#if defined(__CC_ARM)
+#define __ALIGN_BEGIN __align(4)
+#define __ALIGN_END
+#elif defined(__GNUC__)
 #define __ALIGN_BEGIN
 #define __ALIGN_END __attribute__((aligned(4)))
 #define __packed __attribute__((packed))

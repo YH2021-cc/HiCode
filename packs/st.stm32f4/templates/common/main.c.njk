@@ -181,7 +181,7 @@ int main(void)
     while (1)
     {
         /* USER CODE END WHILE */
-{%- if usb and (usb.params.usbRole == 'host' or usb.params.usbRole == 'otg') %}
+{%- if usb and usb.params.usbRole == 'host' %}
         STL_USB_Process();
 {%- endif %}
         /* USER CODE BEGIN 3 */
