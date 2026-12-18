@@ -610,11 +610,17 @@ async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
   if (!pendingUpdate) return { ok: false, message: '没有待完成的更新' };
   const script = defer ? pendingUpdate.deferScript : pendingUpdate.nowScript;
   try {
-    // Keep CREATE_NO_WINDOW effective. A detached console would flash before -WindowStyle takes effect.
+    // A detached console can flash before PowerShell reads -WindowStyle.
+    // Start the helper from a GUI host outside Electron's process group.
     const dir = path.dirname(script);
-    const child = spawn('powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-      { windowsHide: true, stdio: 'ignore', cwd: app.getPath('temp') });
+    const host = path.join(dir, 'launch.vbs');
+    await writeFile(host, '\uFEFF' + [
+      'Set shell = CreateObject("WScript.Shell")',
+      'cmd = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "',
+      'shell.Run cmd & Chr(34) & WScript.Arguments(0) & Chr(34), 0, False',
+    ].join('\r\n'), 'utf16le');
+    const child = spawn('wscript.exe', ['//B', '//NoLogo', host, script],
+      { windowsHide: true, detached: true, stdio: 'ignore', cwd: app.getPath('temp') });
     await new Promise<void>((resolve, reject) => {
       child.once('error', reject);
       child.once('spawn', resolve);
