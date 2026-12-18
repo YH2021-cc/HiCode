@@ -3547,6 +3547,8 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
     const freertosIncludes = { ...freertosIncludeDefaults, ...(freertos.includeParams ?? {}) } as Record<string, boolean>;
     delete freertosIncludes.vTaskDelayUntil;
     if (cmsis) {
+      // CMSIS-RTOS2 osThreadResume also unblocks tasks waiting on a delay.
+      freertosIncludes.xTaskAbortDelay = true;
       // CMSIS-RTOS v2 的 osEventFlags*FromISR 依赖 timer daemon + xTimerPendFunctionCall。
       freertosIncludes.xTimerPendFunctionCall = true;
       freertosIncludes.xTimerGetTimerDaemonTaskHandle = true;
@@ -3599,6 +3601,7 @@ ${cmsis ? '' : String(freertos.tickSource ?? 'systick') === 'systick' ? '#define
 #define configTIMER_QUEUE_LENGTH                 ${freertos.options?.timerQueueLength ?? 10}
 #define configTIMER_TASK_STACK_DEPTH             ${freertos.options?.timerTaskStackDepth ?? freertos.minimalStackSize}U
 #define configSUPPORT_STATIC_ALLOCATION          1
+#define configKERNEL_PROVIDED_STATIC_MEMORY      1
 #define configSUPPORT_DYNAMIC_ALLOCATION         1
 #define configTOTAL_HEAP_SIZE                    ((size_t)${freertos.heapSize}U)
 #define configUSE_CMSIS_RTOS_V2                  ${cmsis}
@@ -3624,7 +3627,11 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
 
   const lvgl = r.file.middleware?.lvgl;
   if (lvgl?.enabled) {
-    const options = lvgl.options ?? {};
+    const options = { ...lvgl.options };
+    if (lvgl.memKB) options.LV_MEM_SIZE ??= lvgl.memKB * 1024;
+    if (lvgl.colorDepth && options.LV_COLOR_FORMAT_DEFAULT === undefined) {
+      options.LV_COLOR_DEPTH ??= lvgl.colorDepth;
+    }
     const fallback = `#ifndef LV_CONF_H
 #define LV_CONF_H
 

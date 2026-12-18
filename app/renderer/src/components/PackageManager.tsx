@@ -199,7 +199,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
                 <div>
                   <b>{x.name}</b>
                   <small>
-                    {x.caption}　v{x.version}
+                    {x.caption}　{mw ? x.version : 'v' + x.version}
                   </small>
                 </div>
                 <i />
@@ -220,7 +220,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
               <small>软件包标识</small>
               <p>{cur.id}</p>
               <small>版本</small>
-              <p>v{cur.version}</p>
+              <p>{mw ? cur.version : 'v' + cur.version}</p>
               <small>安装位置</small>
               <p>{fw?.path || packageDir + '/' + (mw ? 'middleware/' : '') + cur.id}</p>
               {cur.disabled ? <small>此中间件暂未开放，已安装的文件将保留。</small> : busyId ? (
