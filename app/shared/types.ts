@@ -525,6 +525,7 @@ export interface UpdateInstallResult {
 export interface MgApi {
   info(): Promise<AppInfo>;
   openDevice(packId: string, deviceId: string): Promise<GuiState>;
+  removeRecent(path: string): Promise<RecentProject[]>;
   openRecent(path: string): Promise<GuiState>;
   takeStartupProject(): Promise<string | null>;
   onOpenProject(callback: (path: string) => void): () => void;

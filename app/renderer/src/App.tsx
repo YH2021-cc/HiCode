@@ -9,7 +9,6 @@ import WindowControls from './components/WindowControls';
 
 type Screen = 'splash' | 'start' | 'select' | 'config';
 export default function App() {
-  const [picker,setPicker]=useState(false);
   const [screen, setScreen] = useState<Screen>('splash');
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
@@ -189,6 +188,25 @@ export default function App() {
     }
   };
 
+  const returnHome = async () => {
+    setScreen('select');
+    try {
+      setInfo(await window.mgcode.info());
+    } catch {
+      setToast({ message: '刷新最近项目失败', bad: true });
+    }
+  };
+
+  const removeRecent = async (path: string) => {
+    try {
+      const recents = await window.mgcode.removeRecent(path);
+      setInfo(current => current && { ...current, recents });
+      setToast({ message: '已从最近项目移除，工程文件已保留' });
+    } catch {
+      setToast({ message: '移除最近项目失败', bad: true });
+    }
+  };
+
   const openRecent = async (path: string) => {
     try {
       const next = await window.mgcode.openRecent(path);
@@ -211,6 +229,7 @@ export default function App() {
           onBrowse={() => openBrand(null)}
           onBrand={openBrand}
           onRecent={openRecent}
+          onRemoveRecent={removeRecent}
         />
       )}
 
@@ -218,10 +237,10 @@ export default function App() {
         <SelectScreen
           info={info}
           brand={brand}
-          picker={picker}
           resume={state?()=>setScreen('config'):undefined}
           onOpen={openDevice}
           onRecent={openRecent}
+          onRemoveRecent={removeRecent}
           onManagePacks={() => setPmOpen(true)}
         />
       )}
@@ -229,7 +248,6 @@ export default function App() {
       {screen === 'config' && state && (
         <ConfigScreen
           state={state}
-          onBack={(pick=false) => {setPicker(pick);setScreen('select')}}
           onState={setState}
           onToast={setToast}
           onManagePacks={() => setPmOpen(true)}
@@ -322,7 +340,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <WindowControls version={info.version} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} showPackages={screen !== 'config'} />
+      <WindowControls version={info.version} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} onHome={screen === 'config' ? returnHome : undefined} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>}
     </div>
   );

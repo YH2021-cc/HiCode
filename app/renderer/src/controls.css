@@ -569,3 +569,38 @@ body .config-modal .dropdown-item.active .dd-label {
 #root .config-modal input[type=checkbox]:not(.generic-enable input,.can-switch input,.frtos2-switch input,.lvgl-switch input,.rcc-field input) {
   accent-color:var(--blue);
 }
+
+#root .recent-entry { display:flex; align-items:center; gap:4px; border-bottom:1px solid var(--line); padding:4px 0; }
+#root .recent-entry button {
+  display:flex;
+  align-items:center;
+  background:transparent;
+  border:0;
+  border-radius:8px;
+  color:var(--muted);
+  cursor:pointer;
+}
+#root .recent-open { flex:1; min-width:0; padding:10px; gap:12px; font-size:13px; }
+.recent-open strong {
+  flex:1;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  text-align:left;
+  color:var(--text);
+}
+.recent-open svg { color:var(--accent); }
+#root .recent-remove { width:32px; height:32px; justify-content:center; padding:0; }
+#root .recent-open:hover { background:var(--tint); color:var(--blue); }
+#root .recent-remove:hover { background:#fff0f1; color:#c23746; }
+#root .recent-entry .hint-button::after {
+  max-width:min(55vw,540px);
+  overflow-wrap:anywhere;
+  white-space:normal;
+  width:max-content;
+  text-align:left;
+  top:auto;
+  bottom:calc(100% + 9px);
+}
+#root .recent-entry .hint-button::before { top:auto; bottom:calc(100% + 5px); transform:translateX(-50%) rotate(225deg); }
+#root .recent-remove::after { left:auto; right:0; transform:none; }

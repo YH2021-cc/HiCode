@@ -6,10 +6,10 @@ interface Props {
   onCheckUpdate: () => void;
   availableVersion?: string;
   onUpdateNow?: () => void;
-  showPackages?: boolean;
+  onHome?: () => void;
 }
 
-export default function WindowControls({ version, onPackages, onCheckUpdate, availableVersion, onUpdateNow, showPackages = true }: Props) {
+export default function WindowControls({ version, onPackages, onCheckUpdate, availableVersion, onUpdateNow, onHome }: Props) {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [autoCheck, setAutoCheck] = useState(() => window.localStorage.getItem('mgcode.autoUpdate') === '1');
   const updateRef = useRef<HTMLDivElement>(null);
@@ -30,6 +30,16 @@ export default function WindowControls({ version, onPackages, onCheckUpdate, ava
 
   return (
     <div className="window-controls">
+      {onHome && <button className="wc" data-tip="返回主页" aria-label="返回主页" onClick={onHome}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z" />
+        </svg>
+      </button>}
+      <button className="wc" data-tip="固件包管理器" aria-label="固件包管理器" onClick={onPackages}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5" />
+        </svg>
+      </button>
       <div className="update-control" ref={updateRef}>
         {availableVersion && (
           <button
@@ -73,12 +83,6 @@ export default function WindowControls({ version, onPackages, onCheckUpdate, ava
           </div>
         )}
       </div>
-      {showPackages && <button className="wc" data-tip="包管理器" aria-label="包管理器" onClick={onPackages}>
-        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M3 6.2 10 2l7 4.2v7.6L10 18l-7-4.2z" />
-          <path d="m3 6.2 7 4.2 7-4.2M10 10.4V18" />
-        </svg>
-      </button>}
       <span className="wc-sep" />
       <button className="wc" data-tip="最小化" aria-label="最小化" onClick={() => window.mgcode.windowControl('minimize')}>
         <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2">

@@ -3366,6 +3366,12 @@ app.whenReady().then(async () => {
     openDevice(payload.packId, payload.deviceId),
   );
 
+  ipcMain.handle('mg:remove-recent', async (_event, file: string) => {
+    const target = path.resolve(file).toLowerCase();
+    const paths = (await readRecentPaths()).filter(p => path.resolve(p).toLowerCase() !== target);
+    await writeFile(recentProjectsFile, JSON.stringify(paths, null, 2) + '\n', 'utf8');
+    return (await recentProjects()).sort((a, b) => b.modified.localeCompare(a.modified)).slice(0, 8);
+  });
   ipcMain.handle('mg:open-recent', (_event, payload: { path: string }) => openRecent(payload.path));
   ipcMain.handle('mg:refresh-state', () => getState());
 

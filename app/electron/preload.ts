@@ -4,6 +4,7 @@ import type { MgApi } from '../shared/types.js';
 const api: MgApi = {
   info: () => ipcRenderer.invoke('mg:info'),
   openDevice: (packId, deviceId) => ipcRenderer.invoke('mg:open-device', { packId, deviceId }),
+  removeRecent: (path) => ipcRenderer.invoke('mg:remove-recent', path),
   openRecent: (path) => ipcRenderer.invoke('mg:open-recent', { path }),
   refreshState: () => ipcRenderer.invoke('mg:refresh-state'),
   takeStartupProject: () => ipcRenderer.invoke('mg:take-startup-project'),

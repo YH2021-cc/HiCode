@@ -4,18 +4,20 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AppInfo, DeviceSummary } from '../../../shared/types';
 import AppLogo from '../components/AppLogo';
 
+import RecentRow from '../components/RecentRow';
+
 interface Props {
+  onRemoveRecent: (path: string) => void;
   info: AppInfo;
   brand: string | null;
-  picker?: boolean;
   resume?: () => void;
   onOpen: (device: DeviceSummary) => void;
   onRecent: (path: string) => void;
   onManagePacks: () => void;
 }
 
-export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePacks, picker, resume }: Props) {
-  const [show, setShow] = useState(!!picker);
+export default function SelectScreen({ info, brand, onOpen, onRecent, onRemoveRecent, onManagePacks, resume }: Props) {
+  const [show, setShow] = useState(false);
   const [vendor, setVendor] = useState(brand ?? '');
   const available = useMemo(
     () => info.devices.filter((d) => info.brands.some((b) => b.available && d.packId.startsWith(b.id + '.'))),
@@ -76,7 +78,7 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
           <div className="row">
             <h2>常用芯片</h2>
             <span className="grow" />
-            <button onClick={onManagePacks}>
+            <button className="hint-button" data-tip="固件包管理器" onClick={onManagePacks}>
               <Icon n="box" />
               器件包管理
             </button>
@@ -97,13 +99,7 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onManagePa
           <h2>最近项目</h2>
           {!info.recents.length && <p>还没有项目，选择芯片开始创建。</p>}
           {info.recents.map((r) => (
-            <button className="dev" key={r.path} title={r.path} onClick={() => onRecent(r.path)}>
-              <Icon n="folder" />
-              <b>{r.name}</b>
-              <span className="grow" />
-              {r.deviceId.split('/').pop()}
-              <small>{new Date(r.modified).toLocaleDateString()}</small>
-            </button>
+            <RecentRow key={r.path} project={r} onOpen={onRecent} onRemove={onRemoveRecent} />
           ))}
         </div>
       </div>

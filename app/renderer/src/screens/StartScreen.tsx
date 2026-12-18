@@ -1,13 +1,16 @@
 import type { AppInfo } from '../../../shared/types';
 
+import RecentRow from '../components/RecentRow';
+
 interface Props {
+  onRemoveRecent: (path: string) => void;
   info: AppInfo;
   onBrowse: () => void;
   onBrand: (id: string) => void;
   onRecent: (path: string) => void;
 }
 
-export default function StartScreen({ info, onBrowse, onBrand, onRecent }: Props) {
+export default function StartScreen({ info, onBrowse, onBrand, onRecent, onRemoveRecent }: Props) {
   return (
     <div className="screen start-screen">
       <header className="landing-header">
@@ -62,12 +65,8 @@ export default function StartScreen({ info, onBrowse, onBrand, onRecent }: Props
               </div>
             )}
             {info.recents.map((item) => (
-              <button className="recent-item" key={item.path} onClick={() => onRecent(item.path)}>
-                <strong>{item.name}</strong>
-                <span>{item.deviceId.split('/')[1] ?? item.deviceId}</span>
-                <em>{new Date(item.modified).toLocaleDateString()}</em>
-              </button>
-            ))}
+              <RecentRow key={item.path} project={item} onOpen={onRecent} onRemove={onRemoveRecent} />
+          ))}
           </div>
         </aside>
       </main>

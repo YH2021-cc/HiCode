@@ -5351,8 +5351,8 @@ button.clock-node2 { cursor: pointer; }
   --tip-shadow: 0 12px 28px rgba(8, 16, 32, .26), 0 3px 7px rgba(8, 16, 32, .18), inset 0 1px 0 rgba(255, 255, 255, .08);
   --tip-arrow: #111a2b;
 }
-.window-controls .wc[data-tip], .icon-btn[data-tip] { position: relative; }
-.window-controls .wc[data-tip]::after, .icon-btn[data-tip]::after {
+.window-controls .wc[data-tip], :is(.icon-btn,.hint-button)[data-tip] { position: relative; }
+.window-controls .wc[data-tip]::after, :is(.icon-btn,.hint-button)[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
   left: 50%;
@@ -5373,7 +5373,7 @@ button.clock-node2 { cursor: pointer; }
   visibility: hidden;
   transition: opacity .16s ease, transform .16s ease, visibility .16s;
 }
-.window-controls .wc[data-tip]::before, .icon-btn[data-tip]::before {
+.window-controls .wc[data-tip]::before, :is(.icon-btn,.hint-button)[data-tip]::before {
   content: "";
   position: absolute;
   left: 50%;
@@ -5392,16 +5392,16 @@ button.clock-node2 { cursor: pointer; }
 }
 .window-controls .wc[data-tip]:hover::after,
 .window-controls .wc[data-tip]:focus-visible::after,
-.icon-btn[data-tip]:hover::after,
-.icon-btn[data-tip]:focus-visible::after {
+:is(.icon-btn,.hint-button)[data-tip]:hover::after,
+:is(.icon-btn,.hint-button)[data-tip]:focus-visible::after {
   opacity: 1;
   visibility: visible;
   transform: translate(-50%, 0);
 }
 .window-controls .wc[data-tip]:hover::before,
 .window-controls .wc[data-tip]:focus-visible::before,
-.icon-btn[data-tip]:hover::before,
-.icon-btn[data-tip]:focus-visible::before {
+:is(.icon-btn,.hint-button)[data-tip]:hover::before,
+:is(.icon-btn,.hint-button)[data-tip]:focus-visible::before {
   opacity: 1;
   visibility: visible;
 }
@@ -5421,8 +5421,8 @@ button.clock-node2 { cursor: pointer; }
   transform: rotate(45deg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .window-controls .wc[data-tip]::after, .icon-btn[data-tip]::after,
-  .window-controls .wc[data-tip]::before, .icon-btn[data-tip]::before { transition: none; }
+  .window-controls .wc[data-tip]::after, :is(.icon-btn,.hint-button)[data-tip]::after,
+  .window-controls .wc[data-tip]::before, :is(.icon-btn,.hint-button)[data-tip]::before { transition: none; }
 }
 
 
