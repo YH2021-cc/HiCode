@@ -5,8 +5,8 @@ import { planActivation } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { readFile, writeFile, readdir, stat, cp, mkdir, copyFile, rm } from 'node:fs/promises';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { readFile, writeFile, readdir, stat, cp, mkdir, mkdtemp, copyFile, rm } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
@@ -459,6 +459,7 @@ async function installUpdate(
   deletePaths?: string[],
   isDelta = false,
 ): Promise<UpdateInstallResult> {
+  let stagingBase: string | undefined;
   let lastSent = 0;
   const report = (phase: 'download' | 'extract' | 'verify' | 'ready', percent: number, message: string) => {
     const now = Date.now();
@@ -510,18 +511,9 @@ async function installUpdate(
 
     const safeVersion = version.replace(/[^0-9A-Za-z._-]/g, '_');
     const installRoot = path.dirname(app.getPath('exe'));
-    // 更新包优先放在安装目录所在磁盘，避免每次都解压到 C 盘；只有安装目录不可写时才退回 userData。
-    let stagingBase = path.join(path.dirname(installRoot), '.hicode-updates');
-    try {
-      await mkdir(stagingBase, { recursive: true });
-      const probe = path.join(stagingBase, '.write-test');
-      await writeFile(probe, '');
-      await rm(probe, { force: true });
-    } catch {
-      stagingBase = path.join(app.getPath('userData'), 'updates');
-    }
-    const updateRoot = path.join(stagingBase, safeVersion);
-    const zipPath = path.join(stagingBase, `update-${safeVersion}.zip`);
+    stagingBase = await mkdtemp(path.join(app.getPath('temp'), 'HiCode-update-'));
+    const updateRoot = path.join(stagingBase, 'payload');
+    const zipPath = path.join(stagingBase, 'update.zip');
     await mkdir(updateRoot, { recursive: true });
     await writeFile(zipPath, data);
 
@@ -549,7 +541,7 @@ async function installUpdate(
 
     report('extract', 92, isDelta ? '正在准备增量更新…' : '正在准备更新…');
     const exe = isDelta ? null : await findFileRecursive(updateRoot, 'HiCode.exe');
-    if (!isDelta && !exe) return { ok: false, message: '更新包中没有 HiCode.exe' };
+    if (!isDelta && !exe) throw new Error('更新包中没有 HiCode.exe');
 
     // 原地更新：等旧进程退出后，把新版本覆盖到当前安装目录，再从同一个 exe 路径启动。
     // 增量包只带变化文件，不包含 HiCode.exe，也不会覆盖用户数据目录。
@@ -558,19 +550,18 @@ async function installUpdate(
     const safeDeletes = (deletePaths ?? [])
       .map((item) => String(item).replaceAll('\\', '/').replace(/^\.\//, ''))
       .filter((item) => item
-        && !item.startsWith('/')
+        && !item.startsWith('/') && !item.includes(':')
         && !item.includes('..')
         && !item.startsWith('resources/app/packages/')
         && !item.startsWith('resources/app/workspace/'));
-    const deleteFile = path.join(app.getPath('temp'), `hicode-delete-${safeVersion}.json`);
-    await writeFile(deleteFile, JSON.stringify(safeDeletes), 'utf8');
-    const applyScript = path.join(app.getPath('temp'), `hicode-apply-${safeVersion}.ps1`);
-    const stagingExe = exe ?? installExe;
+    const deleteFile = path.join(stagingBase, 'delete.json');
+    await writeFile(deleteFile, '\uFEFF' + JSON.stringify(safeDeletes), 'utf8');
+    const applyScript = path.join(stagingBase, 'apply.ps1');
     const scriptLines = [
       `$ErrorActionPreference = 'SilentlyContinue'`,
       `$src = ${psQuote(stagingRoot)}`,
       `$dst = ${psQuote(installRoot)}`,
-      `$stagingExe = ${psQuote(stagingExe)}`, `$deleteFile = ${psQuote(deleteFile)}`,
+      `$deleteFile = ${psQuote(deleteFile)}`,
       `$installExe = ${psQuote(installExe)}`,
       `$log = Join-Path $env:TEMP 'hicode-update-${safeVersion}.log'`,
       `"start $(Get-Date -Format o)" | Set-Content -LiteralPath $log`,
@@ -581,8 +572,10 @@ async function installUpdate(
       'Start-Sleep -Milliseconds 1000',
       '$copied = $false',
       'for ($i = 0; $i -lt 60; $i++) {',
-      '  & robocopy $src $dst /E /IS /IT /R:1 /W:1 /XD "$src\\resources\\app\\packages" "$src\\resources\\app\\workspace" /NFL /NDL /NJH /NJS /NP *>> $log',
-      '  $code = $LASTEXITCODE',
+      '  $copyArgs = @(("{0}{1}{0}" -f [char]34,$src), ("{0}{1}{0}" -f [char]34,$dst))',
+      '  $copyArgs += @("/E","/IS","/IT","/R:1","/W:1","/XD","packages","workspace","/NFL","/NDL","/NJH","/NJS","/NP")',
+      '  $copy = Start-Process -FilePath "$env:SystemRoot\\System32\\robocopy.exe" -ArgumentList $copyArgs -WindowStyle Hidden -PassThru -Wait',
+      '  $code = if ($copy) { $copy.ExitCode } else { 16 }',
       '  "attempt $i exit=$code" | Add-Content -LiteralPath $log',
       '  if ($code -lt 8) { $copied = $true; break }',
       '  Start-Sleep -Seconds 2',
@@ -590,57 +583,47 @@ async function installUpdate(
       'if ($copied -and (Test-Path -LiteralPath $installExe)) {',
       '  "success" | Add-Content -LiteralPath $log',
       '  if (Test-Path -LiteralPath $deleteFile) { $items = Get-Content -LiteralPath $deleteFile -Raw | ConvertFrom-Json; foreach ($rel in $items) { if ($rel) { Remove-Item -LiteralPath (Join-Path $dst $rel) -Force -ErrorAction SilentlyContinue } } }',
-      '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
-      '  Start-Process -FilePath $installExe',
       '} else {',
       '  "copy failed; keep installed version" | Add-Content -LiteralPath $log',
       '  $markerDir = Join-Path $env:APPDATA "HiCode"',
       '  New-Item -ItemType Directory -Force -Path $markerDir | Out-Null',
       '  @{ src = $src; dst = $dst; log = $log; current = $installExe } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $markerDir "update-fallback.json")',
-      '  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue',
-      '  if (Test-Path -LiteralPath $installExe) { Start-Process -FilePath $installExe } elseif (Test-Path -LiteralPath $stagingExe) { Start-Process -FilePath $stagingExe }',
       '}',
-      '',
+      'if (Test-Path -LiteralPath $installExe) { Start-Process -FilePath $installExe -WorkingDirectory $dst }',
+      'if ((Split-Path $PSScriptRoot -Leaf) -like "HiCode-update-*") { Remove-Item -LiteralPath $PSScriptRoot -Recurse -Force }',
     ];
-    await writeFile(applyScript, scriptLines.join('\r\n'), 'utf8');
+    await writeFile(applyScript, '\uFEFF' + scriptLines.join('\r\n'), 'utf8');
     pendingUpdate = { nowScript: applyScript, deferScript: applyScript };
 
+    stagingBase = undefined; // The helper owns the temporary directory after handoff.
     report('ready', 100, '更新已下载完成，可以重启安装');
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (stagingBase) await rm(stagingBase, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
 async function finishUpdate(defer: boolean): Promise<UpdateInstallResult> {
   if (!pendingUpdate) return { ok: false, message: '没有待完成的更新' };
   const script = defer ? pendingUpdate.deferScript : pendingUpdate.nowScript;
-  const taskName = 'HiCodeUpdate';
-  const taskCommand = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}"`;
   try {
-    // 通过任务计划程序启动，进程不属于 Electron 的 Job Object，主进程退出后它不会被一起杀掉。
-    execFileSync('schtasks.exe', [
-      '/Create', '/TN', taskName, '/TR', taskCommand,
-      '/SC', 'ONCE', '/ST', '00:00', '/F', '/RL', 'LIMITED', '/IT',
-    ], { windowsHide: true, stdio: 'ignore' });
-    execFileSync('schtasks.exe', ['/Run', '/TN', taskName], { windowsHide: true, stdio: 'ignore' });
+    // A detached console process can flash a new console before PowerShell reads its arguments.
+    // No shell or scheduled task. The helper keeps running after Electron releases its handle.
+    const child = spawn('powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
+      { windowsHide: true, stdio: 'ignore', cwd: app.getPath('temp') });
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('spawn', resolve);
+    });
+    child.unref();
     pendingUpdate = null;
     if (!defer) setTimeout(() => app.quit(), 700);
     return { ok: true };
-  } catch (taskError) {
-    try {
-      const child = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-        { detached: true, stdio: 'ignore', windowsHide: true },
-      );
-      child.unref();
-      pendingUpdate = null;
-      if (!defer) setTimeout(() => app.quit(), 700);
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
-    }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
 }
 
