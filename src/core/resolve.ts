@@ -653,6 +653,11 @@ export async function resolveProject(
       const roles = f4 ? ['device','host'] : id === 'USB' ? ['device'] : ['device', 'host', 'otg'];
       if (!classes.includes(String(u.usbClass ?? 'hid')) || !roles.includes(String(u.usbRole ?? 'device')))
         diagnostics.push(err('USB_MODE', '当前控制器不支持所选 USB 角色或设备类。', id));
+      if (['host', 'otg'].includes(String(u.usbRole)) &&
+          (!['both','mouse','keyboard'].includes(String(u.hidInterfaces ?? 'both')) ||
+           !['boot','report'].includes(String(u.hidProtocol ?? 'boot')) ||
+           !['decoded','raw','both'].includes(String(u.hidCallback ?? 'decoded'))))
+        diagnostics.push(err('USB_HID_HOST', 'HID 主机接口、协议或回调模式无效。', id));
       const power = Number(u.maxPower ?? 100);
       if (!Number.isInteger(power) || power < 0 || power > 500 ||
           [u.manufacturer, u.product, u.serial].some(x => String(x ?? '').length > 126))

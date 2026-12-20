@@ -14,6 +14,7 @@ import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './f0.js';
 import { f4Clocks } from '../solver/f4Profile.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
+import { hostHidHeader, hostHidSource } from './usbHost.js';
 import { packetEngine } from './usbPackets.js';
 import { renderF4Usb } from './f4-usb.js';
 import { renderLvglConf } from '../../app/shared/lvgl.js';
@@ -3784,7 +3785,7 @@ static void STL_HOST_Manufacturer(void *value) { (void)value; }
 static void STL_HOST_Product(void *value) { (void)value; }
 static void STL_HOST_Serial(void *value) { (void)value; }
 static void STL_HOST_EnumDone(void) {}
-static USBH_USR_Status STL_HOST_Input(void) { return USBH_USR_NO_RESP; }
+static USBH_USR_Status STL_HOST_Input(void) { return USBH_USR_RESP_OK; }
 static int STL_HOST_App(void) { return 0; }
 static void STL_HOST_NotSupported(void) {}
 static void STL_HOST_Error(void) {}
@@ -3815,6 +3816,7 @@ USBH_Usr_cb_TypeDef USR_Callbacks = {
 #include "usb_core.h"
 #include "usbh_core.h"
 #include "usbh_hid_core.h"
+extern USBH_Class_cb_TypeDef STL_HID_cb;
 #include "usbh_usr.h"
 #include "usb_bsp.h"
 #include "stl_usb.h"
@@ -3825,7 +3827,7 @@ USBH_HOST USB_Host;
 void STL_USB_Init(void)
 {
     USB_OTG_BSP_Init(&USB_OTG_Core_dev);
-    USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
+    USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &STL_HID_cb, &USR_Callbacks);
 }
 
 void STL_USB_Process(void)
@@ -3971,7 +3973,7 @@ void OTG_FS_WKUP_IRQHandler(void) { EXTI->PR = EXTI_Line18; }
 #include "usbh_usr.h"
 
 extern USBD_Class_cb_TypeDef USBD_HID_cb;
-extern USBH_Class_cb_TypeDef HID_cb;
+extern USBH_Class_cb_TypeDef STL_HID_cb;
 #include "usb_bsp.h"
 #include "stl_usb.h"
 
@@ -3985,7 +3987,7 @@ void STL_USB_Init(void)
     USB_OTG_BSP_Init(&USB_OTG_dev);
     STL_USB_HostMode = (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_10) == Bit_RESET) ? 1U : 0U;
     if (STL_USB_HostMode) {
-        USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
+        USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &STL_HID_cb, &USR_Callbacks);
     } else {
         USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
     }
@@ -3998,7 +4000,7 @@ void STL_USB_Process(void)
         USB_OTG_BSP_DriveVBUS(&USB_OTG_Core_dev, 0);
         STL_USB_HostMode = host_mode;
         if (host_mode) {
-            USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
+            USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &STL_HID_cb, &USR_Callbacks);
         } else {
             USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
         }
@@ -4196,7 +4198,10 @@ ${resetCode}
 
   if (model.usb?.instance.startsWith('USB_OTG_')) {
     const hostCallbacks = files.find(f=>f.path==='Core/Src/usbh_usr.c');
-    if (hostCallbacks) hostCallbacks.content += `
+    if (hostCallbacks) {
+      const header = files.find(f => f.path === 'Core/Inc/stl_usb.h')!;
+      header.content += hostHidHeader(model.usb.params);
+      hostCallbacks.content += `
 #include "usbh_hid_keybd.h"
 #include "usbh_hid_mouse.h"
 void USR_KEYBRD_Init(void) {}
@@ -4211,7 +4216,8 @@ void USR_MOUSE_ProcessData(HID_MOUSE_Data_TypeDef *data) {
     /* USER CODE BEGIN USB_MOUSE */
     /* USER CODE END USB_MOUSE */
 }
-`;
+${hostHidSource}`;
+    }
   }
   if (model.family === 'STM32F1' && model.usb?.instance === 'USB_OTG_FS') {
     const configs = files.filter(f=>f.path==='Core/Inc/usb_conf.h');
