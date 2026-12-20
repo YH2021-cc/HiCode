@@ -67,7 +67,18 @@ export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Pr
       <h4>Clock Information</h4>
       {ulpi?row('ULPI Clock','高速模式使用外部 PHY 时钟。',<strong>60 MHz · External</strong>):row('USB Clock','USB 需要精确的 48 MHz，请在时钟树配置。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz?(hz/1e6).toFixed(3)+' MHz':'48 MHz required'}</strong>)}
     </>}
-    {host&&<><h4>Host Parameters</h4>{row(hs?'Class For HS IP':'Class For FS IP','标准库主机 HID 支持键盘和鼠标。',<strong>HID · Keyboard / Mouse</strong>)}{row('Process Mode','主循环中调用 STL_USB_Process。',<strong>Polling</strong>)}</>}
+    {host&&<>
+      <h4>HID Host</h4>
+      {list('hidInterfaces','HID Interfaces','按接口号分别枚举键盘和鼠标的中断输入端点，同时轮询已选接口。',['both','mouse','keyboard'],'both',['Mouse + Keyboard','Mouse Only','Keyboard Only'])}
+      {p.hidInterfaces!=='keyboard'&&list('hidProtocol','Mouse Protocol','默认使用启动协议，支持基本移动和三键。报告协议按描述符解析相对坐标、滚轮和最多 16 个按键，布局不支持时自动回退。',['boot','report'],'boot',['Boot Protocol','Report Protocol'])}
+      {p.hidInterfaces!=='mouse'&&row('Keyboard Protocol','键盘按标准启动协议接收。',<strong>Boot Protocol</strong>)}
+      {row('Process Mode','在主循环中调用 STL_USB_Process。',<strong>Polling</strong>)}
+      <h4>Receive Callbacks</h4>
+      {list('hidCallback','Callback Mode','回调在主机轮询中执行。请及时复制数据，避免耗时操作。',['decoded','raw','both'],'decoded',['Decoded Events','Raw Reports','Decoded + Raw'])}
+      {p.hidCallback!=='raw'&&p.hidInterfaces!=='keyboard'&&row('Mouse Event','usbh_usr.c 的 HID_MOUSE_EVENT 用户区。坐标和滚轮为有符号数，buttons 位 0 至 4 依次对应左、右、中、侧键 1 和侧键 2。',<code>STL_HID_MouseReceived</code>)}
+      {p.hidCallback!=='raw'&&p.hidInterfaces!=='mouse'&&row('Keyboard Event','在 USB_KEY 用户区处理标准键盘字符。',<code>USR_KEYBRD_ProcessData</code>)}
+      {['raw','both'].includes(String(p.hidCallback))&&row('Raw Report','在 HID_RAW 用户区按接口号处理原始数据。指针仅在回调期间有效。',<code>STL_HID_RawReceived</code>)}
+    </>}
     {!hw&&!host&&tab==='Class Parameters'&&<>
       <h4>Device Class</h4>
       {list('usbClass',hs?'Class For HS IP':'Class For FS IP','切换设备类时自动更新端点、描述符及缓冲区。',legacyOtg?['hid']:['hid','keyboard','custom','cdc'],'hid',['HID Mouse','HID Keyboard','Custom HID','CDC · Virtual COM Port'])}

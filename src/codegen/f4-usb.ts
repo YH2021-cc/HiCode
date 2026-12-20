@@ -146,12 +146,13 @@ ${packetApi}`}`;
 #include "stm32f4xx.h"
 #include "usbh_core.h"
 #include "usbh_hid_core.h"
+extern USBH_Class_cb_TypeDef STL_HID_cb;
 #include "usbh_usr.h"
 #include "usb_bsp.h"
 #include "stl_usb.h"
 USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
 USBH_HOST USB_Host;
-void STL_USB_Init(void) { USBH_Init(&USB_OTG_Core_dev, USB_OTG_${core}_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks); }
+void STL_USB_Init(void) { USBH_Init(&USB_OTG_Core_dev, USB_OTG_${core}_CORE_ID, &USB_Host, &STL_HID_cb, &USR_Callbacks); }
 void STL_USB_Process(void) { USBH_Process(&USB_OTG_Core_dev, &USB_Host); }
 `
     : renderUsbStatic('stl_usb.c',r.templatesRoot,'usb_otg')
