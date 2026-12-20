@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { fsLayout } from '../../../../src/core/f1Usb';
 import type {GuiPin} from '../../../shared/types';
+import UsbHelp from './UsbHelp';
 import Dropdown from './Dropdown';
 import './usb-f1.css';
 
@@ -20,7 +21,7 @@ export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Pr
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
   const legacyOtg=otg&&!f4;
   const role=String(p.usbRole??'device');
-  const tabs=host?['Host Class']:['Class Parameters','Device Descriptor',...(legacyOtg?[]:['Configuration Descriptor']),otg?'FIFO Settings':'Endpoint Settings'];
+  const tabs=[...(host?['Host Class']:['Class Parameters','Device Descriptor',...(legacyOtg?[]:['Configuration Descriptor']),otg?'FIFO Settings':'Endpoint Settings']), '使用帮助'];
   const [tab,select]=useState(tabs[0]);
   const l=fsLayout(f4?{...p,ep0:64}:p);
   function row(label:string,tip:string,content:React.ReactNode) {
@@ -67,7 +68,8 @@ export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Pr
       <h4>Clock Information</h4>
       {ulpi?row('ULPI Clock','高速模式使用外部 PHY 时钟。',<strong>60 MHz · External</strong>):row('USB Clock','USB 需要精确的 48 MHz，请在时钟树配置。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz?(hz/1e6).toFixed(3)+' MHz':'48 MHz required'}</strong>)}
     </>}
-    {host&&<>
+    {!hw&&tab==='使用帮助'&&<UsbHelp id={id} f4={f4} page={page} pins={pins} params={p} hz={hz}/>}
+    {host&&tab==='Host Class'&&<>
       <h4>HID Host</h4>
       {list('hidInterfaces','HID Interfaces','按接口号分别枚举键盘和鼠标的中断输入端点，同时轮询已选接口。',['both','mouse','keyboard'],'both',['Mouse + Keyboard','Mouse Only','Keyboard Only'])}
       {p.hidInterfaces!=='keyboard'&&list('hidProtocol','Mouse Protocol','默认使用启动协议，支持基本移动和三键。报告协议按描述符解析相对坐标、滚轮和最多 16 个按键，布局不支持时自动回退。',['boot','report'],'boot',['Boot Protocol','Report Protocol'])}

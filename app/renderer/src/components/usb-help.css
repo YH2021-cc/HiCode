@@ -1,0 +1,41 @@
+.usb-guide {
+  color: #1b3153;
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 16px 4px;
+  max-width: 1100px;
+  margin: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.usb-guide header, .usb-demo > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.usb-guide small { color:#506991; font-size:12px; display:block }
+.usb-guide h3 { margin:3px 0; font-size:19px; color:#172b4b }
+.usb-guide header span { color:#627697 }
+.usb-guide button { color:#31527c; border:0; background:transparent; border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px }
+.usb-topics { padding:4px; background:#eef3fb; border-radius:9px }
+.usb-guide button:hover, .usb-guide button[aria-pressed=true] { background:white; color:#2257eb; box-shadow:0 1px 4px #21467420 }
+.usb-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px; margin:20px 0 }
+.usb-facts > div { border:1px solid #dce6f6; background:#f6f9ff; padding:10px 16px; border-radius:10px }
+.usb-alert { color:#b64b12 }
+.usb-guide ol { list-style:none; padding:0; counter-reset:step }
+.usb-guide li { position:relative; padding-left:38px; margin:20px 0; counter-increment:step }
+.usb-guide li::before { content:counter(step); position:absolute; left:0; width:25px; line-height:25px; text-align:center; background:#eaf1ff; border-radius:50%; color:#2458ee; font-weight:700 }
+.usb-guide li h4 { margin:0; font-size:15px; padding:0 }
+.usb-guide li h4::before { display:none }
+.usb-guide p { margin:6px 0; color:#435978 }
+.usb-guide p code { color:#2458ee }
+.usb-demo, .usb-guide details { border:1px solid #dce6f6; border-radius:10px; margin:14px 0; overflow:hidden }
+.usb-demo > div { padding:7px 14px; background:#edf3ff }
+.usb-demo button { color:#2458ee; background:white }
+.usb-demo pre { overflow:auto; margin:0; padding:14px; background:#f8faff; font:13px/1.6 Consolas,monospace }
+.usb-guide details { padding:12px 16px }
+.usb-guide summary { cursor:pointer; color:#2458ee; font-weight:600 }
+:has(> .usb-guide) > .uart-tabs { flex-wrap:wrap; height:auto }
