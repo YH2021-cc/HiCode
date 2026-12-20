@@ -57,17 +57,16 @@ __IO uint8_t PrevXferComplete = 1;
 * Return         : None.
 *******************************************************************************/
 uint8_t USB_LastReport[USB_IN_SIZE + 1];
-int USB_Transmit(const uint8_t *data, uint16_t length)
+#define USB_IsConfigured() (bDeviceState == CONFIGURED)
+#define USB_PacketLimit() USB_IN_SIZE
+static void USB_SendEndpoint(uint8_t *data, uint16_t length)
 {
-  uint16_t i;
-  if (!data || !length || length > USB_IN_SIZE || bDeviceState != CONFIGURED || !PrevXferComplete) return 0;
-  PrevXferComplete = 0;
-  for (i = 0; i < USB_IN_SIZE; ++i) USB_LastReport[i] = i < length ? data[i] : 0;
-  UserToPMABufferCopy(USB_LastReport, ENDP1_TXADDR, length);
+  if (length) UserToPMABufferCopy(data, ENDP1_TXADDR, length);
   SetEPTxCount(ENDP1, length);
   SetEPTxValid(ENDP1);
-  return 1;
 }
+
+/* USB_PACKET_ENGINE */
 
 #if USB_CDC || USB_CUSTOM
 void USB_ReceiveCallback(uint8_t *data, uint16_t length)
@@ -90,16 +89,14 @@ void EP1_OUT_Callback(void)
   uint16_t size = GetEPRxCount(ep);
   if (size <= USB_OUT_SIZE) {
     PMAToUserBufferCopy(buffer, addr, size);
-    USB_ReceiveCallback(buffer, size);
+    USB_OutReceived(buffer, size);
   }
   SetEPRxValid(ep);
 }
 #endif
 void EP1_IN_Callback(void)
 {
-  /* Set the transfer complete token to inform upper layer that the current 
-  transfer has been complete */
-  PrevXferComplete = 1; 
+  USB_InComplete();
 }
 
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/

@@ -1,4 +1,4 @@
-import { otgSignals, usbConflict } from '../../src/core/f1Usb';
+import { f4Signals, otgSignals, usbConflict } from '../../src/core/f1Usb';
 import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
 import { autoRoute, requirements, match } from './pinRoutes';
@@ -104,6 +104,15 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
   }
   if (enable && k === 'USB_OTG_FS' && project.device.id.includes('STM32F1')) {
     needed = otgSignals({...current[k]?.params, ...change.params});
+    for (const [name,cfg] of Object.entries(pins))
+      if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
+  }
+  if (enable && /^USB_OTG_(FS|HS)$/.test(k) && project.device.id.includes('STM32F4')) {
+    const other = k === 'USB_OTG_FS' ? 'USB_OTG_HS' : 'USB_OTG_FS';
+    if (current[other]?.mode && current[other]?.mode !== 'Disabled')
+      throw message('当前工程使用单个 USB 协议栈，请先关闭 ' + other + '。');
+    const phy = Object.values(pins).some(p=>p.signal?.startsWith(k+'_ULPI_')) ? 'ulpi' : 'internal';
+    needed = f4Signals(k, {phy, ...current[k]?.params, ...change.params});
     for (const [name,cfg] of Object.entries(pins))
       if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
   }

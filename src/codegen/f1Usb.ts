@@ -1,3 +1,4 @@
+import { packetApi } from './usbPackets.js';
 import { fsLayout, type UsbParams } from '../core/f1Usb.js';
 import type { PeripheralConfig } from '../core/types.js';
 
@@ -24,12 +25,17 @@ export function usbInterrupts(cfg: PeripheralConfig, otg = false) {
   }).join('\n    ');
 }
 
-export function deviceFs(cfg: PeripheralConfig, div: number) {
-  const p = cfg.params ?? {};
-  const l = fsLayout(p);
+export function lineCoding(p: UsbParams) {
   const rate = Math.min(4000000,Math.max(1,Number(p.baudRate)||115200));
   const line = [0,8,16,24].map(n=>(rate>>>n)&255).concat([p.stopBits === '2'?2:0,
     p.parity==='odd'?1:p.parity==='even'?2:0,p.dataBits==='7'?7:8]);
+  return line;
+}
+
+export function deviceFs(cfg: PeripheralConfig, div: number) {
+  const p = cfg.params ?? {};
+  const l = fsLayout(p);
+  const line = lineCoding(p);
   const header = `#ifndef STL_USB_H
 #define STL_USB_H
 #include <stdint.h>
@@ -44,8 +50,7 @@ ${l.rows.map(row=>'#define '+row.address.replace('EP','ENDP').replace(' OUT','_R
 extern volatile uint8_t PrevXferComplete;
 extern uint8_t USB_LastReport[USB_IN_SIZE + 1];
 void STL_USB_Init(void);
-int USB_Transmit(const uint8_t *data, uint16_t length);
-${l.rx?'void USB_ReceiveCallback(uint8_t *data, uint16_t length);':''}
+${packetApi}
 #define USB_${l.cdc?'CDC':'HID'}_Transmit USB_Transmit
 #endif
 `;

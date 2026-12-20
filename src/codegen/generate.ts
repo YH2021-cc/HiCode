@@ -14,7 +14,8 @@ import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
 import './f0.js';
 import { f4Clocks } from '../solver/f4Profile.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
-import { renderF4UsbHs } from './f4-usb-hs.js';
+import { packetEngine } from './usbPackets.js';
+import { renderF4Usb } from './f4-usb.js';
 import { renderLvglConf } from '../../app/shared/lvgl.js';
 
 export type Ownership = 'generated' | 'managed' | 'user';
@@ -1511,9 +1512,13 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (r.file.peripherals?.USB?.mode) {
     coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_desc.c', 'Core/Src/usb_prop.c', 'Core/Src/usb_istr.c', 'Core/Src/usb_endp.c', 'Core/Src/usb_pwr.c', 'Core/Src/hw_config.c');
   }
-  if (r.file.peripherals?.USB_OTG_FS?.mode || r.file.peripherals?.USB_OTG_HS?.mode) {
+  const usbInstance = (['USB','USB_OTG_FS','USB_OTG_HS'] as const).find(id => {
+    const mode = r.file.peripherals?.[id]?.mode;
+    return mode && mode !== 'Disabled';
+  });
+  if (usbInstance && usbInstance !== 'USB') {
     coreSources.push('Core/Src/stl_usb.c', 'Core/Src/stl_usb_irq.c', 'Core/Src/usb_bsp.c');
-    const role = (r.file.peripherals.USB_OTG_FS ?? r.file.peripherals.USB_OTG_HS)?.params?.usbRole;
+    const role = r.file.peripherals?.[usbInstance]?.params?.usbRole;
     if (role === 'host') {
       coreSources.push('Core/Src/usbh_usr.c');
     } else {
@@ -1811,10 +1816,10 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     dcmi: Boolean(r.file.peripherals?.DCMI?.mode),
     eth: r.file.peripherals?.ETH?.mode ? { params: r.file.peripherals.ETH.params ?? {} } : undefined,
     usb: (() => {
-      const config = r.file.peripherals?.USB ?? r.file.peripherals?.USB_OTG_FS ?? r.file.peripherals?.USB_OTG_HS;
-      if (!config?.mode) return undefined;
+      if (!usbInstance) return undefined;
+      const config = r.file.peripherals![usbInstance]!;
       return {
-        instance: r.file.peripherals?.USB?.mode ? 'USB' : r.file.peripherals?.USB_OTG_FS?.mode ? 'USB_OTG_FS' : 'USB_OTG_HS',
+        instance: usbInstance,
         params: config.params ?? {},
       };
     })(),
@@ -2021,7 +2026,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     }
     if (device) {
       addDriver('STM32_USB_Device_Library/Core', ['usbd_core', 'usbd_ioreq', 'usbd_req']);
-      addDriver('STM32_USB_Device_Library/Class/HID', ['usbd_hid_core']);
+      if (isF1) addDriver('STM32_USB_Device_Library/Class/HID', ['usbd_hid_core']);
     }
   }
   if (model.middleware.freertos) {
@@ -3512,6 +3517,26 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
     };
   if (freertos?.enabled) {
     const generated = renderFreeRtos(r);
+    // The F4 SPL ships CMSIS 4. Expose the CMSIS-RTOS2 subset using its core intrinsics.
+    if (freertos.cmsisV2 && r.device.family.startsWith('STM32F4')) {
+      files.push(
+        { path: 'Core/Inc/os_tick.h', ownership: 'generated', content: `#pragma once
+#include <stdint.h>
+uint32_t OS_Tick_GetInterval(void);
+uint32_t OS_Tick_GetCount(void);
+uint32_t OS_Tick_GetOverflow(void);
+` },
+        { path: 'Core/Inc/cmsis_compiler.h', ownership: 'generated', content: `#pragma once
+#include "stm32f4xx.h"
+#ifndef __WEAK
+#define __WEAK __attribute__((weak))
+#endif
+#ifndef __NO_RETURN
+#define __NO_RETURN __attribute__((noreturn))
+#endif
+` },
+      );
+    }
     files.push(
       { path: 'Core/Inc/freertos_app.h', ownership: 'managed', content: generated.header },
       { path: 'Core/Src/freertos.c', ownership: 'managed', content: generated.source },
@@ -3703,238 +3728,8 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
     }
   }
 
-  if (model.usb && model.usb.instance === 'USB_OTG_HS' && !r.device.family.startsWith('STM32F1')) {
-    for (const file of renderF4UsbHs(r)) files.push({ path: file.path, ownership: 'generated', content: file.content });
-  } else if (model.usb && model.usb.instance === 'USB_OTG_FS' && !r.device.family.startsWith('STM32F1')) {
-    const usb = model.usb;
-    const role = String(usb.params.usbRole ?? 'device');
-    const host = role === 'host';
-    const usbConf = `/* HiCode generated STM32F4 USB OTG configuration */
-#ifndef __USB_CONF__H__
-#define __USB_CONF__H__
-
-#include "stm32f4xx.h"
-
-#define USE_USB_OTG_FS
-${host ? '#define USE_HOST_MODE' : '#define USE_DEVICE_MODE'}
-#define USB_OTG_FS_CORE
-#define USB_OTG_MAX_EP0_SIZE 64
-#define RX_FIFO_FS_SIZE 128
-#define TXH_NP_FS_FIFOSIZ 128
-#define TXH_P_FS_FIFOSIZ 128
-#define TX0_FIFO_FS_SIZE 64
-#define TX1_FIFO_FS_SIZE 128
-#define TX2_FIFO_FS_SIZE 0
-#define TX3_FIFO_FS_SIZE 0
-
-#ifndef __ALIGN_BEGIN
-#define __ALIGN_BEGIN
-#endif
-#ifndef __ALIGN_END
-#define __ALIGN_END __attribute__((aligned(4)))
-#endif
-#if defined(__GNUC__)
-#ifndef __packed
-#define __packed __attribute__((packed))
-#endif
-#endif
-
-#endif
-`;
-    const bsp = `/* HiCode generated STM32F4 USB OTG board support */
-#include "stm32f4xx.h"
-#include "usb_bsp.h"
-#include "usb_core.h"
-
-void USB_OTG_BSP_Init(USB_OTG_CORE_HANDLE *pdev)
-{
-    GPIO_InitTypeDef gpio;
-    (void)pdev;
-
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
-    RCC_AHB2PeriphClockCmd(RCC_AHB2Periph_OTG_FS, ENABLE);
-
-    GPIO_PinAFConfig(GPIOA, GPIO_PinSource11, GPIO_AF_OTG1_FS);
-    GPIO_PinAFConfig(GPIOA, GPIO_PinSource12, GPIO_AF_OTG1_FS);
-    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
-    gpio.GPIO_Mode = GPIO_Mode_AF;
-    gpio.GPIO_Speed = GPIO_Speed_100MHz;
-    gpio.GPIO_OType = GPIO_OType_PP;
-    gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
-    GPIO_Init(GPIOA, &gpio);
-${host ? `
-    gpio.GPIO_Pin = GPIO_Pin_9;
-    gpio.GPIO_Mode = GPIO_Mode_OUT;
-    gpio.GPIO_Speed = GPIO_Speed_100MHz;
-    gpio.GPIO_OType = GPIO_OType_PP;
-    gpio.GPIO_PuPd = GPIO_PuPd_NOPULL;
-    GPIO_Init(GPIOA, &gpio);` : ''}
-}
-
-void USB_OTG_BSP_EnableInterrupt(USB_OTG_CORE_HANDLE *pdev)
-{
-    NVIC_InitTypeDef nvic;
-    (void)pdev;
-    nvic.NVIC_IRQChannel = OTG_FS_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 2;
-    nvic.NVIC_IRQChannelSubPriority = 0;
-    nvic.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&nvic);
-}
-
-void USB_OTG_BSP_DriveVBUS(USB_OTG_CORE_HANDLE *pdev, uint8_t state)
-{
-    (void)pdev;
-    if (state) GPIO_SetBits(GPIOA, GPIO_Pin_9);
-    else GPIO_ResetBits(GPIOA, GPIO_Pin_9);
-}
-
-void USB_OTG_BSP_ConfigVBUS(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-void USB_OTG_BSP_uDelay(const uint32_t usec)
-{
-    volatile uint32_t count = usec * (SystemCoreClock / 1000000U);
-    while (count-- > 0U) {}
-}
-void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U); }
-`;
-    const init = host ? `/* HiCode generated STM32F4 USB host initialization */
-#include "stm32f4xx.h"
-#include "usbh_core.h"
-#include "usbh_hid_core.h"
-#include "usbh_usr.h"
-#include "usb_bsp.h"
-#include "stl_usb.h"
-
-USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
-USBH_HOST USB_Host;
-
-void STL_USB_Init(void)
-{
-    USB_OTG_BSP_Init(&USB_OTG_Core_dev);
-    USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
-}
-
-void STL_USB_Process(void)
-{
-    USBH_Process(&USB_OTG_Core_dev, &USB_Host);
-}
-` : `/* HiCode generated STM32F4 USB device initialization */
-#include "stm32f4xx.h"
-#include "usb_core.h"
-#include "usbd_core.h"
-#include "usbd_hid_core.h"
-#include "usbd_desc.h"
-#include "usbd_usr.h"
-#include "usb_bsp.h"
-#include "stl_usb.h"
-
-USB_OTG_CORE_HANDLE USB_OTG_dev;
-
-void STL_USB_Init(void)
-{
-    USB_OTG_BSP_Init(&USB_OTG_dev);
-    USBD_Init(&USB_OTG_dev, USB_OTG_FS_CORE_ID, &USR_desc, &USBD_HID_cb, &USR_cb);
-}
-`;
-    const irq = host ? `/* HiCode generated STM32F4 USB host interrupt handler */
-#include "stm32f4xx.h"
-#include "usb_core.h"
-#include "usb_hcd_int.h"
-#include "stl_usb.h"
-
-extern USB_OTG_CORE_HANDLE USB_OTG_Core_dev;
-
-void OTG_FS_IRQHandler(void)
-{
-    USBH_OTG_ISR_Handler(&USB_OTG_Core_dev);
-}
-` : `/* HiCode generated STM32F4 USB device interrupt handler */
-#include "stm32f4xx.h"
-#include "usb_core.h"
-#include "usbd_core.h"
-#include "usb_dcd_int.h"
-#include "stl_usb.h"
-
-extern USB_OTG_CORE_HANDLE USB_OTG_dev;
-
-void OTG_FS_IRQHandler(void)
-{
-    USBD_OTG_ISR_Handler(&USB_OTG_dev);
-}
-void OTG_FS_WKUP_IRQHandler(void) { EXTI->PR = EXTI_Line18; }
-`;
-    files.push(
-      { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
-      { path: 'Core/Inc/lcd_log.h', ownership: 'generated', content: '/* HiCode generated LCD log stubs */\n#ifndef LCD_LOG_H\n#define LCD_LOG_H\n#define LCD_LOG_Init() ((void)0)\n#define LCD_LOG_SetHeader(v) ((void)(v))\n#define LCD_LOG_SetFooter(v) ((void)(v))\n#define LCD_UsrLog(...) ((void)0)\n#define LCD_ErrLog(...) ((void)0)\n#endif\n' },
-      { path: 'Core/Src/usb_bsp.c', ownership: 'generated', content: bsp },
-      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: init },
-      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: irq },
-      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: host
-        ? '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\nvoid STL_USB_Process(void);\n\n#endif\n'
-        : '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
-    );
-    if (host) {
-      files.push(
-        { path: 'Core/Inc/usbh_conf.h', ownership: 'generated', content: renderUsbStatic('usbh_conf.h', r.templatesRoot, 'usb_host') },
-        { path: 'Core/Inc/usbh_usr.h', ownership: 'generated', content: renderUsbStatic('usbh_usr.h', r.templatesRoot, 'usb_host') },
-        { path: 'Core/Inc/usbh_usr_lcd.h', ownership: 'generated', content: renderUsbStatic('usbh_usr_lcd.h', r.templatesRoot, 'usb_host') },
-        { path: 'Core/Src/usbh_usr.c', ownership: 'generated', content: `/* HiCode generated USB host callbacks */
-#include "usbh_usr.h"
-
-static void STL_HOST_Init(void) {}
-static void STL_HOST_DeInit(void) {}
-static void STL_HOST_Attached(void) {}
-static void STL_HOST_Reset(void) {}
-static void STL_HOST_Disconnected(void) {}
-static void STL_HOST_OverCurrent(void) {}
-static void STL_HOST_Speed(uint8_t speed) { (void)speed; }
-static void STL_HOST_Desc(void *desc) { (void)desc; }
-static void STL_HOST_Address(void) {}
-static void STL_HOST_Config(USBH_CfgDesc_TypeDef *cfg, USBH_InterfaceDesc_TypeDef *itf, USBH_EpDesc_TypeDef *ep)
-{
-    (void)cfg; (void)itf; (void)ep;
-}
-static void STL_HOST_Manufacturer(void *value) { (void)value; }
-static void STL_HOST_Product(void *value) { (void)value; }
-static void STL_HOST_Serial(void *value) { (void)value; }
-static void STL_HOST_EnumDone(void) {}
-static USBH_USR_Status STL_HOST_Input(void) { return USBH_USR_NO_RESP; }
-static int STL_HOST_App(void) { return 0; }
-static void STL_HOST_NotSupported(void) {}
-static void STL_HOST_Error(void) {}
-
-USBH_Usr_cb_TypeDef USR_Callbacks = {
-    STL_HOST_Init, STL_HOST_DeInit, STL_HOST_Attached, STL_HOST_Reset, STL_HOST_Disconnected,
-    STL_HOST_OverCurrent, STL_HOST_Speed, STL_HOST_Desc, STL_HOST_Address, STL_HOST_Config,
-    STL_HOST_Manufacturer, STL_HOST_Product, STL_HOST_Serial, STL_HOST_EnumDone,
-    STL_HOST_Input, STL_HOST_App, STL_HOST_NotSupported, STL_HOST_Error,
-};
-` },
-      );
-    } else {
-      const desc = '#include "usb_conf.h"\n' + renderUsbStatic('usbd_desc.c', r.templatesRoot, 'usb_otg')
-        .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
-        .replace(/#define USBD_PID\s+.*/, `#define USBD_PID                     ${String(usb.params.pid ?? '0x5710')}`)
-        .replace(/#define USBD_MANUFACTURER_STRING\s+.*/, `#define USBD_MANUFACTURER_STRING      "${String(usb.params.manufacturer ?? 'STMicroelectronics')}"`)
-        .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING             "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`)
-        .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING             "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`);
-      files.push(
-        { path: 'Core/Inc/usbd_conf.h', ownership: 'generated', content: renderUsbStatic('usbd_conf.h', r.templatesRoot, 'usb_otg') },
-        { path: 'Core/Inc/usbd_desc.h', ownership: 'generated', content: renderUsbStatic('usbd_desc.h', r.templatesRoot, 'usb_otg') },
-        { path: 'Core/Src/usbd_desc.c', ownership: 'generated', content: desc },
-        { path: 'Core/Src/usbd_usr.c', ownership: 'generated', content: `/* HiCode generated USB device callbacks */
-#include "usbd_usr.h"
-static void STL_USBD_Init(void) {}
-static void STL_USBD_Reset(uint8_t speed) { (void)speed; }
-static void STL_USBD_Configured(void) {}
-static void STL_USBD_Suspended(void) {}
-static void STL_USBD_Resumed(void) {}
-static void STL_USBD_Connected(void) {}
-static void STL_USBD_Disconnected(void) {}
-USBD_Usr_cb_TypeDef USR_cb = { STL_USBD_Init, STL_USBD_Reset, STL_USBD_Configured, STL_USBD_Suspended, STL_USBD_Resumed, STL_USBD_Connected, STL_USBD_Disconnected };
-` },
-      );
-    }
+  if (model.usb && model.usb.instance.startsWith('USB_OTG_') && r.device.family.startsWith('STM32F4')) {
+    for (const file of renderF4Usb(r, model.usb.instance)) files.push({ ...file, ownership: 'generated' });
   } else if (model.usb && model.usb.instance === 'USB_OTG_FS' && (model.usb.params.usbRole === 'host' || model.usb.params.usbRole === 'otg')) {
     const usb = model.usb;
     const usbConf = `/* HiCode generated USB host configuration */
@@ -4387,7 +4182,7 @@ ${resetCode}
       { path: 'Core/Inc/usb_prop.h', ownership: 'generated', content: renderUsbStatic('usb_prop.h', r.templatesRoot) },
       { path: 'Core/Src/usb_prop.c', ownership: 'generated', content: renderUsbStatic('usb_prop.c', r.templatesRoot) },
       { path: 'Core/Inc/usb_istr.h', ownership: 'generated', content: renderUsbStatic('usb_istr.h', r.templatesRoot) },
-      { path: 'Core/Src/usb_endp.c', ownership: 'generated', content: renderUsbStatic('usb_endp.c', r.templatesRoot) },
+      { path: 'Core/Src/usb_endp.c', ownership: 'generated', content: renderUsbStatic('usb_endp.c', r.templatesRoot).replace('/* USB_PACKET_ENGINE */', packetEngine) },
       { path: 'Core/Src/usb_istr.c', ownership: 'generated', content: renderUsbStatic('usb_istr.c', r.templatesRoot) },
       { path: 'Core/Inc/usb_pwr.h', ownership: 'generated', content: renderUsbStatic('usb_pwr.h', r.templatesRoot) },
       { path: 'Core/Src/usb_pwr.c', ownership: 'generated', content: renderUsbStatic('usb_pwr.c', r.templatesRoot) },
@@ -4399,7 +4194,7 @@ ${resetCode}
     );
   }
 
-  if (model.family === 'STM32F1' && model.usb?.instance === 'USB_OTG_FS') {
+  if (model.usb?.instance.startsWith('USB_OTG_')) {
     const hostCallbacks = files.find(f=>f.path==='Core/Src/usbh_usr.c');
     if (hostCallbacks) hostCallbacks.content += `
 #include "usbh_hid_keybd.h"
@@ -4417,6 +4212,8 @@ void USR_MOUSE_ProcessData(HID_MOUSE_Data_TypeDef *data) {
     /* USER CODE END USB_MOUSE */
 }
 `;
+  }
+  if (model.family === 'STM32F1' && model.usb?.instance === 'USB_OTG_FS') {
     const configs = files.filter(f=>f.path==='Core/Inc/usb_conf.h');
     const conf = configs.at(-1);
     for (const duplicate of configs.slice(0,-1)) files.splice(files.indexOf(duplicate),1);

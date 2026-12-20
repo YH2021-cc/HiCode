@@ -150,7 +150,7 @@ int main(void)
 {%- if crc %}
     STL_CRC_Init();
 {%- endif %}
-{%- if usb %}
+{%- if usb and usb.params.stackEnabled != false %}
     STL_USB_Init();
 {%- endif %}
 {%- if eth %}
@@ -181,7 +181,7 @@ int main(void)
     while (1)
     {
         /* USER CODE END WHILE */
-{%- if usb and usb.params.usbRole == 'host' %}
+{%- if usb and usb.params.stackEnabled != false and usb.params.usbRole == 'host' %}
         STL_USB_Process();
 {%- endif %}
         /* USER CODE BEGIN 3 */

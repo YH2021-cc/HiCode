@@ -63,6 +63,7 @@ export default function UsbPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const enhanced = family === 'STM32F1' || family?.startsWith('STM32F4');
   const isOtg = peripheral.instance === 'USB_OTG_FS';
   const signalPrefix = peripheral.instance === 'USB_OTG_HS' ? 'USB_OTG_HS' : isOtg ? 'USB_OTG_FS' : 'USB';
   const showDevice = String(params.usbRole) !== 'host';
@@ -91,7 +92,7 @@ export default function UsbPanel({
   };
 
   useEffect(() => {
-    if (family === 'STM32F1') return;
+    if (enhanced) return;
     if (!enabled) {
       const stale = pins
         .filter((pin) => (pin.signal ?? '').startsWith(`${signalPrefix}_`))
@@ -138,7 +139,7 @@ export default function UsbPanel({
         ))}
       </div>
 
-      {family !== 'STM32F1' && <label className="generic-enable">
+      {!enhanced && <label className="generic-enable">
         <input
           type="checkbox"
           checked={enabled}
@@ -150,10 +151,10 @@ export default function UsbPanel({
         <span data-tip="启用 USB 外设；F103 生成 Device FS，F105/F107 按所选角色生成 Host/Device/OTG">Enable USB</span>
       </label>}
 
-      {tab === 'params' && family==='STM32F1' && <F1UsbSettings page="hardware" id={peripheral.instance}
+      {tab === 'params' && enhanced && <F1UsbSettings f4={family?.startsWith('STM32F4')} page="hardware" id={peripheral.instance}
         pins={pins} busy={busy} hz={hz} params={config?.params??{}}
         save={patch=>onPeripheral(peripheral.instance,'Enabled',{...config?.params,...patch})}/>}
-      {tab === 'params' && family!=='STM32F1' && (
+      {tab === 'params' && !enhanced && (
         <>
           <div className="adc-group-title">USB Configuration</div>
           <div className="watchdog-row">

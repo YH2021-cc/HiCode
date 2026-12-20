@@ -27,3 +27,10 @@ export function otgSignals(p: UsbParams) {
 export function usbConflict(id: string, enabled: (key:string)=>boolean) {
   return /STM32F103/.test(id) && enabled('USB') && (enabled('CAN') || enabled('CAN1'));
 }
+
+export function f4Signals(id: string, p: UsbParams) {
+  const ulpi = id === 'USB_OTG_HS' && p.phy === 'ulpi';
+  const signals = ulpi ? ['CK', 'STP', 'DIR', 'NXT', ...Array.from({length:8}, (_,i) => 'D'+i)].map(x=>'ULPI_'+x)
+    : ['DM','DP', ...(p.vbusSensing ? ['VBUS'] : []), ...(p.sofOutput ? ['SOF'] : [])];
+  return signals.map(x=>id+'_'+x);
+}

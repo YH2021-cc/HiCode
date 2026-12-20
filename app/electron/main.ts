@@ -1114,7 +1114,19 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     if (isF1 && dev.instance === 'ADC1' && modelName.startsWith('STM32F100')) {
       deviceIrqs = ['ADC1_IRQn'];
     }
-    const irqRows = (
+    const irqRows = kind === 'usb' && /^USB_OTG_(FS|HS)$/.test(dev.instance)
+      ? deviceIrqs.map(irq => {
+          const saved = cfg?.irqs?.find(row => row.irq === irq);
+          const wake = irq.includes('_WKUP_');
+          return {
+            name: dev.instance + (wake ? ' wake-up interrupt' : ' global interrupt'),
+            irq,
+            enabled: saved?.enabled ?? (!wake && !!cfg?.mode && cfg.params?.stackEnabled !== false),
+            preempt: saved?.preempt ?? 2,
+            sub: saved?.sub ?? 0,
+          };
+        })
+      : (
       cfg?.irqs ??
       (cfg?.nvic
         ? deviceIrqs.map((irq, index) => ({
