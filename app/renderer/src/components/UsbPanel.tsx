@@ -4,7 +4,9 @@ import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/t
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
 
+import F1UsbSettings from './F1UsbSettings';
 interface Props {
+  hz?:number|null;
   peripheral: GuiPeripheral;
   config?: { mode?: string; params?: Record<string, unknown> };
   pins: GuiPin[];
@@ -44,7 +46,7 @@ const DEFAULTS: Record<string, unknown> = {
 const PREFERRED: Record<string, string> = { DM: 'PA11', DP: 'PA12', VBUS: 'PA9', ID: 'PA10' };
 
 export default function UsbPanel({
-  peripheral,
+  hz, peripheral,
   config,
   pins,
   family,
@@ -89,6 +91,7 @@ export default function UsbPanel({
   };
 
   useEffect(() => {
+    if (family === 'STM32F1') return;
     if (!enabled) {
       const stale = pins
         .filter((pin) => (pin.signal ?? '').startsWith(`${signalPrefix}_`))
@@ -135,7 +138,7 @@ export default function UsbPanel({
         ))}
       </div>
 
-      <label className="generic-enable">
+      {family !== 'STM32F1' && <label className="generic-enable">
         <input
           type="checkbox"
           checked={enabled}
@@ -145,9 +148,12 @@ export default function UsbPanel({
           }
         />
         <span data-tip="启用 USB 外设；F103 生成 Device FS，F105/F107 按所选角色生成 Host/Device/OTG">Enable USB</span>
-      </label>
+      </label>}
 
-      {tab === 'params' && (
+      {tab === 'params' && family==='STM32F1' && <F1UsbSettings page="hardware" id={peripheral.instance}
+        pins={pins} busy={busy} hz={hz} params={config?.params??{}}
+        save={patch=>onPeripheral(peripheral.instance,'Enabled',{...config?.params,...patch})}/>}
+      {tab === 'params' && family!=='STM32F1' && (
         <>
           <div className="adc-group-title">USB Configuration</div>
           <div className="watchdog-row">

@@ -30,6 +30,7 @@ import TimerPanel, { timerInfo } from './TimerPanel';
 import I2cPanel from './I2cPanel';
 import SpiPanel from './SpiPanel';
 import I2sPanel from './I2sPanel';
+import F1UsbSettings from './F1UsbSettings';
 import UsbPanel from './UsbPanel';
 import CanPanel from './CanPanel';
 import FsmcPanel from './FsmcPanel';
@@ -151,7 +152,9 @@ const TREE_TIPS: Record<string, string> = {
   DCMI: '数字摄像头接口：接收并口摄像头数据，支持 DMA 和裁剪',
   I2S2: 'I2S 接口 2：音频数据/时钟，由 SPI2 复用',
   I2S3: 'I2S 接口 3：音频数据/时钟，由 SPI3 复用',
-  USB: 'USB Device FS：13 个端点，使用 STM32 USB-FS-Device Library',
+  USB_DEVICE: '配置 USB 设备类与描述符。请先开启 USB 设备模式。双角色模式共用协议栈开关。',
+  USB_HOST: '配置 USB 主机。请先开启主机或双角色模式。双角色模式共用协议栈开关。',
+  USB: 'USB Device FS：8 个双向端点，使用 STM32 USB-FS-Device Library',
   ETH: '以太网 MAC：支持 RMII/MII、DMA、MAC 过滤和流控',
   FreeRTOS: '实时操作系统：任务调度、信号量、队列、软件定时器等',
   LVGL: '嵌入式图形库：控件、动画、字体和显示驱动',
@@ -348,6 +351,9 @@ export default function PinoutTab({
   const layout = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
+  const f1Usb = family === 'STM32F1' ? state.peripherals.find(p=>p.kind==='usb') : undefined;
+  const usbConfig = f1Usb && state.objectConfigs[f1Usb.instance];
+  const usbParams = usbConfig?.params ?? {};
   const groups = useMemo<TreeGroup[]>(() => {
     const isF4Baseline = state.project.pack.startsWith('st.stm32f4');
     const byName = new Map(state.peripherals.map((p) => [p.instance, p]));
@@ -466,6 +472,13 @@ export default function PinoutTab({
             : objectOn(item),
     }));
 
+    if (f1Usb) {
+      const stackOn = !!usbConfig?.mode && usbParams.stackEnabled !== false;
+      for (const key of ['USB_DEVICE', ...(f1Usb.instance==='USB_OTG_FS'?['USB_HOST']:[])]) {
+        const allowed = key==='USB_DEVICE' ? usbParams.usbRole!=='host' : ['host','otg'].includes(String(usbParams.usbRole));
+        middleware.push({key,label:key,kind:'middleware',active:allowed&&stackOn,unsupported:!allowed||!usbConfig?.mode});
+      }
+    }
     const connectivity = categorized(
       /^(USART|UART|SPI|I2C|FMPI2C|CAN|CEC|HDMI_CEC|ETH|USB(_OTG_(FS|HS))?|SDIO|FSMC|FMC|SPDIFRX)\d*$/,
       'Connectivity',
@@ -677,6 +690,9 @@ export default function PinoutTab({
     }
     if (k === 'Debug') return onSys({ debug: on ? 'swd' : 'none' });
     if (k === 'SysTick') return onSys({ systick: { ...state.sys.systick, enabled: on } });
+    if (f1Usb && (k === 'USB_DEVICE' || k === 'USB_HOST')) {
+      return onPeripheral(f1Usb.instance,'Enabled',{...usbParams, stackEnabled:on});
+    }
     if (k === 'FreeRTOS' || k === 'LVGL') {
       const key = k === 'LVGL' ? 'lvgl' : 'freertos';
       if (on && key === 'lvgl') {
@@ -829,7 +845,7 @@ export default function PinoutTab({
                               onClick={() => {
                                 if (
                                   item.unsupported ||
-                                  (item.kind === 'middleware' && item.key !== 'FreeRTOS' && item.key !== 'LVGL')
+                                  (item.kind === 'middleware' && !['FreeRTOS','LVGL','USB_DEVICE','USB_HOST'].includes(item.key))
                                 ) {
                                   setUnavailable(item.key);
                                   return;
@@ -848,7 +864,7 @@ export default function PinoutTab({
                               disabled={busy || item.unsupported || ['FatFS', 'LwIP'].includes(item.key)}
                               title={
                                 item.unsupported || ['FatFS', 'LwIP'].includes(item.key)
-                                  ? '当前版本暂不支持'
+                                  ? (item.key.startsWith('USB_') ? treeTip(item.key) : '当前版本暂不支持')
                                   : (on ? '停用 ' : '启用 ') + item.label
                               }
                               onClick={() => {
@@ -1000,7 +1016,10 @@ export default function PinoutTab({
             >
               <RouteContext.Provider value={{scope:selectedPeripheral?.instance??selection.id,state,busy,onConfig,onNvic,onSys,onPinConfig,
                 onTimer:(id,patch)=>onPeripheral(id,'Enabled',patch),onRtc:patch=>onPeripheral('RTC','Enabled',patch),onWwdg:patch=>onPeripheral('WWDG','Enabled',patch)}}>
-              {selectedPeripheral ? (
+              {f1Usb && (selection.id==='USB_DEVICE'||selection.id==='USB_HOST') ? (
+                <F1UsbSettings id={f1Usb.instance} page={selection.id} pins={state.pins} busy={busy}
+                  params={usbParams} save={patch=>onPeripheral(f1Usb.instance,'Enabled',{...usbParams,...patch})}/>
+              ) : selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig
                     hasDma={requests(state.project.deviceId, selectedPeripheral.instance).length > 0}
@@ -1125,6 +1144,7 @@ export default function PinoutTab({
                   />
                 ) : selectedPeripheral.kind === 'usb' ? (
                   <UsbPanel
+                    hz={state.clock.usbHz}
                     peripheral={selectedPeripheral}
                     config={state.objectConfigs[selectedPeripheral.instance]}
                     pins={state.pins}

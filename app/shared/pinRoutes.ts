@@ -31,6 +31,7 @@ export function requirements(s: GuiState, k: string) {
   if (/^I2S\d/.test(k)) suffix = ['CK', 'WS', 'SD'];
   if (/^(I2C|FMPI2C)\d/.test(k)) suffix = ['SCL', 'SDA'];
   if (/^CAN\d*$/.test(k)) suffix = ['RX', 'TX'];
+  if (k === 'USB_DEVICE' || k === 'USB_HOST') return [];
   if (/^USB/.test(k)) suffix = ['DM', 'DP'];
   if (k === 'HDMI_CEC' || k === 'CEC') return [s.pins.some((q) => q.candidates.includes('CEC')) ? 'CEC' : k];
   if (k === 'SDIO') suffix = ['CK', 'CMD', 'D0', 'D1', 'D2', 'D3'];

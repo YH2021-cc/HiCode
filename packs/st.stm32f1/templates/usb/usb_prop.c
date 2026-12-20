@@ -71,7 +71,7 @@ DEVICE_PROP Device_Property =
     Joystick_GetConfigDescriptor,
     Joystick_GetStringDescriptor,
     0,
-    0x40 /*MAX PACKET SIZE*/
+    USB_EP0_SIZE
   };
 USER_STANDARD_REQUESTS User_Standard_Requests =
   {
@@ -172,10 +172,30 @@ void Joystick_Reset(void)
   SetEPRxValid(ENDP0);
 
   /* Initialize Endpoint 1 */
+  PrevXferComplete = 1;
+#if USB_CDC
+  SetEPType(ENDP1, EP_BULK);
+  SetEPType(ENDP2, EP_INTERRUPT);
+  SetEPTxAddr(ENDP2, ENDP2_TXADDR);
+  SetEPTxStatus(ENDP2, EP_TX_NAK);
+  SetEPRxStatus(ENDP2, EP_RX_DIS);
+  SetEPType(ENDP3, EP_BULK);
+  SetEPTxStatus(ENDP3, EP_TX_DIS);
+  SetEPRxAddr(ENDP3, ENDP3_RXADDR);
+  SetEPRxCount(ENDP3, USB_OUT_SIZE);
+  SetEPRxValid(ENDP3);
+#else
   SetEPType(ENDP1, EP_INTERRUPT);
+#endif
   SetEPTxAddr(ENDP1, ENDP1_TXADDR);
-  SetEPTxCount(ENDP1, 4);
+  SetEPTxCount(ENDP1, USB_IN_SIZE);
+  #if USB_CUSTOM
+  SetEPRxAddr(ENDP1, ENDP1_RXADDR);
+  SetEPRxCount(ENDP1, USB_OUT_SIZE);
+  SetEPRxValid(ENDP1);
+#else
   SetEPRxStatus(ENDP1, EP_RX_DIS);
+#endif
   SetEPTxStatus(ENDP1, EP_TX_NAK);
 
   /* Set this device to response on default address */
@@ -198,7 +218,7 @@ void Joystick_SetConfiguration(void)
   {
     /* Device configured */
     bDeviceState = CONFIGURED;
-  }
+  } else bDeviceState = ADDRESSED;
 }
 
 /**
@@ -239,11 +259,41 @@ void Joystick_Status_Out (void)
   * Output         : None.
   * Return         : USB_UNSUPPORT or USB_SUCCESS.
   */
+#if USB_CDC
+static uint8_t lineCoding[7] = { USB_CDC_LINE_CODING };
+static uint8_t *CopyLineCoding(uint16_t length)
+{
+  if (!length) { pInformation->Ctrl_Info.Usb_wLength = 7; return NULL; }
+  return lineCoding + pInformation->Ctrl_Info.Usb_wOffset;
+}
+#else
+static uint8_t idleRate, ledState;
+static uint8_t *CopyClassData(uint16_t length)
+{
+  int report = pInformation->USBbRequest == 1;
+  if (!length) {
+    pInformation->Ctrl_Info.Usb_wLength = report ? USB_IN_SIZE : 1;
+    return NULL;
+  }
+  if (report) return USB_LastReport + pInformation->Ctrl_Info.Usb_wOffset;
+  return pInformation->USBbRequest == 2 ? &idleRate : &ledState;
+}
+#endif
 RESULT Joystick_Data_Setup(uint8_t RequestNo)
 {
   uint8_t *(*CopyRoutine)(uint16_t);
 
   CopyRoutine = NULL;
+#if USB_CDC
+  if (Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT) &&
+      pInformation->USBwIndex == 0 && pInformation->USBwLength == 7 &&
+      (RequestNo == 0x20 || RequestNo == 0x21))
+    CopyRoutine = CopyLineCoding;
+#else
+  if (Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT) &&
+      (RequestNo == 1 || RequestNo == 2 || (RequestNo == 9 && pInformation->USBwLength == 1)))
+    CopyRoutine = CopyClassData;
+  else
   if ((RequestNo == GET_DESCRIPTOR)
       && (Type_Recipient == (STANDARD_REQUEST | INTERFACE_RECIPIENT))
       && (pInformation->USBwIndex0 == 0))
@@ -265,6 +315,7 @@ RESULT Joystick_Data_Setup(uint8_t RequestNo)
   {
     CopyRoutine = Joystick_GetProtocolValue;
   }
+  #endif
   if (CopyRoutine == NULL)
   {
     return USB_UNSUPPORT;
@@ -284,6 +335,16 @@ RESULT Joystick_Data_Setup(uint8_t RequestNo)
   */
 RESULT Joystick_NoData_Setup(uint8_t RequestNo)
 {
+#if USB_CDC
+  return (Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT) &&
+      pInformation->USBwIndex == 0 && RequestNo == 0x22) ? USB_SUCCESS : USB_UNSUPPORT;
+#else
+  if (Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT) && RequestNo == 10) {
+    idleRate = pInformation->USBwValue1;
+    return USB_SUCCESS;
+  }
+#endif
+
   if ((Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT))
       && (RequestNo == SET_PROTOCOL))
   {
@@ -379,7 +440,7 @@ RESULT Joystick_Get_Interface_Setting(uint8_t Interface, uint8_t AlternateSettin
   {
     return USB_UNSUPPORT;
   }
-  else if (Interface > 0)
+  else if (Interface > USB_CDC)
   {
     return USB_UNSUPPORT;
   }
