@@ -351,8 +351,10 @@ export default function PinoutTab({
   const layout = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
-  const f1Usb = family === 'STM32F1' ? state.peripherals.find(p=>p.kind==='usb') : undefined;
-  const usbConfig = f1Usb && state.objectConfigs[f1Usb.instance];
+  const controllers = state.peripherals.filter(p=>p.kind==='usb');
+  const usbController = family === 'STM32F1' || family.startsWith('STM32F4')
+    ? controllers.find(p=>state.objectConfigs[p.instance]?.mode && state.objectConfigs[p.instance]?.mode !== 'Disabled') ?? controllers[0] : undefined;
+  const usbConfig = usbController && state.objectConfigs[usbController.instance];
   const usbParams = usbConfig?.params ?? {};
   const groups = useMemo<TreeGroup[]>(() => {
     const isF4Baseline = state.project.pack.startsWith('st.stm32f4');
@@ -472,9 +474,9 @@ export default function PinoutTab({
             : objectOn(item),
     }));
 
-    if (f1Usb) {
+    if (usbController) {
       const stackOn = !!usbConfig?.mode && usbParams.stackEnabled !== false;
-      for (const key of ['USB_DEVICE', ...(f1Usb.instance==='USB_OTG_FS'?['USB_HOST']:[])]) {
+      for (const key of ['USB_DEVICE', ...(usbController.instance.startsWith('USB_OTG_')?['USB_HOST']:[])]) {
         const allowed = key==='USB_DEVICE' ? usbParams.usbRole!=='host' : ['host','otg'].includes(String(usbParams.usbRole));
         middleware.push({key,label:key,kind:'middleware',active:allowed&&stackOn,unsupported:!allowed||!usbConfig?.mode});
       }
@@ -690,8 +692,8 @@ export default function PinoutTab({
     }
     if (k === 'Debug') return onSys({ debug: on ? 'swd' : 'none' });
     if (k === 'SysTick') return onSys({ systick: { ...state.sys.systick, enabled: on } });
-    if (f1Usb && (k === 'USB_DEVICE' || k === 'USB_HOST')) {
-      return onPeripheral(f1Usb.instance,'Enabled',{...usbParams, stackEnabled:on});
+    if (usbController && (k === 'USB_DEVICE' || k === 'USB_HOST')) {
+      return onPeripheral(usbController.instance,'Enabled',{...usbParams, stackEnabled:on});
     }
     if (k === 'FreeRTOS' || k === 'LVGL') {
       const key = k === 'LVGL' ? 'lvgl' : 'freertos';
@@ -1016,9 +1018,9 @@ export default function PinoutTab({
             >
               <RouteContext.Provider value={{scope:selectedPeripheral?.instance??selection.id,state,busy,onConfig,onNvic,onSys,onPinConfig,
                 onTimer:(id,patch)=>onPeripheral(id,'Enabled',patch),onRtc:patch=>onPeripheral('RTC','Enabled',patch),onWwdg:patch=>onPeripheral('WWDG','Enabled',patch)}}>
-              {f1Usb && (selection.id==='USB_DEVICE'||selection.id==='USB_HOST') ? (
-                <F1UsbSettings id={f1Usb.instance} page={selection.id} pins={state.pins} busy={busy}
-                  params={usbParams} save={patch=>onPeripheral(f1Usb.instance,'Enabled',{...usbParams,...patch})}/>
+              {usbController && (selection.id==='USB_DEVICE'||selection.id==='USB_HOST') ? (
+                <F1UsbSettings key={selection.id+usbController.instance} f4={family.startsWith('STM32F4')} id={usbController.instance} page={selection.id} pins={state.pins} busy={busy}
+                  params={usbParams} save={patch=>onPeripheral(usbController.instance,'Enabled',{...usbParams,...patch})}/>
               ) : selectedPeripheral ? (
                 selectedPeripheral.kind === 'serial' ? (
                   <UartConfig

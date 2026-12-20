@@ -28,7 +28,7 @@ export interface UsbDescriptorOptions {
   maxPower: number;
 }
 
-export function renderUsbDescriptors(options: UsbDescriptorOptions, p: UsbParams = {}): { header: string; source: string } {
+export function usbDescriptorData(options: UsbDescriptorOptions, p: UsbParams = {}) {
   const vid = Number.parseInt(options.vid, 16);
   const pid = Number.parseInt(options.pid, 16);
   const vendor = utf16(options.manufacturer);
@@ -80,6 +80,11 @@ export function renderUsbDescriptors(options: UsbDescriptorOptions, p: UsbParams
     vid & 0xff, (vid >> 8) & 0xff, pid & 0xff, (pid >> 8) & 0xff,
     0x00, 0x02, 0x01, 0x02, 0x03, 0x01,
   ];
+  return { device, config, report, vendor, product, serial };
+}
+
+export function renderUsbDescriptors(options: UsbDescriptorOptions, p: UsbParams = {}) {
+  const {device, config, report, vendor, product, serial} = usbDescriptorData(options, p);
   const sizes = {
     device: device.length,
     config: config.length,

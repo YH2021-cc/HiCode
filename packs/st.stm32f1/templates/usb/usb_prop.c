@@ -172,7 +172,7 @@ void Joystick_Reset(void)
   SetEPRxValid(ENDP0);
 
   /* Initialize Endpoint 1 */
-  PrevXferComplete = 1;
+  USB_ResetTransfers();
 #if USB_CDC
   SetEPType(ENDP1, EP_BULK);
   SetEPType(ENDP2, EP_INTERRUPT);
@@ -218,7 +218,7 @@ void Joystick_SetConfiguration(void)
   {
     /* Device configured */
     bDeviceState = CONFIGURED;
-  } else bDeviceState = ADDRESSED;
+  } else { USB_ResetTransfers(); bDeviceState = ADDRESSED; }
 }
 
 /**

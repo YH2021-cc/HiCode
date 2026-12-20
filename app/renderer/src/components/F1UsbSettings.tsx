@@ -6,6 +6,7 @@ import './usb-f1.css';
 
 interface Props {
   id:string;
+  f4?:boolean;
   page:'hardware'|'USB_DEVICE'|'USB_HOST';
   pins:GuiPin[];
   hz?:number|null;
@@ -14,12 +15,14 @@ interface Props {
   save:(patch: Record<string,unknown>)=>void;
 }
 
-export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props) {
-  const otg=id==='USB_OTG_FS', hw=page==='hardware', host=page==='USB_HOST';
+export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Props) {
+  const hs=id==='USB_OTG_HS', otg=hs||id==='USB_OTG_FS', hw=page==='hardware', host=page==='USB_HOST';
+  const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
+  const legacyOtg=otg&&!f4;
   const role=String(p.usbRole??'device');
-  const tabs=host?['Host Class']:['Class Parameters','Device Descriptor',...(otg?[]:['Configuration Descriptor']),otg?'FIFO Settings':'Endpoint Settings'];
+  const tabs=host?['Host Class']:['Class Parameters','Device Descriptor',...(legacyOtg?[]:['Configuration Descriptor']),otg?'FIFO Settings':'Endpoint Settings'];
   const [tab,select]=useState(tabs[0]);
-  const l=fsLayout(p);
+  const l=fsLayout(f4?{...p,ep0:64}:p);
   function row(label:string,tip:string,content:React.ReactNode) {
     return <div className="usb-line"><span data-tip={tip}>{label} <i>i</i></span>{content}</div>;
   }
@@ -44,17 +47,17 @@ export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props
       }}/>);
   }
   const control=otg?'vbusPin':'disconnectPin';
-  const outputs=pins.filter(x=>x.signal==='GPIO_Output'&&(!otg||x.name!=='PA9')).map(x=>x.name);
+  const outputs=pins.filter(x=>x.signal==='GPIO_Output'&&(!otg||x.name!==(hs?'PB13':'PA9'))).map(x=>x.name);
   return <div className="f1-usb">
     {!hw&&<div className="uart-tabs">{tabs.map(t=><button key={t} className={tab===t?'active':''} onClick={()=>select(t)}>{t}</button>)}</div>}
     {hw&&<>
       <h4>Mode</h4>
-      {otg?list('usbRole','Mode','固定主机不占用 ID，双角色模式使用 PA10。',['device','host','otg'],'device',['Device Only','Host Only','OTG / Dual Role Device']):row('USB Mode','该型号只支持全速设备。',<strong>Device (FS)</strong>)}
-      {otg&&flag('vbusSensing','Activate VBUS','使用 PA9 检测总线电压，不用于驱动电源。',true)}
-      {otg&&flag('sofOutput','Activate SOF','通过 PA8 输出帧起始信号。')}
+      {otg?list('usbRole','Mode',f4?'固定设备或主机角色。':'固定主机不占用 ID，双角色模式使用 PA10。',f4?['device','host']:['device','host','otg'],'device',['Device Only','Host Only','OTG / Dual Role Device']):row('USB Mode','该型号只支持全速设备。',<strong>Device (FS)</strong>)}
+      {otg&&!ulpi&&flag('vbusSensing','Activate VBUS',hs?'使用 PB13 检测总线电压。':'使用 PA9 检测总线电压，不用于驱动电源。',!f4)}
+      {otg&&!ulpi&&flag('sofOutput','Activate SOF','输出帧起始信号。')}
       <h4>Basic Parameters</h4>
-      {row('Speed','内置全速收发器。',<strong>Full Speed · 12 Mbit/s</strong>)}
-      {row('Physical Interface','片内物理接口。',<strong>Internal PHY</strong>)}
+      {row('Speed','取决于物理层和主机协商结果。',<strong>{ulpi?'High Speed · 480 Mbit/s':'Full Speed · 12 Mbit/s'}</strong>)}
+      {hs?row('Physical Interface','外部高速收发器需完整的 ULPI 总线。',<Dropdown disabled={busy} value={ulpi?'ulpi':'internal'} options={[{value:'internal',label:'Internal FS PHY'},{value:'ulpi',label:'External ULPI PHY'}]} onChange={phy=>save({phy,speed:phy==='ulpi'?'high':'full'})}/>):row('Physical Interface','片内物理接口。',<strong>Internal PHY</strong>)}
       {!otg&&flag('lowPower','Suspend Wake-up','启用 EXTI 18 唤醒中断，不自动将整个系统置于 STOP。')}
       {(!otg||role!=='device')&&<>
         <h4>Board Configuration</h4>
@@ -62,14 +65,14 @@ export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props
         {!!p[control]&&flag('activeHigh','Active High','启用时高电平有效，禁用时低电平有效。',otg)}
       </>}
       <h4>Clock Information</h4>
-      {row('USB Clock','USB 需要精确的 48 MHz，请在时钟树配置。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz?(hz/1e6).toFixed(3)+' MHz':'48 MHz required'}</strong>)}
+      {ulpi?row('ULPI Clock','高速模式使用外部 PHY 时钟。',<strong>60 MHz · External</strong>):row('USB Clock','USB 需要精确的 48 MHz，请在时钟树配置。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz?(hz/1e6).toFixed(3)+' MHz':'48 MHz required'}</strong>)}
     </>}
-    {host&&<><h4>Host Parameters</h4>{row('Class For FS IP','标准库主机 HID 支持键盘和鼠标。',<strong>HID · Keyboard / Mouse</strong>)}{row('Process Mode','主循环中调用 STL_USB_Process。',<strong>Polling</strong>)}</>}
+    {host&&<><h4>Host Parameters</h4>{row(hs?'Class For HS IP':'Class For FS IP','标准库主机 HID 支持键盘和鼠标。',<strong>HID · Keyboard / Mouse</strong>)}{row('Process Mode','主循环中调用 STL_USB_Process。',<strong>Polling</strong>)}</>}
     {!hw&&!host&&tab==='Class Parameters'&&<>
       <h4>Device Class</h4>
-      {list('usbClass','Class For FS IP','切换设备类时自动更新端点、描述符及缓冲区。',otg?['hid']:['hid','keyboard','custom','cdc'],'hid',['HID Mouse','HID Keyboard','Custom HID','CDC · Virtual COM Port'])}
-      {!otg&&<>
-        {list('ep0','EP0 Max Packet Size','控制端点单包大小，单位为字节。',['8','16','32','64'],'64')}
+      {list('usbClass',hs?'Class For HS IP':'Class For FS IP','切换设备类时自动更新端点、描述符及缓冲区。',legacyOtg?['hid']:['hid','keyboard','custom','cdc'],'hid',['HID Mouse','HID Keyboard','Custom HID','CDC · Virtual COM Port'])}
+      {!legacyOtg&&<>
+        {f4?row('EP0 Max Packet Size','控制端点固定为 64 字节。',<strong>64 B</strong>):list('ep0','EP0 Max Packet Size','控制端点单包大小，单位为字节。',['8','16','32','64'],'64')}
         {l.cdc?<><h4>Default Line Coding</h4>
           {field('baudRate','Baud Rate','默认线路编码，不改变 USB 总线速率。',115200,1,4000000)}
           {list('dataBits','Data Bits','数据位。',['7','8'],'8')}
@@ -81,7 +84,9 @@ export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props
         </>}
         <h4>Application Interface</h4>
         {row('Transmit','返回 1 表示已提交一包，返回 0 表示忙或参数无效。',<code>USB_{l.cdc?'CDC':'HID'}_Transmit(data, length)</code>)}
-        {!!l.rx&&row('Receive','在 usb_endp.c 的 USB_RX 用户区处理收到的数据。',<code>USB_ReceiveCallback(data, length)</code>)}
+        {row('TX Busy','队列仍有待发送的数据或结束包时返回 1。',<code>USB_TxBusy()</code>)}
+        {!!l.rx&&row('RX Queue','最多缓存 8 个包，缓冲区过小时保留当前包。USB_RxOverruns 记录队列溢出次数。',<code>USB_ReadPacket(data, capacity)</code>)}
+        {!!l.rx&&row('Receive','在 USB_RX 用户区接收，或在主循环通过 USB_ReadPacket 读取队列。',<code>USB_ReceiveCallback(data, length)</code>)}
       </>}
     </>}
     {!hw&&tab==='Device Descriptor'&&<>
@@ -90,7 +95,7 @@ export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props
       {field('pid','Product ID','格式为 0x 加四位十六进制数。','0x5710')}
       {field('manufacturer','Manufacturer String','设备制造商名称。','STMicroelectronics')}
       {field('product','Product String','在主机上显示的设备名称。',otg?'HiCode USB OTG Device':'HiCode HID Device')}
-      {!otg&&<>{list('serialSource','Serial Number Source','从芯片唯一标识生成或使用固定序列号。',['custom','uid'],'custom',['Custom','MCU Unique ID'])}
+      {!legacyOtg&&<>{list('serialSource','Serial Number Source','从芯片唯一标识生成或使用固定序列号。',['custom','uid'],'custom',['Custom','MCU Unique ID'])}
         {p.serialSource!=='uid'&&field('serial','Serial Number','设备序列号。','000000000001')}</>}
     </>}
     {!hw&&tab==='Configuration Descriptor'&&<>
@@ -104,6 +109,12 @@ export default function F1UsbSettings({id,page,pins,hz,params:p,busy,save}:Props
       <tbody>{l.rows.map(r=><tr key={r.address}><td>{r.address}</td><td>{r.kind}</td><td>{r.bytes} B</td><td>0x{r.offset.toString(16).toUpperCase().padStart(3,'0')}</td></tr>)}</tbody></table>
       <progress max={512} value={l.used}/><strong>{l.used} / 512 Bytes</strong>
     </>}
-    {!hw&&tab==='FIFO Settings'&&<><h4>Device FIFO · Automatic</h4>{row('Rx / Tx0 / Tx1','单位为 32 位字。',<strong>128 / 64 / 128 words</strong>)}</>}
+    {!hw&&tab==='FIFO Settings'&&<>
+      <h4>Device FIFO · Automatic</h4>
+      {f4?<>{row('Rx / Tx0 / Tx1 / Tx2','单位为 32 位字。',<strong>{hs?'512 / 128 / 320 / 64':'128 / 64 / 96 / 32'} words</strong>)}
+        <table><thead><tr><th>Endpoint</th><th>Type</th><th>Max Packet</th></tr></thead>
+        <tbody>{l.rows.map(r=><tr key={r.address}><td>{r.address}</td><td>{r.kind}</td><td>{ulpi&&r.kind==='Bulk'?512:r.bytes} B</td></tr>)}</tbody></table></>
+        :row('Rx / Tx0 / Tx1','单位为 32 位字。',<strong>128 / 64 / 128 words</strong>)}
+    </>}
   </div>;
 }

@@ -1,4 +1,4 @@
-import { usbConflict } from './f1Usb.js';
+import { f4Signals, usbConflict } from './f1Usb.js';
 import { join } from 'node:path';
 import { readValidated } from './json.js';
 import { loadPack } from './pack.js';
@@ -630,26 +630,38 @@ export async function resolveProject(
   const peripherals = project.peripherals ?? {};
   if (usbConflict(device.id, id => Boolean(peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled')))
     diagnostics.push(err('USB_CAN_CONFLICT', 'USB 与 CAN 共用专用 SRAM，无法同时使用。', 'USB'));
-  if (device.family === 'STM32F1') {
-    for (const id of ['USB','USB_OTG_FS']) {
-      const cfg = peripherals[id];
-      if (cfg?.mode !== 'Enabled') continue;
+  if (device.family === 'STM32F1' || device.family === 'STM32F4') {
+    const f4 = device.family === 'STM32F4';
+    const activeUsb = (f4 ? ['USB_OTG_FS','USB_OTG_HS'] : ['USB','USB_OTG_FS'])
+      .filter(id => peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled');
+    if (activeUsb.length > 1)
+      diagnostics.push(err('USB_MULTIPLE', '当前工程只支持一个 USB 控制器。', 'USB'));
+    for (const id of activeUsb) {
+      const cfg = peripherals[id]!;
       const u = cfg.params ?? {};
+      if (f4) {
+        const signals = Array.from(resolved.values()).map(pin => pin.signal).filter(x => x.startsWith(id+'_'));
+        const phy = signals.some(x=>x.includes('_ULPI_')) ? 'ulpi' : 'internal';
+        const required = f4Signals(id, {phy, ...u});
+        if ((u.phy && u.phy !== phy) || required.some(x=>!signals.includes(x)) ||
+            signals.some(x=>phy==='ulpi' ? !x.includes('_ULPI_') : x.includes('_ULPI_')))
+          diagnostics.push(err('USB_PINS', 'USB 接口与引脚不匹配，需要 ' + required.join(', '), id));
+      }
       if (![u.vid ?? '0483',u.pid ?? '5710'].every(x => /^(0x)?[0-9a-f]{1,4}$/i.test(String(x))))
         diagnostics.push(err('USB_DESCRIPTOR', 'VID 和 PID 必须是 1–4 位十六进制数。', id));
-      const classes = id === 'USB' ? ['hid', 'keyboard', 'custom', 'cdc'] : ['hid'];
-      const roles = id === 'USB' ? ['device'] : ['device', 'host', 'otg'];
+      const classes = f4 || id === 'USB' ? ['hid', 'keyboard', 'custom', 'cdc'] : ['hid'];
+      const roles = f4 ? ['device','host'] : id === 'USB' ? ['device'] : ['device', 'host', 'otg'];
       if (!classes.includes(String(u.usbClass ?? 'hid')) || !roles.includes(String(u.usbRole ?? 'device')))
         diagnostics.push(err('USB_MODE', '当前控制器不支持所选 USB 角色或设备类。', id));
       const power = Number(u.maxPower ?? 100);
       if (!Number.isInteger(power) || power < 0 || power > 500 ||
           [u.manufacturer, u.product, u.serial].some(x => String(x ?? '').length > 126))
         diagnostics.push(err('USB_DESCRIPTOR', '最大电流应为 0–500 mA，描述符字符串最多 126 个 UTF-16 码元。', id));
-      const requiredIrq = id === 'USB' ? 'USB_LP_CAN1_RX0_IRQn' : 'OTG_FS_IRQn';
+      const requiredIrq = id === 'USB' ? 'USB_LP_CAN1_RX0_IRQn' : id === 'USB_OTG_HS' ? 'OTG_HS_IRQn' : 'OTG_FS_IRQn';
       if (u.stackEnabled !== false && cfg.irqs?.some(x => x.irq === requiredIrq && !x.enabled))
         diagnostics.push(err('USB_IRQ', 'USB 协议栈需要启用 ' + requiredIrq, id));
-      const pin = id === 'USB' ? u.disconnectPin : u.usbRole !== 'device' && u.vbusPin;
-      if (pin && (resolved.get(String(pin))?.signal !== 'GPIO_Output' || (id !== 'USB' && pin === 'PA9')))
+      const pin = id === 'USB' ? u.disconnectPin : ['host','otg'].includes(String(u.usbRole)) && u.vbusPin;
+      if (pin && (resolved.get(String(pin))?.signal !== 'GPIO_Output' || (id !== 'USB' && pin === (id==='USB_OTG_HS'?'PB13':'PA9'))))
         diagnostics.push(err('USB_CONTROL_PIN', '请配置独立的 GPIO 输出控制引脚。', id));
     }
   }
