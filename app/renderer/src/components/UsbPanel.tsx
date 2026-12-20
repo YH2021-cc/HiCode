@@ -1,6 +1,7 @@
 import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
+import UsbHelp from './UsbHelp';
 import Dropdown from './Dropdown';
 import GpioSettingsTable from './GpioSettingsTable';
 
@@ -128,6 +129,7 @@ export default function UsbPanel({
           ['constants', 'User Constants'],
           ['nvic', 'NVIC Settings'],
           ['gpio', 'GPIO Settings'],
+          ...(enhanced ? [['help', '使用帮助']] : []),
         ].map(([id, label]) => (
           <button
             key={id}
@@ -151,6 +153,8 @@ export default function UsbPanel({
         <span data-tip="启用 USB 外设；F103 生成 Device FS，F105/F107 按所选角色生成 Host/Device/OTG">Enable USB</span>
       </label>}
 
+      {tab === 'help' && enhanced && <UsbHelp page="hardware" id={peripheral.instance}
+        f4={family?.startsWith('STM32F4')} pins={pins} hz={hz} params={config?.params??{}}/>}
       {tab === 'params' && enhanced && <F1UsbSettings f4={family?.startsWith('STM32F4')} page="hardware" id={peripheral.instance}
         pins={pins} busy={busy} hz={hz} params={config?.params??{}}
         save={patch=>onPeripheral(peripheral.instance,'Enabled',{...config?.params,...patch})}/>}
