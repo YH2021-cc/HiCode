@@ -1,3 +1,4 @@
+import { otgSignals, usbConflict } from '../../src/core/f1Usb';
 import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
 import { autoRoute, requirements, match } from './pinRoutes';
@@ -96,6 +97,15 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'))
     )
       needed = ['RCC_OSC32_IN', 'RCC_OSC32_OUT'];
+  }
+  if (enable && ['USB','CAN','CAN1'].includes(k) && usbConflict(project.device.id, id =>
+    id === k || Boolean(current[id]?.mode && current[id]?.mode !== 'Disabled'))) {
+    throw message('USB 和 CAN 共用专用 SRAM，重映射引脚后仍不能同时使用。');
+  }
+  if (enable && k === 'USB_OTG_FS' && project.device.id.includes('STM32F1')) {
+    needed = otgSignals({...current[k]?.params, ...change.params});
+    for (const [name,cfg] of Object.entries(pins))
+      if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
   }
   if (needed.length) {
     const live = state.pins.map((p) => ({

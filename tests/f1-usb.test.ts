@@ -2,6 +2,46 @@
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
+import { fsLayout, otgSignals } from '../src/core/f1Usb.js';
+import { planActivation } from '../app/shared/activation.js';
+
+describe('F1 USB resource planning', () => {
+  it('allocates aligned PMA buffers for CDC and odd-sized custom HID reports', () => {
+    const cdc = fsLayout({ usbClass: 'cdc' });
+    expect(cdc.rows.map(x => x.offset)).toEqual([32, 96, 160, 224, 232]);
+    expect(cdc.used).toBe(296);
+    const custom = fsLayout({ usbClass: 'custom', reportIn: 7, reportOut: 63 });
+    expect(custom.rows[3]?.offset).toBe(152);
+    expect(custom.used).toBe(216);
+    expect(fsLayout({ usbClass: 'keyboard' }).tx).toBe(8);
+  });
+
+  it('reserves ID only for dual role and respects VBUS sensing', () => {
+    expect(otgSignals({ usbRole: 'host', vbusSensing: false })).toEqual(['USB_OTG_FS_DM','USB_OTG_FS_DP']);
+    expect(otgSignals({ usbRole: 'otg' })).toContain('USB_OTG_FS_ID');
+  });
+
+  it('blocks remapped CAN and USB together before changing pins', async () => {
+    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    project.peripherals = { CAN1: { mode: 'Enabled' } };
+    project.pins = { PB8: { signal: 'CAN1_RX' } };
+    const state = { pins: [], objectConfigs: {} } as unknown as Parameters<typeof planActivation>[1];
+    expect(() => planActivation(project, state, { instance: 'USB', mode: 'Enabled' })).toThrow(/SRAM/);
+    expect(project.pins.PB8?.signal).toBe('CAN1_RX');
+  });
+
+  it('renders CDC descriptors and diagnoses a disabled stack IRQ', async () => {
+    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    project.pins = { PA11: { signal: 'USB_DM' }, PA12: { signal: 'USB_DP' } };
+    project.peripherals = { USB: { mode: 'Enabled', params: { usbClass: 'cdc' } } };
+    const files = renderProject(await resolveProject(project));
+    expect(files.find(f => f.path === 'Core/Inc/usb_desc.h')?.content).toMatch(/SIZ_CONFIG_DESC\s+67/);
+    expect(files.find(f => f.path === 'Core/Inc/stl_usb.h')?.content).toContain('USB_CDC_Transmit');
+    project.peripherals.USB!.irqs = [{ name: 'USB LP', irq: 'USB_LP_CAN1_RX0_IRQn', enabled: false, preempt: 0, sub: 0 }];
+    expect((await resolveProject(project)).diagnostics.some(d => d.code === 'USB_IRQ')).toBe(true);
+  });
+});
+
 describe('STM32F1 USB Device FS 代码生成', () => {
   it('F103C8 生成 USB HID、时钟、GPIO 和中断', async () => {
     const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');

@@ -1270,7 +1270,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       const found = configuredIrqs.find((irq) => irq.irq === entry.irq);
       return {
         ...entry,
-        enabled: found?.enabled ?? false,
+        enabled: found?.enabled ?? (!!cfg?.mode && (entry.irq === 'USB_LP_CAN1_RX0_IRQn' || (entry.irq === 'USBWakeUp_IRQn' && !!cfg.params?.lowPower))),
         preempt: found?.preempt ?? 0,
         sub: found?.sub ?? 0,
       };
@@ -1296,7 +1296,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       paramSpecs: {
         mode: { type: 'enum', values: ['device'], default: 'device' },
         speed: { type: 'enum', values: ['full'], default: 'full' },
-        usbClass: { type: 'enum', values: ['hid'], default: 'hid' },
+        usbClass: { type: 'enum', values: ['hid','keyboard','custom','cdc'], default: 'hid' },
         vid: { type: 'string', default: '0x0483' },
         pid: { type: 'string', default: '0x5710' },
         manufacturer: { type: 'string', default: 'STMicroelectronics' },
@@ -1308,7 +1308,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       constants: cfg?.constants ?? [],
       nvic: cfg?.nvic ?? { enabled: false, preempt: 0, sub: 0 },
       dma: [],
-      dmaControllers: ['DMA1'],
+      dmaControllers: [],
       irqs: baseIrqs,
     });
   }
@@ -1363,7 +1363,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       irqs: [{
         name: 'OTG FS interrupt',
         irq: 'OTG_FS_IRQn',
-        enabled: found?.enabled ?? false,
+        enabled: found?.enabled ?? (isF1Family && !!cfg?.mode),
         preempt: found?.preempt ?? 0,
         sub: found?.sub ?? 0,
       }, {

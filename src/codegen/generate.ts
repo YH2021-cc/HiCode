@@ -1,3 +1,4 @@
+import { deviceFs, otgBoard } from './f1Usb.js';
 import { withMdkMemory } from './mdk-memory.js';
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
 import {routing,splVector} from '../core/routes.js';
@@ -1545,7 +1546,8 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
   }
 
-  if (exti.length > 0 || r.file.peripherals?.USB?.mode) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
+  if (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode && !splSources.includes('stm32f10x_pwr.c')) splSources.push('stm32f10x_pwr.c');
+  if (exti.length > 0 || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
@@ -2009,7 +2011,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     const host = role === 'host' || (isF1 && role === 'otg');
     const device = role !== 'host';
     addDriver('STM32_USB_OTG_Driver', [
-      'usb_core', ...(isF1 ? ['usb_otg'] : []),
+      'usb_core',
       ...(host ? ['usb_hcd', 'usb_hcd_int'] : []),
       ...(device ? ['usb_dcd', 'usb_dcd_int'] : []),
     ]);
@@ -3859,6 +3861,7 @@ void OTG_FS_IRQHandler(void)
 {
     USBD_OTG_ISR_Handler(&USB_OTG_dev);
 }
+void OTG_FS_WKUP_IRQHandler(void) { EXTI->PR = EXTI_Line18; }
 `;
     files.push(
       { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
@@ -3965,70 +3968,7 @@ USBD_Usr_cb_TypeDef USR_cb = { STL_USBD_Init, STL_USBD_Reset, STL_USBD_Configure
 
 #endif
 `;
-    const bsp = `/* HiCode generated USB host board support */
-#include "stm32f10x.h"
-#include "usb_bsp.h"
-
-void USB_OTG_BSP_Init(USB_OTG_CORE_HANDLE *pdev)
-{
-    GPIO_InitTypeDef gpio;
-    (void)pdev;
-
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
-
-    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOA, &gpio);
-
-    gpio.GPIO_Pin = GPIO_Pin_9;
-    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
-    GPIO_Init(GPIOA, &gpio);
-    GPIO_ResetBits(GPIOA, GPIO_Pin_9);
-}
-
-void USB_OTG_BSP_EnableInterrupt(USB_OTG_CORE_HANDLE *pdev)
-{
-    NVIC_InitTypeDef nvic;
-    (void)pdev;
-    nvic.NVIC_IRQChannel = OTG_FS_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 1;
-    nvic.NVIC_IRQChannelSubPriority = 0;
-    nvic.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&nvic);
-    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 2;
-    NVIC_Init(&nvic);
-}
-
-void USB_OTG_BSP_DriveVBUS(USB_OTG_CORE_HANDLE *pdev, uint8_t state)
-{
-    (void)pdev;
-    if (state) GPIO_SetBits(GPIOA, GPIO_Pin_9);
-    else GPIO_ResetBits(GPIOA, GPIO_Pin_9);
-}
-
-void USB_OTG_BSP_ConfigVBUS(USB_OTG_CORE_HANDLE *pdev)
-{
-    (void)pdev;
-}
-
-void USB_OTG_BSP_uDelay(const uint32_t usec)
-{
-    volatile uint32_t count = usec * (SystemCoreClock / 1000000U);
-    while (count-- > 0U) {
-    }
-}
-
-void USB_OTG_BSP_mDelay(const uint32_t msec)
-{
-    USB_OTG_BSP_uDelay(msec * 1000U);
-}
-
-void USB_OTG_BSP_Suspend(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-void USB_OTG_BSP_Resume(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-`;
+    const bsp = otgBoard(model.usb.params, r.file.peripherals!.USB_OTG_FS!);
     const usr = `/* HiCode generated USB host callbacks */
 #include "usbh_usr.h"
 
@@ -4131,12 +4071,15 @@ void OTG_FS_WKUP_IRQHandler(void)
 
   if (r.device.family.startsWith('STM32F1') && model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole !== 'host') {
     const usb = model.usb;
+    const otgId = (v:unknown, base:string) => /^(0x)?[0-9a-f]{1,4}$/i.test(String(v)) ? '0x'+String(v).replace(/^0x/i,'') : base;
+    const strings: Record<string,string> = {
+      USBD_VID: otgId(usb.params.vid,'0x0483'), USBD_PID: otgId(usb.params.pid,'0x5710'),
+      USBD_MANUFACTURER_STRING: JSON.stringify(String(usb.params.manufacturer ?? 'STMicroelectronics')),
+      USBD_PRODUCT_FS_STRING: JSON.stringify(String(usb.params.product ?? 'HiCode USB OTG Device')),
+    };
     const desc = renderUsbStatic('usbd_desc.c', r.templatesRoot, 'usb_otg')
-      .replace(/#define USBD_VID\s+.*/, `#define USBD_VID                     ${String(usb.params.vid ?? '0x0483')}`)
-      .replace(/#define USBD_PID\s+.*/, `#define USBD_PID                     ${String(usb.params.pid ?? '0x5710')}`)
-      .replace(/#define USBD_MANUFACTURER_STRING\s+.*/, `#define USBD_MANUFACTURER_STRING      "${String(usb.params.manufacturer ?? 'STMicroelectronics')}"`)
-      .replace(/#define USBD_PRODUCT_FS_STRING\s+.*/, `#define USBD_PRODUCT_FS_STRING        "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`)
-      .replace(/#define USBD_PRODUCT_HS_STRING\s+.*/, `#define USBD_PRODUCT_HS_STRING        "${String(usb.params.product ?? 'HiCode USB OTG Device')}"`);
+      .replace(/^#define (USBD_\w+)[ \t]+.*$/gm, (line,key:string) =>
+        strings[key] ? '#define '+key+' '+strings[key] : line);
     const usbConf = `/* HiCode generated USB OTG configuration */
 #ifndef __USB_CONF__H__
 #define __USB_CONF__H__
@@ -4175,62 +4118,7 @@ void OTG_FS_WKUP_IRQHandler(void)
 
 #endif
 `;
-    const bsp = `/* HiCode generated USB OTG board support */
-#include "stm32f10x.h"
-#include "usb_bsp.h"
-
-void USB_OTG_BSP_Init(USB_OTG_CORE_HANDLE *pdev)
-{
-    GPIO_InitTypeDef gpio;
-    (void)pdev;
-
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
-
-    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOA, &gpio);
-}
-
-void USB_OTG_BSP_EnableInterrupt(USB_OTG_CORE_HANDLE *pdev)
-{
-    NVIC_InitTypeDef nvic;
-    (void)pdev;
-
-    nvic.NVIC_IRQChannel = OTG_FS_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 1;
-    nvic.NVIC_IRQChannelSubPriority = 0;
-    nvic.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&nvic);
-    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 2;
-    NVIC_Init(&nvic);
-}
-
-void USB_OTG_BSP_DriveVBUS(USB_OTG_CORE_HANDLE *pdev, uint8_t state)
-{
-    (void)pdev;
-    (void)state;
-}
-
-void USB_OTG_BSP_ConfigVBUS(USB_OTG_CORE_HANDLE *pdev)
-{
-    (void)pdev;
-}
-
-void USB_OTG_BSP_uDelay(const uint32_t usec)
-{
-    volatile uint32_t count = usec * (SystemCoreClock / 1000000U);
-    while (count-- > 0U) {
-    }
-}
-
-void USB_OTG_BSP_mDelay(const uint32_t msec)
-{
-    USB_OTG_BSP_uDelay(msec * 1000U);
-}
-`;
+    const bsp = otgBoard(model.usb.params, r.file.peripherals!.USB_OTG_FS!);
     const init = `/* HiCode generated USB OTG initialization */
 #include "stm32f10x.h"
 #include "usb_core.h"
@@ -4260,6 +4148,7 @@ void OTG_FS_IRQHandler(void)
 {
     USBD_OTG_ISR_Handler(&USB_OTG_dev);
 }
+void OTG_FS_WKUP_IRQHandler(void) { EXTI->PR = EXTI_Line18; }
 `;
     files.push(
       { path: 'Core/Inc/usb_conf.h', ownership: 'generated', content: usbConf },
@@ -4276,64 +4165,7 @@ void OTG_FS_IRQHandler(void)
   }
 
   if (r.device.family.startsWith('STM32F1') && model.usb && model.usb.instance === 'USB_OTG_FS' && model.usb.params.usbRole === 'otg') {
-    const bsp = `/* HiCode generated USB OTG dual-role board support */
-#include "stm32f10x.h"
-#include "usb_bsp.h"
-
-void USB_OTG_BSP_Init(USB_OTG_CORE_HANDLE *pdev)
-{
-    GPIO_InitTypeDef gpio;
-    (void)pdev;
-
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
-
-    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOA, &gpio);
-
-    gpio.GPIO_Pin = GPIO_Pin_9;
-    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
-    GPIO_Init(GPIOA, &gpio);
-    GPIO_ResetBits(GPIOA, GPIO_Pin_9);
-
-    gpio.GPIO_Pin = GPIO_Pin_10;
-    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
-    GPIO_Init(GPIOA, &gpio);
-}
-
-void USB_OTG_BSP_EnableInterrupt(USB_OTG_CORE_HANDLE *pdev)
-{
-    NVIC_InitTypeDef nvic;
-    (void)pdev;
-    nvic.NVIC_IRQChannel = OTG_FS_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 1;
-    nvic.NVIC_IRQChannelSubPriority = 0;
-    nvic.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&nvic);
-    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 2;
-    NVIC_Init(&nvic);
-}
-
-void USB_OTG_BSP_DriveVBUS(USB_OTG_CORE_HANDLE *pdev, uint8_t state)
-{
-    (void)pdev;
-    if (state) GPIO_SetBits(GPIOA, GPIO_Pin_9);
-    else GPIO_ResetBits(GPIOA, GPIO_Pin_9);
-}
-
-void USB_OTG_BSP_ConfigVBUS(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-void USB_OTG_BSP_uDelay(const uint32_t usec)
-{
-    volatile uint32_t count = usec * (SystemCoreClock / 1000000U);
-    while (count-- > 0U) {}
-}
-void USB_OTG_BSP_mDelay(const uint32_t msec) { USB_OTG_BSP_uDelay(msec * 1000U); }
-void USB_OTG_BSP_Suspend(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-void USB_OTG_BSP_Resume(USB_OTG_CORE_HANDLE *pdev) { (void)pdev; }
-`;
+    const bsp = otgBoard(model.usb.params, r.file.peripherals!.USB_OTG_FS!);
     const init = `/* HiCode generated USB OTG dual-role initialization */
 #include "stm32f10x.h"
 #include "usb_core.h"
@@ -4368,6 +4200,7 @@ void STL_USB_Process(void)
 {
     uint8_t host_mode = (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_10) == Bit_RESET) ? 1U : 0U;
     if (host_mode != STL_USB_HostMode) {
+        USB_OTG_BSP_DriveVBUS(&USB_OTG_Core_dev, 0);
         STL_USB_HostMode = host_mode;
         if (host_mode) {
             USBH_Init(&USB_OTG_Core_dev, USB_OTG_FS_CORE_ID, &USB_Host, &HID_cb, &USR_Callbacks);
@@ -4537,25 +4370,16 @@ ${resetCode}
 
   if (model.usb && model.usb.instance === 'USB') {
     const usb = model.usb;
-    const isOtg = false;
     const options = {
       vid: String(usb.params.vid ?? '0x0483'),
       pid: String(usb.params.pid ?? '0x5710'),
       manufacturer: String(usb.params.manufacturer ?? 'STMicroelectronics'),
       product: String(usb.params.product ?? 'HiCode HID Device'),
-      serial: '000000000001',
+      serial: usb.params.serialSource === 'uid' ? '0'.repeat(24) : String(usb.params.serial ?? '000000000001'),
       maxPower: Number(usb.params.maxPower ?? 100),
     };
-    const descriptors = renderUsbDescriptors(options);
-    const usbInit = isOtg
-      ? '/* HiCode generated USB OTG initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "stl_usb.h"\n\nvoid STL_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = OTG_FS_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = OTG_FS_WKUP_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n'
-      : '/* HiCode generated USB initialization */\n#include "stm32f10x.h"\n#include "misc.h"\n#include "usb_lib.h"\n#include "hw_config.h"\n#include "stl_usb.h"\n\nvoid STL_USB_Init(void)\n{\n    GPIO_InitTypeDef gpio;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    GPIO_Init(GPIOA, &gpio);\n\n    Set_USBClock();\n    USB_Init();\n\n    nvic.NVIC_IRQChannel = USB_LP_CAN1_RX0_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USB_HP_CAN1_TX_IRQn;\n    NVIC_Init(&nvic);\n    nvic.NVIC_IRQChannel = USBWakeUp_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    NVIC_Init(&nvic);\n}\n';
-    const usbIrq = isOtg
-      ? '/* HiCode generated USB OTG interrupt handler */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid OTG_FS_IRQHandler(void)\n{\n    (void)STM32_PCD_OTG_ISR_Handler();\n}\n\nvoid OTG_FS_WKUP_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n'
-      : '/* HiCode generated USB interrupt handlers */\n#include "usb_lib.h"\n#include "usb_istr.h"\n\nvoid USB_LP_CAN1_RX0_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USB_HP_CAN1_TX_IRQHandler(void)\n{\n    USB_Istr();\n}\n\nvoid USBWakeUp_IRQHandler(void)\n{\n    EXTI_ClearITPendingBit(EXTI_Line18);\n}\n';
-    const hwConfig = isOtg
-      ? '/* HiCode generated USB OTG hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_OTG_FS, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n'
-      : '/* HiCode generated USB hardware configuration */\n#include "stm32f10x.h"\n#include "hw_config.h"\n\nvoid Set_System(void)\n{\n}\n\nvoid Set_USBClock(void)\n{\n    RCC_USBCLKConfig(RCC_USBCLKSource_PLLCLK_1Div5);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USB, ENABLE);\n}\n\nvoid USB_Cable_Config(FunctionalState NewState)\n{\n    (void)NewState;\n}\n\nvoid Enter_LowPowerMode(void)\n{\n}\n\nvoid Leave_LowPowerMode(void)\n{\n}\n\nvoid Get_SerialNum(void)\n{\n}\n';
+    const descriptors = renderUsbDescriptors(options, usb.params);
+    const fs = deviceFs(r.file.peripherals!.USB!, model.clock.usbDiv);
     files.push(
       { path: 'Core/Inc/usb_desc.h', ownership: 'generated', content: descriptors.header },
       { path: 'Core/Src/usb_desc.c', ownership: 'generated', content: descriptors.source },
@@ -4568,13 +4392,45 @@ ${resetCode}
       { path: 'Core/Inc/usb_pwr.h', ownership: 'generated', content: renderUsbStatic('usb_pwr.h', r.templatesRoot) },
       { path: 'Core/Src/usb_pwr.c', ownership: 'generated', content: renderUsbStatic('usb_pwr.c', r.templatesRoot) },
       { path: 'Core/Inc/hw_config.h', ownership: 'generated', content: '/* HiCode generated USB hardware configuration */\n#ifndef __HW_CONFIG_H\n#define __HW_CONFIG_H\n\n#include "stm32f10x.h"\n\nvoid Set_System(void);\nvoid Set_USBClock(void);\nvoid Enter_LowPowerMode(void);\nvoid Leave_LowPowerMode(void);\nvoid USB_Cable_Config(FunctionalState NewState);\nvoid Get_SerialNum(void);\n\n#endif\n' },
-      { path: 'Core/Src/hw_config.c', ownership: 'generated', content: model.clock.usbDiv === 1 ? hwConfig.replace('RCC_USBCLKSource_PLLCLK_1Div5', 'RCC_USBCLKSource_PLLCLK_Div1') : hwConfig },
-      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: '/* HiCode generated USB initialization */\n#ifndef STL_USB_H\n#define STL_USB_H\n\nvoid STL_USB_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: usbInit },
-      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: usbIrq },
+      { path: 'Core/Src/hw_config.c', ownership: 'generated', content: fs.hw },
+      { path: 'Core/Inc/stl_usb.h', ownership: 'generated', content: fs.header },
+      { path: 'Core/Src/stl_usb.c', ownership: 'generated', content: fs.init },
+      { path: 'Core/Src/stl_usb_irq.c', ownership: 'generated', content: fs.irq },
     );
   }
 
+  if (model.family === 'STM32F1' && model.usb?.instance === 'USB_OTG_FS') {
+    const hostCallbacks = files.find(f=>f.path==='Core/Src/usbh_usr.c');
+    if (hostCallbacks) hostCallbacks.content += `
+#include "usbh_hid_keybd.h"
+#include "usbh_hid_mouse.h"
+void USR_KEYBRD_Init(void) {}
+void USR_KEYBRD_ProcessData(uint8_t key) {
+    (void)key;
+    /* USER CODE BEGIN USB_KEY */
+    /* USER CODE END USB_KEY */
+}
+void USR_MOUSE_Init(void) {}
+void USR_MOUSE_ProcessData(HID_MOUSE_Data_TypeDef *data) {
+    (void)data;
+    /* USER CODE BEGIN USB_MOUSE */
+    /* USER CODE END USB_MOUSE */
+}
+`;
+    const configs = files.filter(f=>f.path==='Core/Inc/usb_conf.h');
+    const conf = configs.at(-1);
+    for (const duplicate of configs.slice(0,-1)) files.splice(files.indexOf(duplicate),1);
+    const p = model.usb.params;
+    if (conf) conf.content = [
+      p.vbusSensing !== false ? '#define VBUS_SENSING_ENABLED' : '',
+      p.sofOutput ? '#define USB_OTG_FS_SOF_OUTPUT_ENABLED' : '',
+      conf.content.replace(/^#define USB_OTG_FS_LOW_PWR_MGMT_SUPPORT.*$/gm, '')
+        .replace(/^#define USE_OTG_MODE$/gm, '')
+        .replace(/^#define USE_HOST_MODE$/gm, p.usbRole==='host'||p.usbRole==='otg' ? '#define USE_HOST_MODE' : '')
+        .replace(/^#define USE_DEVICE_MODE$/gm, p.usbRole==='host' ? '' : '#define USE_DEVICE_MODE')
+        .replace(/#define TXH_(NP|P)_FS_FIFOSIZ 128/g, '#define TXH_$1_FS_FIFOSIZ 96')
+    ].join('\n');
+  }
   const formatted = files.map(addCubeUserSections);
   if (process.env.MGCODE_CLANG_FORMAT === '1') {
     formatGeneratedFiles(formatted);

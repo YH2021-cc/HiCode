@@ -38,6 +38,9 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "hw_config.h"
+#include "usb_lib.h"
+#include "usb_pwr.h"
+#include "stl_usb.h"
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
 /* Private macro -------------------------------------------------------------*/
@@ -53,6 +56,45 @@ __IO uint8_t PrevXferComplete = 1;
 * Output         : None.
 * Return         : None.
 *******************************************************************************/
+uint8_t USB_LastReport[USB_IN_SIZE + 1];
+int USB_Transmit(const uint8_t *data, uint16_t length)
+{
+  uint16_t i;
+  if (!data || !length || length > USB_IN_SIZE || bDeviceState != CONFIGURED || !PrevXferComplete) return 0;
+  PrevXferComplete = 0;
+  for (i = 0; i < USB_IN_SIZE; ++i) USB_LastReport[i] = i < length ? data[i] : 0;
+  UserToPMABufferCopy(USB_LastReport, ENDP1_TXADDR, length);
+  SetEPTxCount(ENDP1, length);
+  SetEPTxValid(ENDP1);
+  return 1;
+}
+
+#if USB_CDC || USB_CUSTOM
+void USB_ReceiveCallback(uint8_t *data, uint16_t length)
+{
+  (void)data;
+  (void)length;
+  /* USER CODE BEGIN USB_RX */
+  /* USER CODE END USB_RX */
+}
+#if USB_CDC
+void EP3_OUT_Callback(void)
+{
+  enum { ep = ENDP3, addr = ENDP3_RXADDR };
+#else
+void EP1_OUT_Callback(void)
+{
+  enum { ep = ENDP1, addr = ENDP1_RXADDR };
+#endif
+  static uint8_t buffer[USB_OUT_SIZE + 1];
+  uint16_t size = GetEPRxCount(ep);
+  if (size <= USB_OUT_SIZE) {
+    PMAToUserBufferCopy(buffer, addr, size);
+    USB_ReceiveCallback(buffer, size);
+  }
+  SetEPRxValid(ep);
+}
+#endif
 void EP1_IN_Callback(void)
 {
   /* Set the transfer complete token to inform upper layer that the current 

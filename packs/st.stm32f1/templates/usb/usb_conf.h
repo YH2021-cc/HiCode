@@ -50,7 +50,8 @@
 /* EP_NUM */
 /* defines how many endpoints are used by the device */
 /*-------------------------------------------------------------*/
-#define EP_NUM     (2)
+#include "stl_usb.h"
+#define EP_NUM USB_EP_COUNT
 
 /*-------------------------------------------------------------*/
 /* --------------   Buffer Description Table  -----------------*/
@@ -61,12 +62,12 @@
 
 /* EP0  */
 /* rx/tx buffer base address */
-#define ENDP0_RXADDR        (0x18)
-#define ENDP0_TXADDR        (0x58)
+
+
 
 /* EP1  */
 /* tx buffer base address */
-#define ENDP1_TXADDR        (0x100)
+
 
 
 /*-------------------------------------------------------------*/
@@ -88,9 +89,13 @@
 #define  EP6_IN_Callback   NOP_Process
 #define  EP7_IN_Callback   NOP_Process
 
+#if !USB_CUSTOM
 #define  EP1_OUT_Callback   NOP_Process
+#endif
 #define  EP2_OUT_Callback   NOP_Process
+#if !USB_CDC
 #define  EP3_OUT_Callback   NOP_Process
+#endif
 #define  EP4_OUT_Callback   NOP_Process
 #define  EP5_OUT_Callback   NOP_Process
 #define  EP6_OUT_Callback   NOP_Process

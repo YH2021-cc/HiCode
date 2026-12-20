@@ -151,7 +151,9 @@ int main(void)
     STL_CRC_Init();
 {%- endif %}
 {%- if usb %}
+{% if usb.params.stackEnabled != false %}
     STL_USB_Init();
+{% endif %}
 {%- endif %}
 {%- if eth %}
     STL_ETH_Init();
@@ -181,7 +183,7 @@ int main(void)
     while (1)
     {
         /* USER CODE END WHILE */
-{%- if usb and usb.instance == 'USB_OTG_FS' and (usb.params.usbRole == 'host' or usb.params.usbRole == 'otg') %}
+{%- if usb and usb.params.stackEnabled != false and usb.instance == 'USB_OTG_FS' and (usb.params.usbRole == 'host' or usb.params.usbRole == 'otg') %}
         STL_USB_Process();
 {%- endif %}
 

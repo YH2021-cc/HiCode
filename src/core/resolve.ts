@@ -1,3 +1,4 @@
+import { usbConflict } from './f1Usb.js';
 import { join } from 'node:path';
 import { readValidated } from './json.js';
 import { loadPack } from './pack.js';
@@ -626,9 +627,34 @@ export async function resolveProject(
     a.port === b.port ? a.index - b.index : a.port.localeCompare(b.port),
   );
 
+  const peripherals = project.peripherals ?? {};
+  if (usbConflict(device.id, id => Boolean(peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled')))
+    diagnostics.push(err('USB_CAN_CONFLICT', 'USB 与 CAN 共用专用 SRAM，无法同时使用。', 'USB'));
+  if (device.family === 'STM32F1') {
+    for (const id of ['USB','USB_OTG_FS']) {
+      const cfg = peripherals[id];
+      if (cfg?.mode !== 'Enabled') continue;
+      const u = cfg.params ?? {};
+      if (![u.vid ?? '0483',u.pid ?? '5710'].every(x => /^(0x)?[0-9a-f]{1,4}$/i.test(String(x))))
+        diagnostics.push(err('USB_DESCRIPTOR', 'VID 和 PID 必须是 1–4 位十六进制数。', id));
+      const classes = id === 'USB' ? ['hid', 'keyboard', 'custom', 'cdc'] : ['hid'];
+      const roles = id === 'USB' ? ['device'] : ['device', 'host', 'otg'];
+      if (!classes.includes(String(u.usbClass ?? 'hid')) || !roles.includes(String(u.usbRole ?? 'device')))
+        diagnostics.push(err('USB_MODE', '当前控制器不支持所选 USB 角色或设备类。', id));
+      const power = Number(u.maxPower ?? 100);
+      if (!Number.isInteger(power) || power < 0 || power > 500 ||
+          [u.manufacturer, u.product, u.serial].some(x => String(x ?? '').length > 126))
+        diagnostics.push(err('USB_DESCRIPTOR', '最大电流应为 0–500 mA，描述符字符串最多 126 个 UTF-16 码元。', id));
+      const requiredIrq = id === 'USB' ? 'USB_LP_CAN1_RX0_IRQn' : 'OTG_FS_IRQn';
+      if (u.stackEnabled !== false && cfg.irqs?.some(x => x.irq === requiredIrq && !x.enabled))
+        diagnostics.push(err('USB_IRQ', 'USB 协议栈需要启用 ' + requiredIrq, id));
+      const pin = id === 'USB' ? u.disconnectPin : u.usbRole !== 'device' && u.vbusPin;
+      if (pin && (resolved.get(String(pin))?.signal !== 'GPIO_Output' || (id !== 'USB' && pin === 'PA9')))
+        diagnostics.push(err('USB_CONTROL_PIN', '请配置独立的 GPIO 输出控制引脚。', id));
+    }
+  }
   // ST high-density F101/F103 errata §2.3.9. NADV can drive PB7 even
   // without an explicit NADV pin assignment. Time-sharing remains possible.
-  const peripherals = project.peripherals ?? {};
   if (/\/STM32F10[13][A-Z][CDE]/.test(device.id) &&
       device.peripherals.some(p => p.instance === 'FSMC') &&
       Object.entries(peripherals).some(([id, cfg]) =>
