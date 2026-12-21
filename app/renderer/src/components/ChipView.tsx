@@ -102,6 +102,15 @@ export default function ChipView({
     T(0);
     hover(undefined);
   }
+  function locate(item: Pad) {
+    pick(item);
+    Q('');
+    L(false);
+    requestAnimationFrame(() => {
+      const lead = canvas.current?.querySelector<SVGGElement>('[data-pin="' + CSS.escape(item.name) + '"]');
+      if (lead?.querySelector('.land')) focus(lead, true);
+    });
+  }
   function zoom(scale: number, cx?: number, cy?: number) {
     const rect = canvas.current!.getBoundingClientRect(),
       nx = (cx ?? rect.left + rect.width / 2) - rect.left - rect.width / 2,
@@ -110,12 +119,12 @@ export default function ChipView({
     set({ x: nx - ((nx - x) * next) / z, y: ny - ((ny - y) * next) / z, z: next });
     hover(undefined);
   }
-  function focus(g: SVGGElement) {
+  function focus(g: SVGGElement, locating = false) {
     const b = g.querySelector('.land')!.getBoundingClientRect(),
       r = canvas.current!.getBoundingClientRect(),
       scale = pads.length > 150 ? 3 : 2.2;
     set(
-      z > 1.75
+      !locating && z > 1.75
         ? initial
         : {
             z: scale,
@@ -170,8 +179,7 @@ export default function ChipView({
                       key={a.number}
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        pick(a);
-                        Q('');
+                        locate(a);
                       }}
                     >
                       {a.name}
@@ -187,8 +195,7 @@ export default function ChipView({
                     [a.name, a.pin?.signal, a.pin?.label].some((v) => v?.toLowerCase().includes(q)),
                   );
                   if (x) {
-                    pick(x);
-                    Q('');
+                    locate(x);
                   }
                 }
               }}
@@ -238,13 +245,14 @@ export default function ChipView({
             onWheel={(e) => zoom(z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY)}
             onPointerDown={(e) => {
               if ((e.target as Element).closest('button')) return;
+              e.currentTarget.dataset.dragging = "true";
               drag.current = [e.clientX - x, e.clientY - y];
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
               if (drag.current) set({ z, x: e.clientX - drag.current[0]!, y: e.clientY - drag.current[1]! });
             }}
-            onLostPointerCapture={() => (drag.current = undefined)}
+            onLostPointerCapture={e => { drag.current = undefined; delete e.currentTarget.dataset.dragging; }}
             onMouseLeave={() => hover(undefined)}
           >
             <div className="stage" style={{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')' }}>

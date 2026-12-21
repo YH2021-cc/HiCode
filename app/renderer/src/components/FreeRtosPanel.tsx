@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { FreeRtosConfig } from '../../../shared/types';
@@ -816,7 +817,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         )}
       </div>
       {editingTask !== null && (
-        <div className="frtos-edit-backdrop">
+        <div ref={exitMotion} className="frtos-edit-backdrop">
           <div className="frtos-edit-dialog">
             <header className="frtos-edit-head">
               <strong>Edit Task</strong>
@@ -854,7 +855,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div>
       )}
       {editingQueue !== null && (
-        <div className="frtos-edit-backdrop">
+        <div ref={exitMotion} className="frtos-edit-backdrop">
           <div className="frtos-edit-dialog">
             <header className="frtos-edit-head"><strong>Edit Queue</strong><button className="icon-btn" onClick={() => setEditingQueue(null)}>×</button></header>
             <div className="frtos-edit-body">
@@ -882,7 +883,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div>
       )}
       {editingMutex && (
-        <div className="frtos-edit-backdrop">
+        <div ref={exitMotion} className="frtos-edit-backdrop">
           <div className="frtos-edit-dialog">
             <header className="frtos-edit-head"><strong>New {editingMutex.kind === 'mutexes' ? 'Mutex' : 'Recursive Mutex'}</strong><button className="icon-btn" onClick={() => setEditingMutex(null)}>×</button></header>
             <div className="frtos-edit-body">
@@ -903,7 +904,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div>
       )}
       {editingEvent !== null && (
-        <div className="frtos-edit-backdrop">
+        <div ref={exitMotion} className="frtos-edit-backdrop">
           <div className="frtos-edit-dialog">
             <header className="frtos-edit-head"><strong>New Event</strong><button className="icon-btn" onClick={() => setEditingEvent(null)}>×</button></header>
             <div className="frtos-edit-body">
@@ -921,7 +922,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div>
       )}
       {editingTimer !== null && (
-        <div className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
+        <div ref={exitMotion} className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
           <header className="frtos-edit-head"><strong>New Timer</strong><button className="icon-btn" onClick={() => setEditingTimer(null)}>×</button></header>
           <div className="frtos-edit-body">
             <label className="frtos-edit-row"><HelpTip label="Timer Name" tip={TIMER_TIPS['Timer Name']!} /><input value={timerDraft['Timer Name'] ?? ''} onChange={(e) => setTimerDraft({ ...timerDraft, 'Timer Name': e.target.value })} /></label>
@@ -950,7 +951,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div></div>
       )}
       {editingBinary !== null && (
-        <div className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
+        <div ref={exitMotion} className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
           <header className="frtos-edit-head"><strong>New Binary Semaphore</strong><button className="icon-btn" onClick={() => setEditingBinary(null)}>×</button></header>
           <div className="frtos-edit-body">
             <label className="frtos-edit-row"><HelpTip label="Semaphore Name" tip={SEMAPHORE_TIPS['Semaphore Name']!} /><input value={binaryDraft['Semaphore Name'] ?? ''} onChange={(e) => setBinaryDraft({ ...binaryDraft, 'Semaphore Name': e.target.value })} /></label>
@@ -966,7 +967,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div></div>
       )}
       {editingCounting !== null && (
-        <div className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
+        <div ref={exitMotion} className="frtos-edit-backdrop"><div className="frtos-edit-dialog">
           <header className="frtos-edit-head"><strong>New Counting Semaphore</strong><button className="icon-btn" onClick={() => setEditingCounting(null)}>×</button></header>
           <div className="frtos-edit-body">
             <label className="frtos-edit-row"><HelpTip label="Semaphore Name" tip={SEMAPHORE_TIPS['Semaphore Name']!} /><input value={countingDraft['Semaphore Name'] ?? ''} onChange={(e) => setCountingDraft({ ...countingDraft, 'Semaphore Name': e.target.value })} /></label>
@@ -981,7 +982,7 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
         </div></div>
       )}
       {error && (
-        <div className="frtos-error-backdrop">
+        <div ref={exitMotion} className="frtos-error-backdrop">
           <div className="frtos-error-dialog">
             <h4>参数错误</h4>
             <p>{error}</p>

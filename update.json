@@ -1,18 +1,18 @@
 {
-  "version": "1.0.14",
-  "assetName": "HiCode-1.0.14-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.14/HiCode-1.0.14-win32-x64.zip",
-  "sha256": "e85badaa8c296021eebd6ebdae6d6049bc93d249f0b0323b5362fc722a544b24",
-  "publishedAt": "2026-12-21T11:31:54.539Z",
-  "notes": "## HiCode v1.0.14\n\n### 属性配置界面\n\n- F0、F1、F4 的外设、系统与中间件属性页采用统一的分组卡片。宽窗口并排显示，空间不足时自动切换为单列。\n- 调整 USART、RCC、RTC、FreeRTOS 等页面的参数分组、页签和间距。NVIC、DMA、GPIO 继续使用表格，窄窗口可在表格内横向滚动。\n- 统一按钮、输入框、下拉框及开关的交互反馈，支持系统的减少动态效果设置。\n\n### 验证与升级\n\n已对 340 款芯片执行两种宽度下的自动化界面检查，覆盖侧栏属性页、时钟和默认工程代码预览。属性检查使用模拟启用状态，未穷举参数组合或进行实板验证。\n\nWindows x64 可选安装包或便携版。增量包仅适用于 v1.0.13。\r\n",
+  "version": "1.0.15",
+  "assetName": "HiCode-1.0.15-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.15/HiCode-1.0.15-win32-x64.zip",
+  "sha256": "c40c90525ffd08c15307cf7cc1a5720eca6830d3811f363915121493326b5c45",
+  "publishedAt": "2026-12-21T12:53:47.739Z",
+  "notes": "## HiCode v1.0.15\n\n### 界面动画与交互\n\n- 顶部导航下划线、左侧外设、引脚功能、参数页签和下拉选项加入滑动高亮。支持连续切换，按钮、开关和弹窗增加操作反馈。\n- 芯片视图支持搜索定位、缩放过渡和引脚变化提示。切换时钟源时显示线路、选择圆点与频率变化。\n- 优化属性分组、工程设置、最近项目列表和消息提示的动效。LVGL 配置卡片支持折叠，代码复制和生成进度提供状态反馈。\n- 点击右上角“检查更新”，可选择完整、简化或关闭界面动画。偏好保存在本机，未设置时遵循系统的减少动态效果偏好。\n\n### 升级\n\nWindows x64 可选安装包或便携版。增量包仅适用于 v1.0.14。\r\n",
   "delta": {
-    "fromVersion": "1.0.13",
-    "assetName": "HiCode-1.0.14-delta-from-1.0.13.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.14/HiCode-1.0.14-delta-from-1.0.13.zip",
-    "sha256": "dfff0a7d6c225a244c9bcff0cec528dd9aaacdc2bbade91f8b8328c4f55c5f4d",
+    "fromVersion": "1.0.14",
+    "assetName": "HiCode-1.0.15-delta-from-1.0.14.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.15/HiCode-1.0.15-delta-from-1.0.14.zip",
+    "sha256": "b53fc11ab9a6c4d09c37fc2f3910c39d877381317cdf9f2baefec5312062dc8c",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-CCJCvSud.css",
-      "resources/app/app/dist/renderer/assets/index-CXcK1fDZ.js"
+      "resources/app/app/dist/renderer/assets/index-CXARTXWg.css",
+      "resources/app/app/dist/renderer/assets/index-_bAnUlrC.js"
     ]
   }
 }

@@ -4,6 +4,7 @@ import type { ClockOverrides, GuiState, RccConfig } from '../../../shared/types'
 import F4ClockView from './F4ClockView';
 import PeripheralClocks from './PeripheralClocks';
 import './F1Clock.css';
+import { useClockMotion } from '../clockMotion';
 
 export type Props = {
   state: GuiState;
@@ -52,6 +53,7 @@ export function useClockDiagram(
   cl = false,
   height = 1086,
 ) {
+  const diagram = useClockMotion();
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
   const f4 = /^STM32F[014]/.test(project.family);
   const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
@@ -95,6 +97,7 @@ export function useClockDiagram(
     group.push(
       <path
         key={group.length}
+        data-level={k}
         d={d}
         stroke={colors[k]}
         strokeDasharray={f4 && k === 0 ? '4 5' : undefined}
@@ -123,7 +126,7 @@ export function useClockDiagram(
   function out(x: number, y: number, v: string | number, on = true, w = 74, bad = false) {
     controls.push(
       <output key={controls.length} style={row(x, y, w)} className={!on ? 'off' : bad ? 'conflict' : ''}>
-        {on ? (typeof v === 'string' ? v : mhz(v)) : '—'}
+        <span className="clock-value">{on ? (typeof v === 'string' ? v : mhz(v)) : '—'}</span>
       </output>,
     );
   }
@@ -251,7 +254,7 @@ export function useClockDiagram(
     );
   };
   const canvas = (scale: number) => (
-    <div className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
+    <div ref={diagram} className="f1diagram" style={{ height, transform: 'scale(' + scale + ')' }}>
       <svg width="1514" height={height} fill="none" strokeLinejoin="round" strokeLinecap="round">
         <defs>
           {colors.map((color, j) => (

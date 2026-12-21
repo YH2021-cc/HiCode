@@ -348,7 +348,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
         </div>
         <button className="btn" type="button" disabled={!selectedContent} aria-live="polite"
           onClick={() => void navigator.clipboard.writeText(selectedContent).then(() => setCopied('已复制'), () => setCopied('复制失败'))}>
-          <Icon n="copy" s={14} />{copied || '复制代码'}
+          <span key={copied} className={copied === '已复制' ? 'copy-done' : ''}><Icon n={copied === '已复制' ? 'check' : 'copy'} s={14} /></span>{copied || '复制代码'}
         </button>
       </div>
             <pre key={selectedFile}><span className="line-number" aria-hidden="true">{selectedContent.split('\n').map((_,i)=>i+1).join('\n')}</span>{highlighted!==null?<code dangerouslySetInnerHTML={{__html:highlighted}}/>:<code>{selectedContent}</code>}</pre></div>)
@@ -386,7 +386,7 @@ export default function ProjectManager({ state, busy, onUpdate, onGenerate, onCl
             <p>{state.project.deviceName} · {state.project.packageName} · CMake / MDK</p>
           </div>
           <div className="pm-actions">
-            <button className="btn primary" onClick={onGenerate} disabled={busy}>{busy ? '处理中…' : '生成代码'}</button>
+            <button className="btn primary" aria-busy={busy} onClick={onGenerate} disabled={busy}>{busy ? '处理中…' : '生成代码'}</button>
           </div>
         </header>
 

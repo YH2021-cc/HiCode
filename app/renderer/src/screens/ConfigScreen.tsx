@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import { useEffect, useRef, useState } from 'react';
 import type {
   ClockOverrides,
@@ -335,7 +336,7 @@ export default function ConfigScreen({ state, onState, onToast, onManagePacks }:
         ];
         const active = stages.reduce((index, stage, i) => (percent >= stage.at ? i : index), 0);
         return (
-          <div className="modal-backdrop gen-modal-backdrop">
+          <div ref={exitMotion} className="modal-backdrop gen-modal-backdrop">
             <div className="gen-modal gen-progress-modal" role="dialog" aria-modal="true" aria-label="正在生成代码">
               <div className="gen-modal-icon generating">⟳</div>
               <h3>正在生成代码</h3>
@@ -366,9 +367,9 @@ export default function ConfigScreen({ state, onState, onToast, onManagePacks }:
         };
         const projectFile = state.project.toolchain === 'mdk' ? 'Project.uvprojx' : 'CMakeLists.txt';
         return (
-          <div className="modal-backdrop gen-modal-backdrop">
+          <div ref={exitMotion} className="modal-backdrop gen-modal-backdrop">
             <div className="gen-modal gen-result-modal" role="dialog" aria-modal="true" aria-label="代码生成完成">
-              <div className="gen-modal-icon success">✓</div>
+              <div className="gen-modal-icon success"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" /></svg></div>
               <h3>代码生成完成</h3>
               <p className="gen-modal-desc">已成功生成应用文件与工程配置。</p>
               <div className="gen-modal-summary">
@@ -389,7 +390,7 @@ export default function ConfigScreen({ state, onState, onToast, onManagePacks }:
       })()}
 
       {conflict && (
-        <div className="modal-backdrop">
+        <div ref={exitMotion} className="modal-backdrop">
           <div className="conflict-dialog" role="alertdialog" aria-label="配置冲突">
             <h3>配置冲突</h3>
             <p>{conflict}</p>

@@ -1,5 +1,5 @@
 /* Only the marker moves. The selected text and hit areas stay in place. */
-@media (prefers-reduced-motion:no-preference) {
+@scope (html[data-motion="full"]) {
   [data-slide] { isolation:isolate }
   [data-slide]:not(.config-header .config-tabs) { position:relative }
   [data-slide]::before {

@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import PropertyPanel from './PropertyPanel';
 import {requests} from '../../../../src/core/routes';
 import {RouteTab, RouteContext} from './RouteTab';
@@ -800,6 +801,7 @@ export default function PinoutTab({
               <section className="tree-group" key={group.name}>
                 <button
                   className="group tree-group-head"
+                  aria-expanded={!!treeFilter.trim() || expanded.has(group.name)}
                   data-tip={GROUP_TIPS[group.name] ?? `${group.name} 分类`}
                   aria-label={`${group.name}：${GROUP_TIPS[group.name] ?? ''}`}
                   onClick={() => toggle(group.name)}
@@ -820,9 +822,9 @@ export default function PinoutTab({
                   {names[group.name] ?? group.name}
                   <span className="grow" />
                   <small>{group.items.length}</small>
-                  <Icon n={treeFilter.trim() || expanded.has(group.name) ? 'down' : 'right'} s={14} />
+                  <Icon n="right" s={14} />
                 </button>
-                {(treeFilter.trim() || expanded.has(group.name)) && (
+                <div className="tree-fold" inert={!treeFilter.trim() && !expanded.has(group.name)}>
                   <div className="tree-items">
                     {[...group.items]
                       .sort((a, b) =>
@@ -880,7 +882,7 @@ export default function PinoutTab({
                       })}
                     {group.items.length === 0 && <p className="tree-empty">无</p>}
                   </div>
-                )}
+                </div>
               </section>
             ))}
         </div>
@@ -932,7 +934,7 @@ export default function PinoutTab({
       </section>
 
       {modalOpen && selection && (
-        <div className="modal-overlay editor" style={{ left: leftWidth ?? 'clamp(220px,17.2vw,288px)' }}>
+        <div ref={exitMotion} className="modal-overlay editor" style={{ left: leftWidth ?? 'clamp(220px,17.2vw,288px)' }}>
           <div
             className={`config-modal ${selectedPeripheral?.kind === 'serial' ? 'wide' : ''} ${
               selection.id === 'GPIO' ||
@@ -1322,7 +1324,7 @@ export default function PinoutTab({
         </div>
       )}
       {saiNotice && (
-        <div className="modal-backdrop">
+        <div ref={exitMotion} className="modal-backdrop">
           <div className="conflict-dialog">
             <h3>SAI1 使用限制</h3>
             <p>当前 SAI1 可以生成初始化和 DMA 代码，但以下内容尚未完成验证，使用时请自行确认：</p>
@@ -1342,7 +1344,7 @@ export default function PinoutTab({
         </div>
       )}
       {pinConflictOpen && pinConflictCount > 0 && (
-        <div className="modal-backdrop" onClick={() => setPinConflictOpen(false)}>
+        <div ref={exitMotion} className="modal-backdrop" onClick={() => setPinConflictOpen(false)}>
           <div className="conflict-dialog pin-conflict-modal" onClick={(event) => event.stopPropagation()}>
             <div className="pin-conflict-modal-head">
               <div>
@@ -1412,7 +1414,7 @@ export default function PinoutTab({
         </div>
       )}
       {lvglMissing && (
-        <div className="modal-backdrop" onClick={() => setLvglMissing(false)}>
+        <div ref={exitMotion} className="modal-backdrop" onClick={() => setLvglMissing(false)}>
           <div className="conflict-dialog" onClick={(event) => event.stopPropagation()}>
             <h3>未安装 LVGL</h3>
             <p>
@@ -1437,7 +1439,7 @@ export default function PinoutTab({
         </div>
       )}
       {unavailable && (
-        <div className="modal-backdrop">
+        <div ref={exitMotion} className="modal-backdrop">
           <div className="conflict-dialog">
             <h3>中间件暂不可用</h3>
             <p>{unavailable} 配置尚未接入。请选择 FreeRTOS 或 LVGL 查看中间件设置。</p>

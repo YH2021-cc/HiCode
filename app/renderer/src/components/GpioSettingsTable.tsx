@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import { useEffect, useState } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -171,7 +172,7 @@ export default function GpioSettingsTable({ pins, family, onPinConfig, onLabel }
       </div>
 
       {selected && (
-        <div className="pin-dialog-overlay">
+        <div ref={exitMotion} className="pin-dialog-overlay">
           <div className="pin-dialog">
             <header className="pin-dialog-head">
               <strong>{selected.name}</strong>

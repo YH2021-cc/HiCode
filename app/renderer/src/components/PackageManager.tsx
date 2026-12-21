@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import { Sheet, Search, Seg } from './LibraryControls';
 import Dropdown from './Dropdown';
 import { Icon } from './PackageDrawing';
@@ -226,6 +227,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
               {cur.disabled ? <small>此中间件暂未开放，已安装的文件将保留。</small> : busyId ? (
                 <p>
                   {progressText} {progress}%
+                  <span className="pack-progress"><i style={{width: Math.max(0,Math.min(100,progress))+'%'}} /></span>
                 </p>
               ) : fw?.unsupported && !fw.installed ? (
                 <small>当前版本暂不支持此系列。</small>
@@ -265,7 +267,7 @@ export default function PackageManager({ info, onClose, onInstalled, onToast }: 
         </footer>
       </Sheet>
       {downloadError && (
-        <div className="modal-backdrop pack-error-backdrop" onMouseDown={() => setDownloadError(null)}>
+        <div ref={exitMotion} className="modal-backdrop pack-error-backdrop" onMouseDown={() => setDownloadError(null)}>
           <div className="modal pack-error-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="pack-error-icon">!</div>
             <h3>固件包下载失败</h3>

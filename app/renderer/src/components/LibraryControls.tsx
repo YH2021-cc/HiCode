@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import { useState as use } from 'react';
 import { createPortal } from 'react-dom';
 import type { DeviceSummary } from '../../../shared/types';
@@ -106,7 +107,7 @@ export function Picker({ items, choose }: { items: DeviceSummary[]; choose: (d: 
           );
         })}
       </div>
-      <div className="rows" key={f + q + pkg + sort + rev}>
+      <div className="rows">
         {rows.map((d) => (
           <button
             className={'cols line ' + (d === current ? 'chosen' : '')}
@@ -160,7 +161,7 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   return createPortal(
-    <div className="review">
+    <div ref={exitMotion} className="review">
       <div
         className="shade"
         onMouseDown={(e) => {

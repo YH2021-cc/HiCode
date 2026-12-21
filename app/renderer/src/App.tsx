@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { exitMotion } from './transitions';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import type { AppInfo, DeviceSummary, GuiState, UpdateCheckResult, UpdateProgress } from '../../shared/types';
 import Splash from './screens/Splash';
 import StartScreen from './screens/StartScreen';
@@ -14,7 +15,14 @@ export default function App() {
   const [brand, setBrand] = useState<string | null>(null);
   const [state, setState] = useState<GuiState | null>(null);
   const [pmOpen, setPmOpen] = useState(false);
-  const [toast, setToast] = useState<{ message: string; bad?: boolean } | null>(null);
+  const [checking,setChecking] = useState(false);
+  const [toasts, setToasts] = useState<{id:number;message:string;bad?:boolean}[]>([]);
+  const nextToast = useRef(0);
+  const setToast = useCallback((item: {message:string;bad?:boolean}) => {
+    const id = ++nextToast.current;
+    setToasts(list => [...list.slice(-3),{...item,id}]);
+    window.setTimeout(() => setToasts(list=>list.filter(t=>t.id!==id)),4500);
+  },[]);
   const [updatePrompt, setUpdatePrompt] = useState<UpdateCheckResult | null>(null);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [updateNotice, setUpdateNotice] = useState<{ level: 'info' | 'error'; title: string; message: string } | null>(null);
@@ -77,13 +85,9 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   const checkUpdates = async () => {
+    if (checking) return;
+    setChecking(true);
     try {
       const result = await window.mgcode.checkForUpdates();
       setUpdateNotice(null);
@@ -100,7 +104,7 @@ export default function App() {
       }
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : String(error), bad: true });
-    }
+    } finally { setChecking(false); }
   };
 
   const copyUpdateError = async () => {
@@ -264,7 +268,7 @@ export default function App() {
       )}
 
       {updateNotice && !updatePrompt && (
-        <div className={`update-dialog update-notice ${updateNotice.level === 'error' ? 'update-notice-error' : ''}`} role="dialog" aria-modal="true">
+        <div ref={exitMotion} className={`update-dialog update-notice ${updateNotice.level === 'error' ? 'update-notice-error' : ''}`} role="dialog" aria-modal="true">
           <div className="update-dialog-head">
             <span className={`update-dialog-icon ${updateNotice.level === 'error' ? 'update-error-icon' : 'update-notice-icon'}`}>{updateNotice.level === 'error' ? '!' : '✓'}</span>
             <div><b>{updateNotice.title}</b><small>{updateNotice.level === 'error' ? '检查更新失败' : updateNotice.message}</small></div>
@@ -282,7 +286,7 @@ export default function App() {
         </div>
       )}
       {updatePrompt && (
-        <div className="update-dialog prompt" role="dialog" aria-modal="true">
+        <div ref={exitMotion} className="update-dialog prompt" role="dialog" aria-modal="true">
           <div className="update-dialog-head">
             <span className="update-dialog-icon">{updateReady ? '✓' : '↑'}</span>
             <div>
@@ -340,8 +344,9 @@ export default function App() {
           </div>
         </div>
       )}
-      <WindowControls version={info.version} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} onHome={screen === 'config' ? returnHome : undefined} />
-      {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>}
+      <WindowControls checking={checking} version={info.version} onPackages={() => setPmOpen(true)} onCheckUpdate={() => void checkUpdates()} availableVersion={availableUpdate?.latestVersion} onUpdateNow={startAvailableUpdate} onHome={screen === 'config' ? returnHome : undefined} />
+      <div className="toast-stack" role="status">{toasts.map(toast =>
+        <div key={toast.id} className={`toast ${toast.bad ? 'bad' : ''}`}>{toast.message}</div>)}</div>
     </div>
   );
 }

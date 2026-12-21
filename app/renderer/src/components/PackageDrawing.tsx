@@ -217,7 +217,8 @@ export function PackageDrawing({
             <g
               className="lead chip-ball-group"
               key={i}
-              data-pin={p.name}
+              data-pin={p.name} data-signal={v} data-picked={active} data-conflict={conflicts.has(v)}
+              style={{animationDelay: Math.min(160, i * 170 / pins.length) + 'ms'}}
               transform={
                 'translate(' +
                 ((i % cols) - (cols - 1) / 2) * gap +
@@ -241,7 +242,8 @@ export function PackageDrawing({
         return (
           <g
             className="lead chip-pin-group"
-            data-pin={p.name}
+            data-pin={p.name} data-signal={v} data-picked={active} data-conflict={conflicts.has(v)}
+              style={{animationDelay: Math.min(160, i * 170 / pins.length) + 'ms'}}
             onMouseMove={(e) => hover?.({ p, x: e.clientX, y: e.clientY })}
             onMouseLeave={() => hover?.()}
             onDoubleClick={(e) => focus?.(e.currentTarget)}

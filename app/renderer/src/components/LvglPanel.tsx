@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import BooleanField from './BooleanField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LvglConfig, LvglDirEntry, LvglDirListResult, LvglOptionValue } from '../../../shared/types';
@@ -215,12 +216,12 @@ function PropCard({
   const blocked = props.map((prop) => hardwareReason(prop, family)).filter(Boolean) as string[];
   const allBlocked = blocked.length === props.length && props.length > 0;
   return (
-    <section className="lvgl-card">
-      <h3>
+    <details open className="lvgl-card">
+      <summary><h3>
         <span className="dot" />
         <HelpTip label={card} tip={CARD_DESC[card] ?? `${card}相关参数`} />
         <span className="count">{props.length}</span>
-      </h3>
+      </h3></summary>
       {allBlocked && <div className="lvgl-card-reason">{blocked[0]}</div>}
       <div className="lvgl-rows">
         {props.map((prop) => (
@@ -234,7 +235,7 @@ function PropCard({
           />
         ))}
       </div>
-    </section>
+    </details>
   );
 }
 
@@ -820,6 +821,7 @@ export default function LvglPanel({ config, family = '', onChange }: Props) {
 
       {drawer.open && (
         <div
+          ref={exitMotion}
           className="lvgl-drawer-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setDrawer((current) => ({ ...current, open: false }));

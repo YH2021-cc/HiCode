@@ -1,8 +1,9 @@
 // One moving background per selection group. Only paint during a change so
 // normal scrolling, resizing and reflow never need a position cache.
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+import { slideContent } from './transitions';
+import { motion } from './motionMode';
 const groups = [
-  '.workbench .scroll.table', '.pm-tree', '.usb-topics', '.links .wrap', '.config-tabs', '.pinout-tree', '.pin-options', '.tabs', '.seg', '.uart-tabs',
+  '.workbench .scroll.table', '.motion-modes', '.pm-tree', '.usb-topics', '.links .wrap', '.config-tabs', '.pinout-tree', '.pin-options', '.tabs', '.seg', '.uart-tabs',
   '.frtos-tabs', '.route-tabs', '.rtc-nav', '.dcmi-tabs', '.f1-rcc nav',
   '.can-param-nav', '.lvgl-nav', '.lvgl-seg', '.pm-nav', '.pm-options',
   '.pm-structure-modes', '.code-tabs', '.clock-v2-tabs', '.dropdown-list',
@@ -20,7 +21,7 @@ function container(item: HTMLElement) {
 
 function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
   const prev = running.get(group);
-  if (reduced.matches || prev?.target === to || (!prev && from === to)) return;
+  if (motion.mode !== 'full' || prev?.target === to || (!prev && from === to)) return;
   if (!to.offsetWidth || !from.offsetWidth) return;
   const line = group.matches('.config-header .config-tabs,.pin-panel .tabs,.ref-ui .tabs');
   const inset = group.matches('.config-header .config-tabs') ? 7 : 0;
@@ -54,13 +55,13 @@ function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
   to.dataset.slideTarget = '';
   // Wait for real animation frames. Mounting a clock tree can delay paint
   // past a wall-clock timeout, especially on the first visit.
-  const motion = {target: to, frame: 0};
-  running.set(group, motion);
+  const glideState = {target: to, frame: 0};
+  running.set(group, glideState);
   let start: number | undefined;
   function finish(time: number) {
     start ??= time;
-    if (group.isConnected && time - start < 340 && !reduced.matches) {
-      motion.frame = requestAnimationFrame(finish);
+    if (group.isConnected && time - start < 340 && motion.mode === 'full') {
+      glideState.frame = requestAnimationFrame(finish);
       return;
     }
     cleanup();
@@ -89,20 +90,20 @@ function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
       const progress = t * t * (3 - 2 * t);
       group.style.setProperty('--slide-x', (x + dx * progress) + 'px');
       group.style.setProperty('--slide-w', (width + gap * progress) + 'px');
-      if (t < 1 && group.isConnected && !reduced.matches) motion.frame = requestAnimationFrame(glide);
+      if (t < 1 && group.isConnected && motion.mode === 'full') glideState.frame = requestAnimationFrame(glide);
       else cleanup();
     };
-    motion.frame = requestAnimationFrame(glide);
+    glideState.frame = requestAnimationFrame(glide);
   } else {
     position(to);
-    motion.frame = requestAnimationFrame(finish);
+    glideState.frame = requestAnimationFrame(finish);
   }
 }
 
 // React commits the outgoing and incoming selection together, including
 // changes made via keyboard, pin assignment or an asynchronous project update.
 const observer = new MutationObserver(records => {
-  if (reduced.matches) return;
+  if (motion.mode !== 'full') return;
   const changes = new Map<HTMLElement, {from?: HTMLElement; to?: HTMLElement}>();
   for (const record of records) {
     const el = record.target;
@@ -119,7 +120,7 @@ const observer = new MutationObserver(records => {
     changes.set(group,pair);
   }
   for (const [group,{from,to}] of changes) {
-    if (from && to) move(group,from,to);
+    if (from && to) { move(group,from,to); slideContent(group,from,to); }
   }
 });
 observer.observe(document.body, {
@@ -154,7 +155,7 @@ document.addEventListener('pointerout', e => {
 
 const presses = new WeakMap<Element, Animation>();
 document.addEventListener('click', e => {
-  if (reduced.matches || !(e.target instanceof Element)) return;
+  if (motion.mode !== 'full' || !(e.target instanceof Element)) return;
   const el = e.target.closest('button,summary,[role=button],[role=switch],input[type=checkbox],input[type=radio],.ps-node,.route-name,.frtos-table tbody tr');
   if (!el || el.matches(':disabled,[aria-disabled=true]')) return;
   presses.get(el)?.cancel();

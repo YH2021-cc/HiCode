@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { exitMotion } from '../transitions';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { optionTip } from '../propertyTips';
 
@@ -26,6 +27,11 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const menuRef = useCallback((node: HTMLDivElement | null) => {
+    menu.current = node;
+    const exit = exitMotion(node);
+    return () => { exit?.(); menu.current = null; };
+  }, []);
   const searchable = options.length > 12;
   const described = options.some((option) => Boolean(option.description ?? optionTip(option.label, activeContext)));
 
@@ -73,6 +79,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
     const openUp = below < Math.min(natural, 300) && above > below;
     const available = Math.max(80, openUp ? above : below);
     const height = Math.min(natural, available, 320);
+    menu.current.dataset.up = String(openUp);
     const top = openUp
       ? Math.max(8, rect.top - height - 4)
       : Math.min(rect.bottom + 4, window.innerHeight - height - 8);
@@ -148,7 +155,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
       {open &&
         createPortal(
           <div
-            ref={menu}
+            ref={menuRef}
             onKeyDown={event => {
               if (event.key === 'Escape') trigger.current?.focus();
               if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;

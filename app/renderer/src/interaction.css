@@ -1,0 +1,100 @@
+/* Functional layout is independent of the selected motion level. */
+.motion-setting {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:10px}
+.motion-modes {display:flex;border:1px solid #dce6f6;border-radius:9px;padding:3px;background:#f6f8fd}
+.motion-modes button {border:none;background:transparent;font-size:12px;line-height:24px;padding:0 10px;border-radius:6px;color:#536b8d;white-space:nowrap}
+.motion-modes button[aria-pressed=true]{background:#e6eeff;color:#265fff;font-weight:600}
+.tree-fold {display:grid;grid-template-rows:1fr}
+.tree-fold[inert] {grid-template-rows:0fr;visibility:hidden}
+.tree-fold > .tree-items {overflow:clip;min-height:0}
+.tree-group-head[aria-expanded=true] > svg:last-child {rotate:90deg}
+.toast-stack {display:flex;flex-direction:column;align-items:flex-end;gap:8px;position:fixed;bottom:24px;right:22px;z-index:100001;pointer-events:none}
+.toast-stack > .toast {position:static;pointer-events:auto;max-width:min(520px,80vw)}
+.pack-progress {height:6px;background:#e6eefa;display:block;border-radius:8px;overflow:hidden;margin-top:8px}
+.pack-progress i {display:block;height:100%;background:#265fff}
+.copy-done {color:#079c77;display:inline-grid}
+[data-leaving],[data-leaving] * {pointer-events:none!important;animation:none!important;transition:none!important}
+.clock-value {display:inline-block}
+@keyframes sheet-enter {from{opacity:0;translate:28px 0}to{opacity:1;translate:0 0}}
+@keyframes pulse-in {from{opacity:0;scale:.94}to{opacity:1;scale:1}}
+@keyframes shake-field {25%{translate:-3px}50%{translate:3px}75%{translate:-2px}}
+@keyframes trace-check {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes notice {0%{opacity:0;translate:24px 0}5%,94%{opacity:1;translate:0 0}100%{opacity:0;translate:16px 0}}
+@keyframes busy-spin {to{rotate:360deg}}
+@keyframes tooltip-up {from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}}
+@keyframes hint-chip {from{opacity:0}to{opacity:1}}
+@keyframes collapse-in {from{height:0;opacity:0}to{height:auto;opacity:1}}
+@keyframes content-pop {from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes progress-glint {from{background-position:100%}to{background-position:-100%}}
+@scope (html[data-motion="full"]) {
+  .lvgl-drawer {animation:sheet-enter .22s ease-out}
+  .pm-actions button[aria-busy=true]::before {content:'';display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #ffffff66;border-top-color:white;animation:busy-spin .7s linear infinite}
+  .tree-fold {transition:grid-template-rows .23s ease,visibility .23s}
+  .tree-group-head > svg:last-child,.ps-caret {transition:rotate .22s ease,transform .22s ease}
+  .tree-fold:not([inert]) .item:focus-within {outline-offset:-2px}
+  .review .modal-overlay.editor:not([data-leaving]) {animation:sheet-enter .25s cubic-bezier(.19,.73,.23,1)}
+  .pinout-layout .stage {transition:transform .32s cubic-bezier(.2,.7,.25,1)}
+  .canvas[data-dragging] .stage {transition:none}
+  .canvas .pkg-drawing,.workbench .scroll.table,.workbench .canvas,.pm-main .panel-card {animation:content-pop .22s ease-out}
+  .canvas .lead {animation-name:hint-chip;animation-timing-function:ease-out;animation-duration:.18s;animation-fill-mode:backwards}
+  .stage .land {transition:fill .19s,stroke .18s,filter .19s,scale .18s}
+  .stage .lead:hover .land {filter:drop-shadow(0 1px 3px #2154bb38)}
+  .f1diagram {transition:transform .24s ease-out}
+  .f1diagram :is(path,rect,circle) {transition:stroke .2s,fill .2s}
+  .f1diagram :is(input,select,output) {transition:background-color .18s,border-color .18s,box-shadow .2s,color .18s}
+  .f1diagram output {overflow:clip}
+  #root .f1diagram > input[type=radio]:checked {
+    background:white;box-shadow:none;border-color:#a6bad6;overflow:visible;
+  }
+  #root .f1diagram > input[type=radio]:checked::after {
+    content:'';position:absolute;inset:-1px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,white 3px,var(--dot,#099989) 3.5px);
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--dot,#099989) 20%,transparent);
+  }
+  .f1diagram > input.primary-dot {--dot:#126cda}
+  .f1diagram .conflict,.f1diagram input:invalid,.f1diagram input[aria-invalid=true],
+  .conflict-dialog,.toast.bad .error,.update-error-box {animation:shake-field .27s ease}
+  .toast-stack .toast {animation:notice 4.5s both}
+  .toast-stack .toast.bad {animation:notice 4.5s both,shake-field .25s .22s}
+  .update-popover,.update-dialog,.shade .sheet,.modal-backdrop > [role=dialog],
+  .frtos-edit-dialog,.dropdown-menu.portal {animation:pulse-in .19s ease-out}
+  .dropdown-menu.portal {transform-origin:top center}
+  .dropdown-menu.portal[data-up=true] {transform-origin:bottom center}
+  .help-pop,.property-pop,.workbench .tip,.pinout-layout .hover-tip {animation:tooltip-up .16s .18s backwards}
+  .shade {animation:prop-appear .19s ease-out}
+  .pm-code-preview pre,.pm-tree .ps-node,.packbuttons,.pm-structure-head,.gen-modal-current,
+  .lvgl-nav-group,.lvgl-card,.update-dialog-actions {animation:content-pop .2s ease-out}
+  .property-fields > :is(.watchdog-row,.usb-line,.kv,.uart-mode-row),.timer-section-body,
+  .lvgl-card-body,.frtos-table-block,.tree-items,.ps-node + div {interpolate-size:allow-keywords}
+  .timer-section[open] .timer-section-body,.lvgl-card[open] .lvgl-card-body {animation:collapse-in .21s ease-out}
+  details::details-content {interpolate-size:allow-keywords;overflow:clip;transition:height .22s,content-visibility .22s allow-discrete;height:0}
+  details[open]::details-content {height:auto}
+  .gen-modal-stage,.gen-modal-dot,.gen-modal-fill,.pack-progress i,.update-progress-track i,progress::-webkit-progress-value {
+    transition:width .28s ease-out,color .19s,background-color .2s,box-shadow .22s
+  }
+  .gen-modal-stage.now .gen-modal-dot,.gen-modal-stage.done .gen-modal-dot,.copy-done,.ok {animation:pulse-in .2s ease-out}
+  .gen-modal-icon.success path {stroke-dasharray:1;animation:trace-check .39s .12s ease-out backwards}
+  .wc[aria-busy=true] svg {animation:busy-spin .78s linear infinite}
+  :is(.gen-modal-fill,.pack-progress i,.update-progress-track i) {
+    background-image:linear-gradient(110deg,transparent 35%,#ffffff5e,transparent 65%);
+    background-size:220% 100%;animation:progress-glint 1.5s linear infinite;
+  }
+  .ref-ui .suggest,.ref-ui .rows,.recent-entry,.table > button,.rowhead + .rows .line {animation:prop-appear .17s ease-out}
+  .packline,.line,.recent-entry,.recent-remove,.tree-group-head svg,.pm-option,.gen-modal-actions button {transition:background-color .17s,color .17s,box-shadow .18s,opacity .2s,scale .18s}
+  .number-stepper button:active {scale:.82}
+  .pm-main :is(input,select):focus,.property-editor :is(input,select):focus-visible {box-shadow:0 0 0 3px #255fff1a}
+}
+html[data-motion="simple"] :is(button,input,select,textarea,.item,.option,.route-line,.dropdown-item) {
+  transition:color .12s,background-color .12s,border-color .12s,opacity .12s!important
+}
+html[data-motion="simple"] :is(.modal-overlay,.modal-backdrop,.dropdown-menu,.toast,.sheet,.property-editor) {
+  animation:prop-appear .13s ease-out!important
+}
+html[data-motion="simple"] :is(.lead,.stage,.tree-group-head svg,.switch::before,.switch::after,.update-switch i,.lvgl-switch i) {transition:none!important}
+html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after {
+  animation:none!important;transition:none!important;scroll-behavior:auto!important
+}
+
+.lvgl-card > summary {cursor:pointer;list-style:none}
+.lvgl-card > summary h3::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:-45deg;transition:rotate .2s;margin-right:4px}
+.lvgl-card[open] > summary h3::after {rotate:45deg}
+.wc[aria-expanded=true][data-tip]::before,.wc[aria-expanded=true][data-tip]::after {visibility:hidden!important}

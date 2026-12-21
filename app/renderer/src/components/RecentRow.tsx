@@ -1,3 +1,4 @@
+import { exitMotion } from '../transitions';
 import type { RecentProject } from '../../../shared/types';
 import { Icon } from './PackageDrawing';
 
@@ -9,7 +10,7 @@ interface Props {
 
 export default function RecentRow({ project, onOpen, onRemove }: Props) {
   return (
-    <div className="recent-entry">
+    <div ref={exitMotion} className="recent-entry">
       <button className="recent-open hint-button" data-tip={project.path} onClick={() => onOpen(project.path)}>
         <Icon n="folder" />
         <strong>{project.name}</strong>
