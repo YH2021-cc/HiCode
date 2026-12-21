@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import { type ReactNode } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -58,7 +59,7 @@ export default function SdramSection({ id, config, pins, family, onPeripheral, o
     );
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <label className="bank-state">
         <span>{id.replace('FSMC_', '')} Bank</span>
         <select
@@ -157,6 +158,6 @@ export default function SdramSection({ id, config, pins, family, onPeripheral, o
       {number('writeRecoveryTime', 'Write recovery time', 1, 16)}
       {number('rpDelay', 'RP delay', 1, 16)}
       {number('rcdDelay', 'RCD delay', 1, 16)}
-    </div>
+    </PropertyPanel>
   );
 }

@@ -1,0 +1,315 @@
+/* Scheme B: scope layouts to the property editor. Size cards against the
+   available pane, including when the pinout sidebar is resized. */
+#root .review .editor {
+  --prop-blue: #265fff;
+  --prop-line: #dfe7f4;
+  --prop-ink: #15294a;
+  --prop-muted: #536989;
+  --prop-gap: 16px;
+  --prop-surface: #f5f8fd;
+  --prop-cols: repeat(2,minmax(0,1fr));
+
+  .config-modal-head {
+    gap: 12px;
+    background: var(--prop-surface);
+    border: 0;
+    padding: 17px clamp(16px,2.1vw,36px) 0;
+    height: auto;
+    min-height: 62px;
+  }
+  .property-icon {
+    display: grid;
+    place-items: center;
+    background: #e6eeff;
+    border: 1px solid #d6e2ff;
+    border-radius: 12px;
+    width: 43px;
+    height: 43px;
+    flex: none;
+    color: var(--prop-blue);
+  }
+  .config-modal-title strong { font-size: 22px; color: var(--prop-ink); }
+  .config-modal-title small {
+    border: 1px solid var(--prop-line);
+    background: white;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--prop-muted);
+  }
+  .config-modal-head .finish {
+    border-radius: 8px;
+    min-height: 35px;
+    background: var(--prop-blue);
+    box-shadow: 0 3px 7px #2556ea26;
+  }
+  .property-editor {
+    background: var(--prop-surface);
+    padding: 18px clamp(16px,2.1vw,36px) 28px;
+    overflow: auto;
+    color: var(--prop-ink);
+    scrollbar-gutter: stable;
+    & > div:not(.modal-backdrop) {
+      flex: 0 0 auto;
+      min-height: 0;
+      padding: 18px;
+      border: 1px solid var(--prop-line);
+      border-radius: 14px;
+      box-shadow: 0 3px 12px #27427504;
+      background: white;
+    }
+    & > :is(.adc-config,.serial-all,.watchdog-config,.analog-config,.f1-usb,.frtos-config,.rtc-shell,.dcmi-panel,.f1-rcc,.route-nvic,.route-dma,.lvgl-config,.uart-config):not(.modal-backdrop) {
+      display: flex;
+      flex-direction: column;
+      gap: var(--prop-gap);
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      overflow: visible;
+      height: auto;
+    }
+    & > .lvgl-config:not(.modal-backdrop) { flex: 1 1 auto; min-height: 460px; }
+    .frtos-config > .cfg-head, .frtos-tabs button i {display:none}
+    .serial-tabs {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .serial-tabs .uart-toolbar {order:2;pointer-events:auto;margin:0;padding:0}
+    .serial-tabs .uart-tabs {flex:1 1 auto}
+    :is(.uart-tabs,.frtos-tabs,.dcmi-tabs,.route-tabs,.config-tabs,.rtc-nav,.f1-rcc nav) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      flex: none;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      padding: 5px;
+      margin: 0;
+      gap: 4px;
+      background: white;
+      border-radius: 11px;
+      border: 1px solid var(--prop-line);
+      overflow: visible;
+      & > button {
+        color: var(--prop-muted);
+        height: auto;
+        min-height: 35px;
+        background: transparent;
+        border: 0;
+        border-radius: 7px;
+        padding: 7px 12px;
+        margin: 0;
+        box-shadow: none;
+        line-height: 1.45;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: normal;
+        &:hover { background: #f4f7ff; color: var(--prop-blue); }
+        &:is(.active,.on,[aria-pressed=true],[aria-selected=true]) {
+          background: #eaf1ff;
+          color: var(--prop-blue);
+          font-weight: 650;
+          box-shadow: none;
+        }
+        &::after {display:none}
+      }
+    }
+    .adc-params,.frtos-pane,.f1-usb,.uart-pane:not(.property-grid) {
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+    }
+    :is(.property-grid,.frtos2-grid,.serial-all .uart-pane.property-grid) {
+      display: grid;
+      grid-template-columns: var(--prop-cols);
+      gap: var(--prop-gap);
+      padding: 0;
+      margin: 0;
+      border: 0;
+      width: 100%;
+      min-width: 0;
+      background: none;
+      align-items: stretch;
+    }
+    .property-grid + .property-grid,.frtos2-top + .frtos2-grid {margin-top:16px}
+    :is(.property-card,.serial-all .uart-group,.frtos2-card,.f1-rcc section,.rtc-panel,.timer-section,.dcmi-settings,.can-param-detail,.lvgl-card,.frtos-table-block,.frtos-heap,.frtos-params,.usb-guide,.gpio-table,.route-grid,.dma-settings,.uart-pane:has(.constant-row)) {
+      box-sizing: border-box;
+      border: 1px solid var(--prop-line);
+      border-radius: 14px;
+      background: white;
+      min-width: 0;
+      max-width: 100%;
+      margin: 0;
+      box-shadow: 0 3px 12px #27427504;
+      &:hover {border-color:#c9d9f6;box-shadow:0 4px 16px #213f7809}
+    }
+    :is(.property-card,.serial-all .uart-group,.frtos2-card,.f1-rcc section,.frtos-table-block,.frtos-heap,.frtos-params,.usb-guide,.uart-pane:has(.constant-row)) {
+      display: block;
+      padding: 0 18px 16px;
+      height: auto;
+    }
+    .usb-guide,.frtos-params,.frtos-heap,.uart-pane:has(.constant-row){padding-top:16px}
+    :is(.property-heading,.uart-group-title,.frtos2-card h3,.f1-rcc section h3,.frtos-table-title,.frtos-group-title,.dcmi-titlebar,.timer-section-head) {
+      display:flex;
+      align-items:center;
+      gap:9px;
+      margin: 0 0 10px;
+      min-height: 52px;
+      padding: 8px 0;
+      border: 0;
+      border-bottom: 1px solid #eaf0f9;
+      color:var(--prop-ink);
+      font-size:15px;
+      font-weight:650;
+      line-height:1.4;
+      background:none;
+      &::before {content:"";display:block;position:static;width:3px;height:15px;background:var(--prop-blue);border-radius:2px;flex:none}
+    }
+    .timer-section-head,.dcmi-titlebar{padding-inline:16px}
+    .property-heading small{color:#687e9c;margin-left:auto;font-size:12px;font-weight:400;white-space:nowrap}
+    .property-heading :is(.adc-group-title,h4){padding:0;margin:0;font:inherit;color:inherit;border:0;background:none}
+    .property-heading :is(.adc-group-title,h4)::before,.frtos2-dot{display:none}
+    .property-card:nth-child(odd):last-child,.frtos2-card:nth-child(odd):last-child {grid-column:1/-1}
+    .property-card:nth-child(odd):last-child > .property-fields,
+    .serial-all .uart-group:nth-child(odd):last-child,
+    .frtos2-card:nth-child(odd):last-child > .frtos2-rows,
+    .timer-section-body:not(:has(.timer-channel-grid)) {
+      display:grid;
+      grid-template-columns:var(--prop-cols);
+      gap:0 20px;
+      align-content:start;
+    }
+    .property-fields > :only-child,.uart-group-title,.uart-group .note,.timer-section-body > :not(.watchdog-row){grid-column:1/-1}
+    .frtos2-rows {display:block;padding:0}
+    :is(.property-fields,.serial-all .uart-group,.frtos2-rows,.timer-section-body,.f1-rcc section,.adc-config,.analog-config,.watchdog-config)
+      :is(.watchdog-row,.uart-mode-row,.uart-row,.usb-line,.frtos2-row,.rcc-field,.kv,.sub-toggle):not(.pin-dialog *) {
+      display:flex;
+      flex-direction:column;
+      align-items:stretch;
+      justify-content:flex-start;
+      gap:6px;
+      border:0;
+      margin:0;
+      padding:6px 0;
+      background:transparent;
+      min-width:0;
+      width:100%;
+      height:auto;
+      min-height:0;
+      line-height:1.5;
+      & > :first-child:not(.dropdown) {
+        margin:0;
+        padding:0;
+        flex:none;
+        width:auto;
+        max-width:none;
+        font-size:13px;
+        font-weight:500;
+        color:#455d82;
+        white-space:normal;
+        text-align:left;
+      }
+      & > :is(.dropdown,.uart-control,.boolean-field,.frtos2-control,.frtos2-number,select,input,.usb-value,.number-stepper) {
+        width:100%;max-width:none;min-width:0;flex:initial;margin:0;
+      }
+      &:focus-within > :first-child {color:var(--prop-blue)}
+    }
+    .property-fields :is(.kv,.usb-line) > :is(strong,b,span:last-child:not(:first-child)),
+    .baud-error,.derived-note {
+      background:#f1f6ff;color:#265ed7;border-radius:8px;padding:8px 12px;font-size:13px;min-height:37px;
+      display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-sizing:border-box;
+    }
+    .baud-error.bad{color:#c42c46;background:#fff2f3}
+    .uart-control {justify-content:flex-start;min-width:0}
+    .uart-control > :is(.number-stepper,.dropdown,.baud-error,.boolean-field),.property-card .dropdown,.frtos2-control .dropdown {width:100%;max-width:none;min-width:0}
+    :is(.dropdown-trigger, select, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])) {
+      box-sizing:border-box;
+      min-width:0;
+      max-width:100%;
+      background:#f8faff;
+      color:var(--prop-ink);
+      border:1px solid #d3def0;
+      border-radius:8px;
+      min-height:37px;
+      font-size:13px;
+      line-height:1.45;
+      padding:7px 11px;
+      outline:0;
+      box-shadow:none;
+      &:not(:disabled):hover {border-color:#82a6ff}
+      &:is(:focus,.open){background:white;border-color:#638fff;box-shadow:0 0 0 3px #326fff19}
+      &:disabled{color:#899bb7;background:#f2f5fa;cursor:not-allowed}
+    }
+    .dropdown-trigger{width:100%;justify-content:space-between}
+    .number-stepper input {padding-right:34px}
+    .frtos2-number input {padding-right:60px}
+    .frtos2-control,.frtos2-number,.frtos2-input {max-width:none;min-width:0;width:100%}
+    .frtos-table-block+.frtos-table-block{margin-top:16px}
+    .frtos-table-wrap,.gpio-table,.route-grid{overflow:auto}
+    table{font-size:13px}
+    th,.gpio-head{background:#f4f7fc;color:#506789;font-weight:600}
+    td,th{border-color:#e5edf8}
+    tbody tr:hover{background:#f7faff}
+    .rtc-layout{display:flex;flex-direction:column;gap:16px}
+    .rtc-layout nav.rtc-nav{display:flex;flex-direction:row;flex-wrap:wrap}
+    .rtc-layout nav.rtc-nav button {width:auto;flex:0 1 auto;display:flex;gap:8px;align-items:center}
+    .rtc-panel-head {background:white;border-bottom:1px solid var(--prop-line)}
+    .rtc-panel-body{padding:16px 18px}
+    .rtc-form-grid,.rtc-inline-checks{grid-template-columns:var(--prop-cols);gap:14px 20px}
+    .rtc-form-grid:has(> .rtc-field:only-child){grid-template-columns:1fr}
+    .watchdog-row .uart-control > input:not([type=checkbox],[type=radio]){flex:1;width:100%;min-width:0;max-width:none}
+    .f1-rcc > section{grid-column:1/-1;width:100%;max-width:none;padding-top:12px}
+    .f1-rcc section:not(:first-of-type):has(details){display:grid;grid-template-columns:var(--prop-cols);gap:16px;background:none;border:0;padding:0}
+    .f1-rcc details{min-width:0;background:white;border:1px solid var(--prop-line);border-radius:14px;padding:0 16px 12px}
+    .f1-rcc section:first-of-type .rcc-field::after{display:none}
+    .f1-rcc section:first-of-type {grid-column:1/-1;display:grid;grid-template-columns:var(--prop-cols);gap:0 20px}
+    .f1-rcc section:first-of-type > :not(.rcc-field){grid-column:1/-1}
+    .frtos2-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px}
+    .frtos2-summary,.lvgl-top,.route-bar,.can-param-nav,.lvgl-nav{background:white;border:1px solid var(--prop-line);border-radius:12px;padding:12px}
+    .lvgl-row{gap:10px;min-width:0}
+    .lvgl-main,.can-param-layout{gap:16px}
+    .adc-params:has(.constant-row){background:white;padding:16px;border:1px solid var(--prop-line);border-radius:14px}
+    .timer-section+.timer-section{margin-top:12px}
+    .timer-section-body {padding:8px 18px 16px}
+    .route-line input,.route-line .dropdown-trigger,td input,td .dropdown-trigger{min-height:31px;padding-block:4px}
+  }
+}
+@container editor (width >= 760px){
+  #root .review .editor .property-editor .serial-all .uart-pane.property-grid:has(> .uart-group:nth-child(3):last-child){
+    grid-template-rows:auto 1fr;
+    & > .uart-group:nth-child(2){grid-column:2;grid-row:1/3}
+    & > .uart-group:last-child{grid-column:1;grid-row:2;grid-template-columns:1fr}
+  }
+}
+@container editor (width < 760px){
+  #root .review .editor .property-editor > div {--prop-cols:minmax(0,1fr);--prop-gap:12px}
+}
+
+/* Motion does not affect layout coordinates or the canvas / clock tree transforms. */
+@keyframes prop-appear {from{opacity:0}to{opacity:1}}
+@keyframes prop-arrive {from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes prop-pop {from{opacity:0;scale:.985}to{opacity:1;scale:1}}
+:is(button,.btn):not(:disabled):focus-visible {outline:2px solid #7fa5fc;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference) {
+  :is(button,summary,input,textarea,select,[role=button],[role=switch],.dropdown-item,.switch,.pinout-left .item,.property-card,.frtos2-card,.lvgl-card,tbody tr,.gpio-row,.btn,.icon-btn) {
+    transition:background-color .17s ease,color .17s ease,border-color .17s ease,box-shadow .2s ease,opacity .18s ease,scale .14s ease;
+  }
+  :is(button,summary,[role=button],.dropdown-item):not(:disabled):active {scale:.97}
+  :is(.switch,[role=switch],.toggle)::after,:is(.switch,[role=switch],.toggle)::before,
+  .switch > span,.dropdown-trigger svg,summary svg {transition:transform .22s cubic-bezier(.2,1.25,.5,1),left .2s,background-color .18s}
+  .editor .finish:hover,.btn.primary:not(:disabled):hover{scale:1.025}
+  .editor .property-editor,.editor .property-grid,.editor .rtc-panel,.editor .frtos2-grid,
+  .editor .frtos-table-block,.editor .usb-guide,.editor .route-grid,.editor .timer-section-body,
+  .editor .lvgl-card,.pinout-left details[open] > :not(summary) {animation:prop-arrive .21s ease-out}
+  .dropdown-menu.portal,.pin-dialog,.frtos-edit-dialog,.conflict-dialog,.modal-backdrop > div:not(.config-modal) {
+    animation:prop-pop .17s ease-out;
+  }
+  .modal-backdrop,.help-pop,.property-pop,.editor :is(.uart-tabs,.frtos-tabs,.route-tabs,.dcmi-tabs) button:is(.active,.on) {
+    animation:prop-appear .16s ease-out;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after{transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+}

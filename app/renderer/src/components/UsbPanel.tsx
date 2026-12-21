@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -123,7 +124,7 @@ export default function UsbPanel({
   const irqs = peripheral.irqs ?? [];
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         {[
           ['params', 'Parameter Settings'],
@@ -300,7 +301,7 @@ export default function UsbPanel({
       )}
 
       {tab === 'constants' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           {(peripheral.constants ?? []).map((constant, index) => (
             <div className="constant-row" key={index}>
               <input
@@ -361,7 +362,7 @@ export default function UsbPanel({
               Add
             </button>
           </div>
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}
@@ -374,6 +375,6 @@ export default function UsbPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

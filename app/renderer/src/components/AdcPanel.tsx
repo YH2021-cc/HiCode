@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
@@ -372,7 +373,7 @@ export default function AdcPanel({
   );
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -408,7 +409,7 @@ export default function AdcPanel({
       </div>
 
       {tab === 'params' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           {!isF0 && (
             <>
               <div className="adc-group-title">ADC_Common_Settings</div>
@@ -649,7 +650,7 @@ export default function AdcPanel({
             </div>
           ))}
 
-          <div className={isF0 ? 'f0-hidden' : ''}>
+          {!isF0 && <>
           <div className="adc-group-title">ADC_Injected_ConversionMode</div>
           <div className="watchdog-row">
             <span className="uart-label">Number Of Conversions</span>
@@ -790,7 +791,7 @@ export default function AdcPanel({
             </>
           )}
 
-          </div>
+          </>}
           <div className="adc-group-title">WatchDog</div>
           <div className="watchdog-row">
             <span className="uart-label">Enable Analog WatchDog Mode</span>
@@ -865,11 +866,11 @@ export default function AdcPanel({
               </div>
             </>
           )}
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'constants' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           {peripheral.constants.map((constant, index) => (
             <div className="constant-row" key={index}>
               <input
@@ -930,7 +931,7 @@ export default function AdcPanel({
               Add
             </button>
           </div>
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}
@@ -945,7 +946,7 @@ export default function AdcPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }
 

@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import { useState } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import FsmcSection from './FsmcSection';
@@ -79,7 +80,7 @@ export default function FsmcPanel({
     entries.find((entry) => entry.id === tab) ?? entries[0] ?? baseEntries[0]!;
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs fsmc-tabs">
         {entries.map((entry) => (
           <button
@@ -114,6 +115,6 @@ export default function FsmcPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

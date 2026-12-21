@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {requests} from '../../../../src/core/routes';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
@@ -230,7 +231,7 @@ export default function TimerPanel({
   }, [enabled, channels, JSON.stringify(params), id]);
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -919,6 +920,6 @@ export default function TimerPanel({
           onLabel={onLabel ?? (() => undefined)}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

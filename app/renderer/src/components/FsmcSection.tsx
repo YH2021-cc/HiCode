@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import { useState } from 'react';
 import type { GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -191,7 +192,7 @@ export default function FsmcSection({
   );
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -639,6 +640,6 @@ export default function FsmcSection({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
@@ -157,7 +158,7 @@ export default function I2cPanel({
 
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -281,7 +282,7 @@ export default function I2cPanel({
                 </div>
               )}
 
-              <div className={isF0 ? 'f0-hidden' : ''}>
+              {!isF0 && <>
               <div className="adc-group-title">Slave Features</div>
               <div className="watchdog-row">
                 <span className="uart-label" title="Slave 模式关闭时钟延展。NOSTRETCH=1 时从机不会拉低 SCL 等待数据">Clock No Stretch Mode</span>
@@ -402,10 +403,10 @@ export default function I2cPanel({
                   </div>
                 </div>
               )}
-              </div>
+              </>}
             </>
           ) : (
-            <div className={isF0 ? 'f0-hidden' : ''}>
+            !isF0 && <>
               <div className="adc-group-title">SMBus Slave Features</div>
               <div className="watchdog-row">
                 <span className="uart-label" title="SMBus 设备主地址，写入 I2C_OAR1；SMBALERT 与 PEC 将自动生成">Primary slave address</span>
@@ -419,7 +420,7 @@ export default function I2cPanel({
                   />
                 </div>
               </div>
-            </div>
+            </>
           )}
         </>
       )}
@@ -436,6 +437,6 @@ export default function I2cPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

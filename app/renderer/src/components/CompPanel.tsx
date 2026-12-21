@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import { useState } from 'react';
 import type { GuiPeripheral, GuiPin } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -71,7 +72,7 @@ export default function CompPanel({
 
   const outputPin = pins.find((pin) => pin.signal === `${peripheral.instance}_OUT`);
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="adc-enable-row">
         <label className="generic-enable">
           <input
@@ -87,7 +88,7 @@ export default function CompPanel({
       </div>
 
       {enabled && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           <div className="adc-group-title">Comparator Settings</div>
           <div className="watchdog-row">
             <span className="uart-label">Inverting Input</span>
@@ -146,8 +147,8 @@ export default function CompPanel({
               onChange={(value) => setValue('speed', value)}
             />
           </div>
-        </div>
+        </PropertyPanel>
       )}
-    </div>
+    </PropertyPanel>
   );
 }

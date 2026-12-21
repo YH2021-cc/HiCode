@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {requests} from '../../../../src/core/routes';
 import {RouteTab, RouteContext} from './RouteTab';
 import BooleanField from './BooleanField';
@@ -978,6 +979,7 @@ export default function PinoutTab({
                 Pinout
               </button>
               <Icon n="right" s={14} />
+              <span className="property-icon" aria-hidden="true"><Icon n="cpu" s={21} /></span>
               <div className="config-modal-title">
                 <strong>{selectedPeripheral?.instance ?? selection.id}</strong>
                 <small>
@@ -1006,7 +1008,7 @@ export default function PinoutTab({
             </header>
             <div
               key={selection.id}
-              className="config-modal-body"
+              className="config-modal-body property-editor"
               data-id={selection.id}
               data-locked={locked}
               onClickCapture={(e) => {
@@ -2580,7 +2582,7 @@ function GenericPanel({
   const [tab, setTab] = useState('params');
   const hasDma = requests(state.project.deviceId, id).length > 0;
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>Parameter Settings</button>
         {!!device?.irqs.length && <button className={tab === 'nvic' ? 'active' : ''} onClick={() => setTab('nvic')}>NVIC Settings</button>}
@@ -2631,7 +2633,7 @@ function GenericPanel({
         ))
       )}
       </>}
-    </div>
+    </PropertyPanel>
   );
 }
 

@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
@@ -190,7 +191,7 @@ export default function SpiPanel({
 
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -395,7 +396,7 @@ export default function SpiPanel({
               onChange={(value) => setValue('firstBit', value)}
             />
           </div>
-          <div className={isF0 ? 'f0-hidden' : ''}>
+          {!isF0 && <>
           <div className="watchdog-row">
             <span className="uart-label">CRC Enable</span>
             <div className="uart-control">
@@ -444,7 +445,7 @@ export default function SpiPanel({
               />
             </div>
           </div>
-          </div>
+          </>}
         </>
       )}
 
@@ -460,6 +461,6 @@ export default function SpiPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

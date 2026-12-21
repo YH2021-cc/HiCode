@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -160,7 +161,7 @@ export default function EthPanel({
   );
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -494,6 +495,6 @@ export default function EthPanel({
           onLabel={onLabel}
         />
       )}
-    </div>
+    </PropertyPanel>
   );
 }

@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import BooleanField from './BooleanField';
 import { useEffect } from 'react';
 import type { GuiPeripheral, GuiPin } from '../../../shared/types';
@@ -39,7 +40,7 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
   }, [enabled, pins, onAssignMany]);
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="adc-enable-row">
         <label className="generic-enable">
           <input
@@ -54,7 +55,7 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
       </div>
 
       {enabled && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           <div className="adc-group-title">CEC Settings</div>
           <div className="watchdog-row">
             <span className="uart-label">Own Address</span>
@@ -112,8 +113,8 @@ export default function CecPanel({ peripheral, config, pins, busy, onPeripheral,
             />
             <span>RX/TX interrupt</span>
           </label>
-        </div>
+        </PropertyPanel>
       )}
-    </div>
+    </PropertyPanel>
   );
 }

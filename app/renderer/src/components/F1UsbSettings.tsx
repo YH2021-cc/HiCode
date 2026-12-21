@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import { useState } from 'react';
 import { fsLayout } from '../../../../src/core/f1Usb';
 import type {GuiPin} from '../../../shared/types';
@@ -48,7 +49,7 @@ export default function F1UsbSettings({id,f0,f4,page,pins,hz,params:p,busy,save}
         if(String(next)!==initial)save({[key]:next});
       }}/>);
   }
-  if (f0) return <div className="f1-usb">
+  if (f0) return <PropertyPanel className="f1-usb">
     {hw ? <>
       <h4>USB Device</h4>
       {row('Mode','F0 内置全速设备控制器，不支持主机模式。',<strong>Device Only</strong>)}
@@ -65,10 +66,10 @@ export default function F1UsbSettings({id,f0,f4,page,pins,hz,params:p,busy,save}
       {field('manufacturer','Manufacturer','最多 31 个可打印 ASCII 字符。','STMicroelectronics')}
       {field('product','Product','最多 31 个可打印 ASCII 字符。','HiCode HID Mouse')}
     </>}
-  </div>;
+  </PropertyPanel>;
   const control=otg?'vbusPin':'disconnectPin';
   const outputs=pins.filter(x=>x.signal==='GPIO_Output'&&(!otg||x.name!==(hs?'PB13':'PA9'))).map(x=>x.name);
-  return <div className="f1-usb">
+  return <PropertyPanel className="f1-usb">
     {!hw&&<div className="uart-tabs">{tabs.map(t=><button key={t} className={tab===t?'active':''} onClick={()=>select(t)}>{t}</button>)}</div>}
     {hw&&<>
       <h4>Mode</h4>
@@ -148,5 +149,5 @@ export default function F1UsbSettings({id,f0,f4,page,pins,hz,params:p,busy,save}
         <tbody>{l.rows.map(r=><tr key={r.address}><td>{r.address}</td><td>{r.kind}</td><td>{ulpi&&r.kind==='Bulk'?512:r.bytes} B</td></tr>)}</tbody></table></>
         :row('Rx / Tx0 / Tx1','单位为 32 位字。',<strong>128 / 64 / 128 words</strong>)}
     </>}
-  </div>;
+  </PropertyPanel>;
 }

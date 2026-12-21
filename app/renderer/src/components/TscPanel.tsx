@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import BooleanField from './BooleanField';
 import { useEffect } from 'react';
 import type { GuiPeripheral, GuiPin } from '../../../shared/types';
@@ -42,7 +43,7 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
   }, [enabled, assigned.length, pins, onAssignMany]);
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="adc-enable-row">
         <label className="generic-enable">
           <input
@@ -58,7 +59,7 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
       </div>
 
       {enabled && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           <div className="adc-group-title">TSC Timing</div>
           <div className="watchdog-row">
             <span className="uart-label">Charge Transfer High</span>
@@ -149,8 +150,8 @@ export default function TscPanel({ peripheral, config, pins, busy, onPeripheral,
               </button>
             </div>
           ))}
-        </div>
+        </PropertyPanel>
       )}
-    </div>
+    </PropertyPanel>
   );
 }

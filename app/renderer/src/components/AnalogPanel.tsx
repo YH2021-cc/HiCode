@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import BooleanField from './BooleanField';
 import Dropdown from './Dropdown';
 
@@ -97,7 +98,7 @@ export default function AnalogPanel({ id, kind, config, onPeripheral }: Props) {
     onPeripheral(id, 'Enabled', { [key]: value });
 
   return (
-    <div className="analog-config">
+    <PropertyPanel className="analog-config">
       <label className="generic-enable">
         <input
           type="checkbox"
@@ -256,6 +257,6 @@ export default function AnalogPanel({ id, kind, config, onPeripheral }: Props) {
           </div>
         </>
       )}
-    </div>
+    </PropertyPanel>
   );
 }

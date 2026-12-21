@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
@@ -334,7 +335,7 @@ export default function DacPanel({
 
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -369,7 +370,7 @@ export default function DacPanel({
       </div>
 
       {tab === 'params' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           <div className="watchdog-row">
             <span className="uart-label">OUT1 Configuration</span>
             <div className="uart-control">
@@ -540,11 +541,11 @@ export default function DacPanel({
               )}
             </>
           )}
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'constants' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           {peripheral.constants.map((constant, index) => (
             <div className="constant-row" key={index}>
               <input
@@ -605,7 +606,7 @@ export default function DacPanel({
               Add
             </button>
           </div>
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'dma' && <RouteTab type="dma" />}
@@ -620,6 +621,6 @@ export default function DacPanel({
       )}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}
-    </div>
+    </PropertyPanel>
   );
 }

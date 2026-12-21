@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -181,7 +182,7 @@ export default function I2sPanel({
   const isMaster = !String(params.i2sMode).includes('-slave');
 
   return (
-    <div className="adc-config">
+    <PropertyPanel className="adc-config">
       <div className="uart-tabs">
         {[
           ['params', 'Parameter Settings'],
@@ -349,7 +350,7 @@ export default function I2sPanel({
       )}
 
       {tab === 'constants' && (
-        <div className="adc-params">
+        <PropertyPanel className="adc-params">
           {(peripheral.constants ?? []).map((constant, index) => (
             <div className="constant-row" key={index}>
               <input
@@ -412,7 +413,7 @@ export default function I2sPanel({
             </button>
           </div>
           <p className="hint">User Constants 会生成到 mg_spi.h，例如：I2S_BUFFER_SIZE 64。</p>
-        </div>
+        </PropertyPanel>
       )}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}
@@ -431,6 +432,6 @@ export default function I2sPanel({
       <p className="hint">
         {peripheral.instance.replace('I2S', 'SPI')} 与本外设互斥；启用本外设时对应 SPI 会自动关闭。
       </p>
-    </div>
+    </PropertyPanel>
   );
 }

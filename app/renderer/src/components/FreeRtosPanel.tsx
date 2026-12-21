@@ -615,10 +615,8 @@ export default function FreeRtosPanel({ config, family = '', timers = [], onSysT
       </div>
 
       <div className="frtos-tabs">
-        {TOP_TABS.map((tab) => <button key={tab} className={mode === 'top' && top === tab ? 'on' : ''} onClick={() => { setTop(tab); setMode('top'); }}><i>✓</i>{tab}</button>)}
-      </div>
-      <div className="frtos-subtabs">
-        {SUB_TABS.map((tab) => <button key={tab} className={mode === 'sub' && sub === tab ? 'on' : ''} onClick={() => { setSub(tab); setMode('sub'); }}><i>✓</i>{tab}</button>)}
+        {SUB_TABS.map((tab) => <button key={tab} className={mode === 'sub' && sub === tab ? 'on' : ''} onClick={() => { setSub(tab); setMode('sub'); }}>{tab.replace('Config parameters', 'Parameters').replace('Include parameters', 'Include').replace('Advanced settings', 'Advanced')}</button>)}
+        {TOP_TABS.map((tab) => <button key={tab} className={mode === 'top' && top === tab ? 'on' : ''} onClick={() => { setTop(tab); setMode('top'); }}>{tab.replace('FreeRTOS Heap Usage', 'Heap Usage').replace(' and ', ' & ')}</button>)}
       </div>
 
       <div className="frtos-pane">

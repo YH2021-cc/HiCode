@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import BooleanField from './BooleanField';
 import Dropdown from './Dropdown';
 
@@ -64,7 +65,7 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
           : '';
 
   return (
-    <div className="watchdog-config">
+    <PropertyPanel className="watchdog-config">
       <label className="generic-enable">
         <input
           type="checkbox"
@@ -203,6 +204,6 @@ export default function WatchdogConfig({ kind, config, family, pclk1, onPeripher
           {wwdgWarning && <p className="note">{wwdgWarning}</p>}
         </>
       )}
-    </div>
+    </PropertyPanel>
   );
 }

@@ -1,3 +1,4 @@
+import PropertyPanel from './PropertyPanel';
 import type { GuiState } from '../../../shared/types';
 import Dropdown from './Dropdown';
 
@@ -23,7 +24,7 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
   };
 
   return (
-    <div className="uart-config">
+    <PropertyPanel className="uart-config">
       <div className="cfg-head">
         <strong>SysTick</strong>
         <span className="badge">System Core</span>
@@ -100,6 +101,6 @@ export default function SysTickConfig({ state, busy, onSys }: Props) {
           onChange={(event) => void setTick({ sub: Math.max(0, Math.min(15, Number(event.target.value) || 0)) })}
         />
       </div>
-    </div>
+    </PropertyPanel>
   );
 }

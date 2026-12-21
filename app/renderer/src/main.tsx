@@ -19,3 +19,4 @@ createRoot(document.getElementById('root')!).render(
 );
 import './parameter-layout.css';
 import './interrupts.css';
+import './property-editor.css';

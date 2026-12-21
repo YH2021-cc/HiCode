@@ -329,35 +329,7 @@ export default function UartConfig({
         <span>Enable {peripheral.instance}</span>
       </label>
 
-      <div className="uart-mode-row">
-        <label className="uart-label">Mode</label>
-        <Dropdown
-          value={mode || (peripheral.modes[0] ?? 'Asynchronous')}
-          disabled={busy || !active}
-          options={modeChoices.map((item) => ({
-            value: item,
-            label: item,
-          }))}
-          onChange={(value) => void onPeripheral(peripheral.instance, value, params)}
-        />
-      </div>
-
-      {!uart45 && ['RTS', 'CTS'].every(role => packagePins.some(pin =>
-        pin.candidates.includes(peripheral.instance + '_' + role))) && (
-        <div className="uart-mode-row">
-          <label className="uart-label">Hardware Flow Control (RS232)</label>
-          <Dropdown
-            value={String(params.flowControl ?? 'none')}
-            disabled={busy || !active}
-            options={[
-              { value: 'none', label: 'Disable' },
-              { value: 'rtscts', label: 'Enable' },
-            ]}
-            onChange={(value) => setParam('flowControl', value)}
-          />
-        </div>
-      )}
-
+      <div className="serial-tabs">
       <div className="uart-toolbar">
         <button className="btn" onClick={reset} disabled={busy || !active}>
           Reset Configuration
@@ -382,15 +354,47 @@ export default function UartConfig({
         </button>
       </div>
 
+      </div>
       {tab === 'params' && (
-        <div className="uart-pane">
-          <p className="hint"></p>
+        <div className="uart-pane property-grid">
+          <div className="uart-group property-card">
+            <div className="uart-group-title">Mode</div>
+            <div className="uart-mode-row">
+              <label className="uart-label">Mode</label>
+              <Dropdown
+                value={mode || (peripheral.modes[0] ?? 'Asynchronous')}
+                disabled={busy || !active}
+                options={modeChoices.map((item) => ({
+                  value: item,
+                  label: item,
+                }))}
+                onChange={(value) => void onPeripheral(peripheral.instance, value, params)}
+              />
+            </div>
+
+            {!uart45 && ['RTS', 'CTS'].every(role => packagePins.some(pin =>
+              pin.candidates.includes(peripheral.instance + '_' + role))) && (
+              <div className="uart-mode-row">
+                <label className="uart-label">Hardware Flow Control (RS232)</label>
+                <Dropdown
+                  value={String(params.flowControl ?? 'none')}
+                  disabled={busy || !active}
+                  options={[
+                    { value: 'none', label: 'Disable' },
+                    { value: 'rtscts', label: 'Enable' },
+                  ]}
+                  onChange={(value) => setParam('flowControl', value)}
+                />
+              </div>
+            )}
+
+          </div>
 
           {!active ? (
             <p className="hint">Mode 为 Disable 时没有可配置参数。</p>
           ) : (
             <>
-              <div className="uart-group">
+              <div className="uart-group property-card">
                 <div className="uart-group-title">Basic Parameters</div>
                 <div className="uart-row">
                   <span className="uart-label">Baud Rate</span>
@@ -455,7 +459,7 @@ export default function UartConfig({
                 </div>
               </div>
 
-              <div className="uart-group">
+              <div className="uart-group property-card">
                 <div className="uart-group-title">Advanced Parameters</div>
                 <div className="uart-row">
                   <span className="uart-label">Data Direction</span>
@@ -481,7 +485,7 @@ export default function UartConfig({
               </div>
 
               {modeParamKeys.length > 0 && (
-                <div className="uart-group">
+                <div className="uart-group property-card">
                   <div className="uart-group-title">Mode Parameters</div>
                   {modeParamKeys.map((key) => {
                     const spec = peripheral.paramSpecs[key];
