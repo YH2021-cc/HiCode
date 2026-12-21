@@ -98,6 +98,9 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     )
       needed = ['RCC_OSC32_IN', 'RCC_OSC32_OUT'];
   }
+  if (enable && project.device.id.includes('STM32F0') && /^(TSSOP20|UFQFPN28)$/.test(project.device.package)) {
+    if (k === 'USB' && (pins.PA9?.signal || pins.PA10?.signal)) throw message('USB 与 PA9、PA10 共用封装引脚，请先解除冲突。');
+  }
   if (enable && ['USB','CAN','CAN1'].includes(k) && usbConflict(project.device.id, id =>
     id === k || Boolean(current[id]?.mode && current[id]?.mode !== 'Disabled'))) {
     throw message('USB 和 CAN 共用专用 SRAM，重映射引脚后仍不能同时使用。');
