@@ -1,7 +1,26 @@
-import { copyFile, cp, mkdir, readdir, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { LVGL_REQUIRED_DIRS } from '../shared/lvgl.js';
+
+const dma2dSource = 'src/draw/stm32_dma2d/lv_gpu_stm32_dma2d.c';
+
+// LVGL 8's optional DWT benchmark needs HCLK. CMSIS tracks it in SystemCoreClock.
+// Keep the installed package untouched and apply the same adaptation in preview.
+export function lvglSplSource(rel: string, text: string) {
+  if (rel !== dma2dSource) return text;
+  const fields = { CR_MODE: 16, FGPFCCR_ALPHA: 24, FGPFCCR_AM: 16, NLR_PL: 16, NLR_NL: 0 };
+  const positions = Object.entries(fields).map(([name, shift]) =>
+    `#ifndef DMA2D_${name}_Pos\n#define DMA2D_${name}_Pos ${shift}U\n#endif`).join('\n');
+  return text
+    .replace('#if LV_USE_GPU_STM32_DMA2D', `#if LV_USE_GPU_STM32_DMA2D
+/* HiCode: field positions for STM32F4 SPL headers that expose only masks. */
+${positions}`)
+    .replace('#if defined(STM32F4) ||', '#if defined(RCC_AHB1ENR_DMA2DEN) || defined(STM32F4) ||')
+    .replaceAll('__asm volatile("DSB\\n");', '__DSB();')
+    .replace(/\(DWT->CYCCNT \* 1000000\) \/ HAL_RCC_GetHCLKFreq\(\)/g,
+    '(uint32_t)(((uint64_t)DWT->CYCCNT * 1000000ULL) / SystemCoreClock)');
+}
 
 /** 枚举生成时会复制到工程里的 LVGL 文件（相对 Middlewares/LVGL 的路径）。 */
 export async function listLvglFiles(source: string, dirs?: string[]): Promise<string[]> {
@@ -53,6 +72,12 @@ export async function copyLvglMiddleware(source: string, outDir: string, dirs?: 
     if (!entry.isDirectory()) continue;
     if (!required.has(entry.name) && !selected.has(entry.name)) continue;
     await cp(from, path.join(target, entry.name), { recursive: true });
+  }
+  const dma2d = path.join(target, dma2dSource);
+  if (existsSync(dma2d)) {
+    const original = await readFile(dma2d, 'utf8');
+    const adapted = lvglSplSource(dma2dSource, original);
+    if (original !== adapted) await writeFile(dma2d, adapted, 'utf8');
   }
   return true;
 }

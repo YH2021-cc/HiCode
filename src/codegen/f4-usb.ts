@@ -210,6 +210,7 @@ static USBH_USR_Status HIn(void) { return USBH_USR_RESP_OK; }
 static int HApp(void) { return 0; }
 static void HNs(void) {}
 static void HEr(void) {}
+/* ST USB host lifecycle callbacks, dispatched during enumeration and host processing. */
 USBH_Usr_cb_TypeDef USR_Callbacks = { HI, HD, HA, HR, HX, HC, HS, HDe, HAd, HCfg, HMa, HPr, HSe, HE, HIn, HApp, HNs, HEr };
 ` },
     );
@@ -224,6 +225,7 @@ USBH_Usr_cb_TypeDef USR_Callbacks = { HI, HD, HA, HR, HX, HC, HS, HDe, HAd, HCfg
 #include "stl_usb.h"
 static void noop(void) {}
 static void reset(uint8_t speed) { (void)speed; USB_ResetTransfers(); }
+/* ST USB device lifecycle callbacks. Reset queued transfers on bus reset or disconnect. */
 USBD_Usr_cb_TypeDef USR_cb = { noop, reset, noop, noop, noop, noop, USB_ResetTransfers };
 ` },
     );

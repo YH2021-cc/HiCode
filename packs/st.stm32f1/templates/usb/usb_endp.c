@@ -49,13 +49,6 @@ __IO uint8_t PrevXferComplete = 1;
 
 /* Private function prototypes -----------------------------------------------*/
 /* Private functions ---------------------------------------------------------*/
-/**
-* Function Name  : EP1_OUT_Callback.
-* Description    : EP1 OUT Callback Routine.
-* Input          : None.
-* Output         : None.
-* Return         : None.
-*******************************************************************************/
 uint8_t USB_LastReport[USB_IN_SIZE + 1];
 #define USB_IsConfigured() (bDeviceState == CONFIGURED)
 #define USB_PacketLimit() USB_IN_SIZE
@@ -69,6 +62,8 @@ static void USB_SendEndpoint(uint8_t *data, uint16_t length)
 /* USB_PACKET_ENGINE */
 
 #if USB_CDC || USB_CUSTOM
+/* HiCode USB OUT hook, not an SPL API. Runs in USB IRQ context even on queue overflow.
+ * data is valid for length bytes only during this call. Copy before returning and never block. */
 void USB_ReceiveCallback(uint8_t *data, uint16_t length)
 {
   (void)data;
@@ -77,10 +72,12 @@ void USB_ReceiveCallback(uint8_t *data, uint16_t length)
   /* USER CODE END USB_RX */
 }
 #if USB_CDC
+/* ST USB-FS CDC OUT interrupt. Read the packet and rearm endpoint 3. */
 void EP3_OUT_Callback(void)
 {
   enum { ep = ENDP3, addr = ENDP3_RXADDR };
 #else
+/* ST USB-FS custom HID OUT interrupt. Read the packet and rearm endpoint 1. */
 void EP1_OUT_Callback(void)
 {
   enum { ep = ENDP1, addr = ENDP1_RXADDR };
@@ -94,6 +91,7 @@ void EP1_OUT_Callback(void)
   SetEPRxValid(ep);
 }
 #endif
+/* ST USB-FS transfer complete interrupt. Advance the HiCode transmit queue. */
 void EP1_IN_Callback(void)
 {
   USB_InComplete();

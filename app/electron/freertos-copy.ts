@@ -11,6 +11,14 @@ export interface FreeRtosCopyOptions {
   heap: string;
 }
 
+// Both distributions contain the native kernel. Only the CMSIS build needs the adapter.
+export function freeRtosSource(root: string, version: string, cmsisV2: boolean) {
+  if (!/^\d{6}-\d{2}$/.test(version)) throw new Error('FreeRTOS 版本格式不正确');
+  const native = path.join(root, `freertos-${version}-standard`);
+  return !cmsisV2 && existsSync(path.join(native, 'include', 'FreeRTOS.h'))
+    ? native : path.join(root, `freertos-${version}-cmsis-v2`);
+}
+
 const CORE_FILES = ['tasks.c', 'queue.c', 'list.c', 'timers.c', 'event_groups.c', 'stream_buffer.c'];
 
 function portDir(options: FreeRtosCopyOptions): string {

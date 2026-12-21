@@ -24,6 +24,8 @@ describe('SPL USB device and host generation', () => {
     expect(source).toContain('USB_SendEndpoint(USB_LastReport, 0)');
     expect(source).toContain('USB_InComplete();');
     expect(source).toContain('USB_ReadPacket(');
+    expect(source).toContain('Runs in USB IRQ context');
+    expect(get('stl_usb.h')).toContain('Copy before returning');
     expect(get('stl_usb.h')).toContain('USB_CDC_LINE_CODING 128, 37, 0, 0');
     expect(get(id==='USB'?'usb_prop.c':'usbd_usr.c')).toContain('USB_ResetTransfers();');
     if (id==='USB_OTG_HS') {
@@ -43,6 +45,8 @@ describe('SPL USB device and host generation', () => {
     expect(bsp).not.toContain('GPIO_SetBits(GPIOA, GPIO_Pin_9)');
     const host = files.find(x=>x.path.endsWith('/usbh_usr.c'))!.content;
     expect(host).toContain('USR_KEYBRD_ProcessData');
+    expect(host).toContain('HiCode host poll loop');
+    expect(host).toContain('keyboard decoder hook');
     expect(host).toContain('USR_MOUSE_ProcessData');
   });
 

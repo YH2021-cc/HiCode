@@ -122,6 +122,12 @@ export function renderLvglConf(
   const lines = sliceLvglConfTemplate(template).split('\n');
   const out: string[] = [];
   for (const line of lines) {
+    // LVGL 8 leaves the CMSIS include macro empty in its default template.
+    if (/^\s*#define\s+LV_GPU_DMA2D_CMSIS_INCLUDE\b/.test(line) &&
+        ['true', '1'].includes(String(options.LV_USE_GPU_STM32_DMA2D))) {
+      out.push('#define LV_GPU_DMA2D_CMSIS_INCLUDE "stm32f4xx.h"');
+      continue;
+    }
     const m = line.match(DEFINE_RE);
     if (!m) {
       out.push(line);

@@ -6,7 +6,9 @@ export function hostHidHeader(p: UsbParams) {
 #define STL_USB_HOST_HID_H
 #include <stdint.h>
 typedef struct { int16_t x,y,wheel; uint16_t buttons; } STL_HID_Mouse;
+/* Decoded mouse event from the HiCode host poll loop. Copy mouse data before returning. Do not block. */
 void STL_HID_MouseReceived(uint8_t interfaceNumber,const STL_HID_Mouse *mouse);
+/* Raw HID report from the HiCode host poll loop. Copy length bytes before the buffer is reused. Do not block. */
 void STL_HID_RawReceived(uint8_t interfaceNumber,const uint8_t *data,uint16_t length);
 #define STL_HID_MOUSE ${Number(p.hidInterfaces !== 'keyboard')}
 #define STL_HID_KEYBOARD ${Number(p.hidInterfaces !== 'mouse')}
@@ -234,13 +236,16 @@ static USBH_Status pollInputs(USB_OTG_CORE_HANDLE *dev,void *ctx)
     }
     return USBH_OK;
 }
+/* ST USB host class dispatch for HID attach, detach, setup and polling. */
 USBH_Class_cb_TypeDef STL_HID_cb={openInputs,releaseInputs,setupInput,pollInputs};
+/* Decoded mouse event from the HiCode host poll loop. Copy mouse data before returning. Do not block. */
 void STL_HID_MouseReceived(uint8_t interfaceNumber,const STL_HID_Mouse *mouse)
 {
     (void)interfaceNumber; (void)mouse;
     /* USER CODE BEGIN HID_MOUSE_EVENT */
     /* USER CODE END HID_MOUSE_EVENT */
 }
+/* Raw HID report from the HiCode host poll loop. Copy length bytes before the buffer is reused. Do not block. */
 void STL_HID_RawReceived(uint8_t interfaceNumber,const uint8_t *data,uint16_t length)
 {
     (void)interfaceNumber; (void)data; (void)length;

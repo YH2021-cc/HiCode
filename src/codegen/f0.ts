@@ -1,3 +1,4 @@
+import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { withMdkMemory } from './mdk-memory.js';
 import { f0Branches, f0Sys, f0Usb } from '../solver/f0Profile.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -718,6 +719,11 @@ void ${irqHandler}(void)
 `;
 }
 
+function f0HeapScheme(r: ResolvedProject) {
+  const scheme = String(r.file.middleware?.freertos?.options?.heapScheme ?? 'heap_4');
+  return /^heap_[1-5]$/.test(scheme) ? scheme : 'heap_4';
+}
+
 function renderF0Freertos(r: ResolvedProject): { header: string; source: string; config: string; tick: string } {
   const freertos = r.file.middleware?.freertos;
   const tickSource = String(freertos?.tickSource ?? 'systick');
@@ -790,10 +796,33 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
     objectCreates.push(`    stl_event_${index} = xEventGroupCreate();`);
   });
   const timerRows = Array.isArray(freertos?.timers) ? freertos.timers : [];
+  const callbacks = new Map<string, string>();
   timerRows.forEach((row, index) => {
+    const callback = timerCallbackName(row.Callback, index);
+    const mode = String(row['Code Generation Option'] ?? 'Default');
+    const period = Number(row.Period ?? 1000);
+    const ticks = timerTicks(Number.isFinite(period) ? period : 1000);
+    const reload = (row.Type ?? 'osTimerPeriodic') === 'osTimerPeriodic' ? 'pdTRUE' : 'pdFALSE';
+    const name = JSON.stringify(String(row['Timer Name'] ?? `timer${index}`));
     objects.push(`static TimerHandle_t stl_timer_${index};`);
-    objectCreates.push(`    stl_timer_${index} = xTimerCreate("${String(row['Timer Name'] ?? `timer${index}`)}", pdMS_TO_TICKS(1000), pdTRUE, NULL, NULL);`);
+    if (!callbacks.has(callback) || callbacks.get(callback) === 'External') callbacks.set(callback, mode);
+    objectCreates.push(`    stl_timer_${index} = xTimerCreate(${name}, ${ticks}, ${reload}, (void *)${String(row.Parameter || 'NULL')}, ${callback});`);
   });
+  for (const [callback, mode] of callbacks) {
+    const doc = '/* FreeRTOS software timer callback. Runs on expiry in the timer service task. Do not block. */';
+    if (mode === 'External') {
+      objects.push(`${doc}\nextern void ${callback}(TimerHandle_t xTimer);`);
+      continue;
+    }
+    const weak = mode === 'Weak' ? '#if defined(__CC_ARM)\n__weak\n#else\n__attribute__((weak))\n#endif\n' : '';
+    objects.push(`${doc}
+${weak}void ${callback}(TimerHandle_t xTimer)
+{
+    (void)xTimer;
+    /* USER CODE BEGIN TIMER_${callback} */
+    /* USER CODE END TIMER_${callback} */
+}`);
+  }
   const creates = [
     ...taskCode.map((task) => `    xTaskCreate(${task.entry}, "${task.name}", ${Math.max(64, task.stack / 4)}U, NULL, ${priorityValue(task.priority)}U, NULL);`),
     ...objectCreates,
@@ -824,13 +853,7 @@ ${objects.join('\n')}
 ${objects.length > 0 ? '' : ''}
 ${functions}
 
-void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
-{
-    (void)task;
-    (void)name;
-    for (;;) { }
-}
-
+${rtosHooks()}
 void FREERTOS_Init(void)
 {
 ${creates}
@@ -846,8 +869,8 @@ ${timerTick}
 #define vPortSVCHandler                         SVC_Handler
 ${tickSource === 'systick' ? '#define xPortSysTickHandler                     SysTick_Handler' : ''}
 #define configUSE_PREEMPTION                    1
-#define configUSE_IDLE_HOOK                     0
-#define configUSE_TICK_HOOK                     0
+#define configUSE_IDLE_HOOK                     ${freertos?.useIdleHook ? 1 : 0}
+#define configUSE_TICK_HOOK                     ${freertos?.useTickHook ? 1 : 0}
 #define configCPU_CLOCK_HZ                      ${Math.round(r.clock.hclk)}U
 #define configPRIO_BITS                         2U
 #define configLIBRARY_LOWEST_INTERRUPT_PRIORITY 3U
@@ -872,7 +895,7 @@ ${tickSource === 'systick' ? '#define xPortSysTickHandler                     Sy
 #define configUSE_TASK_NOTIFICATIONS            1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
 #define configUSE_TRACE_FACILITY                ${freertos?.useTraceFacility ? 1 : 0}
-#define configCHECK_FOR_STACK_OVERFLOW          2
+#define configCHECK_FOR_STACK_OVERFLOW          ${freertos?.options?.checkStackOverflowMode === 'Option1' ? 1 : freertos?.options?.checkStackOverflowMode === 'Option2' ? 2 : freertos?.options?.checkStackOverflowMode || freertos?.checkStackOverflow === false ? 0 : 2}
 #define configUSE_MALLOC_FAILED_HOOK            ${freertos?.useMallocFailedHook ? 1 : 0}
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
 #define configSUPPORT_STATIC_ALLOCATION         0
@@ -938,7 +961,7 @@ ${structure === 'current' ? `file(GLOB BSP_SOURCES CONFIGURE_DEPENDS
 ${freertos ? `file(GLOB FREERTOS_SOURCES CONFIGURE_DEPENDS
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/*.c"
     "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/GCC/ARM_CM0/*.c"
-    "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/MemMang/heap_4.c"
+    ${r.file.middleware?.freertos?.options?.useFwPackHeap === 'Disabled' ? '' : `"\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FreeRTOS/portable/MemMang/${f0HeapScheme(r)}.c"`}
 )` : ''}
 ${usb ? `set(USB_SOURCES
     Drivers/STM32_USB_Device_Driver/src/usb_core.c
@@ -1047,7 +1070,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
         '..\\Middlewares\\FreeRTOS\\event_groups.c',
         '..\\Middlewares\\FreeRTOS\\stream_buffer.c',
         ...freertosPortFiles.map((file) => `..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}\\${file}`),
-        '..\\Middlewares\\FreeRTOS\\portable\\MemMang\\heap_4.c',
+        ...(r.file.middleware?.freertos?.options?.useFwPackHeap === 'Disabled' ? [] : [`..\\Middlewares\\FreeRTOS\\portable\\MemMang\\${f0HeapScheme(r)}.c`]),
       ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
     : '';
   const includeDir = `${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}${(r.file.codegen?.structure ?? 'legacy') === 'current' ? ';..\\BSP;..\\BSP\\Board;..\\Interfaces;..\\Components;..\\App\\Inc' : ''}`;
