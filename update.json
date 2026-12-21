@@ -1,17 +1,18 @@
 {
-  "version": "1.0.13",
-  "assetName": "HiCode-1.0.13-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.13/HiCode-1.0.13-win32-x64.zip",
-  "sha256": "a7d09c81de73d828bb45c0e6b6596e4531c72b94d0e8c7a48086e65ced6d3204",
-  "publishedAt": "2026-12-21T06:47:23.223Z",
-  "notes": "## HiCode v1.0.13\n\n### STM32F0 USB\n\n- 为支持 USB 的 40 个 F042、F048、F070、F072 和 F078 型号完善 USB 全速 HID 鼠标配置，提供设备描述符、引脚、中断和中文使用帮助。\n- 生成代码沿用时钟树设置，选择 HSI48 时使用 CRS 校准。支持小封装 USB 引脚重映射和共享引脚冲突检查。\n- 补齐四字节 HID 报告发送接口声明，并在使用帮助中提供可复制示例。当前 F0 模板仅支持 HID 鼠标设备。\n\n### F0 / F1 / F4 标准库生成\n\n- 修复 FreeRTOS 软件定时器、钩子和堆文件生成问题，补充 USB、FreeRTOS 回调的上下文说明。\n- 适配 LVGL 8.4 的 STM32F4 DMA2D 驱动和计时测试，使用 CMSIS 系统时钟，移除对 STM32 HAL 时钟函数的依赖。\n\nF0 USB 已完成软件编译链接验证，尚未进行实板枚举测试。建议备份旧工程后重新生成。增量包适用于 v1.0.12。\r\n",
+  "version": "1.0.14",
+  "assetName": "HiCode-1.0.14-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.14/HiCode-1.0.14-win32-x64.zip",
+  "sha256": "e85badaa8c296021eebd6ebdae6d6049bc93d249f0b0323b5362fc722a544b24",
+  "publishedAt": "2026-12-21T11:31:54.539Z",
+  "notes": "## HiCode v1.0.14\n\n### 属性配置界面\n\n- F0、F1、F4 的外设、系统与中间件属性页采用统一的分组卡片。宽窗口并排显示，空间不足时自动切换为单列。\n- 调整 USART、RCC、RTC、FreeRTOS 等页面的参数分组、页签和间距。NVIC、DMA、GPIO 继续使用表格，窄窗口可在表格内横向滚动。\n- 统一按钮、输入框、下拉框及开关的交互反馈，支持系统的减少动态效果设置。\n\n### 验证与升级\n\n已对 340 款芯片执行两种宽度下的自动化界面检查，覆盖侧栏属性页、时钟和默认工程代码预览。属性检查使用模拟启用状态，未穷举参数组合或进行实板验证。\n\nWindows x64 可选安装包或便携版。增量包仅适用于 v1.0.13。\r\n",
   "delta": {
-    "fromVersion": "1.0.12",
-    "assetName": "HiCode-1.0.13-delta-from-1.0.12.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.13/HiCode-1.0.13-delta-from-1.0.12.zip",
-    "sha256": "f209667917048efdc5e1cdd6dd2b1a5e4e60ea4b1370b15178b8727c5f32b337",
+    "fromVersion": "1.0.13",
+    "assetName": "HiCode-1.0.14-delta-from-1.0.13.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.14/HiCode-1.0.14-delta-from-1.0.13.zip",
+    "sha256": "dfff0a7d6c225a244c9bcff0cec528dd9aaacdc2bbade91f8b8328c4f55c5f4d",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-9fegcZU6.js"
+      "resources/app/app/dist/renderer/assets/index-CCJCvSud.css",
+      "resources/app/app/dist/renderer/assets/index-CXcK1fDZ.js"
     ]
   }
 }
