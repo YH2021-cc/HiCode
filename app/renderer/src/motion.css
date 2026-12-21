@@ -1,0 +1,83 @@
+/* Only the marker moves. The selected text and hit areas stay in place. */
+@media (prefers-reduced-motion:no-preference) {
+  [data-slide] { isolation:isolate }
+  [data-slide]:not(.config-header .config-tabs) { position:relative }
+  [data-slide]::before {
+    content:""; position:absolute; pointer-events:none; z-index:-1;
+    top:0; left:0; transform:translate3d(var(--slide-x),var(--slide-y),0);
+    width:var(--slide-w); height:var(--slide-h);
+    border-radius:8px; background:#eaf1ff; box-sizing:border-box;
+  }
+  [data-slide][data-glide]::before {
+    transition-property:transform,width,height;
+    transition-duration:305ms;
+    transition-timing-function:cubic-bezier(.32,.08,.22,1);
+  }
+  [data-slide="rail"]::before {box-shadow:inset 3px 0 #265fff}
+  [data-slide="pill"]::before {background:white;box-shadow:0 1px 5px #243e7024}
+  [data-slide="line"]::before {z-index:2;background:#265fff;border-radius:4px 4px 0 0}
+  [data-slide="line"] [data-slide-target]::after {visibility:hidden!important}
+  [data-slide-target] {background:transparent!important;box-shadow:none!important;transition-property:color,scale!important}
+  [data-slide] :is(.item:not(.on),.option:not(.on),button:not(.switch,.update-switch)) {
+    transition-property:color,scale,border-color!important;
+  }
+  #root .ref-ui .pinout-tree[data-slide] .tree-group,
+  #root .ref-ui .pinout-tree[data-slide] .item,
+  .frtos-table-wrap[data-slide] :is(table,tbody,tr,td),
+  body .dropdown-menu.portal .dropdown-list:has([data-preview]) .dropdown-item.active:not([data-preview]),
+  body .dropdown-menu.portal .dropdown-list[data-slide] .dropdown-item {background:transparent!important}
+  body .dropdown-menu.portal .dropdown-list:not([data-slide]) .dropdown-item[data-preview] {
+    background:#eaf1ff!important;color:#265fff!important
+  }
+  .dropdown-list[data-slide] .dropdown-item,.dropdown-list:has([data-preview]) .dropdown-item {
+    transition-property:color,scale!important
+  }
+  /* Knob and track move independently, including checkbox-based switches. */
+  #root .review .pinout-left .item .switch,
+  .update-switch,.dcmi-switch,.frtos2-switch span,.lvgl-switch i,.can-switch-track,.clock-peripheral-switch i {
+    transition:background-color .24s,border-color .24s,box-shadow .2s,scale .16s;
+  }
+  #root .review .pinout-left .item .switch::before,
+  .update-switch i,.dcmi-switch::after,.lvgl-switch i::after,.can-switch-track::after,
+  .frtos2-switch span::after,.clock-peripheral-switch i::after {
+    transition:transform .32s cubic-bezier(.24,.84,.26,1.24),left .3s cubic-bezier(.24,.84,.26,1.24),scale .18s;
+  }
+  #root .review .pinout-left .item .switch:active::before,
+  .update-switch:active i,.dcmi-switch:active::after {scale:1.18 .86}
+  #root .review .pinout-left .item .switch:hover:not(:disabled),
+  .update-switch:hover:not(:disabled) {box-shadow:0 0 0 4px #265fff15}
+  .frtos2-switch input:checked + span::after {left:17px;right:auto}
+  .lead {transition:opacity .18s ease}
+  .lead :is(.land,rect,text) {transition:fill .18s,stroke .18s,opacity .18s}
+  .lead .land {transform-origin:center;transform-box:fill-box;transition:fill .17s,stroke .17s,scale .18s}
+  .lead:hover .land {scale:1.05}
+  .lead:active .land {scale:.93}
+  .ps-node,.ps-caret,.frtos-table td,.route-line,.pm-path,.lvgl-nav-item,.pin-panel .links button {
+    transition:background-color .2s,color .18s,box-shadow .2s,transform .22s,scale .18s
+  }
+  .pm-code-preview pre,.ps-node,.tree-items,.editor .frtos-table tbody tr {animation:prop-appear .2s ease-out}
+  .pin-panel .radio,.pm-radio,.pm-structure-radio {transition:border-width .22s,border-color .22s,background-color .2s}
+  .pin-panel .option.on svg,.dropdown-item.active::after {animation:selection-check .25s ease-out}
+  .pin-panel .details,.pm-main > section,.pm-code-preview,.menu-popover,.suggest,
+  .editor .uart-pane,.editor .adc-params,.editor .frtos-pane,.editor .lvgl-main,
+  .editor .can-param-detail,.editor .rtc-panel-body,details[open] > :not(summary) {
+    animation:control-enter .22s ease-out
+  }
+  .config-body > :is(.pinout-layout,.project-manager,.clock-v2,.clock-diagram),
+  .modal-overlay.editor,.modal-backdrop:not(.editor) {animation:prop-appear .2s ease-out}
+  .pinout-tree .tree-items {animation:control-enter .22s ease-out}
+  .dropdown-trigger svg {transition:transform .23s ease}
+  .dropdown-trigger.open svg {transform:rotate(180deg)}
+  :is(input,textarea,select,.dropdown-trigger):focus-visible {transition:border-color .16s,box-shadow .2s,background-color .2s}
+  :is(.pm-option,.packline,.can-filter-item,.tree-group-head,.route-line,.device-card,.lvgl-nav-item,.config-tab,.option,.act) {
+    transition:color .17s,background-color .18s,box-shadow .2s,border-color .2s,scale .16s
+  }
+  :is(button,.btn):not(:disabled):active {scale:.96}
+  :is(.option,.tree-item,.dropdown-item,.dropdown-trigger,.pm-option,.packline):not(:disabled):active {scale:.987}
+  .dropdown-trigger:active:not(:disabled) {scale:1}
+  :is(input[type=checkbox],input[type=radio]):not(:disabled):active {scale:.84}
+  @keyframes selection-check {from{opacity:0;scale:.5}70%{scale:1.12}to{opacity:1;scale:1}}
+  @keyframes control-enter {from{opacity:.35;translate:0 4px}to{opacity:1;translate:0 0}}
+}
+.clock-peripheral-switch input:not(:checked) + i {background:#cfd9e4}
+.clock-peripheral-switch input:not(:checked) + i::after {left:2px}

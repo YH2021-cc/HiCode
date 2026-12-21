@@ -88,6 +88,8 @@ export default function ChipView({
     pads.find((p) => p.name === 'PA9') ??
     pads.find((p) => p.pin) ??
     pads[0];
+  // Keep the initially assigned function first without reordering rows under the pointer.
+  const initialSignal = useMemo(() => pad?.pin?.signal, [pad?.name, jump, project.deviceId]);
   if (!pad) return <div>无封装数据</div>;
   const p = pad.pin,
     v = p?.signal,
@@ -336,7 +338,7 @@ export default function ChipView({
                       {[...p.candidates]
                         .sort(
                           (a, b) =>
-                            Number(b === v) - Number(a === v) ||
+                            Number(b === initialSignal) - Number(a === initialSignal) ||
                             Number(b.startsWith('GPIO_')) - Number(a.startsWith('GPIO_')),
                         )
                         .map((s) => (

@@ -126,6 +126,17 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
         ref={trigger}
         className={`dropdown-trigger ${open ? 'open' : ''}`}
         disabled={disabled}
+        aria-expanded={open}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          if (!open) toggle();
+          requestAnimationFrame(() => {
+            const list = menu.current;
+            (list?.querySelector<HTMLButtonElement>('.dropdown-item.active') ??
+              list?.querySelector<HTMLButtonElement>('.dropdown-item'))?.focus();
+          });
+        }}
         onClick={toggle}
       >
         <span>{current?.label ?? value}</span>
@@ -138,6 +149,16 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
         createPortal(
           <div
             ref={menu}
+            onKeyDown={event => {
+              if (event.key === 'Escape') trigger.current?.focus();
+              if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+              const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('.dropdown-item') ?? []);
+              if (!items.length) return;
+              event.preventDefault();
+              const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === 'ArrowDown' ? idx + 1 : (idx < 0 ? items.length : idx) - 1;
+              items[(next + items.length) % items.length]?.focus();
+            }}
             className={`dropdown-menu portal ${size}`}
             style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }}
           >
@@ -157,6 +178,7 @@ export default function Dropdown({ value, options, onChange, disabled, size = 'm
                   type="button"
                   className={`dropdown-item ${option.value === value ? 'active' : ''}`}
                   onClick={() => {
+                    trigger.current?.focus({preventScroll:true});
                     onChange(option.value);
                     setOpen(false);
                   }}
