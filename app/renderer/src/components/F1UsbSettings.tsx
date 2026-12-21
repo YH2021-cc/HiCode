@@ -6,6 +6,7 @@ import Dropdown from './Dropdown';
 import './usb-f1.css';
 
 interface Props {
+  f0?:boolean;
   id:string;
   f4?:boolean;
   page:'hardware'|'USB_DEVICE'|'USB_HOST';
@@ -16,7 +17,7 @@ interface Props {
   save:(patch: Record<string,unknown>)=>void;
 }
 
-export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Props) {
+export default function F1UsbSettings({id,f0,f4,page,pins,hz,params:p,busy,save}:Props) {
   const hs=id==='USB_OTG_HS', otg=hs||id==='USB_OTG_FS', hw=page==='hardware', host=page==='USB_HOST';
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
   const legacyOtg=otg&&!f4;
@@ -37,16 +38,34 @@ export default function F1UsbSettings({id,f4,page,pins,hz,params:p,busy,save}:Pr
   }
   function field(key:string,label:string,tip:string,def:string|number,min=1,max=64) {
     const num=typeof def==='number', initial=String(p[key]??def);
-    return row(label,tip,<input className="usb-value" key={key+initial} type={num?'number':'text'} min={min} max={max} maxLength={60}
+    return row(label,tip,<input className="usb-value" key={key+initial} type={num?'number':'text'} min={min} max={max} maxLength={f0?31:60}
       defaultValue={initial} disabled={busy} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
       onBlur={e=>{
         const val=e.currentTarget.value.trim();
-        if (!val || (['vid','pid'].includes(key)&&!/^0x[0-9a-f]{4}$/i.test(val))) {e.currentTarget.value=initial;return;}
+        if (!val || (f0&&!/^[ -~]+$/.test(val)) || (['vid','pid'].includes(key)&&!/^0x[0-9a-f]{4}$/i.test(val))) {e.currentTarget.value=initial;return;}
         const next=num?Math.max(min,Math.min(max,Math.trunc(Number(val)))):val;
         e.currentTarget.value=String(next);
         if(String(next)!==initial)save({[key]:next});
       }}/>);
   }
+  if (f0) return <div className="f1-usb">
+    {hw ? <>
+      <h4>USB Device</h4>
+      {row('Mode','F0 内置全速设备控制器，不支持主机模式。',<strong>Device Only</strong>)}
+      {row('Speed','全速 USB，数据引脚固定为 PA11 和 PA12。',<strong>Full Speed · 12 Mbit/s</strong>)}
+      {row('Device Class','当前配套标准库提供 HID 鼠标模板。',<strong>HID Mouse</strong>)}
+      {row('USB Clock','请在时钟配置中选择有效的 48 MHz 时钟源。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz===48000000?'48 MHz':'48 MHz required'}</strong>)}
+      <h4>Interrupt IN</h4>
+      {row('Endpoint','端点 1 向主机提交四字节鼠标报告。',<strong>0x81 · 4 bytes</strong>)}
+      {row('Data Pins','小封装与 PA9 和 PA10 共用焊盘时自动重映射。',<strong>PA11 / D−　PA12 / D+</strong>)}
+    </> : <>
+      <h4>Device Descriptor</h4>
+      {field('vid','Vendor ID','十六进制厂商编号，例如 0x0483。','0x0483')}
+      {field('pid','Product ID','十六进制产品编号，例如 0x5710。','0x5710')}
+      {field('manufacturer','Manufacturer','最多 31 个可打印 ASCII 字符。','STMicroelectronics')}
+      {field('product','Product','最多 31 个可打印 ASCII 字符。','HiCode HID Mouse')}
+    </>}
+  </div>;
   const control=otg?'vbusPin':'disconnectPin';
   const outputs=pins.filter(x=>x.signal==='GPIO_Output'&&(!otg||x.name!==(hs?'PB13':'PA9'))).map(x=>x.name);
   return <div className="f1-usb">

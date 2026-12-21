@@ -64,7 +64,8 @@ export default function UsbPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const enhanced = family === 'STM32F1' || family?.startsWith('STM32F4');
+  const f0 = family === 'STM32F0';
+  const enhanced = f0 || family === 'STM32F1' || family?.startsWith('STM32F4');
   const isOtg = peripheral.instance === 'USB_OTG_FS';
   const signalPrefix = peripheral.instance === 'USB_OTG_HS' ? 'USB_OTG_HS' : isOtg ? 'USB_OTG_FS' : 'USB';
   const showDevice = String(params.usbRole) !== 'host';
@@ -126,6 +127,7 @@ export default function UsbPanel({
       <div className="uart-tabs">
         {[
           ['params', 'Parameter Settings'],
+          ...(f0 ? [['descriptor', 'Device Descriptor']] : []),
           ['constants', 'User Constants'],
           ['nvic', 'NVIC Settings'],
           ['gpio', 'GPIO Settings'],
@@ -153,9 +155,12 @@ export default function UsbPanel({
         <span data-tip="启用 USB 外设；F103 生成 Device FS，F105/F107 按所选角色生成 Host/Device/OTG">Enable USB</span>
       </label>}
 
-      {tab === 'help' && enhanced && <UsbHelp page="hardware" id={peripheral.instance}
+      {tab === 'help' && enhanced && <UsbHelp f0={f0} page="hardware" id={peripheral.instance}
         f4={family?.startsWith('STM32F4')} pins={pins} hz={hz} params={config?.params??{}}/>}
-      {tab === 'params' && enhanced && <F1UsbSettings f4={family?.startsWith('STM32F4')} page="hardware" id={peripheral.instance}
+      {f0 && tab === 'descriptor' && <F1UsbSettings f0 page="USB_DEVICE" id="USB"
+        pins={pins} busy={busy} hz={hz} params={config?.params??{}}
+        save={patch=>onPeripheral('USB','Enabled',{...config?.params,...patch})}/>}
+      {tab === 'params' && enhanced && <F1UsbSettings f0={f0} f4={family?.startsWith('STM32F4')} page="hardware" id={peripheral.instance}
         pins={pins} busy={busy} hz={hz} params={config?.params??{}}
         save={patch=>onPeripheral(peripheral.instance,'Enabled',{...config?.params,...patch})}/>}
       {tab === 'params' && !enhanced && (

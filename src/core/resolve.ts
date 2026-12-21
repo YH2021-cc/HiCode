@@ -212,6 +212,22 @@ export async function resolveProject(
       );
     }
     const invalid = (message: string) => diagnostics.push(err('CLOCK_F0_INVALID', message, 'RCC'));
+    const usb = project.peripherals?.USB;
+    if (usb?.mode && usb.mode !== 'Disabled') {
+      const p = usb.params ?? {};
+      const reject = (msg: string) => diagnostics.push(err('F0_USB_CONFIG', msg, 'USB'));
+      if (!device.peripherals.some(x => x.instance === 'USB')) reject('当前芯片不支持 USB。');
+      if ((p.usbRole ?? 'device') !== 'device' || (p.usbClass ?? 'hid') !== 'hid') reject('F0 当前仅支持 HID 鼠标设备。');
+      for (const key of ['vid','pid']) {
+        if (p[key] != null && !/^(0x)?[0-9a-f]{4}$/i.test(String(p[key]))) reject(key.toUpperCase() + ' 需要四位十六进制数。');
+      }
+      for (const key of ['manufacturer','product']) {
+        if (p[key] != null && !/^[ -~]{1,31}$/.test(String(p[key]))) reject('USB 描述符需要 1 至 31 个可打印 ASCII 字符。');
+      }
+      if (usb.irqs?.some(i => i.irq === 'USB_IRQn' && !i.enabled)) reject('HID 鼠标需要启用 USB_IRQn。');
+      if (/^(TSSOP20|UFQFPN28)$/.test(project.device.package) && (project.pins?.PA9?.signal || project.pins?.PA10?.signal))
+        reject('USB 与 PA9、PA10 共用封装引脚，请先解除冲突。');
+    }
     if (!f.usb) clock.usbHz = null;
     if (f.usb && !clock.usbHz) invalid('USB 需要准确的 48 MHz');
     if (

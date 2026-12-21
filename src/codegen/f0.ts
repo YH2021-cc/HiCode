@@ -1512,6 +1512,7 @@ ${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConvers
 `;
       add(`stl_adc_${instance}`, f0DmaSource(r, instance, source), `stl_adc_${instance}.h`, `STL_${instance}_Init`);
     } else if (instance === 'USB') {
+      const shared = /^(TSSOP20|UFQFPN28)$/.test(r.file.device.package);
       const source = `#include "stm32f0xx.h"
 #include "usbd_core.h"
 #include "usbd_desc.h"
@@ -1523,15 +1524,25 @@ USB_CORE_HANDLE USB_Device_dev;
 
 void STL_USB_Init(void)
 {
-    USBD_Init(&USB_Device_dev, &USR_desc, &USBD_HID_cb, &USR_cb);
+${shared ? `    /* Small packages share the PA9/10 pads with the USB data pair. */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    SYSCFG->CFGR1 |= SYSCFG_CFGR1_PA11_PA12_RMP;
+` : ''}    USBD_Init(&USB_Device_dev, &USR_desc, &USBD_HID_cb, &USR_cb);
 }
 
 uint8_t STL_USB_SendReport(uint8_t *report, uint16_t length)
 {
+    if (!report || length != 4U || USB_Device_dev.dev.device_status != USB_CONFIGURED) return 1U;
     return USBD_HID_SendReport(&USB_Device_dev, report, length);
 }
 `;
       add('stl_usb', source, 'stl_usb.h', 'STL_USB_Init');
+      const header = files.find(f => f.path === 'Core/Inc/stl_usb.h')!;
+      header.content = header.content.replace('#endif', `#include <stdint.h>
+/* HiCode HID mouse: buttons, signed X, signed Y, signed wheel.
+ * Zero means submitted, not transfer completion. Keep the buffer valid until the next poll. */
+uint8_t STL_USB_SendReport(uint8_t *report, uint16_t length);
+#endif`);
     } else if (instance === 'TSC' || instance === 'TOUCHSENSING') {
       const tscPins = instance === 'TOUCHSENSING'
         ? r.pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal))
@@ -1916,7 +1927,7 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
       if (entry.enabled) add(String(entry.irq), Number(entry.preempt ?? 0));
     }
   }
-  if (r.file.peripherals?.USB?.mode) add('USB_IRQn', 1);
+  if (r.file.peripherals?.USB?.mode && !irqs.has('USB_IRQn')) add('USB_IRQn', 1);
   if (r.file.peripherals?.TSC?.mode || r.file.peripherals?.TOUCHSENSING?.mode) add('TSC_IRQn', 1);
   for (const pin of r.pins) {
     if (pin.extiMode !== 'interrupt' || pin.extiLine === undefined) continue;
@@ -2228,16 +2239,31 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
         files.push({ path: `${toDir}/${name}`, from: join(usbPkg, fromDir, name) });
       }
     }
+    const crs = f0Usb(r.file.clocks?.overrides ?? {}) === 'hsi48';
+    const priority = f0Irqs(r).find(row => row.irq === 'USB_IRQn')?.preempt ?? 1;
     const templateHeaders = ['usb_conf.h', 'usbd_conf.h', 'usbd_desc.h'];
     for (const name of templateHeaders) {
-      files.push({ path: `Core/Inc/${name}`, from: join(usbPkg, 'templates/hid', name) });
+      const from = join(usbPkg, 'templates/hid', name);
+      // The demo's STOP recovery forcibly changes SYSCLK. Keep the project clock tree in suspend.
+      let content = readFileSync(from, 'utf8').replace('#define USB_DEVICE_LOW_PWR_MGMT_SUPPORT', '');
+      if (!crs) content = content.replace('#define USB_CLOCK_SOURCE_CRS', '');
+      files.push({ path: `Core/Inc/${name}`, from, content });
     }
     const usb = r.file.peripherals.USB.params ?? {};
     const vid = String(usb.vid ?? '0x0483').replace(/^0x/i, '');
     const pid = String(usb.pid ?? '0x5710').replace(/^0x/i, '');
     for (const name of ['usbd_desc.c', 'usbd_usr.c', 'usbd_pwr.c', 'usb_bsp.c']) {
       let content = readFileSync(join(usbPkg, 'templates/hid', name), 'utf8');
+      if (name === 'usb_bsp.c') {
+        content = content.replace(/  \/\* USB clock: HSI48[\s\S]*?  CRS_Config\(\);/,
+          '  /* Clock source selected by STL_System_Init. */\n  RCC_APB1PeriphClockCmd(RCC_APB1Periph_USB, ENABLE);' +
+          (crs ? '\n  CRS_Config();' : ''))
+          .replace('NVIC_IRQChannelPriority = 1;', `NVIC_IRQChannelPriority = ${priority};`);
+      }
       if (name === 'usbd_desc.c') {
+        const label = (value: unknown, fallback: string) => JSON.stringify(String(value || fallback).slice(0, 31));
+        content = content.replace(/#define USBD_PRODUCT_FS_STRING[^\r\n]*/, () => '#define USBD_PRODUCT_FS_STRING ' + label(usb.product, 'HiCode HID Mouse'))
+          .replace(/#define USBD_MANUFACTURER_STRING[^\r\n]*/, () => '#define USBD_MANUFACTURER_STRING ' + label(usb.manufacturer, 'STMicroelectronics'));
         content = content
           .replace(/#define USBD_VID\s+0x[0-9A-Fa-f]+/, `#define USBD_VID                     0x${vid.toUpperCase()}`)
           .replace(/#define USBD_PID\s+0x[0-9A-Fa-f]+/, `#define USBD_PID                     0x${pid.toUpperCase()}`);
