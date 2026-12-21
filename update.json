@@ -1,18 +1,17 @@
 {
-  "version": "1.0.12",
-  "assetName": "HiCode-1.0.12-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.12/HiCode-1.0.12-win32-x64.zip",
-  "sha256": "8c51cb6adc66f3046f45d0c701b3ccd7c3e094022e099a750dea9ac910ab01c2",
-  "publishedAt": "2026-12-20T16:50:03.453Z",
-  "notes": "## HiCode v1.0.12\n\n### STM32F1 / F4 USB\n\n- 在 USB 硬件、USB_DEVICE 和 USB_HOST 配置页新增「使用帮助」。按控制器和模式显示数据引脚、时钟、接线步骤、可复制的标准库示例和常见问题。\n- F102 / F103 和 F4 的 USB 设备支持 CDC 虚拟串口、HID 鼠标、HID 键盘和 Custom HID，提供描述符、端点或 FIFO 设置。F105 / F107 的 OTG 设备模式提供 HID 鼠标。\n- F105 / F107 和 F4 的 OTG 主机支持 HID 键盘、鼠标和复合接收器。鼠标可选 Boot 或 Report 协议，支持解码事件与原始报告回调。滚轮和扩展按键取决于设备报告描述符。\n- 完善 USB 标准库工程生成、收发队列、FreeRTOS 适配和主机 VBUS 供电配置。控制器、PHY 和功能以实际芯片与板卡接线为准。\n\n### 升级\n\n建议先备份旧工程，核对 USB 引脚、时钟、供电和协议栈配置后重新生成。Windows x64 可使用 Setup.exe 安装或解压 win32-x64.zip。增量包仅适用于 v1.0.11。\r\n",
+  "version": "1.0.13",
+  "assetName": "HiCode-1.0.13-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.13/HiCode-1.0.13-win32-x64.zip",
+  "sha256": "a7d09c81de73d828bb45c0e6b6596e4531c72b94d0e8c7a48086e65ced6d3204",
+  "publishedAt": "2026-12-21T06:47:23.223Z",
+  "notes": "## HiCode v1.0.13\n\n### STM32F0 USB\n\n- 为支持 USB 的 40 个 F042、F048、F070、F072 和 F078 型号完善 USB 全速 HID 鼠标配置，提供设备描述符、引脚、中断和中文使用帮助。\n- 生成代码沿用时钟树设置，选择 HSI48 时使用 CRS 校准。支持小封装 USB 引脚重映射和共享引脚冲突检查。\n- 补齐四字节 HID 报告发送接口声明，并在使用帮助中提供可复制示例。当前 F0 模板仅支持 HID 鼠标设备。\n\n### F0 / F1 / F4 标准库生成\n\n- 修复 FreeRTOS 软件定时器、钩子和堆文件生成问题，补充 USB、FreeRTOS 回调的上下文说明。\n- 适配 LVGL 8.4 的 STM32F4 DMA2D 驱动和计时测试，使用 CMSIS 系统时钟，移除对 STM32 HAL 时钟函数的依赖。\n\nF0 USB 已完成软件编译链接验证，尚未进行实板枚举测试。建议备份旧工程后重新生成。增量包适用于 v1.0.12。\r\n",
   "delta": {
-    "fromVersion": "1.0.11",
-    "assetName": "HiCode-1.0.12-delta-from-1.0.11.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.12/HiCode-1.0.12-delta-from-1.0.11.zip",
-    "sha256": "4f060f5e83cf9054d1b7fec9169bceccbe67ca19d64dd58de43e317b23fb1bed",
+    "fromVersion": "1.0.12",
+    "assetName": "HiCode-1.0.13-delta-from-1.0.12.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.13/HiCode-1.0.13-delta-from-1.0.12.zip",
+    "sha256": "f209667917048efdc5e1cdd6dd2b1a5e4e60ea4b1370b15178b8727c5f32b337",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-Dj2fvlkY.css",
-      "resources/app/app/dist/renderer/assets/index-DnY_aoAL.js"
+      "resources/app/app/dist/renderer/assets/index-9fegcZU6.js"
     ]
   }
 }
