@@ -46,8 +46,8 @@ import type {
   UpdateInstallResult,
 } from '../shared/types.js';
 import { LVGL_REQUIRED_DIRS, lvglDirDesc, lvglDirTag } from '../shared/lvgl.js';
-import { copyLvglMiddleware, listLvglFiles } from './lvgl-copy.js';
-import { copyFreeRtosMiddleware, listFreeRtosFiles } from './freertos-copy.js';
+import { copyLvglMiddleware, listLvglFiles, lvglSplSource } from './lvgl-copy.js';
+import { copyFreeRtosMiddleware, listFreeRtosFiles, freeRtosSource } from './freertos-copy.js';
 import type { FreeRtosCopyOptions } from './freertos-copy.js';
 
 function freeRtosPortForCore(core: { arch?: string; fpu?: boolean }): string {
@@ -3298,7 +3298,7 @@ app.whenReady().then(async () => {
       const frConfig = project.middleware?.freertos;
       if (frConfig?.enabled) {
         const frVersion = String(frConfig.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
-        const frSource = path.join(middlewareDir, `freertos-${frVersion}-${frConfig.cmsisV2 ? 'cmsis-v2' : 'standard'}`);
+        const frSource = freeRtosSource(middlewareDir, frVersion, Boolean(frConfig.cmsisV2));
         const frFamily: FreeRtosCopyOptions['family'] = String(resolved.device.family).startsWith('STM32F0')
           ? 'F0'
           : String(resolved.device.family).startsWith('STM32F1')
@@ -3343,7 +3343,7 @@ app.whenReady().then(async () => {
         const frConfig = project.middleware?.freertos;
         if (!frConfig?.enabled) return { ok: false, error: 'FreeRTOS 未启用' };
         const frVersion = String(frConfig.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
-        source = path.resolve(middlewareDir, `freertos-${frVersion}-${frConfig.cmsisV2 ? 'cmsis-v2' : 'standard'}`);
+        source = freeRtosSource(middlewareDir, frVersion, Boolean(frConfig.cmsisV2));
         prefix = 'Middlewares/FreeRTOS/';
       } else {
         return { ok: false, error: '该文件来自 SDK 或构建系统，生成代码后可在此查看' };
@@ -3354,7 +3354,8 @@ app.whenReady().then(async () => {
       if (!textExtensions.has(path.extname(target).toLowerCase())) return { ok: false, error: '二进制文件，生成后会复制到工程中' };
       const info = await stat(target);
       if (info.size > 2 * 1024 * 1024) return { ok: false, error: '文件较大，生成后可查看' };
-      return { ok: true, content: await readFile(target, 'utf8') };
+      const content = await readFile(target, 'utf8');
+      return { ok: true, content: prefix === 'Middlewares/LVGL/' ? lvglSplSource(rel.slice(prefix.length), content) : content };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -3859,6 +3860,29 @@ app.whenReady().then(async () => {
       if (lvConfig?.enabled) {
         lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
       }
+      const fr = project.middleware?.freertos;
+      const frVersion = (fr?.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
+      const frSource = fr?.enabled ? freeRtosSource(middlewareDir, frVersion, Boolean(fr.cmsisV2)) : '';
+      const frFamily: FreeRtosCopyOptions['family'] = String(resolved.device.family).startsWith('STM32F0')
+        ? 'F0'
+        : String(resolved.device.family).startsWith('STM32F1')
+          ? 'F1'
+          : 'F4';
+      const frOptions: FreeRtosCopyOptions = {
+        compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
+        family: frFamily,
+        port: freeRtosPortForCore(resolved.device.core),
+        cmsisV2: Boolean(fr?.cmsisV2),
+        heap: String(fr?.options?.heapScheme ?? 'heap_4'),
+      };
+      if (fr?.enabled) {
+        const required = ['include/FreeRTOS.h', 'tasks.c', 'queue.c', 'list.c', 'timers.c', 'event_groups.c', 'stream_buffer.c',
+          `portable/${frOptions.compiler === 'mdk' ? 'RVDS' : 'GCC'}/${frOptions.port}/port.c`];
+        if (frOptions.cmsisV2 && frFamily !== 'F0') required.push('CMSIS_RTOS_V2/cmsis_os2.c');
+        if (fr.options?.useFwPackHeap !== 'Disabled') required.push(`portable/MemMang/${frOptions.heap}.c`);
+        const missing = required.find(file => !existsSync(path.join(frSource, file)));
+        if (missing) return { ok: false, error: `FreeRTOS ${frVersion} 缺少 ${missing}，请先在包管理器中安装完整版本` };
+      }
       const files = renderProject(resolved, { lvglTemplate });
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
@@ -3888,24 +3912,9 @@ app.whenReady().then(async () => {
       });
       progress(85, '复制中间件');
       const mw = project.middleware ?? {};
-      const fr = mw.freertos;
       const lv = mw.lvgl;
-      const frVersion = (fr?.version ?? '202406.05 LTS').replace(/\s*LTS$/i, '').replaceAll('.', '-');
-      const frId = `freertos-${frVersion}-${fr?.cmsisV2 ? 'cmsis-v2' : 'standard'}`;
-      const frFamily: FreeRtosCopyOptions['family'] = String(resolved.device.family).startsWith('STM32F0')
-        ? 'F0'
-        : String(resolved.device.family).startsWith('STM32F1')
-          ? 'F1'
-          : 'F4';
-      const frOptions: FreeRtosCopyOptions = {
-        compiler: project.toolchain?.id === 'mdk' ? 'mdk' : 'gcc',
-        family: frFamily,
-        port: freeRtosPortForCore(resolved.device.core),
-        cmsisV2: Boolean(fr?.cmsisV2),
-        heap: String(fr?.options?.heapScheme ?? 'heap_4'),
-      };
       const frCopied = fr?.enabled
-        ? await copyFreeRtosMiddleware(path.join(middlewareDir, frId), outDir, frOptions)
+        ? await copyFreeRtosMiddleware(frSource, outDir, frOptions)
         : false;
       const lvCopied = lv?.enabled ? await copyLvglMiddleware(lvSourceDir, outDir, lv.dirs) : false;
 

@@ -22,6 +22,8 @@ static uint8_t idle, protocol = 1;
 #endif
 #if USB_OUT_SIZE
 static uint8_t rxBuffer[USB_OUT_SIZE + 4] __attribute__((aligned(4)));
+/* HiCode USB OUT hook, not an SPL API. Runs in USB IRQ context even on queue overflow.
+ * data is valid for length bytes only during this call. Copy before returning and never block. */
 void USB_ReceiveCallback(uint8_t *data, uint16_t length)
 {
     (void)data; (void)length;
@@ -137,6 +139,7 @@ static uint8_t dataOut(void *dev, uint8_t ep)
     return USBD_OK;
 }
 static uint8_t noop(void *dev) { (void)dev; return USBD_OK; }
+/* ST USB device class dispatch for setup and endpoint events. IRQ handlers must not block. */
 static USBD_Class_cb_TypeDef deviceClass = {
     openEndpoints, closeEndpoints, setupRequest, 0, noop, dataIn, dataOut, 0, noop, noop, USB_Config,
 #ifdef USB_OTG_HS_CORE

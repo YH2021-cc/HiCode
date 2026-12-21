@@ -4,7 +4,7 @@ import { resolveProject } from '../src/core/resolve.js';
 import type { ProjectFile } from '../src/core/types.js';
 import { renderProject } from '../src/codegen/generate.js';
 
-async function generate(chip: string, peripherals: ProjectFile['peripherals'], keil = false) {
+async function generate(chip: string, peripherals: ProjectFile['peripherals'], keil = false, middleware?: ProjectFile['middleware']) {
   const family = chip[6];
   const pack = 'st.stm32f' + family;
   const id = pack + '/' + chip;
@@ -15,10 +15,13 @@ async function generate(chip: string, peripherals: ProjectFile['peripherals'], k
     sdk: { adapter: 'st-spl-f' + family, mode: 'copy', path: 'packages/st.spl.f' + family },
     toolchain: keil ? { id: 'mdk', compiler: 'armcc' } : { id: 'cmake-gcc', compiler: 'gcc' },
     clocks: { sources: { HSE: { enabled: true, freq: 8000000 } }, targets: { SYSCLK: Math.min(device.core.maxClockHz, 168e6) } },
-    pins: {}, peripherals,
+    pins: {}, peripherals, middleware,
     codegen: { outputDir: 'out', generateProject: true, structure: 'current' },
   });
   const files = renderProject(resolved);
+  for (const file of files) {
+    expect(file.path + '\n' + file.content, file.path).not.toMatch(/\b(?:__HAL_|HAL_|USE_HAL_DRIVER|STM32\w+_HAL[._])|\b\w+_HandleTypeDef\b/i);
+  }
   return (name: string) => files.find(f => f.path.endsWith(name))!.content;
 }
 
@@ -65,4 +68,41 @@ it.each(['ETH', 'DCMI', 'USB_OTG_FS', 'USB_OTG_HS'])('calls %s initialization ex
   const name = instance.startsWith('USB_') ? 'USB' : instance;
   expect(source('main.c')).toContain('#include "stl_' + name.toLowerCase() + '.h"');
   expect(source('main.c').split('STL_' + name + '_Init();')).toHaveLength(2);
+});
+
+it.each(['STM32F072CBTx', 'STM32F103ZETx', 'STM32F407ZGTx'])('generates documented native hooks and a valid one-shot timer on %s', async chip => {
+  const middleware: ProjectFile['middleware'] = {
+    rtos: 'freertos',
+    freertos: {
+      enabled: true, cmsisV2: false, useTimers: false, useTickHook: true, useIdleHook: true,
+      useMallocFailedHook: true, checkStackOverflow: true, options: { heapScheme: 'heap_2' },
+      timers: [{ 'Timer Name': 'sample', Type: 'osTimerOnce', Callback: 'OnSample', Period: 25 }],
+    },
+  };
+  const get = await generate(chip, {}, false, middleware);
+  const source = get('freertos.c');
+  expect(source).toMatch(/xTimerCreate\("sample", .*pdMS_TO_TICKS\(25U\).*pdFALSE.*OnSample\)/);
+  expect(source).toContain('timer service task');
+  for (const hook of ['Tick', 'Idle', 'MallocFailed', 'StackOverflow']) expect(source).toContain('void vApplication'+hook+'Hook(');
+  expect(get('FreeRTOSConfig.h')).toMatch(/configUSE_TIMERS\s+1/);
+  expect(get('CMakeLists.txt')).toContain('heap_2.c');
+  expect((await generate(chip, {}, true, middleware))('Project.uvprojx')).toContain('heap_2.c');
+});
+
+it('uses the CMSIS clock and a wide intermediate for the LVGL DMA2D benchmark', async () => {
+  const { lvglSplSource } = await import('../app/electron/lvgl-copy.js');
+  const original = 'uint32_t us = (DWT->CYCCNT * 1000000) / HAL_RCC_GetHCLKFreq();';
+  const text = lvglSplSource('src/draw/stm32_dma2d/lv_gpu_stm32_dma2d.c', original);
+  expect(text).toContain('(uint64_t)DWT->CYCCNT');
+  expect(text).toContain('SystemCoreClock');
+  expect(text).not.toContain('HAL_RCC');
+});
+
+it('selects the F4 SPL device header for LVGL 8 DMA2D and rejects unsupported parts', async () => {
+  const { renderLvglConf } = await import('../app/shared/lvgl.js');
+  const options = { LV_USE_GPU_STM32_DMA2D: true };
+  expect(renderLvglConf('#ifndef LV_CONF_H\n#define LV_GPU_DMA2D_CMSIS_INCLUDE\n#endif /*LV_CONF_H*/', options))
+    .toContain('#define LV_GPU_DMA2D_CMSIS_INCLUDE "stm32f4xx.h"');
+  await expect(generate('STM32F103ZETx', {}, false, { lvgl: { enabled: true, options } }))
+    .rejects.toThrow('不支持 DMA2D');
 });

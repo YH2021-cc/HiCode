@@ -4,6 +4,8 @@ int USB_Transmit(const uint8_t *data, uint16_t length);
 int USB_TxBusy(void);
 void USB_ResetTransfers(void);
 #if USB_OUT_SIZE
+/* HiCode USB OUT hook, not an SPL API. Runs in USB IRQ context even on queue overflow.
+ * data is valid for length bytes only during this call. Copy before returning and never block. */
 void USB_ReceiveCallback(uint8_t *data, uint16_t length);
 /* Read one queued packet. A short buffer leaves the packet queued. */
 int USB_ReadPacket(uint8_t *data, uint16_t capacity);
