@@ -245,6 +245,22 @@ impl HiCode {
             };
             groups.entry(group.to_string()).or_default().push(p)
         }
+        if "NVIC".contains(&self.query.to_uppercase())
+            && !arr(&self.state["peripherals"])
+                .iter()
+                .any(|p| p["instance"] == "NVIC")
+        {
+            side = side.child(
+                self.button(
+                    "nvic",
+                    "NVIC",
+                    self.id == "NVIC",
+                    Action::Select("NVIC".into()),
+                    cx,
+                )
+                .justify_start(),
+            );
+        }
         for (g, ps) in groups {
             side = side.child(note(g).mt_3().ml_2().text_color(rgb(BLUE)));
             for p in ps {
@@ -275,7 +291,7 @@ impl HiCode {
                     .flex_1()
                     .truncate(),
                 );
-                if !matches!(id, "RCC" | "GPIO" | "DMA") {
+                if !matches!(id, "RCC" | "GPIO" | "DMA" | "NVIC") {
                     let action =
                         Action::Request("set-peripheral", json!({"instance":id,"mode":mode}));
                     item = item.child(
@@ -614,7 +630,7 @@ impl HiCode {
             props = props.child(note("选择左侧外设或点击芯片引脚"))
         }
         right = right.child(props);
-        if !self.current().is_null() {
+        if self.id == "NVIC" || !self.current().is_null() {
             right = right.child(self.primary(
                 "configure",
                 format!("配置 {}    →", self.id),

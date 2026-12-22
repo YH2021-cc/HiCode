@@ -175,6 +175,12 @@ impl HiCode {
                 .child(gap())
                 .child(self.primary("done", "Done", Action::Go(Page::Chip), cx)),
         );
+        if self.id == "NVIC" {
+            return body.child(self.vectors(None, cx));
+        }
+        if self.id == "DMA" {
+            return body.child(self.dma_overview(cx));
+        }
         let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
         let mut tabs = row()
             .relative()
@@ -355,24 +361,7 @@ impl HiCode {
                 content = content.child(note("此实例的专用参数暂未迁移，请在原版中编辑。"))
             }
         } else if self.tab == 1 {
-            let irqs = &p["irqs"];
-            if arr(irqs).is_empty() {
-                content = content.child(note("No interrupt assigned"))
-            }
-            for (i, irq) in arr(irqs).iter().enumerate() {
-                content = content.child(title(show(&irq["irq"])));
-                for key in ["enabled", "preempt", "sub"] {
-                    content = content.child(self.field(
-                        &format!("{} · {key}", txt(&irq["irq"])),
-                        irq[key].clone(),
-                        vec![],
-                        "set-peripheral-config",
-                        json!({"instance":self.id,"patch":{"irqs":irqs}}),
-                        &format!("/patch/irqs/{i}/{key}"),
-                        cx,
-                    ))
-                }
-            }
+            return body.child(self.vectors(Some(&self.id), cx));
         } else if self.tab == 2 {
             for pin in arr(&self.state["pins"]).iter().filter(|v| {
                 !v["signal"].is_null()

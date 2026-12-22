@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
+const db=JSON.parse(await readFile("src/core/cube-routes.json","utf8"))
 const temp=await mkdtemp(join(tmpdir(),'hicode-native-'))
 const child=spawn(process.execPath,['native/target/engine.cjs'],{
   env:{...process.env,MGCODE_WORKSPACE:temp},stdio:['pipe','pipe','inherit'],windowsHide:true
@@ -37,6 +38,20 @@ try {
     assert.ok(uart.pins.some(p=>p.signal==='USART1_TX'))
     const restored=await call('open-recent',{path:uart.project.path})
     assert.equal(restored.objectConfigs.USART1.params.baudRate,9600)
+    const profile=db.profiles[db.devices[d.id.split('/').at(-1)]]
+    const stream=Object.keys(profile.routes.USART1_RX)[0]
+    const config=patch=>call('set-peripheral-config',{instance:'USART1',patch})
+    const interrupts=s=>s.peripherals.find(p=>p.instance==='USART1').irqs
+    const dma=await config({dma:[{request:'USART1_RX',stream,direction:'p2m',priority:'low',mode:'normal',memInc:true,periphInc:false}]})
+    const irqs=interrupts(dma)
+    const row=irqs.find(r=>r.irq===profile.slots[stream])
+    assert.ok(row)
+    row.enabled=true
+    row.preempt=1
+    const irqState=await config({irqs})
+    assert.ok(interrupts(irqState).some(r=>r.irq===row.irq&&r.enabled&&r.preempt===1))
+    const removed=await config({dma:[]})
+    assert.ok(!interrupts(removed).some(r=>r.irq===row.irq))
     const timer=await call('set-peripheral',{instance:'TIM3',mode:'Enabled',params:{prescaler:71,counterPeriod:999,ch1Mode:'pwm',ch1Pulse:250}})
     assert.ok(timer.pins.some(p=>p.signal==='TIM3_CH1'))
     assert.equal(timer.objectConfigs.TIM3.params.ch1Pulse,250)
@@ -53,7 +68,7 @@ try {
     assert.ok(gen.ok,gen.error)
     const code=await readFile(join(gen.outDir,'Core','Src','main.c'),'utf8')
     assert.ok(code.includes('main('))
-    console.log(d.name,'USART1 and generation OK')
+    console.log(d.name,'USART1, DMA/NVIC, TIM3, conflicts and generation OK')
    }
    counts[d.family]=(counts[d.family]??0)+1
   }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message)}

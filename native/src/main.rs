@@ -2,6 +2,7 @@
 mod catalog;
 mod clock;
 mod engine;
+mod interrupts;
 mod peripherals;
 mod settings;
 mod views;
@@ -79,6 +80,7 @@ enum Action {
     Request(&'static str, V),
     Forget(usize),
     Fold(String),
+    Dma(String),
     Family(String),
     Filter,
     Select(String),
@@ -343,6 +345,12 @@ impl HiCode {
             }
             Action::Family(f) => self.family = f,
             Action::Filter => self.query.clear(),
+            Action::Dma(id) => {
+                self.id = id;
+                self.go(Page::Params);
+                self.tab = 3;
+                self.tab_from = 3.;
+            }
             Action::Select(id) => {
                 self.id = id;
                 self.pin = arr(&self.state["pins"])
