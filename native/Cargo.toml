@@ -1,5 +1,5 @@
 [package]
-name = "hicode"
+name = "hicode-gpui"
 version = "2.0.0-alpha.1"
 edition = "2024"
 publish = false
@@ -13,3 +13,4 @@ anyhow = "1"
 
 [profile.dev]
 debug = 0
+
