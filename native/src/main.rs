@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod catalog;
+mod clock;
 mod engine;
 mod settings;
 mod views;

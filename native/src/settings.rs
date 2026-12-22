@@ -364,18 +364,6 @@ impl HiCode {
     }
     pub fn clock(&self, cx: &mut Cx) -> Div {
         let c = &self.state["clock"];
-        let mut metrics = row();
-        for k in ["sysclk", "hclk", "pclk1", "pclk2", "usbHz"] {
-            let value = c[k]
-                .as_f64()
-                .map_or("—".into(), |n| format!("{} MHz", n / 1e6));
-            metrics = metrics.child(
-                card()
-                    .flex_1()
-                    .child(note(k.to_uppercase()))
-                    .child(title(value).text_color(rgb(BLUE))),
-            )
-        }
         let mut panel = scroll("clock")
             .p_5()
             .child(
@@ -390,7 +378,7 @@ impl HiCode {
                         cx,
                     )),
             )
-            .child(metrics);
+            .child(clock::diagram(&self.state));
         let mut pll = card().child(title("Oscillator   →   PLL   →   System Clock"));
         pll = pll.child(self.field(
             "HSE (Hz)",
@@ -401,28 +389,18 @@ impl HiCode {
             "/freqHz",
             cx,
         ));
-        for (k, field, label) in [
-            ("m", "pllM", "PLL M"),
-            ("n", "pllN", "PLL N"),
-            ("p", "pllP", "PLL P"),
-            ("q", "pllQ", "PLL Q"),
-            ("ahb", "ahbDiv", "AHB Prescaler"),
-            ("apb1", "apb1Div", "APB1 Prescaler"),
-            ("apb2", "apb2Div", "APB2 Prescaler"),
-        ] {
-            let opts = choices(self.state["clockAllowed"][k].clone());
-            if opts.is_empty() {
-                continue;
-            }
-            let mut payload = self.state["clockOverrides"].clone();
-            let prop = if field.ends_with("Div") { field } else { k };
-            payload[prop] = c[field].clone();
+        let fields = clock::fields(&self.state);
+        let mut overrides = self.state["clockOverrides"].clone();
+        for (k, _, v, _) in &fields {
+            overrides[*k] = v.clone()
+        }
+        for (prop, label, value, opts) in fields {
             pll = pll.child(self.field(
                 label,
-                c[field].clone(),
+                value,
                 opts,
                 "set-clock",
-                payload,
+                overrides.clone(),
                 &format!("/{prop}"),
                 cx,
             ))
@@ -453,16 +431,15 @@ impl HiCode {
                 .child(note(show(&p["path"])));
             for (k, opts) in [
                 ("name", json!([])),
-                ("outputDir", json!([])),
+                ("sdkPath", json!([])),
+                ("heapSize", json!([])),
+                ("stackSize", json!([])),
+                ("sdkCopyAll", json!([])),
                 ("toolchain", json!(["mdk", "cmake-gcc"])),
                 ("sdkMode", json!(["copy", "reference"])),
                 ("structure", json!(["current", "legacy"])),
             ] {
-                let value = if k == "outputDir" {
-                    self.state["outputDirRel"].clone()
-                } else {
-                    p[k].clone()
-                };
+                let value = p[k].clone();
                 settings = settings.child(self.field(
                     k,
                     value.clone(),
@@ -470,6 +447,23 @@ impl HiCode {
                     "update-project",
                     json!({(k):value}),
                     &format!("/{k}"),
+                    cx,
+                ))
+            }
+            for k in [
+                "keepUserCode",
+                "backupGenerated",
+                "peripheralPair",
+                "deleteUnused",
+            ] {
+                let v = &p["codegenFlags"][k];
+                settings = settings.child(self.field(
+                    k,
+                    v.clone(),
+                    vec![],
+                    "update-project",
+                    json!({"codegenFlags":{(k):v}}),
+                    &format!("/codegenFlags/{k}"),
                     cx,
                 ))
             }
