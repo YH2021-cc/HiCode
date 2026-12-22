@@ -138,7 +138,23 @@ impl HiCode {
                 .child(gap())
                 .child(self.primary("done", "Done", Action::Go(Page::Chip), cx)),
         );
-        let mut tabs = row().bg(rgb(WHITE)).p_1().rounded_lg();
+        let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
+        let mut tabs = row()
+            .relative()
+            .gap_0()
+            .bg(rgb(WHITE))
+            .p_1()
+            .rounded_lg()
+            .child(
+                div()
+                    .absolute()
+                    .top(px(4.))
+                    .left(px(4. + offset * 155.))
+                    .h(px(34.))
+                    .w(px(155.))
+                    .rounded_md()
+                    .bg(rgb(TINT)),
+            );
         for (i, label) in [
             "Parameter Settings",
             "NVIC Settings",
@@ -151,13 +167,17 @@ impl HiCode {
             if i == 3 && routes.is_empty() && arr(&p["dma"]).is_empty() {
                 continue;
             }
-            tabs = tabs.child(self.button(
-                format!("param{i}"),
-                *label,
-                self.tab == i,
-                Action::Tab(i),
-                cx,
-            ))
+            tabs = tabs.child(
+                self.button(
+                    format!("param{i}"),
+                    *label,
+                    self.tab == i,
+                    Action::Tab(i),
+                    cx,
+                )
+                .w(px(155.))
+                .bg(transparent_black()),
+            )
         }
         body = body.child(tabs);
         let mut content = scroll(format!("props{}{}", self.id, self.tab))

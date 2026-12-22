@@ -117,6 +117,10 @@ struct HiCode {
     files: Vec<V>,
     file: usize,
     zoom: f32,
+    zoom_from: f32,
+    zoom_start: Instant,
+    tab_start: Instant,
+    tab_from: f32,
     list: bool,
     edit: Option<Edit>,
     started: Instant,
@@ -147,6 +151,10 @@ impl HiCode {
             files: vec![],
             file: 0,
             zoom: 1.,
+            zoom_from: 1.,
+            zoom_start: Instant::now(),
+            tab_start: Instant::now(),
+            tab_from: 0.,
             list: false,
             edit: None,
             started: Instant::now(),
@@ -217,7 +225,7 @@ impl HiCode {
                             _ => {
                                 if data["project"].is_object() {
                                     self.files.clear();
-                                    if matches!(op, "open-device" | "open-recent") {
+                                    if matches!(op, "open-device" | "open-recent" | "classic") {
                                         self.pin.clear();
                                         self.id.clear();
                                         self.zoom = 1.;
@@ -257,6 +265,8 @@ impl HiCode {
                 .switching
                 .as_ref()
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 260)
+            || self.zoom_start.elapsed().as_millis() < 300
+            || self.tab_start.elapsed().as_millis() < 300
             || self.started.elapsed().as_millis() < 340
             || self
                 .hover
@@ -272,6 +282,10 @@ impl HiCode {
             workspace().join("recent.json"),
             json!(self.recents).to_string(),
         );
+    }
+    fn tween(start: Instant, from: f32, to: f32) -> f32 {
+        let t = (start.elapsed().as_secs_f32() / 0.25).min(1.);
+        to + (from - to) * (1. - t).powi(3)
     }
     fn nav(&self) -> f32 {
         match self.page {
@@ -290,6 +304,7 @@ impl HiCode {
         self.started = Instant::now();
         self.query.clear();
         self.tab = 0;
+        self.tab_from = 0.;
         self.edit = None;
         self.hover.clear();
         if p == Page::Packs {
@@ -344,6 +359,8 @@ impl HiCode {
                     .unwrap_or_default()
             }
             Action::Tab(i) => {
+                self.tab_from = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
+                self.tab_start = Instant::now();
                 self.tab = i;
                 if self.page == Page::Code && i == 1 {
                     self.send("preview-files", V::Null)
@@ -352,6 +369,8 @@ impl HiCode {
             Action::File(i) => self.file = i,
             Action::List => self.list = !self.list,
             Action::Zoom(z) => {
+                self.zoom_from = Self::tween(self.zoom_start, self.zoom_from, self.zoom);
+                self.zoom_start = Instant::now();
                 self.zoom = if z == 0. {
                     1.
                 } else {
@@ -561,6 +580,18 @@ impl Render for HiCode {
                 cx,
             ))
         }
+        if active || self.page == Page::Packs {
+            header = header.child(
+                self.button(
+                    "classic",
+                    "原版完整设置",
+                    false,
+                    Action::Request("classic", self.state["project"]["path"].clone()),
+                    cx,
+                )
+                .text_color(rgb(BLUE)),
+            )
+        }
         if self.page != Page::Home {
             header = header.child(
                 self.button("home", "返回主页", false, Action::Go(Page::Home), cx)
@@ -601,7 +632,9 @@ impl Render for HiCode {
                     .border_t_1()
                     .border_color(rgb(LINE))
                     .child(
-                        note(if self.busy.is_some() {
+                        note(if self.busy == Some("classic") {
+                            "请在原版窗口编辑，关闭后将自动重新载入工程".into()
+                        } else if self.busy.is_some() {
                             "正在处理…".into()
                         } else {
                             self.status.clone()

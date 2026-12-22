@@ -381,7 +381,8 @@ impl HiCode {
         let n = (pins.len() / 4).max(1);
         let space = (f32::from(w.viewport_size().width) - 522.)
             .min(f32::from(w.viewport_size().height) - 172.);
-        let pitch = ((space - 124.) / n as f32).clamp(15., 30.) * self.zoom;
+        let pitch = ((space - 124.) / n as f32).clamp(15., 30.)
+            * Self::tween(self.zoom_start, self.zoom_from, self.zoom);
         let edge = pitch * n as f32;
         let mut drawing = div()
             .relative()
