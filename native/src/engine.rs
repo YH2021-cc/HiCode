@@ -87,15 +87,18 @@ impl Worker {
         let (send, rx) = mpsc::channel::<(&'static str, Value)>();
         let (tx, recv) = mpsc::channel();
         thread::spawn(move || {
-            let mut engine = match Engine::start() {
-                Ok(e) => e,
-                Err(e) => {
-                    let _ = tx.send(Err(e));
-                    return;
-                }
-            };
+            let mut engine = None;
             for (action, payload) in rx {
-                if tx.send(engine.call(action, payload)).is_err() {
+                let reply = (|| {
+                    if action == "info" {
+                        return crate::catalog::load();
+                    }
+                    if engine.is_none() {
+                        engine = Some(Engine::start()?)
+                    }
+                    engine.as_mut().unwrap().call(action, payload)
+                })();
+                if tx.send(reply).is_err() {
                     break;
                 }
             }

@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod catalog;
 mod engine;
 mod settings;
 mod views;
@@ -74,6 +75,7 @@ enum Page {
 enum Action {
     Go(Page),
     Request(&'static str, V),
+    Forget(usize),
     Family(String),
     Filter,
     Select(String),
@@ -98,6 +100,8 @@ struct Edit {
 }
 struct HiCode {
     engine: Worker,
+    pending_selection: Option<String>,
+    switching: Option<(String, Instant)>,
     busy: Option<&'static str>,
     focus: FocusHandle,
     info: V,
@@ -127,6 +131,8 @@ impl HiCode {
         let mut s = Self {
             engine: Worker::new(),
             busy: None,
+            pending_selection: None,
+            switching: None,
             focus,
             info: V::Null,
             state: V::Null,
@@ -159,6 +165,11 @@ impl HiCode {
         if self.busy.is_some() {
             return;
         }
+        self.pending_selection = if op == "set-peripheral" && v.get("params").is_none() {
+            Some(show(&v["instance"]))
+        } else {
+            None
+        };
         if self.engine.send.send((op, v)).is_ok() {
             self.busy = Some(op)
         } else {
@@ -222,6 +233,12 @@ impl HiCode {
                                         .map(|v| show(&v["message"]))
                                         .unwrap_or_else(|| "工程已保存".into());
                                     self.state = data.take();
+                                    if let Some(id) = self.pending_selection.take() {
+                                        self.switching = Some((id.clone(), Instant::now()));
+                                        self.act(Action::Select(id));
+                                    } else if op == "assign" {
+                                        self.act(Action::Pin(self.pin.clone()));
+                                    }
                                 }
                             }
                         },
@@ -235,6 +252,10 @@ impl HiCode {
             }
         }
         if self.busy.is_some()
+            || self
+                .switching
+                .as_ref()
+                .is_some_and(|(_, t)| t.elapsed().as_millis() < 260)
             || self.started.elapsed().as_millis() < 340
             || self
                 .hover
@@ -245,6 +266,7 @@ impl HiCode {
         }
     }
     fn save_recent(&self) {
+        let _ = std::fs::create_dir_all(workspace());
         let _ = std::fs::write(
             workspace().join("recent.json"),
             json!(self.recents).to_string(),
@@ -288,6 +310,10 @@ impl HiCode {
             Action::Request(op, v) => {
                 self.edit = None;
                 self.send(op, v)
+            }
+            Action::Forget(i) => {
+                self.recents.remove(i);
+                self.save_recent()
             }
             Action::Family(f) => self.family = f,
             Action::Filter => self.query.clear(),
@@ -335,6 +361,9 @@ impl HiCode {
             Action::Cancel => self.edit = None,
             Action::Commit => {
                 if let Some(e) = self.edit.clone() {
+                    if !e.values.is_empty() {
+                        return;
+                    }
                     let val = if e.is_num {
                         match e.input.parse::<u64>() {
                             Ok(v) => json!(v),
@@ -378,6 +407,9 @@ impl HiCode {
             || matches!(self.page, Page::Devices | Page::Chip | Page::Params)
         {
             let target = if let Some(ed) = &mut self.edit {
+                if !ed.values.is_empty() {
+                    return;
+                }
                 &mut ed.input
             } else {
                 &mut self.query
@@ -433,7 +465,13 @@ impl HiCode {
             .cursor_pointer()
             .bg(rgb(if selected { TINT } else { WHITE }))
             .text_color(rgb(if selected { BLUE } else { INK }))
-            .hover(move |s| if primary{s.bg(rgb(0x2157e5)).text_color(rgb(WHITE))}else{s.bg(rgb(TINT)).text_color(rgb(BLUE))})
+            .hover(move |s| {
+                if primary {
+                    s.bg(rgb(0x2157e5)).text_color(rgb(WHITE))
+                } else {
+                    s.bg(rgb(TINT)).text_color(rgb(BLUE))
+                }
+            })
             .active(|s| s.opacity(0.7))
             .on_hover(cx.listener(move |this, inside: &bool, _, cx| {
                 this.hover.insert(key.clone(), (*inside, Instant::now()));
@@ -455,7 +493,6 @@ impl HiCode {
         self.button(format!("primary:{key}"), label, false, a, cx)
             .bg(rgb(BLUE))
             .text_color(rgb(WHITE))
-
             .shadow_sm()
             .font_weight(FontWeight::SEMIBOLD)
     }

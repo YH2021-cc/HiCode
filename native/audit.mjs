@@ -1,0 +1,56 @@
+// Integration check in a disposable workspace. Never write to a user's projects.
+import {spawn} from 'node:child_process'
+import {createInterface} from 'node:readline'
+import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import assert from 'node:assert/strict'
+const temp=await mkdtemp(join(tmpdir(),'hicode-native-'))
+const child=spawn(process.execPath,['native/target/engine.cjs'],{
+  env:{...process.env,MGCODE_WORKSPACE:temp},stdio:['pipe','pipe','inherit'],windowsHide:true
+})
+const exited=once(child,'exit')
+const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]()
+async function call(action,payload){
+  child.stdin.write(JSON.stringify({action,payload})+'\n')
+  const {value}=await lines.next()
+  const response=JSON.parse(value)
+  if(response.error)throw Error(action+': '+response.error)
+  return response.result
+}
+try {
+ const {devices}=await call('info')
+ assert.equal(devices.length,340)
+ const counts={},failures=[]
+ for(const d of devices){
+  if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
+  try{
+   const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+   assert.equal(state.project.deviceId,d.id)
+   assert.ok(state.pins.length&&state.packagePins.length)
+   const preview=await call('preview-files')
+   assert.ok(preview.ok,preview.error)
+   assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   if(/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id)){
+    const uart=await call('set-peripheral',{instance:'USART1',mode:'Asynchronous',params:{baudRate:9600}})
+    assert.ok(uart.pins.some(p=>p.signal==='USART1_TX'))
+    const restored=await call('open-recent',{path:uart.project.path})
+    assert.equal(restored.objectConfigs.USART1.params.baudRate,9600)
+    const gen=await call('generate')
+    assert.ok(gen.ok,gen.error)
+    const code=await readFile(join(gen.outDir,'Core','Src','main.c'),'utf8')
+    assert.ok(code.includes('main('))
+    console.log(d.name,'USART1 and generation OK')
+   }
+   counts[d.family]=(counts[d.family]??0)+1
+  }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message)}
+ }
+ console.log(counts,failures.length,'failures')
+ assert.equal(failures.length,0)
+ assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
+}finally{
+ child.stdin.end()
+ await exited
+ await rm(temp,{recursive:true,force:true})
+}

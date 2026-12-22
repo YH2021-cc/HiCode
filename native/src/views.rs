@@ -14,7 +14,7 @@ impl HiCode {
     }
     pub fn home(&self, cx: &mut Cx) -> Div {
         let mut cards = row().gap_4();
-        for prefix in ["STM32F103C8", "STM32F407ZG", "STM32F072CB", "STM32F103ZE"] {
+        for prefix in ["STM32F103C8", "STM32F407ZG", "STM32F072CBT", "STM32F103ZE"] {
             if let Some(d) = arr(&self.info["devices"])
                 .iter()
                 .find(|d| txt(&d["name"]).starts_with(prefix))
@@ -41,15 +41,26 @@ impl HiCode {
         let mut recent = card().child(title("最近项目"));
         for (i, path) in self.recents.iter().enumerate() {
             recent = recent.child(
-                self.button(
-                    format!("recent{i}"),
-                    path.display().to_string(),
-                    false,
-                    Action::Request("open-recent", json!({"path":path})),
-                    cx,
-                )
-                .justify_start()
-                .truncate(),
+                row()
+                    .child(
+                        self.button(
+                            format!("recent{i}"),
+                            path.display().to_string(),
+                            false,
+                            Action::Request("open-recent", json!({"path":path})),
+                            cx,
+                        )
+                        .justify_start()
+                        .truncate()
+                        .flex_1(),
+                    )
+                    .child(self.button(
+                        format!("forget{i}"),
+                        "移除记录",
+                        false,
+                        Action::Forget(i),
+                        cx,
+                    )),
             )
         }
         if self.recents.is_empty() {
@@ -239,6 +250,14 @@ impl HiCode {
             for p in ps {
                 let id = txt(&p["instance"]);
                 let on = p["active"] == true;
+                let t = self
+                    .switching
+                    .as_ref()
+                    .filter(|(name, _)| name == id)
+                    .map(|(_, start)| (start.elapsed().as_secs_f32() / 0.24).min(1.))
+                    .unwrap_or(1.);
+                let k = (1. - t).powi(3);
+                let thumb = if on { 1. - k } else { k };
                 let mode = if on {
                     V::Null
                 } else {
@@ -274,7 +293,7 @@ impl HiCode {
                                         div()
                                             .relative()
                                             .top(px(2.))
-                                            .left(px(if on { 14. } else { 2. }))
+                                            .left(px(2. + 12. * thumb))
                                             .size(px(13.))
                                             .rounded_full()
                                             .bg(rgb(WHITE))
@@ -402,7 +421,20 @@ impl HiCode {
             };
             let a = Action::Pin(name.to_string());
             let btn = self
-                .button(format!("pad{i}"), if !list && i/n%2==1 {name.chars().map(|c| c.to_string()).collect::<Vec<_>>().join("\n")}else{name.to_string()}, false, a, cx)
+                .button(
+                    format!("pad{i}"),
+                    if !list && i / n % 2 == 1 {
+                        name.chars()
+                            .map(|c| c.to_string())
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    } else {
+                        name.to_string()
+                    },
+                    false,
+                    a,
+                    cx,
+                )
                 .px_0()
                 .gap_0()
                 .bg(rgb(bg))

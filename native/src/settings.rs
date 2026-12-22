@@ -54,7 +54,12 @@ impl HiCode {
             .flex_shrink_0()
             .border_b_1()
             .border_color(rgb(LINE))
-            .child(div().w(px(210.)).truncate().child(label.to_owned()))
+            .child(
+                div()
+                    .w(px(if op == "set-label" { 72. } else { 210. }))
+                    .truncate()
+                    .child(label.to_owned()),
+            )
             .child(
                 self.button(
                     format!("field{path}{label}"),
@@ -99,8 +104,7 @@ impl HiCode {
                 if let Some(dest) = payload.pointer_mut(&e.path) {
                     *dest = val.clone()
                 }
-                let mut copy = e.clone();
-                copy.input = show(val);
+
                 list = list.child(
                     self.button(
                         format!("choice{i}"),
@@ -117,6 +121,7 @@ impl HiCode {
         div()
             .absolute()
             .inset_0()
+            .occlude()
             .bg(rgba(0x10213d66))
             .flex()
             .items_center()
@@ -125,6 +130,7 @@ impl HiCode {
     }
     pub fn params(&self, cx: &mut Cx) -> Div {
         let p = self.current();
+        let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let mut body = col().flex_1().min_w_0().p_5().child(
             row()
                 .child(title(self.id.clone()))
@@ -142,7 +148,7 @@ impl HiCode {
         .iter()
         .enumerate()
         {
-            if i == 3 && arr(&p["dmaControllers"]).is_empty() {
+            if i == 3 && routes.is_empty() && arr(&p["dma"]).is_empty() {
                 continue;
             }
             tabs = tabs.child(self.button(
@@ -288,7 +294,23 @@ impl HiCode {
         } else {
             for (i, d) in arr(&p["dma"]).iter().enumerate() {
                 let req = txt(&d["request"]);
-                content = content.child(title(format!("{req} · {}", txt(&d["stream"]))));
+                let mut remaining = arr(&p["dma"]).to_vec();
+                remaining.remove(i);
+                content = content.child(
+                    row()
+                        .child(title(format!("{req} · {}", txt(&d["stream"]))))
+                        .child(gap())
+                        .child(self.button(
+                            format!("remove-dma{i}"),
+                            "Remove",
+                            false,
+                            Action::Request(
+                                "set-peripheral-config",
+                                json!({"instance":self.id,"patch":{"dma":remaining}}),
+                            ),
+                            cx,
+                        )),
+                );
                 for (key, values) in [
                     ("priority", json!(["low", "medium", "high", "veryhigh"])),
                     ("mode", json!(["normal", "circular"])),
@@ -306,6 +328,36 @@ impl HiCode {
             }
             if arr(&p["dma"]).is_empty() {
                 content = content.child(note("No DMA request assigned"))
+            }
+            if p["active"] == true {
+                content = content.child(title("Add DMA Request"));
+                for route in routes {
+                    let mut rows = arr(&p["dma"]).to_vec();
+                    if rows.iter().any(|row| {
+                        row["request"] == route["request"] || row["stream"] == route["stream"]
+                    }) {
+                        continue;
+                    }
+                    let label = format!(
+                        "＋   {}    →    {}",
+                        txt(&route["request"]),
+                        txt(&route["stream"])
+                    );
+                    rows.push(route);
+                    content = content.child(
+                        self.button(
+                            label.clone(),
+                            label,
+                            false,
+                            Action::Request(
+                                "set-peripheral-config",
+                                json!({"instance":self.id,"patch":{"dma":rows}}),
+                            ),
+                            cx,
+                        )
+                        .justify_start(),
+                    )
+                }
             }
         }
         body.child(content)
