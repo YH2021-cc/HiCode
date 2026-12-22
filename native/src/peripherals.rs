@@ -41,6 +41,37 @@ pub fn timer_fields(state: &V, id: &str, params: &V) -> V {
     }
     fields
 }
+pub fn group(id: &str, key: &str) -> (u8, &'static str) {
+    if id.starts_with("TIM") {
+        return match key.get(..3) {
+            Some("ch1") => (1, "Channel 1"),
+            Some("ch2") => (2, "Channel 2"),
+            Some("ch3") => (3, "Channel 3"),
+            Some("ch4") => (4, "Channel 4"),
+            _ => (0, "Time Base"),
+        };
+    }
+    if id.starts_with("CAN") {
+        return match key {
+            "prescaler" | "bs1" | "bs2" | "sjw" => (0, "Bit Timings"),
+            "operatingMode" | "can2StartBank" => (2, "Advanced Parameters"),
+            s if s.starts_with("filter") => (3, "CAN Filter"),
+            _ => (1, "Basic Parameters"),
+        };
+    }
+    if id.starts_with("USB")
+        && matches!(key, "vid" | "pid" | "product" | "manufacturer" | "maxPower")
+    {
+        return (1, "Device Descriptor");
+    }
+    if key.starts_with("alarm") {
+        return (2, "Alarm");
+    }
+    if matches!(key, "flowControl" | "overSampling" | "dataDirection") {
+        return (1, "Advanced Parameters");
+    }
+    (0, "Basic Parameters")
+}
 pub fn label(key: &str) -> String {
     let mut out = String::new();
     for (i, ch) in key.chars().enumerate() {
@@ -79,11 +110,19 @@ pub fn bounds(state: &V, id: &str, p: &V, key: &str) -> Option<(u64, u64)> {
     let range = match key {
         "prescaler" if id.starts_with("CAN") => (1, 1024),
         "prescaler" if id.starts_with("TIM") => (0, 65535),
+        "clockDiv" if id == "SDIO" => (0, 255),
+        "phyAddress" => (0, 31),
+        "ownAddress" if id.contains("CEC") => (0, 15),
+        "ctph" | "ctpl" if id == "TSC" => (2, 16),
+        "pgpsc" if id == "TSC" => (1, 8),
+        "mcv" if id == "TSC" => (0, 7),
+        "ssd" if id == "TSC" => (0, 127),
         "bs1" => (1, 16),
         "bs2" => (1, 8),
         "sjw" => (1, 4),
         _ if key == "counterPeriod" || key.ends_with("Pulse") => {
-            let wide = matches!(id, "TIM2" | "TIM5") && state["project"]["family"] == "STM32F4";
+            let wide = (id == "TIM2" && state["project"]["family"] == "STM32F0")
+                || (matches!(id, "TIM2" | "TIM5") && state["project"]["family"] == "STM32F4");
             (0, if wide { u32::MAX as u64 } else { 65535 })
         }
         "repetitionCounter" => (0, 255),
@@ -176,6 +215,7 @@ mod tests {
     fn period_width() {
         for (family, id, max) in [
             ("STM32F1", "TIM2", 65535),
+            ("STM32F0", "TIM2", 4294967295u64),
             ("STM32F4", "TIM5", 4294967295u64),
             ("STM32F4", "TIM3", 65535),
         ] {

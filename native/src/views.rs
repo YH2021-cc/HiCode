@@ -14,7 +14,7 @@ impl HiCode {
     }
     pub fn home(&self, cx: &mut Cx) -> Div {
         let mut cards = row().gap_4();
-        for prefix in ["STM32F103C8", "STM32F407ZG", "STM32F072CBT", "STM32F103ZE"] {
+        for prefix in ["STM32F103C8", "STM32F407ZG", "STM32F072CBT", "STM32F103ZET"] {
             if let Some(d) = arr(&self.info["devices"])
                 .iter()
                 .find(|d| txt(&d["name"]).starts_with(prefix))
@@ -394,6 +394,19 @@ impl HiCode {
                     .top(px(62.))
                     .left(px(62.))
                     .size(px(edge))
+                    .border_2()
+                    .border_color(rgb(0x465d7a))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(21.))
+                            .left(px(21.))
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(rgb(0x0f1d2f))
+                            .border_1()
+                            .border_color(rgb(0x7186a3)),
+                    )
                     .items_center()
                     .justify_center()
                     .rounded_xl()
@@ -401,7 +414,10 @@ impl HiCode {
                     .text_color(rgb(WHITE))
                     .shadow_lg()
                     .child(title("Hi").text_size(px(36.)))
-                    .child(title(show(&self.state["project"]["deviceName"])))
+                    .child(
+                        title(show(&self.state["project"]["deviceName"]))
+                            .text_size(px((edge / 11.).clamp(8., 20.))),
+                    )
                     .child(
                         note(show(&self.state["project"]["packageName"])).text_color(rgb(0xcbd9ef)),
                     ),
@@ -454,10 +470,10 @@ impl HiCode {
             let t = (i % n) as f32 * pitch + 62.;
             let rev = edge + 124. - t - pitch;
             let (x, y, width, height) = match i / n {
-                0 => (5., t, 55., pitch - 1.),
-                1 => (t, edge + 64., pitch - 1., 55.),
-                2 => (edge + 64., rev, 55., pitch - 1.),
-                _ => (rev, 5., pitch - 1., 55.),
+                0 => (1., t, 50., pitch - 1.),
+                1 => (t, edge + 73., pitch - 1., 50.),
+                2 => (edge + 73., rev, 50., pitch - 1.),
+                _ => (rev, 1., pitch - 1., 50.),
             };
             let mut btn = btn
                 .absolute()
@@ -471,11 +487,45 @@ impl HiCode {
                 btn = btn
                     .flex_col()
                     .justify_center()
-                    .line_height(px(11.))
+                    .line_height(px(9.5))
                     .whitespace_normal()
                     .overflow_hidden()
             }
-            drawing = drawing.child(btn)
+            let mid = if i / n % 2 == 0 {
+                y + height / 2.
+            } else {
+                x + width / 2.
+            };
+            let end = 62. + edge;
+            let (lx, ly, lw, lh, nx, ny) = match i / n {
+                0 => (51., mid - 3., 11., 6., 62., mid - 7.),
+                1 => (mid - 3., end, 6., 11., mid - 10., end - 17.),
+                2 => (end, mid - 3., 11., 6., end - 20., mid - 7.),
+                _ => (mid - 3., 51., 6., 11., mid - 10., 65.),
+            };
+            let leg = div()
+                .absolute()
+                .left(px(lx))
+                .top(px(ly))
+                .w(px(lw))
+                .h(px(lh))
+                .bg(rgb(if selected { BLUE } else { 0xc3cfe1 }))
+                .border_1()
+                .border_color(rgb(0x9aacc4));
+            if pitch >= 14. && edge > 164. {
+                drawing = drawing.child(
+                    div()
+                        .absolute()
+                        .left(px(nx))
+                        .top(px(ny))
+                        .w(px(20.))
+                        .text_center()
+                        .text_size(px(9.))
+                        .text_color(rgb(if selected { WHITE } else { 0xa5b9d3 }))
+                        .child(show(&p["number"])),
+                );
+            }
+            drawing = drawing.child(leg).child(btn)
         }
         stage = stage.child(if list {
             rows.into_any_element()

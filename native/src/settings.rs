@@ -18,6 +18,22 @@ fn field_defaults(id: &str) -> V {
         "ADC" => {
             json!({"scan":false,"continuous":false,"discontinuous":false,"dataAlign":["right","left"],"nbrOfConversion":1})
         }
+        "I2S" => {
+            json!({"audioFreq":[8000,11025,16000,22050,32000,44100,48000,96000,192000],"standard":["philips","msb","lsb","pcm-short","pcm-long"],"dataFormat":["16-16","16-32","24-32","32-32"],"mclk":false,"cpol":["low","high"]})
+        }
+        "SDIO" => {
+            json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
+        }
+        "COMP" => {
+            json!({"polarity":["notinverted","inverted"],"hysteresis":["none","low","medium","high"],"speed":["medium","low","high"]})
+        }
+        "ETH" => {
+            json!({"phyAddress":1,"autoNegotiation":true,"speed":["100","10"],"duplex":["full","half"],"macAddress":"00:00:00:00:00:00","receiveAll":false,"promiscuous":false,"broadcast":true})
+        }
+        "HDMI_CEC" | "CEC" => {
+            json!({"ownAddress":0,"listen":false,"stopReception":false,"bitRisingError":false,"longBitPeriodError":false,"brdNoGen":false,"sftOption":false,"interrupt":true})
+        }
+        "TSC" => json!({"ctph":8,"ctpl":8,"ssd":0,"pgpsc":1,"mcv":0,"interrupt":true}),
         "RTC" => json!({"clockSource":["lse","lsi"],"alarmAEnable":false,"alarmValue":0}),
         _ => json!({}),
     }
@@ -282,28 +298,58 @@ impl HiCode {
                     }
                 }
             }
+            let mut groups = std::collections::BTreeMap::new();
             for (key, def) in defaults.as_object().unwrap() {
-                let value = if !p["params"][key].is_null() {
-                    &p["params"][key]
-                } else if def.is_array() {
-                    &def[0]
-                } else {
-                    def
-                };
-                if value.is_null() || value.is_object() || value.is_array() {
+                let (order, label) = peripherals::group(&self.id, key);
+                groups
+                    .entry((order, label))
+                    .or_insert_with(Vec::new)
+                    .push((key, def));
+            }
+            for ((_, label), mut entries) in groups {
+                let key = format!("{}:{label}", self.id);
+                let open = !self.folded.contains(&key);
+                content = content.child(
+                    self.button(format!("fold{key}"), label, false, Action::Fold(key), cx)
+                        .justify_start()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(gap())
+                        .child(
+                            note(if open { "−" } else { "+" })
+                                .text_size(px(19.))
+                                .text_color(rgb(BLUE)),
+                        )
+                        .bg(rgb(BG)),
+                );
+                if !open {
                     continue;
                 }
-                let mut patch = json!({});
-                patch[key] = value.clone();
-                content = content.child(self.field(
-                    &peripherals::label(key),
-                    value.clone(),
-                    choices(def.clone()),
-                    "set-peripheral",
-                    json!({"instance":self.id,"mode":mode,"params":patch}),
-                    &format!("/params/{key}"),
-                    cx,
-                ))
+                entries.sort_by_key(|(k, _)| {
+                    !k.ends_with("Mode") && *k != "prescaler" && *k != "filterEnabled"
+                });
+                for (key, def) in entries {
+                    let value = if !p["params"][key].is_null() {
+                        &p["params"][key]
+                    } else if def.is_array() {
+                        &def[0]
+                    } else {
+                        def
+                    };
+                    if value.is_null() || value.is_object() || value.is_array() {
+                        continue;
+                    }
+                    let mut patch = json!({});
+                    patch[key] = value.clone();
+                    content = content.child(self.field(
+                        &peripherals::label(key),
+                        value.clone(),
+                        choices(def.clone()),
+                        "set-peripheral",
+                        json!({"instance":self.id,"mode":mode,"params":patch}),
+                        &format!("/params/{key}"),
+                        cx,
+                    ))
+                }
             }
             if defaults.as_object().unwrap().is_empty() {
                 content = content.child(note("此实例的专用参数暂未迁移，请在原版中编辑。"))

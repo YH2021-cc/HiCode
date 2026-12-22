@@ -78,6 +78,7 @@ enum Action {
     Go(Page),
     Request(&'static str, V),
     Forget(usize),
+    Fold(String),
     Family(String),
     Filter,
     Select(String),
@@ -129,6 +130,7 @@ struct HiCode {
     last_tab: f32,
     hover: HashMap<String, (bool, Instant)>,
     recents: Vec<PathBuf>,
+    folded: std::collections::HashSet<String>,
     packs: V,
 }
 impl HiCode {
@@ -163,6 +165,7 @@ impl HiCode {
             last_tab: 0.,
             hover: HashMap::new(),
             recents: vec![],
+            folded: Default::default(),
             packs: V::Null,
         };
         s.recents = std::fs::read(workspace().join("recent.json"))
@@ -328,6 +331,11 @@ impl HiCode {
             Action::Request(op, v) => {
                 self.edit = None;
                 self.send(op, v)
+            }
+            Action::Fold(name) => {
+                if !self.folded.remove(&name) {
+                    self.folded.insert(name);
+                }
             }
             Action::Forget(i) => {
                 self.recents.remove(i);
