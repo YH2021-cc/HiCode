@@ -40,6 +40,13 @@ try {
     await assert.rejects(call('target-hclk',{hz:999999999}),/HCLK/)
     assert.equal((await call('refresh-state')).clock.hclk,hz)
     await call('set-clock',null)
+    const rtc=async clockSource=>call('set-peripheral',{instance:'RTC',mode:'Enabled',params:{clockSource}})
+    const lsi=await rtc('lsi')
+    assert.equal(lsi.nativeClock.rtcSource,'lsi')
+    const cfg=lsi.objectConfigs.RTC.params
+    if(d.family==='STM32F1')assert.equal(cfg.prescaler,39999)
+    if(d.family==='STM32F0')assert.equal((cfg.asyncPrescaler+1)*(cfg.syncPrescaler+1),40000)
+    await call('set-peripheral',{instance:'RTC',mode:null})
     const uart=await call('set-peripheral',{instance:'USART1',mode:'Asynchronous',params:{baudRate:9600}})
     assert.ok(uart.pins.some(p=>p.signal==='USART1_TX'))
     const restored=await call('open-recent',{path:uart.project.path})
@@ -74,7 +81,7 @@ try {
     assert.ok(gen.ok,gen.error)
     const code=await readFile(join(gen.outDir,'Core','Src','main.c'),'utf8')
     assert.ok(code.includes('main('))
-    console.log(d.name,'USART1, DMA/NVIC, TIM3, conflicts and generation OK')
+    console.log(d.name,'HCLK, RTC, USART1, DMA/NVIC, TIM3, conflicts and generation OK')
    }
    counts[d.family]=(counts[d.family]??0)+1
   }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message)}

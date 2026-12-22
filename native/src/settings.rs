@@ -295,6 +295,13 @@ impl HiCode {
                     }
                 }
             }
+            if self.id == "RTC" {
+                defaults["clockSource"] = if self.state["nativeClock"]["lsePin"] == true {
+                    json!(["lse", "lsi", "hse"])
+                } else {
+                    json!(["lsi", "hse"])
+                };
+            }
             if let Some(params) = p["params"].as_object() {
                 for (k, v) in params {
                     if defaults[k].is_null()
@@ -335,7 +342,9 @@ impl HiCode {
                     !k.ends_with("Mode") && *k != "prescaler" && *k != "filterEnabled"
                 });
                 for (key, def) in entries {
-                    let value = if !p["params"][key].is_null() {
+                    let value = if self.id == "RTC" && key == "clockSource" {
+                        &self.state["nativeClock"]["rtcSource"]
+                    } else if !p["params"][key].is_null() {
                         &p["params"][key]
                     } else if !p["paramSpecs"][key]["default"].is_null() {
                         &p["paramSpecs"][key]["default"]
@@ -529,6 +538,17 @@ impl HiCode {
         }
         let mut pll = card().child(title("System Clock & Buses"));
         let mut sinks = card().child(title("Peripheral Clocks"));
+        let rtc = &self.state["objectConfigs"]["RTC"];
+        if !txt(&rtc["mode"]).is_empty() && rtc["mode"] != "Disabled" {
+            let profile = &self.state["nativeClock"];
+            let opts = if profile["lsePin"] == true {
+                json!(["lse", "lsi", "hse"])
+            } else {
+                json!(["lsi", "hse"])
+            };
+            sinks=sinks.child(self.field("RTC Source",profile["rtcSource"].clone(),choices(opts),"set-peripheral",
+              json!({"instance":"RTC","mode":rtc["mode"],"params":{"clockSource":profile["rtcSource"]}}),"/params/clockSource",cx))
+        }
         for (is_branch, items) in [(false, fields), (true, branches::fields(&self.state))] {
             for (key, label, value, opts) in items {
                 let mut patch = overrides.clone();

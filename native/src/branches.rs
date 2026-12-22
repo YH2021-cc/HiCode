@@ -1,10 +1,10 @@
 use super::*;
 type Field = (&'static str, &'static str, V, Vec<V>);
 fn active(s: &V, id: &str) -> bool {
-    arr(&s["peripherals"])
-        .iter()
-        .any(|p| p["instance"] == id && p["active"] == true)
-        || !txt(&s["objectConfigs"][id]["mode"]).is_empty()
+    if let Some(p) = arr(&s["peripherals"]).iter().find(|p| p["instance"] == id) {
+        return p["active"] == true;
+    }
+    !matches!(txt(&s["objectConfigs"][id]["mode"]), "" | "Disabled")
 }
 fn range(min: u32, max: u32) -> V {
     V::Array((min..=max).map(|n| json!(n)).collect())
@@ -436,4 +436,33 @@ pub fn outputs(s: &V) -> Div {
         panel = panel.child(line)
     }
     panel
+}
+#[cfg(test)]
+mod tests {
+    use super::{V, fields, json};
+    fn keys(s: &V) -> Vec<&'static str> {
+        fields(s).into_iter().map(|f| f.0).collect()
+    }
+    #[test]
+    fn f4_aux_clock_visibility() {
+        let mut s = json!({"project":{"family":"STM32F4"},"nativeClock":{"branches":{"lcd":true,"useSai":true,"sai":false}}});
+        let k = keys(&s);
+        assert!(k.contains(&"lcdDiv") && k.contains(&"saiN") && k.contains(&"saiR"));
+        assert!(!k.contains(&"saiQ") && !k.contains(&"i2sR"));
+        s["nativeClock"]["branches"] =
+            json!({"sai":true,"saiA":"pllsai","saiB":"external","external":true,"useSai":true});
+        let k = keys(&s);
+        assert!(k.contains(&"saiDiv") && k.contains(&"saiQ") && k.contains(&"externalHz"));
+        assert!(!k.contains(&"lcdDiv"));
+    }
+    #[test]
+    fn connectivity_line_pll_sources() {
+        let mut s = json!({"project":{"family":"STM32F1"},"nativeClock":{"branches":{"cl":true}},"clock":{"source":"HSE"},"clockOverrides":{"prediv1Source":"PLL2","i2s2Source":"pll3"},"peripherals":[{"instance":"I2S2","active":false}]});
+        let k = keys(&s);
+        assert!(k.contains(&"pll2Mul") && k.contains(&"pll3Prediv2") && !k.contains(&"pll3Mul"));
+        s["peripherals"][0]["active"] = json!(true);
+        assert!(keys(&s).contains(&"pll3Mul"));
+        s["nativeClock"]["branches"]["cl"] = json!(false);
+        assert!(!keys(&s).contains(&"pll2Mul"));
+    }
 }

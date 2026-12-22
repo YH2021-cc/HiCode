@@ -1,10 +1,10 @@
 import {createInterface} from 'node:readline'
 import {registerProjectHandlers} from '../app/electron/main.ts'
 import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
-import {f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
+import {f0RtcParams,f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
 import {f1Profile,f1Aux,f1Pre,f1Target} from '../src/solver/f1Profile.ts'
 function clockProfile({project,clockOverrides:o,clock,rcc,peripherals,objectConfigs,pins}) {
-  const active=id=>!!objectConfigs[id]?.mode || peripherals.some(p=>p.instance===id&&p.active)
+  const active=id=>peripherals.find(p=>p.instance===id)?.active ?? (!!objectConfigs[id]?.mode && objectConfigs[id].mode!=='Disabled')
   const rtcSource=objectConfigs.RTC?.params?.clockSource??'lse'
   const has=signal=>pins.some(p=>p.candidates.includes(signal))
   const {family,deviceId}=project
@@ -83,6 +83,14 @@ async function serve(){
         const state=await handlers.get('mg:refresh-state')({})
         payload=targetPlan(state,payload.hz)
         action='set-clock'
+      }
+      if(action==='set-peripheral'&&payload.instance==='RTC'&&payload.mode&&payload.params?.clockSource){
+        const state=await handlers.get('mg:refresh-state')({})
+        const {clockSource:src}=payload.params
+        const ext=state.clock.hseHz
+        if(src==='lse'&&!clockProfile(state).lsePin)throw Error('当前封装不支持 LSE')
+        if(state.project.family==='STM32F0')Object.assign(payload.params,f0RtcParams(src,ext))
+        if(state.project.family==='STM32F1')payload.params.prescaler=Math.round(src==='lse'?32768:src==='lsi'?40000:ext/128)-1
       }
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
