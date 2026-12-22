@@ -1,0 +1,15 @@
+[package]
+name = "hicode"
+version = "2.0.0-alpha.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+gpui_platform = { version = "=0.3.0", default-features = false }
+serde = {version="1", features=["derive"]}
+serde_json = "1"
+anyhow = "1"
+
+[profile.dev]
+debug = 0
