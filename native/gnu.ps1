@@ -17,5 +17,7 @@ if (!(Test-Path target/shaders/polychrome_sprite_ps.cso)) {
         }
     }
 }
+$env:RUSTFLAGS="-C link-self-contained=yes"
 cargo $toolchain @args
 exit $LASTEXITCODE
+

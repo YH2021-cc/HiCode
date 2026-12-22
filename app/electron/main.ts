@@ -3268,7 +3268,7 @@ async function createWindow(): Promise<void> {
   });
 }
 
-app.whenReady().then(async () => {
+export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").ipcMain, "handle">) {
   ipcMain.handle('mg:info', () => appInfo());
   ipcMain.handle('mg:preview-files', async () => {
     try {
@@ -4409,6 +4409,10 @@ app.whenReady().then(async () => {
     return result.filePaths[0] ?? null;
   });
 
+}
+
+app.whenReady().then(async () => {
+  registerProjectHandlers(ipcMain);
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
     app.quit();
