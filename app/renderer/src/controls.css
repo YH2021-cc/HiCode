@@ -2,7 +2,7 @@ html[data-theme='b'] {
   --control-border: #d7e0ee;
   --control-radius: 7px;
   --control-height: 35px;
-  --control-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23445571' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --control-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23245cf1' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   --accent: #245cf1;
   --text: #172741;
   --line: #e1e7f1;
@@ -624,3 +624,11 @@ body .config-modal .dropdown-item.active .dd-label {
 }
 #root .pm-code-head .btn:hover:not(:disabled) { background: #edf3ff; color: #2255ea; border-color: #acc6ff; }
 #root .review .sheet .packline:disabled { opacity: .58; cursor: not-allowed; background: #f7f9fc; }
+
+/* Interface glyphs only. Keep diagram and package colors independent. */
+svg[viewBox="0 0 24 24"][stroke="currentColor"] {
+  stroke: var(--blue, #265fff);
+}
+:is(button.primary, .wc.close:hover) svg[stroke="currentColor"] {
+  stroke: #dcecff;
+}

@@ -9,18 +9,20 @@ const paths = {
   down: 'M6 9L12 15L18 9',
   right: 'M9 6L15 12L9 18',
   x: 'M6 6L18 18M6 18L18 6',
-  home: 'M3 10L12 3L21 10V21H15V14H9V21H3Z',
+  home: 'M2 11 10.6 3.6a2 2 0 0 1 2.8 0L22 11M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 16h4',
   plus: 'M5 12H19M12 5V19',
   minus: 'M5 12H19',
   fit: 'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M8 8H16V16H8Z',
   list: 'M8 6H21M8 12H21M8 18H21M3 6H4M3 12H4M3 18H4',
   wave: 'M2 12H6L9 4L14 20L17 12H22',
   link: 'M3 7H20L16 3M21 17H4L8 21',
-  box: 'M12 2L22 7V17L12 22L2 17V7ZM2 7L12 12L22 7M12 12V22M7 5L17 10',
+  box: 'M3 7h18v3H3zM4 10v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9M3 7l3-4h12l3 4M10 14h4',
   check: 'M4 12L10 18L20 6',
   ok: 'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M8 12L11 15L16 9',
   pin: 'M6 4H18V14L12 21L6 14ZM10 9H14',
   undo: 'M4 11L9 6M4 11L9 16M4 11H15Q21 11 21 17V19',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
+  refresh: 'M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4 8m-1 6a9.2 9.2 0 0 0 17 2',
   folder: 'M2 6H10L12 8H22V20H2Z',
   copy: 'M8 8H20V21H8ZM16 5V3H4V16H5',
   sliders: 'M3 7H7M11 7H21M3 17H14M18 17H21M7 5H11V9H7ZM14 15H18V19H14Z',
@@ -34,6 +36,7 @@ const paths = {
 export function Icon({ n, s = 17 }: { n: keyof typeof paths; s?: number }) {
   return (
     <svg
+      aria-hidden="true"
       width={s}
       height={s}
       viewBox="0 0 24 24"

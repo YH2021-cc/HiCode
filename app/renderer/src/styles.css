@@ -5594,19 +5594,19 @@ button.clock-node2 { cursor: pointer; }
   height: 26px;
   flex: none;
   padding: 0;
-  border: 1.5px solid var(--green);
+  border: 1.5px solid var(--blue);
   border-radius: 50%;
-  background: var(--green-soft);
-  color: var(--green);
+  background: #edf3ff;
+  color: var(--blue);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
   transition: background .15s ease, transform .15s ease, box-shadow .15s ease;
 }
 .window-controls .update-available:hover {
-  background: color-mix(in srgb, var(--green) 18%, var(--panel));
-  color: var(--green);
+  background: color-mix(in srgb, var(--blue) 18%, var(--panel));
+  color: var(--blue);
   transform: translateY(-1px);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 16%, transparent);
 }

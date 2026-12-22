@@ -79,7 +79,7 @@ export default function SelectScreen({ info, brand, onOpen, onRecent, onRemoveRe
             <h2>常用芯片</h2>
             <span className="grow" />
             <button className="hint-button" data-tip="固件包管理器" onClick={onManagePacks}>
-              <Icon n="box" />
+              <Icon n="box" s={20} />
               器件包管理
             </button>
           </div>

@@ -1,3 +1,4 @@
+import { Icon } from './PackageDrawing';
 import { exitMotion } from '../transitions';
 import { useEffect, useRef, useState } from 'react';
 
@@ -33,14 +34,10 @@ export default function WindowControls({ checking, version, onPackages, onCheckU
   return (
     <div className="window-controls">
       {onHome && <button className="wc" data-tip="返回主页" aria-label="返回主页" onClick={onHome}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M2 11 10.6 3.6a2 2 0 0 1 2.8 0L22 11M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 16h4" />
-        </svg>
+        <Icon n="home" s={20} />
       </button>}
       <button className="wc" data-tip="固件包管理器" aria-label="固件包管理器" onClick={onPackages}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3 7h18v3H3zM4 10v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9M3 7l3-4h12l3 4M10 14h4" />
-        </svg>
+        <Icon n="box" s={20} />
       </button>
       <div className="update-control" ref={updateRef}>
         {availableVersion && (
@@ -50,15 +47,11 @@ export default function WindowControls({ checking, version, onPackages, onCheckU
             aria-label={`发现新版本 v${availableVersion}，点击开始升级`}
             onClick={onUpdateNow}
           >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-            </svg>
+            <Icon n="download" s={20} />
           </button>
         )}
         <button className="wc" aria-busy={checking} data-tip="检查更新" aria-label="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4 8m-1 6a9.2 9.2 0 0 0 17 2" />
-          </svg>
+          <Icon n="refresh" s={20} />
         </button>
         {updateOpen && (
           <div ref={exitMotion} className="update-popover">
