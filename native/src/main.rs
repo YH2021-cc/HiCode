@@ -1,4 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod art;
+use art::icon;
 mod branches;
 mod catalog;
 mod clock;
@@ -81,6 +83,7 @@ enum Action {
     Request(&'static str, V),
     Forget(usize),
     Dismiss,
+    PinTab(usize),
     Fold(String),
     Dma(String),
     Family(String),
@@ -113,6 +116,13 @@ struct HiCode {
     busy: Option<&'static str>,
     focus: FocusHandle,
     info: V,
+    drawing: Option<std::sync::Arc<Image>>,
+    rail: art::Rail,
+    signals: art::Rail,
+    pin_tab: usize,
+    pin_tab_start: Instant,
+    pin_from: f32,
+    notice: Option<String>,
     state: V,
     page: Page,
     error: Option<String>,
@@ -149,6 +159,13 @@ impl HiCode {
             switching: None,
             focus,
             info: V::Null,
+            drawing: None,
+            rail: Default::default(),
+            signals: Default::default(),
+            pin_tab: 0,
+            pin_tab_start: Instant::now(),
+            pin_from: 0.,
+            notice: None,
             state: V::Null,
             page: Page::Home,
             error: None,
@@ -208,6 +225,17 @@ impl HiCode {
                             self.error = Some(e.to_string());
                         }
                         Ok(mut data) => match op {
+                            "check-updates" => {
+                                self.notice = Some(if data["ok"] == true {
+                                    format!(
+                                        "当前开发版 {}　·　远程正式版 {}\n开发版不自动安装正式版更新。",
+                                        show(&data["currentVersion"]),
+                                        show(&data["latestVersion"])
+                                    )
+                                } else {
+                                    format!("暂时无法获取版本信息。{}", txt(&data["error"]))
+                                });
+                            }
                             "info" => {
                                 self.info = data;
                                 if let Some(path) =
@@ -258,6 +286,9 @@ impl HiCode {
                                         .first()
                                         .map(|v| show(&v["message"]))
                                         .unwrap_or_else(|| "工程已保存".into());
+                                    if let Some(bytes) = data["packageArt"].take().as_str() {
+                                        self.drawing = Some(art::picture(bytes.as_bytes().to_vec()))
+                                    }
                                     self.state = data.take();
                                     if let Some(id) = self.pending_selection.take() {
                                         self.switching = Some((id.clone(), Instant::now()));
@@ -278,12 +309,15 @@ impl HiCode {
             }
         }
         if self.busy.is_some()
+            || self.rail.moving()
+            || self.signals.moving()
+            || self.pin_tab_start.elapsed().as_millis() < 315
             || self
                 .switching
                 .as_ref()
-                .is_some_and(|(_, t)| t.elapsed().as_millis() < 260)
-            || self.zoom_start.elapsed().as_millis() < 300
-            || self.tab_start.elapsed().as_millis() < 300
+                .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
+            || self.zoom_start.elapsed().as_millis() < 310
+            || self.tab_start.elapsed().as_millis() < 310
             || self.started.elapsed().as_millis() < 340
             || self
                 .hover
@@ -301,8 +335,7 @@ impl HiCode {
         );
     }
     fn tween(start: Instant, from: f32, to: f32) -> f32 {
-        let t = (start.elapsed().as_secs_f32() / 0.25).min(1.);
-        to + (from - to) * (1. - t).powi(3)
+        from + (to - from) * art::glide(start.elapsed().as_secs_f32())
     }
     fn nav(&self) -> f32 {
         match self.page {
@@ -312,8 +345,7 @@ impl HiCode {
         }
     }
     fn offset(&self) -> f32 {
-        let t = (self.started.elapsed().as_secs_f32() / 0.28).min(1.);
-        self.nav() + (self.last_tab - self.nav()) * (1. - t).powi(3)
+        Self::tween(self.started, self.last_tab, self.nav())
     }
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
@@ -344,7 +376,15 @@ impl HiCode {
                 self.edit = None;
                 self.send(op, v)
             }
-            Action::Dismiss => self.error = None,
+            Action::Dismiss => {
+                self.error = None;
+                self.notice = None
+            }
+            Action::PinTab(i) => {
+                self.pin_from = Self::tween(self.pin_tab_start, self.pin_from, self.pin_tab as f32);
+                self.pin_tab = i;
+                self.pin_tab_start = Instant::now();
+            }
             Action::Fold(name) => {
                 if !self.folded.remove(&name) {
                     self.folded.insert(name);
@@ -363,6 +403,8 @@ impl HiCode {
                 self.tab_from = 3.;
             }
             Action::Select(id) => {
+                self.pin_tab = 0;
+                self.pin_from = 0.;
                 self.id = id;
                 self.pin = arr(&self.state["pins"])
                     .iter()
@@ -449,9 +491,15 @@ impl HiCode {
     }
     fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
-        if self.error.is_some() {
+        if self.page == Page::Home && k.modifiers.control && k.key == "k" {
+            self.act(Action::Go(Page::Devices));
+            cx.notify();
+            return;
+        }
+        if self.error.is_some() || self.notice.is_some() {
             if matches!(k.key.as_str(), "escape" | "enter") {
                 self.error = None;
+                self.notice = None;
                 cx.notify();
             }
             return;
@@ -516,16 +564,44 @@ impl HiCode {
         let key = key.into();
         let progress = self.hover_progress(&key);
         let primary = key.starts_with("primary:");
-        let lift =
-            if key == "primary:choose" || key == "primary:configure" || key.starts_with("common") {
-                2. * progress
-            } else {
-                0.
-            };
+        let glyph = match key.as_str() {
+            "nav0" | "resume" => Some("cpu"),
+            "nav1" => Some("clock"),
+            "nav2" => Some("code"),
+            "home" => Some("home"),
+            "updates" => Some("refresh"),
+            "packs" | "home-packs" => Some("box"),
+            "primary:choose" => Some("plus"),
+            "primary:configure" => Some("sliders"),
+            "search" | "query" => Some("search"),
+            "undo" => Some("undo"),
+            "list" => Some("list"),
+            "minus" => Some("minus"),
+            "plus" => Some("plus"),
+            id if id.starts_with("forget") => Some("trash"),
+            id if id.starts_with("recent") => Some("folder"),
+            _ => None,
+        };
+        let size = if matches!(key.as_str(), "home-packs" | "updates" | "home" | "packs") {
+            20.
+        } else {
+            17.
+        };
+        let enlarge = if key == "primary:configure" {
+            progress * 3.8
+        } else {
+            0.
+        };
+        let lift = if key == "primary:choose" || key.starts_with("common") {
+            2. * progress
+        } else {
+            0.
+        };
         row()
             .id(SharedString::from(key.clone()))
             .relative()
             .top(px(-lift))
+            .mx(px(-enlarge))
             .flex_shrink_0()
             .justify_center()
             .px_3()
@@ -553,6 +629,11 @@ impl HiCode {
                 this.act(a.clone());
                 cx.notify()
             }))
+            .children(
+                glyph.map(|name| {
+                    icon(name, size).text_color(rgb(if primary { WHITE } else { BLUE }))
+                }),
+            )
             .child(label.into())
     }
     fn primary(
@@ -574,23 +655,30 @@ impl Render for HiCode {
         self.poll(w);
         let active = !matches!(self.page, Page::Home | Page::Devices | Page::Packs);
         let mut header = row()
-            .h(px(58.))
-            .px_4()
+            .h(px(65.))
+            .pl(px(20.))
+            .gap_0()
             .flex_shrink_0()
             .bg(rgb(WHITE))
             .border_b_1()
             .border_color(rgb(LINE))
             .child(
-                title("Hi")
-                    .bg(rgb(BLUE))
-                    .text_color(rgb(WHITE))
-                    .rounded_md()
-                    .px_2()
-                    .py_1(),
+                div()
+                    .bg(rgb(0x255df4))
+                    .size(px(33.))
+                    .rounded(px(9.))
+                    .child(icon("logo", 33.).text_color(rgb(WHITE))),
             )
-            .child(title("HiCode"))
-            .child(note("2.0   /   GPUI"))
-            .child(gap());
+            .child(
+                title("HiCode")
+                    .ml(px(9.))
+                    .mr_3()
+                    .text_size(px(21.))
+                    .font_weight(FontWeight::BOLD),
+            );
+        if active {
+            header = header.child(gap().h_full().window_control_area(WindowControlArea::Drag));
+        }
         if active {
             let mut nav = div().relative().flex().h_full().items_center();
             for (i, p) in [Page::Chip, Page::Clock, Page::Code]
@@ -622,7 +710,7 @@ impl Render for HiCode {
                             .bg(rgb(BLUE)),
                     ),
                 )
-                .child(gap())
+                .child(gap().h_full().window_control_area(WindowControlArea::Drag))
         } else if !self.state.is_null() {
             header = header.child(self.button(
                 "resume",
@@ -646,16 +734,69 @@ impl Render for HiCode {
         }
         if self.page != Page::Home {
             header = header.child(
-                self.button("home", "返回主页", false, Action::Go(Page::Home), cx)
+                self.button("home", "", false, Action::Go(Page::Home), cx)
                     .text_color(rgb(BLUE)),
             )
         }
-        header = header.child(
-            self.button("packs", "器件包管理", false, Action::Go(Page::Packs), cx)
-                .text_color(rgb(BLUE)),
-        );
+        if !active {
+            header = header.child(gap().h_full().window_control_area(WindowControlArea::Drag))
+        }
+        header = header
+            .child(
+                self.button("packs", "", false, Action::Go(Page::Packs), cx)
+                    .gap_0()
+                    .px_0()
+                    .w(px(40.)),
+            )
+            .child(
+                self.button(
+                    "updates",
+                    "",
+                    false,
+                    Action::Request("check-updates", V::Null),
+                    cx,
+                )
+                .gap_0()
+                .px_0()
+                .w(px(40.)),
+            )
+            .child(div().w(px(1.)).h(px(18.)).mx_2().bg(rgb(LINE)));
+        for (id, label, area) in [
+            ("min", "−", WindowControlArea::Min),
+            (
+                "max",
+                if w.is_maximized() { "❐" } else { "□" },
+                WindowControlArea::Max,
+            ),
+            ("close", "×", WindowControlArea::Close),
+        ] {
+            header = header.child(
+                div()
+                    .id(id)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(40.))
+                    .h(px(36.))
+                    .text_color(rgb(BLUE))
+                    .window_control_area(area)
+                    .hover(move |d| {
+                        if id == "close" {
+                            d.bg(rgb(0xdf3346)).text_color(rgb(WHITE))
+                        } else {
+                            d.bg(rgb(TINT))
+                        }
+                    })
+                    .on_click(move |_, window, _| match id {
+                        "min" => window.minimize_window(),
+                        "max" => window.zoom_window(),
+                        _ => window.remove_window(),
+                    })
+                    .child(label),
+            )
+        }
         let body = match self.page {
-            Page::Home => self.home(cx),
+            Page::Home => self.home(w, cx),
             Page::Devices => self.devices(cx),
             Page::Packs => self.packages(cx),
             Page::Chip | Page::Params => self.chip(w, cx),
@@ -679,7 +820,12 @@ impl Render for HiCode {
                 row()
                     .bg(rgb(WHITE))
                     .px_4()
-                    .h(px(30.))
+                    .h(px(if self.page == Page::Home && self.busy.is_none() {
+                        0.
+                    } else {
+                        30.
+                    }))
+                    .overflow_hidden()
                     .flex_shrink_0()
                     .border_t_1()
                     .border_color(rgb(LINE))
@@ -703,7 +849,7 @@ impl Render for HiCode {
         if let Some(e) = &self.edit {
             root = root.child(self.dialog(e, cx))
         }
-        if let Some(message) = &self.error {
+        if let Some(message) = self.error.as_ref().or(self.notice.as_ref()) {
             root = root.child(
                 div()
                     .absolute()
@@ -717,7 +863,11 @@ impl Render for HiCode {
                         card()
                             .w(px(490.))
                             .gap_4()
-                            .child(title("操作未完成"))
+                            .child(title(if self.error.is_some() {
+                                "操作未完成"
+                            } else {
+                                "检查更新"
+                            }))
                             .child(
                                 col()
                                     .id("error-details")
@@ -744,25 +894,28 @@ fn main() {
             format!("{err}\n{}", std::backtrace::Backtrace::force_capture()),
         );
     }));
-    gpui_platform::application().run(|cx| {
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit()
-            }
-        })
-        .detach();
-        let bounds = Bounds::centered(None, size(px(1240.), px(780.)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(980.), px(640.))),
-            titlebar: Some(TitlebarOptions {
-                title: Some("HiCode 2.0 · GPUI".into()),
+    gpui_platform::application()
+        .with_assets(art::Assets)
+        .run(|cx| {
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit()
+                }
+            })
+            .detach();
+            let bounds = Bounds::centered(None, size(px(1500.), px(940.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(980.), px(640.))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("HiCode 2.0 · GPUI".into()),
+                    appears_transparent: true,
+                    ..Default::default()
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        };
-        cx.open_window(options, |w, cx| cx.new(|cx| HiCode::new(w, cx)))
-            .detach_and_log_err(cx);
-        cx.activate(true);
-    });
+            };
+            cx.open_window(options, |w, cx| cx.new(|cx| HiCode::new(w, cx)))
+                .detach_and_log_err(cx);
+            cx.activate(true);
+        });
 }

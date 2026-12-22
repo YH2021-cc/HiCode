@@ -4,9 +4,16 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url))
 await build({
-  absWorkingDir:root,platform:'node',format:'cjs',target:'node20',bundle:true,
+  absWorkingDir:root,jsx:'automatic',platform:'node',format:'cjs',target:'node20',bundle:true,
   logOverride:{'empty-import-meta':'silent'},
   entryPoints:['native/service.mjs'], outfile:'native/target/engine.cjs',
   alias:{electron:path.join(root,'native/platform.mjs')},
   banner:{js:"process.env.MGCODE_ROOT = require('path').resolve(__dirname,'../..');"}
 })
+
+const {writeFile}=await import('node:fs/promises')
+const {createRequire}=await import('node:module')
+await build({absWorkingDir:root,platform:'node',format:'cjs',bundle:true,jsx:'automatic',
+  entryPoints:['native/drawing.mjs'],outfile:'native/target/art.cjs'})
+const {drawing}=createRequire(import.meta.url)('./target/art.cjs')
+await writeFile(path.join(root,'native/target/mini.svg'),drawing())

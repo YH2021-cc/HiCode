@@ -55,6 +55,7 @@ impl Engine {
             .arg(path)
             .current_dir(root())
             .env("MGCODE_WORKSPACE", dir)
+            .env("HICODE_GPUI_ART", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

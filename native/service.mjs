@@ -1,3 +1,4 @@
+import {drawing} from './drawing.mjs'
 import {createInterface} from 'node:readline'
 import {registerProjectHandlers} from '../app/electron/main.ts'
 import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
@@ -69,7 +70,7 @@ const allowed=new Set([
   'info','open-device','open-recent','refresh-state','remove-recent','assign','assign-many','undo-pin',
   'set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
   'set-clock','set-hse-frequency','update-project','preview-files','generate','get-firmware-catalog',
-  'get-installed-middleware','get-pack-catalog'
+  'get-installed-middleware','get-pack-catalog','check-updates'
 ])
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
@@ -97,6 +98,8 @@ async function serve(){
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
       const result=await fn({sender:{send(){}}},payload)
       if(result?.project?.deviceId && result.clock)result.nativeClock=clockProfile(result)
+      if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')
+        result.packageArt=drawing(result)
       reply={result}
     }catch(e){reply={error:String(e.message||e)}}
     process.stdout.write(JSON.stringify(reply)+'\n')

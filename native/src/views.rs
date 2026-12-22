@@ -12,136 +12,180 @@ impl HiCode {
             )
         }
     }
-    pub fn home(&self, cx: &mut Cx) -> Div {
-        let mut cards = row().gap_4();
-        for prefix in ["STM32F103C8", "STM32F407ZG", "STM32F072CBT", "STM32F103ZET"] {
+    pub fn home(&self, w: &Window, cx: &mut Cx) -> Div {
+        let mut cards = row().gap_4().my(px(21.)).flex_shrink_0();
+        for prefix in [
+            "STM32F072CBT",
+            "STM32F103C8T",
+            "STM32F407VET",
+            "STM32F429ZIT",
+        ] {
             if let Some(d) = arr(&self.info["devices"])
                 .iter()
                 .find(|d| txt(&d["name"]).starts_with(prefix))
             {
+                let key = format!("common{prefix}");
+                let hover = self.hover_progress(&key);
                 cards = cards.child(
-                    self.button(format!("common{prefix}"), "", false, self.open(d), cx)
+                    self.button(key, "", false, self.open(d), cx)
                         .flex_1()
-                        .h(px(128.))
+                        .min_w_0()
+                        .h(px(155.))
                         .flex_col()
+                        .gap_0()
                         .items_start()
-                        .rounded_xl()
+                        .justify_center()
+                        .px(px(22.))
+                        .rounded(px(14.))
                         .border_1()
-                        .border_color(rgb(LINE))
-                        .child(note("▦    STM32").text_color(rgb(BLUE)))
-                        .child(title(show(&d["name"])))
+                        .border_color(rgb(art::mix(LINE, 0xaec6ff, hover)))
+                        .child(
+                            div()
+                                .size(px(42.))
+                                .rounded_lg()
+                                .bg(rgb(TINT))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icon("cpu", 24.)),
+                        )
+                        .child(
+                            title(show(&d["name"]))
+                                .mt(px(19.))
+                                .mb(px(6.))
+                                .text_size(px(16.)),
+                        )
                         .child(note(format!(
-                            "{}   ·   {} KB Flash",
+                            "{}　·　{} KB Flash",
                             txt(&d["packages"][0]),
                             d["flashKB"]
                         ))),
                 )
             }
         }
-        let mut recent = card().child(title("最近项目"));
-        for (i, path) in self.recents.iter().enumerate() {
-            recent = recent.child(
+        let mut content = col()
+            .gap_0()
+            .w_full()
+            .max_w(px(1120.))
+            .flex_shrink_0()
+            .px(px(38.))
+            .my(px(f32::from(w.viewport_size().height) * 0.06));
+        let hero = row()
+            .h(px(288.))
+            .flex_shrink_0()
+            .pl(px(52.))
+            .pr(px(62.))
+            .rounded(px(19.))
+            .border_1()
+            .border_color(rgb(0xe0e7f3))
+            .bg(linear_gradient(
+                115.,
+                linear_color_stop(rgb(WHITE), 0.2),
+                linear_color_stop(rgb(0xe5edff), 1.),
+            ))
+            .child(
+                col()
+                    .gap_0()
+                    .w(px(350.))
+                    .child(
+                        note("HiCode　 /　 STM32")
+                            .text_size(px(14.))
+                            .text_color(rgb(BLUE))
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        title("新建工程")
+                            .mt(px(17.))
+                            .text_size(px(38.))
+                            .font_weight(FontWeight::BOLD),
+                    )
+                    .child(
+                        note("从芯片选型、引脚和时钟配置，到生成标准库工程。")
+                            .mt_3()
+                            .mb_5()
+                            .text_size(px(15.)),
+                    )
+                    .child(
+                        self.primary("choose", "选择芯片", Action::Go(Page::Devices), cx)
+                            .w(px(152.))
+                            .text_size(px(15.))
+                            .h(px(40.)),
+                    ),
+            )
+            .child(gap())
+            .child(
+                img(engine::root().join("native/target/mini.svg"))
+                    .size(px(266.))
+                    .mr_8(),
+            );
+        content = content
+            .child(hero)
+            .child(
                 row()
+                    .mt(px(36.))
+                    .child(title("常用芯片").text_size(px(20.)))
+                    .child(gap())
+                    .child(
+                        self.button(
+                            "home-packs",
+                            "器件包管理",
+                            false,
+                            Action::Go(Page::Packs),
+                            cx,
+                        )
+                        .bg(transparent_black()),
+                    ),
+            )
+            .child(cards)
+            .child(title("最近项目").text_size(px(20.)).mb_2());
+        if self.recents.is_empty() {
+            content = content.child(note("还没有项目，选择芯片开始创建。"))
+        }
+        for (i, path) in self.recents.iter().enumerate() {
+            let name = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let chip = path
+                .parent()
+                .and_then(|p| p.file_name())
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            content = content.child(
+                row()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
                     .child(
                         self.button(
                             format!("recent{i}"),
-                            path.display().to_string(),
+                            name,
                             false,
                             Action::Request("open-recent", json!({"path":path})),
                             cx,
                         )
+                        .flex_1()
                         .justify_start()
-                        .truncate()
-                        .flex_1(),
+                        .bg(transparent_black())
+                        .child(gap())
+                        .child(note(chip)),
                     )
-                    .child(self.button(
-                        format!("forget{i}"),
-                        "移除记录",
-                        false,
-                        Action::Forget(i),
-                        cx,
-                    )),
+                    .child(
+                        self.button(format!("forget{i}"), "", false, Action::Forget(i), cx)
+                            .bg(transparent_black())
+                            .w(px(32.))
+                            .px_0()
+                            .gap_0(),
+                    ),
             )
         }
-        if self.recents.is_empty() {
-            recent = recent.child(note(
-                "尚无最近项目。选择芯片开始创建，或将 .mgproj 文件拖到 HiCode 可执行文件上打开。",
-            ))
-        }
-        let mut graphic = div()
-            .relative()
-            .size(px(194.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .rounded_xl()
-            .bg(rgb(0x233550))
-            .shadow_lg()
-            .text_color(rgb(0xe4edff))
-            .child(title("Hi").text_size(px(44.)))
-            .child(title("STM32F072CBTx"))
-            .child(note("LQFP48   /   Cortex-M0").text_color(rgb(0xb8ccee)));
-        for i in 0..12 {
-            for side in 0..4 {
-                let p = 12. + i as f32 * 15.;
-                let (x, y, a, b) = match side {
-                    0 => (-10., p, 10., 6.),
-                    1 => (194., p, 10., 6.),
-                    2 => (p, -10., 6., 10.),
-                    _ => (p, 194., 6., 10.),
-                };
-                graphic = graphic.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(a))
-                        .h(px(b))
-                        .bg(rgb(0xabbdd5)),
-                )
-            }
-        }
-        col().flex_1().min_h_0().child(
-            scroll("home-scroll")
-                .px(px(68.))
-                .py_8()
-                .gap_5()
-                .child(
-                    row()
-                        .p_8()
-                        .rounded_xl()
-                        .bg(rgb(WHITE))
-                        .border_1()
-                        .border_color(rgb(LINE))
-                        .child(
-                            col()
-                                .gap_4()
-                                .child(note("HiCode   /   STM32").text_color(rgb(BLUE)))
-                                .child(title("新建工程").text_size(px(35.)))
-                                .child(
-                                    note("从芯片选型、引脚和时钟配置，到生成标准库工程。")
-                                        .text_size(px(15.)),
-                                )
-                                .child(
-                                    self.primary(
-                                        "choose",
-                                        "＋    选择芯片",
-                                        Action::Go(Page::Devices),
-                                        cx,
-                                    )
-                                    .h(px(42.)),
-                                ),
-                        )
-                        .child(gap())
-                        .child(graphic)
-                        .child(div().w(px(90.))),
-                )
-                .child(title("常用芯片"))
-                .child(cards)
-                .child(recent),
-        )
+        col()
+            .flex_1()
+            .min_h_0()
+            .bg(rgb(0xf5f8fd))
+            .child(scroll("home-scroll").items_center().child(content))
     }
     pub fn devices(&self, cx: &mut Cx) -> Div {
         let mut head = row().child(title("选择芯片")).child(gap());
@@ -245,22 +289,42 @@ impl HiCode {
             };
             groups.entry(group.to_string()).or_default().push(p)
         }
+        let mut y = 0.;
+        let mut marker = None;
+        let mut items = Vec::new();
         for id in ["NVIC", "DMA"] {
             if id.contains(&self.query.to_uppercase()) {
-                side = side.child(
-                    self.button(
-                        format!("system-{id}"),
-                        id,
-                        self.id == id,
-                        Action::Select(id.into()),
-                        cx,
-                    )
-                    .justify_start(),
+                if self.id == id {
+                    marker = Some(y)
+                }
+                y += 38.;
+                items.push(
+                    div().flex_shrink_0().child(
+                        self.button(
+                            format!("system-{id}"),
+                            id,
+                            self.id == id,
+                            Action::Select(id.into()),
+                            cx,
+                        )
+                        .justify_start()
+                        .bg(transparent_black())
+                        .w_full(),
+                    ),
                 )
             }
         }
         for (g, ps) in groups {
-            side = side.child(note(g).mt_3().ml_2().text_color(rgb(BLUE)));
+            items.push(
+                note(g)
+                    .pl_2()
+                    .h(px(34.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .text_color(rgb(BLUE)),
+            );
+            y += 38.;
             for p in ps {
                 let id = txt(&p["instance"]);
                 let on = p["active"] == true;
@@ -268,9 +332,11 @@ impl HiCode {
                     .switching
                     .as_ref()
                     .filter(|(name, _)| name == id)
-                    .map(|(_, start)| (start.elapsed().as_secs_f32() / 0.24).min(1.))
+                    .map(|(_, start)| (start.elapsed().as_secs_f32() / 0.32).min(1.))
                     .unwrap_or(1.);
-                let k = (1. - t).powi(3);
+                let k = 1. - art::switch(t * 0.32);
+                let track = art::ease(t * 0.32 / 0.24, 0.25, 0.1, 0.25, 1.);
+                let track = if on { track } else { 1. - track };
                 let thumb = if on { 1. - k } else { k };
                 let mode = if on {
                     V::Null
@@ -286,6 +352,7 @@ impl HiCode {
                         cx,
                     )
                     .justify_start()
+                    .bg(transparent_black())
                     .flex_1()
                     .truncate(),
                 );
@@ -294,6 +361,7 @@ impl HiCode {
                         Action::Request("set-peripheral", json!({"instance":id,"mode":mode}));
                     item = item.child(
                         self.button(format!("toggle{id}"), "", false, action, cx)
+                            .bg(transparent_black())
                             .w(px(40.))
                             .px_0()
                             .gap_0()
@@ -302,7 +370,7 @@ impl HiCode {
                                     .rounded_full()
                                     .w(px(29.))
                                     .h(px(17.))
-                                    .bg(rgb(if on { BLUE } else { 0xd5dfee }))
+                                    .bg(rgb(art::mix(0xd5dfee, BLUE, track)))
                                     .child(
                                         div()
                                             .relative()
@@ -316,9 +384,17 @@ impl HiCode {
                             ),
                     )
                 }
-                side = side.child(item)
+                if self.id == id {
+                    marker = Some(y)
+                }
+                y += 38.;
+                items.push(item)
             }
         }
+        side = side
+            .relative()
+            .children(self.rail.mark(marker, true))
+            .children(items);
         let left = col()
             .w(px(212.))
             .h_full()
@@ -349,28 +425,14 @@ impl HiCode {
             return body.child(self.params(cx));
         }
         let pins = arr(&self.state["packagePins"]);
-        let grid = pins.len() % 4 != 0
-            || txt(&self.state["project"]["packageName"]).contains("BGA")
-            || txt(&self.state["project"]["packageName"]).contains("CSP");
-        let list = self.list || grid;
-        let mut toolbar = row().bg(rgb(WHITE)).p_2();
-        if grid {
-            toolbar = toolbar.child(
-                note(format!(
-                    "{} · 引脚列表",
-                    show(&self.state["project"]["packageName"])
-                ))
-                .ml_2(),
-            );
-        } else {
-            toolbar = toolbar.child(self.button(
-                "list",
-                if list { "封装视图" } else { "引脚列表" },
-                true,
-                Action::List,
-                cx,
-            ));
-        }
+        let list = self.list;
+        let mut toolbar = row().bg(rgb(WHITE)).p_2().child(self.button(
+            "list",
+            if list { "封装视图" } else { "引脚列表" },
+            true,
+            Action::List,
+            cx,
+        ));
         toolbar = toolbar.child(gap()).child(self.button(
             "undo",
             "撤销",
@@ -380,7 +442,7 @@ impl HiCode {
         ));
         if !list {
             toolbar = toolbar
-                .child(self.button("minus", "−", false, Action::Zoom(-0.1), cx))
+                .child(self.button("minus", "", false, Action::Zoom(-0.1), cx))
                 .child(self.button(
                     "fit",
                     format!("{:.0}%", self.zoom * 100.),
@@ -388,183 +450,43 @@ impl HiCode {
                     Action::Zoom(0.),
                     cx,
                 ))
-                .child(self.button("plus", "＋", false, Action::Zoom(0.1), cx))
+                .child(self.button("plus", "", false, Action::Zoom(0.1), cx))
         }
         let mut stage = col().flex_1().min_w_0().child(toolbar);
         let signals: HashMap<_, _> = arr(&self.state["pins"])
             .iter()
             .map(|p| (txt(&p["name"]), txt(&p["signal"])))
             .collect();
-        let n = (pins.len() / 4).max(1);
-        let space = (f32::from(w.viewport_size().width) - 522.)
-            .min(f32::from(w.viewport_size().height) - 172.);
-        let pitch = ((space - 124.) / n as f32).clamp(15., 30.)
-            * Self::tween(self.zoom_start, self.zoom_from, self.zoom);
-        let edge = pitch * n as f32;
-        let mut drawing = div()
-            .relative()
-            .flex_shrink_0()
-            .size(px(edge + 124.))
-            .child(
-                col()
-                    .absolute()
-                    .top(px(62.))
-                    .left(px(62.))
-                    .size(px(edge))
-                    .border_2()
-                    .border_color(rgb(0x465d7a))
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(21.))
-                            .left(px(21.))
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(rgb(0x0f1d2f))
-                            .border_1()
-                            .border_color(rgb(0x7186a3)),
-                    )
-                    .items_center()
-                    .justify_center()
-                    .rounded_xl()
-                    .bg(rgb(0x22324a))
-                    .text_color(rgb(WHITE))
-                    .shadow_lg()
-                    .child(title("Hi").text_size(px(36.)))
-                    .child(
-                        title(show(&self.state["project"]["deviceName"]))
-                            .text_size(px((edge / 11.).clamp(8., 20.))),
-                    )
-                    .child(
-                        note(show(&self.state["project"]["packageName"])).text_color(rgb(0xcbd9ef)),
-                    ),
-            );
-        let mut rows = scroll("pins").p_3().gap_1();
-        for (i, p) in pins.iter().enumerate() {
-            let name = txt(&p["name"]);
-            let sig = signals.get(name).copied().unwrap_or("");
-            let selected = name == self.pin;
-            let (bg, fg) = if selected {
-                (BLUE, WHITE)
-            } else if p["io"] != true {
-                (0xffe3b9, 0xa35609)
-            } else if !sig.is_empty() {
-                (0xbcefe3, 0x00695d)
-            } else {
-                (0xe1e9f3, 0x3e5474)
-            };
-            let a = Action::Pin(name.to_string());
-            let btn = self
-                .button(
-                    format!("pad{i}"),
-                    if !list && i / n % 2 == 1 {
-                        name.chars()
-                            .map(|c| c.to_string())
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    } else {
-                        name.to_string()
-                    },
-                    false,
-                    a,
-                    cx,
-                )
-                .px_0()
-                .gap_0()
-                .bg(rgb(bg))
-                .text_color(rgb(fg));
-            if list {
+        if list {
+            let mut rows = scroll("pins").p_3().gap_1();
+            for (i, p) in pins.iter().enumerate() {
+                let name = txt(&p["name"]);
                 rows = rows.child(
-                    btn.px_3()
-                        .justify_start()
-                        .child(gap())
-                        .child(note(sig.to_string()).text_color(rgb(fg)))
-                        .child(div().w(px(40.)))
-                        .child(show(&p["number"])),
-                );
-                continue;
-            }
-            let t = (i % n) as f32 * pitch + 62.;
-            let rev = edge + 124. - t - pitch;
-            let (x, y, width, height) = match i / n {
-                0 => (1., t, 50., pitch - 1.),
-                1 => (t, edge + 73., pitch - 1., 50.),
-                2 => (edge + 73., rev, 50., pitch - 1.),
-                _ => (rev, 1., pitch - 1., 50.),
-            };
-            let mut btn = btn
-                .absolute()
-                .left(px(x))
-                .top(px(y))
-                .w(px(width))
-                .h(px(height))
-                .rounded_sm()
-                .text_size(px(10.));
-            if i / n % 2 == 1 {
-                btn = btn
-                    .flex_col()
-                    .justify_center()
-                    .line_height(px(9.5))
-                    .whitespace_normal()
-                    .overflow_hidden()
-            }
-            let mid = if i / n % 2 == 0 {
-                y + height / 2.
-            } else {
-                x + width / 2.
-            };
-            let end = 62. + edge;
-            let (lx, ly, lw, lh, nx, ny) = match i / n {
-                0 => (51., mid - 3., 11., 6., 62., mid - 7.),
-                1 => (mid - 3., end, 6., 11., mid - 10., end - 17.),
-                2 => (end, mid - 3., 11., 6., end - 20., mid - 7.),
-                _ => (mid - 3., 51., 6., 11., mid - 10., 65.),
-            };
-            let leg = div()
-                .absolute()
-                .left(px(lx))
-                .top(px(ly))
-                .w(px(lw))
-                .h(px(lh))
-                .bg(rgb(if selected { BLUE } else { 0xc3cfe1 }))
-                .border_1()
-                .border_color(rgb(0x9aacc4));
-            if pitch >= 14. && edge > 164. {
-                drawing = drawing.child(
-                    div()
-                        .absolute()
-                        .left(px(nx))
-                        .top(px(ny))
-                        .w(px(20.))
-                        .text_center()
-                        .text_size(px(9.))
-                        .text_color(rgb(if selected { WHITE } else { 0xa5b9d3 }))
-                        .child(show(&p["number"])),
-                );
-            }
-            drawing = drawing.child(leg).child(btn)
-        }
-        stage = stage.child(if list {
-            rows.into_any_element()
-        } else {
-            let total = edge + 124.;
-            div()
-                .id("diagram")
-                .flex_1()
-                .min_h_0()
-                .overflow_scroll()
-                .child(
-                    div()
-                        .size_full()
-                        .min_w(px(total))
-                        .min_h(px(total))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(drawing),
+                    self.button(
+                        format!("pad{i}"),
+                        name.to_owned(),
+                        name == self.pin,
+                        Action::Pin(name.to_owned()),
+                        cx,
+                    )
+                    .justify_start()
+                    .child(gap())
+                    .child(note(signals.get(name).copied().unwrap_or("").to_owned()))
+                    .child(div().w(px(40.)))
+                    .child(show(&p["number"])),
                 )
-                .into_any_element()
-        });
+            }
+            stage = stage.child(rows);
+        } else {
+            stage = stage.child(
+                div()
+                    .id("diagram")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_scroll()
+                    .child(self.package(w, cx)),
+            )
+        }
         let mut right = col()
             .h_full()
             .w(px(262.))
@@ -579,65 +501,199 @@ impl HiCode {
             .iter()
             .find(|p| p["name"] == self.pin)
         {
-            props = props
-                .child(title(self.pin.clone()).text_size(px(24.)))
-                .child(note(show(&p["signal"])))
-                .child(self.button(
-                    "reset",
-                    "复位",
-                    false,
-                    Action::Request("assign", json!({"pin":self.pin,"signal":null})),
-                    cx,
-                ));
-            for sig in arr(&p["candidates"]) {
-                props = props.child(
-                    self.button(
-                        format!("assign{sig}"),
-                        show(sig),
-                        p["signal"] == *sig,
-                        Action::Request("assign", json!({"pin":self.pin,"signal":sig})),
-                        cx,
+            props = props.child(
+                row()
+                    .child(
+                        div()
+                            .size(px(42.))
+                            .bg(rgb(TINT))
+                            .rounded_lg()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon("pin", 20.)),
                     )
-                    .justify_start(),
+                    .child(
+                        col()
+                            .gap_0()
+                            .child(title(self.pin.clone()).text_size(px(20.)))
+                            .child(note(show(&p["signal"]))),
+                    )
+                    .child(gap())
+                    .child(
+                        self.button(
+                            "reset",
+                            "复位",
+                            false,
+                            Action::Request("assign", json!({"pin":self.pin,"signal":null})),
+                            cx,
+                        )
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .px_2()
+                        .h(px(28.)),
+                    ),
+            );
+            let mut tabs = row()
+                .relative()
+                .gap_0()
+                .flex_shrink_0()
+                .border_b_1()
+                .border_color(rgb(LINE));
+            for (i, label) in ["功能选择", "电气参数"].into_iter().enumerate() {
+                tabs = tabs.child(
+                    self.button(format!("pin-tab{i}"), label, false, Action::PinTab(i), cx)
+                        .w(px(84.))
+                        .text_color(rgb(if i == self.pin_tab { BLUE } else { INK })),
                 )
             }
-            if !p["signal"].is_null() {
-                props = props.child(self.field(
-                    "用户标签",
-                    json!(txt(&p["label"])),
-                    vec![],
-                    "set-label",
-                    json!({"pin":self.pin,"label":""}),
-                    "/label",
-                    cx,
-                ))
+            props = props.child(
+                tabs.child(
+                    div()
+                        .absolute()
+                        .left(px(10.
+                            + 84.
+                                * Self::tween(
+                                    self.pin_tab_start,
+                                    self.pin_from,
+                                    self.pin_tab as f32,
+                                )))
+                        .bottom_0()
+                        .w(px(64.))
+                        .h(px(2.))
+                        .bg(rgb(BLUE)),
+                ),
+            );
+            if self.pin_tab == 1 {
+                if p["signal"].is_null() {
+                    props = props.child(note("请先分配引脚功能"))
+                } else {
+                    for (key, label, opts) in [
+                        ("pull", "Pull-up / Pull-down", json!(["none", "up", "down"])),
+                        ("otype", "Output Type", json!(["pushpull", "opendrain"])),
+                        ("speed", "GPIO Speed", json!(["low", "medium", "high"])),
+                    ] {
+                        let value = if p[key].is_null() {
+                            opts[0].clone()
+                        } else {
+                            p[key].clone()
+                        };
+                        let edit = Edit {
+                            label: label.into(),
+                            input: show(&value),
+                            values: arr(&opts).to_vec(),
+                            op: "set-pin-attrs",
+                            payload: json!({"pin":self.pin,"patch":{(key):value}}),
+                            path: format!("/patch/{key}"),
+                            is_num: false,
+                            bounds: None,
+                        };
+                        props = props.child(note(label)).child(
+                            self.button(
+                                format!("pin-{key}"),
+                                show(&value),
+                                false,
+                                Action::Edit(edit),
+                                cx,
+                            )
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .justify_start()
+                            .child(gap())
+                            .child(icon("down", 14.)),
+                        )
+                    }
+                }
+            } else {
+                props = props.child(note("引脚功能").mt_2());
+                let candidates = arr(&p["candidates"]);
+                let selected = candidates
+                    .iter()
+                    .position(|v| v == &p["signal"])
+                    .map(|i| i as f32 * 37.);
+                let mut options = col()
+                    .gap(px(3.))
+                    .relative()
+                    .flex_shrink_0()
+                    .children(self.signals.mark(selected, false));
+                for sig in candidates {
+                    let on = p["signal"] == *sig;
+                    let mut option = self
+                        .button(
+                            format!("assign{sig}"),
+                            "",
+                            on,
+                            Action::Request("assign", json!({"pin":self.pin,"signal":sig})),
+                            cx,
+                        )
+                        .justify_start()
+                        .gap_0()
+                        .bg(transparent_black())
+                        .px_2()
+                        .child(
+                            div()
+                                .size(px(14.))
+                                .rounded_full()
+                                .bg(rgb(WHITE))
+                                .border(px(if on { 4. } else { 1. }))
+                                .border_color(rgb(if on { BLUE } else { 0xb1c0d5 })),
+                        )
+                        .child(div().ml(px(10.)).font_family("Consolas").child(show(sig)));
+                    if on {
+                        option = option.child(gap()).child(icon("check", 14.))
+                    }
+                    options = options.child(option)
+                }
+                props = props.child(options);
+                if !p["signal"].is_null() {
+                    props = props.child(self.field(
+                        "用户标签",
+                        json!(txt(&p["label"])),
+                        vec![],
+                        "set-label",
+                        json!({"pin":self.pin,"label":""}),
+                        "/label",
+                        cx,
+                    ))
+                }
             }
         }
         if !self.id.is_empty() {
-            props = props.child(note("关联引脚"));
+            let mut links = row().flex_wrap().flex_shrink_0();
+            let mut connected = false;
             for p in arr(&self.state["pins"])
                 .iter()
                 .filter(|p| txt(&p["signal"]).starts_with(&format!("{}_", self.id)))
             {
-                props = props.child(self.button(
+                connected = true;
+                links = links.child(self.button(
                     format!("link{}", p["name"]),
-                    format!("{}   {}", txt(&p["name"]), txt(&p["signal"])),
+                    show(&p["name"]),
                     self.pin == p["name"],
                     Action::Pin(show(&p["name"])),
                     cx,
                 ))
+            }
+            if connected {
+                props = props.child(note("关联引脚").mt_3()).child(links)
             }
         } else if self.pin.is_empty() {
             props = props.child(note("选择左侧外设或点击芯片引脚"))
         }
         right = right.child(props);
         if matches!(self.id.as_str(), "NVIC" | "DMA") || !self.current().is_null() {
-            right = right.child(self.primary(
-                "configure",
-                format!("配置 {}    →", self.id),
-                Action::Go(Page::Params),
-                cx,
-            ))
+            right = right.child(
+                self.primary(
+                    "configure",
+                    format!("配置 {}", self.id),
+                    Action::Go(Page::Params),
+                    cx,
+                )
+                .h(px(40.))
+                .justify_start()
+                .child(gap())
+                .child(icon("arrow", 17.).text_color(rgb(WHITE))),
+            )
         }
         body.child(stage).child(right)
     }

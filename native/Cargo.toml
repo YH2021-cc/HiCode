@@ -14,3 +14,12 @@ anyhow = "1"
 [profile.dev]
 debug = 0
 
+# Keep SVG filters and anti-aliased pins responsive in development builds.
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.tiny-skia-path]
+opt-level = 3
+[profile.dev.package.usvg]
+opt-level = 3
