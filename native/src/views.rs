@@ -2,7 +2,7 @@ use super::*;
 impl HiCode {
     fn open(&self, d: &V) -> Action {
         let short = txt(&d["id"]).split('/').next_back().unwrap_or("");
-        let file = workspace().join(short).join(format!("{short}.mgproj"));
+        let file = workspace().join(short).join(format!("{}.mgproj",short.to_ascii_lowercase()));
         if file.exists() {
             Action::Request("open-recent", json!({"path":file}))
         } else {

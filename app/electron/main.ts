@@ -919,6 +919,13 @@ const DEFAULT_NVIC_CORE: NvicEntry[] = [
   { name: 'Pendable request for system service', irq: 'PendSV_IRQn', enabled: true, preempt: 0, sub: 0 },
 ];
 
+// A path normalized to lower case may still refer to the original file on Windows.
+function sameProjectPath(a: string, b: string): boolean {
+  const left = path.resolve(a);
+  const right = path.resolve(b);
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 async function saveProject(): Promise<void> {
   const { project, projectPath } = requireContext();
   const outputDir = outputDirOf(project, projectPath);
@@ -929,7 +936,7 @@ async function saveProject(): Promise<void> {
   if (target !== projectPath) {
     const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
     ctx = { project, projectPath: target };
-    if (insideWorkspace) await rm(projectPath, { force: true }).catch(() => undefined);
+    if (insideWorkspace && !sameProjectPath(projectPath, target)) await rm(projectPath, { force: true }).catch(() => undefined);
   }
 }
 
@@ -942,7 +949,7 @@ async function openRecent(projectFile: string): Promise<GuiState> {
     project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
   }
   if (!project.sdk?.path) project.sdk = { ...project.sdk, path: await defaultSdkPath() };
-  if (file !== projectFile && path.resolve(projectFile).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`)) {
+  if (!sameProjectPath(file, projectFile) && path.resolve(projectFile).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`)) {
     await rm(projectFile, { force: true }).catch(() => undefined);
   }
   ctx = { project, projectPath: file };

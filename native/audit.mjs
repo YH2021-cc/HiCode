@@ -29,6 +29,12 @@ try {
   try{
    const state=await call('open-device',{deviceId:d.id,packId:d.packId})
    assert.equal(state.project.deviceId,d.id)
+   assert.equal(JSON.parse(await readFile(state.project.path,'utf8')).device.id,d.id)
+   if(process.platform==='win32'&&d.id.endsWith('STM32F072CBTx')){
+     const alias=state.project.path.replace(/stm32f072cbtx.mgproj$/i,'STM32F072CBTx.mgproj')
+     await call('open-recent',{path:alias})
+     assert.equal(JSON.parse(await readFile(state.project.path,'utf8')).device.id,d.id)
+   }
    assert.ok(state.pins.length&&state.packagePins.length)
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
