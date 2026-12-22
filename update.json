@@ -1,18 +1,18 @@
 {
-  "version": "1.0.15",
-  "assetName": "HiCode-1.0.15-win32-x64.zip",
-  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.15/HiCode-1.0.15-win32-x64.zip",
-  "sha256": "c40c90525ffd08c15307cf7cc1a5720eca6830d3811f363915121493326b5c45",
-  "publishedAt": "2026-12-21T12:53:47.739Z",
-  "notes": "## HiCode v1.0.15\n\n### 界面动画与交互\n\n- 顶部导航下划线、左侧外设、引脚功能、参数页签和下拉选项加入滑动高亮。支持连续切换，按钮、开关和弹窗增加操作反馈。\n- 芯片视图支持搜索定位、缩放过渡和引脚变化提示。切换时钟源时显示线路、选择圆点与频率变化。\n- 优化属性分组、工程设置、最近项目列表和消息提示的动效。LVGL 配置卡片支持折叠，代码复制和生成进度提供状态反馈。\n- 点击右上角“检查更新”，可选择完整、简化或关闭界面动画。偏好保存在本机，未设置时遵循系统的减少动态效果偏好。\n\n### 升级\n\nWindows x64 可选安装包或便携版。增量包仅适用于 v1.0.14。\r\n",
+  "version": "1.0.16",
+  "assetName": "HiCode-1.0.16-win32-x64.zip",
+  "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.16/HiCode-1.0.16-win32-x64.zip",
+  "sha256": "95362ec445205585292b4fd776b6486b8a4afa422d7011aa6e66529a3201da1d",
+  "publishedAt": "2026-12-22T04:39:10.045Z",
+  "notes": "## HiCode v1.0.16\n\n### 外设配置\n\n- CAN 位时序、基础参数、高级参数和滤波器统一使用双栏卡片，保留波特率、采样点和位时序图。\n- 修复定时器折叠标题中的加减号贴边、显示不完整的问题。\n\n### 界面交互\n\n- “选择芯片”和“配置外设”按钮悬停时平滑放大，按下时缩小，避免背景闪烁。\n- 更新返回主页、固件包管理器和检查更新图标。\n- 界面固定使用完整动画，移除简化和关闭选项，不再读取旧版动画偏好或系统减少动态效果设置。\n\n### 验证与升级\n\n已在两种窗口尺寸下自动检查 F0、F1、F4 共 340 款芯片的 3,330 个 CAN 和 TIM 实例界面。验证范围为软件界面。\n\nWindows x64 可选择安装包或便携版。增量包仅适用于 v1.0.15。\r\n",
   "delta": {
-    "fromVersion": "1.0.14",
-    "assetName": "HiCode-1.0.15-delta-from-1.0.14.zip",
-    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.15/HiCode-1.0.15-delta-from-1.0.14.zip",
-    "sha256": "b53fc11ab9a6c4d09c37fc2f3910c39d877381317cdf9f2baefec5312062dc8c",
+    "fromVersion": "1.0.15",
+    "assetName": "HiCode-1.0.16-delta-from-1.0.15.zip",
+    "assetUrl": "https://github.com/YH2021-cc/HiCode/releases/download/v1.0.16/HiCode-1.0.16-delta-from-1.0.15.zip",
+    "sha256": "dc5e1dc92a1585d6aef30bd6cc3075c42099a4c115c53ee01141b6ca3134994c",
     "delete": [
-      "resources/app/app/dist/renderer/assets/index-CXARTXWg.css",
-      "resources/app/app/dist/renderer/assets/index-_bAnUlrC.js"
+      "resources/app/app/dist/renderer/assets/index-DldolE46.js",
+      "resources/app/app/dist/renderer/assets/index-Ihr1VsMY.css"
     ]
   }
 }
