@@ -85,6 +85,8 @@ enum Action {
     Dismiss,
     PinTab(usize),
     Fold(String),
+    Group(String),
+    Choose(usize),
     Dma(String),
     Family(String),
     Filter,
@@ -100,6 +102,7 @@ enum Action {
 }
 #[derive(Clone)]
 struct Edit {
+    anchor: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     label: String,
     input: String,
     values: Vec<V>,
@@ -118,6 +121,11 @@ struct HiCode {
     info: V,
     drawing: Option<std::sync::Arc<Image>>,
     rail: art::Rail,
+    preview: usize,
+    dropdown: art::Rail,
+    edit_start: Instant,
+    menu_scroll: ScrollHandle,
+    expanded: HashMap<String, (bool, Instant, f32)>,
     signals: art::Rail,
     pin_tab: usize,
     pin_tab_start: Instant,
@@ -161,6 +169,11 @@ impl HiCode {
             info: V::Null,
             drawing: None,
             rail: Default::default(),
+            expanded: Default::default(),
+            preview: 0,
+            dropdown: Default::default(),
+            edit_start: Instant::now(),
+            menu_scroll: ScrollHandle::new(),
             signals: Default::default(),
             pin_tab: 0,
             pin_tab_start: Instant::now(),
@@ -310,6 +323,12 @@ impl HiCode {
         }
         if self.busy.is_some()
             || self.rail.moving()
+            || self.dropdown.moving()
+            || self.edit_start.elapsed().as_millis() < 230
+            || self
+                .expanded
+                .values()
+                .any(|(_, start, _)| start.elapsed().as_millis() < 250)
             || self.signals.moving()
             || self.pin_tab_start.elapsed().as_millis() < 315
             || self
@@ -385,6 +404,27 @@ impl HiCode {
                 self.pin_tab = i;
                 self.pin_tab_start = Instant::now();
             }
+            Action::Group(name) => {
+                let (open, portion) = self.group_state(&name);
+                self.expanded.insert(name, (!open, Instant::now(), portion));
+            }
+            Action::Choose(index) => {
+                if let Some(mut e) = self.edit.clone() {
+                    let Some(value) = e.values.get(index).cloned() else {
+                        return;
+                    };
+                    if value == false && e.path.ends_with("/useFifo") {
+                        if let Some(row) =
+                            e.payload.pointer_mut(e.path.trim_end_matches("/useFifo"))
+                        {
+                            row["fifoThreshold"] = json!("full");
+                            row["memBurst"] = json!("single");
+                            row["periphBurst"] = json!("single");
+                        }
+                    }
+                    self.apply(e, value)
+                }
+            }
             Action::Fold(name) => {
                 if !self.folded.remove(&name) {
                     self.folded.insert(name);
@@ -456,11 +496,23 @@ impl HiCode {
                     (self.zoom + z).clamp(0.5, 2.5)
                 }
             }
-            Action::Edit(e) => self.edit = Some(e),
+            Action::Edit(e) => {
+                self.dropdown.position(None);
+                self.preview = e
+                    .values
+                    .iter()
+                    .position(|v| show(v) == e.input)
+                    .unwrap_or(0);
+                self.menu_scroll = ScrollHandle::new();
+                self.menu_scroll.scroll_to_item(self.preview);
+                self.edit_start = Instant::now();
+                self.edit = Some(e)
+            }
             Action::Cancel => self.edit = None,
             Action::Commit => {
                 if let Some(e) = self.edit.clone() {
                     if !e.values.is_empty() {
+                        self.act(Action::Choose(self.preview));
                         return;
                     }
                     let val = if e.is_num {
@@ -514,6 +566,16 @@ impl HiCode {
             } else {
                 self.go(Page::Home)
             }
+        } else if matches!(k.key.as_str(), "up" | "down")
+            && self.edit.as_ref().is_some_and(|e| !e.values.is_empty())
+        {
+            let n = self.edit.as_ref().unwrap().values.len();
+            self.preview = if k.key == "up" {
+                (self.preview + n - 1) % n
+            } else {
+                (self.preview + 1) % n
+            };
+            self.menu_scroll.scroll_to_item(self.preview);
         } else if k.key == "enter" && self.edit.is_some() {
             self.act(Action::Commit)
         } else if self.edit.is_some()
@@ -542,6 +604,20 @@ impl HiCode {
             }
         }
         cx.notify()
+    }
+    fn group_state(&self, name: &str) -> (bool, f32) {
+        if !self.query.is_empty() {
+            return (true, 1.);
+        }
+        if let Some(&(open, start, from)) = self.expanded.get(name) {
+            let t = art::ease(start.elapsed().as_secs_f32() / 0.23, 0.25, 0.1, 0.25, 1.);
+            let to = if open { 1. } else { 0. };
+            (open, from + (to - from) * t)
+        } else if matches!(name, "内核与系统" | "通信接口") {
+            (true, 1.)
+        } else {
+            (false, 0.)
+        }
     }
     fn hover_progress(&self, key: &str) -> f32 {
         self.hover
@@ -847,7 +923,7 @@ impl Render for HiCode {
                     ))),
             );
         if let Some(e) = &self.edit {
-            root = root.child(self.dialog(e, cx))
+            root = root.child(self.dialog(e, w, cx))
         }
         if let Some(message) = self.error.as_ref().or(self.notice.as_ref()) {
             root = root.child(

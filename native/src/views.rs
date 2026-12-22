@@ -2,7 +2,9 @@ use super::*;
 impl HiCode {
     fn open(&self, d: &V) -> Action {
         let short = txt(&d["id"]).split('/').next_back().unwrap_or("");
-        let file = workspace().join(short).join(format!("{}.mgproj",short.to_ascii_lowercase()));
+        let file = workspace()
+            .join(short)
+            .join(format!("{}.mgproj", short.to_ascii_lowercase()));
         if file.exists() {
             Action::Request("open-recent", json!({"path":file}))
         } else {
@@ -276,56 +278,86 @@ impl HiCode {
     }
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
         let mut side = scroll("peripherals").gap_1().px_2();
-        let mut groups = std::collections::BTreeMap::<String, Vec<&V>>::new();
-        for p in arr(&self.state["peripherals"]) {
+        let mut groups = std::collections::BTreeMap::<(u8, &str, &str), Vec<&V>>::new();
+        let dma = json!({"instance":"DMA"});
+        let nvic = json!({"instance":"NVIC"});
+        for p in arr(&self.state["peripherals"])
+            .iter()
+            .filter(|p| p["instance"] != "NVIC" && p["instance"] != "DMA")
+            .chain([&dma, &nvic])
+        {
             let id = txt(&p["instance"]);
-            if matches!(id, "NVIC" | "DMA") || !id.contains(&self.query.to_uppercase()) {
-                continue;
-            }
-            let group = if id.starts_with("CAN") {
-                "Connectivity"
+            let group = if ["TIM", "RTC", "LPTIM"].iter().any(|s| id.starts_with(s)) {
+                (3, "定时器", "clock")
+            } else if ["ADC", "DAC", "COMP", "TSC", "TOUCH"]
+                .iter()
+                .any(|s| id.starts_with(s))
+            {
+                (2, "模拟外设", "wave")
+            } else if ["I2S", "SAI", "DCMI", "IRTIM"]
+                .iter()
+                .any(|s| id.starts_with(s))
+            {
+                (4, "多媒体", "layers")
+            } else if matches!(id, "CRC" | "RNG" | "HASH" | "CRYP") {
+                (7, "计算", "grid")
+            } else if matches!(id, "LTDC" | "DMA2D") {
+                (8, "显示", "layers")
+            } else if matches!(id, "SysTick" | "EXTI") {
+                (5, "系统时基与中断", "clock")
+            } else if [
+                "USART", "UART", "I2C", "FMPI2C", "SPI", "CAN", "CEC", "ETH", "HDMI", "USB",
+                "SDIO", "FSMC", "FMC", "SPDIF",
+            ]
+            .iter()
+            .any(|s| id.starts_with(s))
+            {
+                (1, "通信接口", "link")
             } else {
-                txt(&p["category"])
+                (0, "内核与系统", "cpu")
             };
-            groups.entry(group.to_string()).or_default().push(p)
+            if id.to_uppercase().contains(&self.query.to_uppercase())
+                || group.1.contains(&self.query)
+            {
+                groups.entry(group).or_default().push(p)
+            }
         }
         let mut y = 0.;
         let mut marker = None;
         let mut items = Vec::new();
-        for id in ["NVIC", "DMA"] {
-            if id.contains(&self.query.to_uppercase()) {
-                if self.id == id {
-                    marker = Some(y)
-                }
-                y += 38.;
-                items.push(
-                    div().flex_shrink_0().child(
-                        self.button(
-                            format!("system-{id}"),
-                            id,
-                            self.id == id,
-                            Action::Select(id.into()),
-                            cx,
-                        )
-                        .justify_start()
-                        .bg(transparent_black())
-                        .w_full(),
-                    ),
-                )
-            }
-        }
-        for (g, ps) in groups {
-            items.push(
-                note(g)
-                    .pl_2()
-                    .h(px(34.))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .text_color(rgb(BLUE)),
-            );
+        for ((_, g, symbol), mut ps) in groups {
+            let order = ["DMA", "GPIO", "IWDG", "NVIC", "RCC", "SYS", "WWDG"];
+            ps.sort_by_key(|p| {
+                order
+                    .iter()
+                    .position(|id| p["instance"] == *id)
+                    .unwrap_or(order.len())
+            });
+            let (open, t) = self.group_state(g);
+            let header = self
+                .button(format!("group-{g}"), "", false, Action::Group(g.into()), cx)
+                .px_1()
+                .gap_2()
+                .w_full()
+                .justify_start()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(icon(symbol, 17.))
+                .child(g)
+                .child(gap())
+                .child(note(ps.len().to_string()))
+                .child(icon(if open { "down" } else { "right" }, 14.));
+            items.push(div().flex_shrink_0().child(header));
             y += 38.;
-            for p in ps {
+            if t == 0. {
+                continue;
+            }
+            let height = ps.len() as f32 * 38. - 4.;
+            let mut section = col()
+                .gap_1()
+                .overflow_hidden()
+                .flex_shrink_0()
+                .h(px(height * t));
+            for (i, p) in ps.into_iter().enumerate() {
                 let id = txt(&p["instance"]);
                 let on = p["active"] == true;
                 let t = self
@@ -352,6 +384,7 @@ impl HiCode {
                         cx,
                     )
                     .justify_start()
+                    .pl(px(30.))
                     .bg(transparent_black())
                     .flex_1()
                     .truncate(),
@@ -384,12 +417,13 @@ impl HiCode {
                             ),
                     )
                 }
-                if self.id == id {
-                    marker = Some(y)
+                if self.id == id && t == 1. {
+                    marker = Some(y + i as f32 * 38.)
                 }
-                y += 38.;
-                items.push(item)
+                section = section.child(item);
             }
+            y += height * t + 4.;
+            items.push(section);
         }
         side = side
             .relative()
@@ -579,6 +613,7 @@ impl HiCode {
                             p[key].clone()
                         };
                         let edit = Edit {
+                            anchor: Default::default(),
                             label: label.into(),
                             input: show(&value),
                             values: arr(&opts).to_vec(),

@@ -52,7 +52,9 @@ impl HiCode {
         if value.is_boolean() && values.is_empty() {
             values = vec![json!(true), json!(false)]
         }
+        let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
         let edit = Edit {
+            anchor: anchor.clone(),
             label: label.to_owned(),
             input: show(&value),
             values,
@@ -72,6 +74,7 @@ impl HiCode {
             },
         };
         row()
+            .on_children_prepainted(move |bounds, _, _| anchor.set(bounds.last().copied()))
             .px_2()
             .h(px(46.))
             .flex_shrink_0()
@@ -101,7 +104,106 @@ impl HiCode {
                 .overflow_hidden(),
             )
     }
-    pub fn dialog(&self, e: &Edit, cx: &mut Cx) -> Div {
+    pub fn dialog(&self, e: &Edit, w: &Window, cx: &mut Cx) -> Div {
+        let enter = art::ease(
+            self.edit_start.elapsed().as_secs_f32() / 0.17,
+            0.,
+            0.,
+            0.58,
+            1.,
+        );
+        if !e.values.is_empty() {
+            let size = w.viewport_size();
+            let (vw, vh) = (f32::from(size.width), f32::from(size.height));
+            let (x, y, width, height) = e
+                .anchor
+                .get()
+                .map(|b| {
+                    (
+                        f32::from(b.origin.x),
+                        f32::from(b.origin.y),
+                        f32::from(b.size.width),
+                        f32::from(b.size.height),
+                    )
+                })
+                .unwrap_or((vw - 250., vh * 0.38, 230., 32.));
+            let width = width.max(170.).min(vw - 16.);
+            let x = x.clamp(8., vw - width - 8.);
+            let h = (e.values.len() as f32 * 34. + 12.).min(340.).min(vh - 20.);
+            let below = y + height + 5.;
+            let y = if below + h <= vh - 6. {
+                below
+            } else {
+                (y - h - 5.).max(6.)
+            };
+            let mut list = col()
+                .gap_0()
+                .relative()
+                .id("options")
+                .overflow_y_scroll()
+                .track_scroll(&self.menu_scroll)
+                .children(self.dropdown.mark(Some(self.preview as f32 * 34.), false));
+            for (i, val) in e.values.iter().enumerate() {
+                let selected = show(val) == e.input;
+                let mut button = div()
+                    .id(("option", i))
+                    .flex()
+                    .items_center()
+                    .rounded_md()
+                    .px_3()
+                    .flex_shrink_0()
+                    .h(px(34.))
+                    .cursor_pointer()
+                    .text_color(rgb(if selected || i == self.preview {
+                        BLUE
+                    } else {
+                        INK
+                    }))
+                    .child(show(val))
+                    .on_hover(cx.listener(move |this, inside: &bool, _, cx| {
+                        if *inside {
+                            this.preview = i;
+                            cx.notify()
+                        }
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.act(Action::Choose(i));
+                        cx.notify()
+                    }));
+                if selected {
+                    button = button.child(gap()).child(icon("check", 16.))
+                }
+                list = list.child(button)
+            }
+            return div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .child(div().absolute().inset_0().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.act(Action::Cancel);
+                        cx.notify()
+                    }),
+                ))
+                .child(
+                    col()
+                        .absolute()
+                        .occlude()
+                        .left(px(x))
+                        .top(px(y - 5. * (1. - enter)))
+                        .w(px(width))
+                        .h(px(h))
+                        .p(px(5.))
+                        .bg(rgb(WHITE))
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .rounded_lg()
+                        .shadow_lg()
+                        .opacity(enter)
+                        .child(list),
+                );
+        }
         let mut panel = card().w(px(410.)).shadow_lg().child(
             row()
                 .child(title(e.label.clone()))
@@ -134,34 +236,6 @@ impl HiCode {
                 )
                 .child(note("输入数值或文本，Ctrl+A 清空，Ctrl+V 粘贴，Enter 确认"))
                 .child(self.primary("commit", "确定", Action::Commit, cx))
-        } else {
-            let mut list = col().id("options").max_h(px(352.)).overflow_y_scroll();
-            for (i, val) in e.values.iter().enumerate() {
-                let mut payload = e.payload.clone();
-                if let Some(dest) = payload.pointer_mut(&e.path) {
-                    *dest = val.clone();
-                    if val == false && e.path.ends_with("/useFifo") {
-                        if let Some(row) = payload.pointer_mut(e.path.trim_end_matches("/useFifo"))
-                        {
-                            row["fifoThreshold"] = json!("full");
-                            row["memBurst"] = json!("single");
-                            row["periphBurst"] = json!("single");
-                        }
-                    }
-                }
-
-                list = list.child(
-                    self.button(
-                        format!("choice{i}"),
-                        show(val),
-                        show(val) == e.input,
-                        Action::Request(e.op, payload),
-                        cx,
-                    )
-                    .justify_start(),
-                )
-            }
-            panel = panel.child(list)
         }
         div()
             .absolute()
@@ -171,7 +245,7 @@ impl HiCode {
             .flex()
             .items_center()
             .justify_center()
-            .child(panel)
+            .child(panel.relative().top(px(6. * (1. - enter))).opacity(enter))
     }
     pub fn params(&self, cx: &mut Cx) -> Div {
         let p = self.current();
