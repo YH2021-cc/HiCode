@@ -750,7 +750,6 @@ body .dropdown-menu.portal .dropdown-item:hover {
   :is(
     .generic-enable,
     .adc-enable-row,
-    .can-enable-card,
     .dcmi-enable,
     .lvgl-enable,
     .lvgl-slim-note,

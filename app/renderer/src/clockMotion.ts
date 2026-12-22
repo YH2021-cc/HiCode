@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from 'react';
-import { motion } from './motionMode';
 
 type Snapshot = {
   wires: Map<string, string>;
@@ -14,7 +13,7 @@ export function useClockMotion() {
   const last = useRef<Snapshot | null>(null);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!root || motion.mode !== 'full') { last.current = null; return; }
+    if (!root) { last.current = null; return; }
     const before = last.current;
     const next: Snapshot = {wires:new Map(), sources:new Map(), values:new Map()};
     last.current = next;

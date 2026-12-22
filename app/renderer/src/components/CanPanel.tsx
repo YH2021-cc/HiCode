@@ -1,5 +1,4 @@
 import {RouteTab} from './RouteTab';
-import BooleanField from './BooleanField';
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
@@ -81,7 +80,6 @@ export default function CanPanel({
   family,
 }: Props) {
   const [tab, setTab] = useState('params');
-  const [paramTab, setParamTab] = useState<'timing' | 'basic' | 'filter' | 'advanced'>('timing');
   const [selectedFilter, setSelectedFilter] = useState(0);
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
@@ -258,24 +256,6 @@ export default function CanPanel({
 
   return (
     <div className="adc-config can-config">
-      <div className="can-enable-card">
-        <div className="can-enable-copy">
-          <strong>Enable {peripheral.instance}</strong>
-          <span>启用该 CAN 外设并生成初始化代码</span>
-        </div>
-        <label className="can-switch">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) =>
-              onPeripheral(peripheral.instance, event.target.checked ? 'Enabled' : null, {
-                ...params,
-              })
-            }
-          />
-          <span className="can-switch-track" />
-        </label>
-      </div>
       <div className="uart-tabs">
         <button className={tab === 'params' ? 'active' : ''} onClick={() => setTab('params')}>
           Parameter Settings
@@ -289,319 +269,284 @@ export default function CanPanel({
       </div>
 
       {tab === 'params' && (
-        <>
-          <div className="can-param-layout">
-            <aside className="can-param-nav">
-              <div className="can-param-nav-title">Parameter Groups</div>
-              {([['timing', '01', 'Bit Timings', 'Prescaler · BS1 · BS2 · SJW'], ['basic', '02', 'Basic', 'Mode · ABOM · AWUM · NART'], ['filter', '03', 'CAN Filter', 'Bank · ID · Mask · FIFO'], ['advanced', '04', 'Advanced', 'Operating mode · CAN2 bank']] as const).map(([key, num, label, hint]) => (
-                <button key={key} className={paramTab === key ? 'active' : ''} onClick={() => setParamTab(key)}>
-                  <span className="can-param-num">{num}</span>
-                  <span><b>{label}</b><small>{hint}</small></span>
-                </button>
-              ))}
-              <div className="can-param-foot">APB1 clock<br /><b>{Math.round(apb1Hz / 1e6)} MHz</b></div>
-            </aside>
-            <div className="can-param-detail">
-              <div className="can-detail-head">
-                <div><b>{paramTab === 'timing' ? 'Bit Timings' : paramTab === 'basic' ? 'Basic' : paramTab === 'filter' ? 'CAN Filter' : 'Advanced'}</b>
-                  <small>{paramTab === 'timing' ? '配置 CAN 位时间和波特率' : paramTab === 'basic' ? '基本工作模式与发送/接收行为' : paramTab === 'filter' ? '验收滤波器组与 FIFO 分配' : '高级工作模式和 CAN2 资源'}</small>
-                </div>
-                <span className="can-detail-count">{paramTab === 'timing' ? '1' : paramTab === 'basic' ? '2' : paramTab === 'filter' ? '3' : '4'} / 4</span>
+        <div className="property-grid">
+          <section className="property-card">
+            <div className="property-heading">Bit Timings<small>APB1 · {apb1Hz / 1e6} MHz</small></div>
+            <div className="property-fields">
+              <div className="watchdog-row">
+                <span className="uart-label" data-tip="设置时间量子预分频系数">Prescaler (Time Quantum)</span>
+                <input type="text" inputMode="numeric" value={Number(params.prescaler)} disabled={!enabled} onChange={(event) => setNumber('prescaler', event.target.value, 1, 1024)} />
               </div>
-          {paramTab === 'timing' && (
-            <>
-              <div className="can-timing-summary">
-                <div><span>Baud rate</span><b>{Math.round(baudRate)} bit/s</b></div>
-                <div><span>Time quantum</span><b>{(tqSeconds * 1e9).toFixed(4)} ns</b></div>
-                <div><span>Bit time</span><b>{(bitSeconds * 1e9).toFixed(3)} ns</b></div>
-                <div><span>Sample point</span><b>{samplePoint.toFixed(1)}%</b></div>
+              <div className="watchdog-row">
+                <span className="uart-label" data-tip="BS1 段长度，影响采样点位置">Time Quanta in Bit Segment 1</span>
+                <Dropdown value={String(params.bs1)} options={TQ_OPTIONS(16)} disabled={!enabled} onChange={(value) => setValue('bs1', Number(value))} />
               </div>
-              <div className="can-timing-card">
-                <div className="can-timing-card-head"><b>Bit time composition</b><span>1 + {bs1} + {bs2} Time Quantum</span></div>
-                <div className="can-timing-bar">
-                  <div className="sync" style={{ width: 100 / (1 + bs1 + bs2) + '%' }}>Sync 1T</div>
-                  <div className="bs1" style={{ width: (bs1 * 100) / (1 + bs1 + bs2) + '%' }}>BS1 {bs1}T</div>
-                  <div className="bs2" style={{ width: (bs2 * 100) / (1 + bs1 + bs2) + '%' }}>BS2 {bs2}T</div>
-                </div>
-                <div className="can-timing-legend"><span><i className="sync" />Sync</span><span><i className="bs1" />Bit Segment 1</span><span><i className="bs2" />Bit Segment 2</span></div>
+              <div className="watchdog-row">
+                <span className="uart-label" data-tip="BS2 段长度，影响采样点位置">Time Quanta in Bit Segment 2</span>
+                <Dropdown value={String(params.bs2)} options={TQ_OPTIONS(8)} disabled={!enabled} onChange={(value) => setValue('bs2', Number(value))} />
               </div>
-              <div className="can-timing-grid">
-                <div className="can-timing-card can-timing-fill">
-                  <div className="can-timing-card-head"><b>Clock &amp; Prescaler</b><span>APB1</span></div>
-                  <div className="can-field">
-                    <div className="can-label-row"><span>Prescaler (for Time Quantum)</span><i className="can-info" data-tip="CAN 位时间预分频，决定一个 Time Quantum 的长度">i</i></div>
-                    <input type="text" inputMode="numeric" value={Number(params.prescaler)} disabled={!enabled} onChange={(event) => setNumber('prescaler', event.target.value, 1, 1024)} />
-                  </div>
-                  <div className="can-field">
-                    <div className="can-label-row"><span>Time Quantum</span><i className="can-info" data-tip="一个时间量子 = Prescaler / APB1 时钟">i</i></div>
-                    <span className="can-readonly">{(tqSeconds * 1e9).toFixed(4)} ns</span>
-                  </div>
-                </div>
-                <div className="can-timing-card can-timing-fill">
-                  <div className="can-timing-card-head"><b>Bit Segments</b><span>Sample point {samplePoint.toFixed(1)}%</span></div>
-                  <div className="can-field">
-                    <div className="can-label-row"><span>Time Quanta in Bit Segment 1</span><i className="can-info" data-tip="BS1 段长度，影响采样点位置">i</i></div>
-                    <Dropdown value={String(params.bs1)} options={TQ_OPTIONS(16)} disabled={!enabled} onChange={(value) => setValue('bs1', Number(value))} />
-                  </div>
-                  <div className="can-field">
-                    <div className="can-label-row"><span>Time Quanta in Bit Segment 2</span><i className="can-info" data-tip="BS2 段长度，影响采样点位置">i</i></div>
-                    <Dropdown value={String(params.bs2)} options={TQ_OPTIONS(8)} disabled={!enabled} onChange={(value) => setValue('bs2', Number(value))} />
-                  </div>
-                  <div className="can-field">
-                    <div className="can-label-row"><span>ReSynchronization Jump Width</span><i className="can-info" data-tip="SJW 重新同步跳变宽度，用于吸收时钟误差">i</i></div>
-                    <Dropdown value={String(params.sjw)} options={TQ_OPTIONS(4)} disabled={!enabled} onChange={(value) => setValue('sjw', Number(value))} />
-                  </div>
-                </div>
+              <div className="watchdog-row">
+                <span className="uart-label" data-tip="SJW 重新同步跳变宽度，用于吸收时钟误差">ReSynchronization Jump Width</span>
+                <Dropdown value={String(params.sjw)} options={TQ_OPTIONS(4)} disabled={!enabled} onChange={(value) => setValue('sjw', Number(value))} />
               </div>
-            </>
-          )}
-          {paramTab === 'basic' && (
-            <>
-          <div className="adc-group-title">Basic Parameters</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Time Triggered Communication Mode</span>
-            {toggle('ttcm')}
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Automatic Bus-Off Management</span>
-            {toggle('abom')}
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Automatic Wake-Up Mode</span>
-            {toggle('awum')}
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Automatic Retransmission</span>
-            <Dropdown
-              value={params.nart ? 'disabled' : 'enabled'}
-              options={[
-                { value: 'disabled', label: 'Disable', description: '发送失败不自动重传，生成 CAN_NART=ENABLE' },
-                { value: 'enabled', label: 'Enable', description: '发送失败自动重传，生成 CAN_NART=DISABLE' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('nart', value === 'disabled')}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Receive Fifo Locked Mode</span>
-            {toggle('rflm')}
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">Transmit Fifo Priority</span>
-            {toggle('txfrq')}
-          </div>
-
-            </>
-          )}
-          {paramTab === 'filter' && (
-            <>
-              <div className="can-filter-enable">
-                <div><b>Enable Filter</b><small>开启验收滤波器</small></div>
-                <BooleanField
-                    checked={Boolean(params.filterEnabled)}
-                    disabled={!enabled}
-                    onChange={(nextChecked) => setValue('filterEnabled', nextChecked)}
-                  />
+            </div>
+            <div className="can-timing-summary">
+              <div><span>Baud rate</span><b>{Math.round(baudRate)} bit/s</b></div>
+              <div><span>Time quantum</span><b>{(tqSeconds * 1e9).toFixed(4)} ns</b></div>
+              <div><span>Bit time</span><b>{(bitSeconds * 1e9).toFixed(3)} ns</b></div>
+              <div><span>Sample point</span><b>{samplePoint.toFixed(1)}%</b></div>
+            </div>
+            <div className="can-timing-card">
+              <div className="can-timing-card-head"><b>Bit time composition</b><span>1 + {bs1} + {bs2} Time Quantum</span></div>
+              <div className="can-timing-bar">
+                <div className="sync" style={{ width: 100 / (1 + bs1 + bs2) + '%' }}></div>
+                <div className="bs1" style={{ width: (bs1 * 100) / (1 + bs1 + bs2) + '%' }}></div>
+                <div className="bs2" style={{ width: (bs2 * 100) / (1 + bs1 + bs2) + '%' }}></div>
               </div>
-              {Boolean(params.filterEnabled) && (
-                <div className="can-filter-layout">
-                  <div className="can-filter-list">
-                    <div className="can-filter-list-head"><b>Filters</b><span>{filters.length} banks</span></div>
-                    {filters.map((row, index) => (
-                      <button
-                        key={index}
-                        type="button"
-                        className={`can-filter-item ${selectedFilter === index ? 'active' : ''}`}
-                        onClick={() => setSelectedFilter(index)}
-                      >
-                        <span className="can-filter-mark">{index + 1}</span>
-                        <span><b>Filter {index + 1}</b><small>Bank {row.bank} · {row.mode === 'mask' ? 'Mask' : 'List'} · {row.scale}-bit</small></span>
-                        <em>{row.fifo === 'fifo1' ? 'FIFO1' : 'FIFO0'}</em>
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="can-filter-add"
+              <div className="can-timing-legend"><span><i className="sync" />Sync · 1T</span><span><i className="bs1" />BS1 · {bs1}T</span><span><i className="bs2" />BS2 · {bs2}T</span></div>
+            </div>
+          </section>
+          <section className="property-card">
+            <div className="property-heading">Basic Parameters</div>
+            <div className="property-fields">
+              <div className="watchdog-row">
+                <span className="uart-label">Time Triggered Communication Mode</span>
+                {toggle('ttcm')}
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Automatic Bus-Off Management</span>
+                {toggle('abom')}
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Automatic Wake-Up Mode</span>
+                {toggle('awum')}
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Automatic Retransmission</span>
+                <Dropdown
+                  value={params.nart ? 'disabled' : 'enabled'}
+                  options={[
+                    { value: 'disabled', label: 'Disable', description: '发送失败不自动重传，生成 CAN_NART=ENABLE' },
+                    { value: 'enabled', label: 'Enable', description: '发送失败自动重传，生成 CAN_NART=DISABLE' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('nart', value === 'disabled')}
+                />
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Receive Fifo Locked Mode</span>
+                {toggle('rflm')}
+              </div>
+              <div className="watchdog-row">
+                <span className="uart-label">Transmit Fifo Priority</span>
+                {toggle('txfrq')}
+              </div>
+            </div>
+          </section>
+          <section className="property-card">
+            <div className="property-heading">Advanced Parameters</div>
+            <div className="property-fields">
+              <div className="watchdog-row">
+                <span className="uart-label">Operating Mode</span>
+                <Dropdown
+                  value={String(params.operatingMode)}
+                  options={[
+                    { value: 'normal', label: 'Normal' },
+                    { value: 'loopback', label: 'Loopback' },
+                    { value: 'silent', label: 'Silent' },
+                    { value: 'silent-loopback', label: 'Silent Loopback' },
+                  ]}
+                  disabled={!enabled}
+                  onChange={(value) => setValue('operatingMode', value)}
+                />
+              </div>
+              {peripheral.instance === 'CAN2' && (
+                <div className="watchdog-row">
+                  <span className="uart-label">CAN2 Filter Start Bank</span>
+                  <div className="uart-control">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={Number(params.can2StartBank)}
                       disabled={!enabled}
-                      onClick={() => {
-                        setFilters([
-                          ...filters,
-                          { bank: filters.length, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0', extended: false },
-                        ]);
-                        setSelectedFilter(filters.length);
-                      }}
-                    >
-                      + Add Filter
-                    </button>
-                  </div>
-                  <div className="can-filter-detail">
-                    {filters[selectedFilter] ? (
-                      <>
-                        <div className="can-filter-detail-head">
-                          <div>
-                            <b>Filter {selectedFilter + 1} Configuration</b>
-                            <small>Bank {filters[selectedFilter].bank} · {filters[selectedFilter].mode === 'mask' ? 'Mask mode' : 'List mode'} · {filters[selectedFilter].scale}-bit</small>
-                          </div>
-                          <button
-                            type="button"
-                            className="can-filter-delete"
-                            disabled={!enabled}
-                            onClick={() => {
-                              setFilters(filters.filter((_, i) => i !== selectedFilter));
-                              setSelectedFilter(Math.max(0, selectedFilter - 1));
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                        <div className="can-filter-grid">
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Filter Bank</span><i className="can-info" data-tip="滤波器组编号，CAN1 为 0–13，CAN2 共享后续组">i</i></div>
-                            <div className="uart-control">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={filters[selectedFilter].bank}
-                                disabled={!enabled}
-                                onChange={(event) =>
-                                  patchFilter(selectedFilter, {
-                                    bank: Math.min(
-                                      filterBankMax,
-                                      Math.max(filterBankMin, Number(event.target.value) || filterBankMin),
-                                    ),
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Filter Mode</span><i className="can-info" data-tip="Mask 模式按屏蔽位匹配；List 模式使用标识符列表">i</i></div>
-                            <Dropdown
-                              value={filters[selectedFilter].mode}
-                              options={[
-                                { value: 'mask', label: 'Mask Mode', description: '按 ID + 掩码匹配，可覆盖一段标识符范围' },
-                                { value: 'list', label: 'Identifier List Mode', description: '按 ID 列表精确匹配，每个滤波器对应一个标识符' },
-                              ]}
-                              disabled={!enabled}
-                              onChange={(value) => patchFilter(selectedFilter, { mode: value })}
-                            />
-                          </div>
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Filter Scale</span><i className="can-info" data-tip="选择 16 位还是 32 位滤波器">i</i></div>
-                            <Dropdown
-                              value={filters[selectedFilter].scale}
-                              options={[
-                                { value: '16', label: '16-bit', description: '16 位标识符/掩码；一个滤波器组可配置 2 个滤波器' },
-                                { value: '32', label: '32-bit', description: '32 位标识符/掩码；一个滤波器组配置 1 个，支持 29 位扩展帧' },
-                              ]}
-                              disabled={!enabled}
-                              onChange={(value) => patchFilter(selectedFilter, { scale: value, idHigh: undefined, idLow: undefined, maskHigh: undefined, maskLow: undefined })}
-                            />
-                          </div>
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Identifier Type</span><i className="can-info" data-tip="标准帧为 11 位 ID；扩展帧为 29 位 ID">i</i></div>
-                            <Dropdown
-                              value={filters[selectedFilter].extended ? 'extended' : 'standard'}
-                              options={[
-                                { value: 'standard', label: 'Standard', description: '11 位标准帧标识符' },
-                                { value: 'extended', label: 'Extended', description: '29 位扩展帧标识符' },
-                              ]}
-                              disabled={!enabled}
-                              onChange={(value) => patchFilter(selectedFilter, { extended: value === 'extended', idLow: undefined, maskLow: undefined })}
-                            />
-                          </div>
-                          <div className="can-field">
-                            <div className="can-label-row"><span>FIFO Assignment</span><i className="can-info" data-tip="匹配报文进入 FIFO0 或 FIFO1">i</i></div>
-                            <Dropdown
-                              value={filters[selectedFilter].fifo}
-                              options={[
-                                { value: 'fifo0', label: 'FIFO0' },
-                                { value: 'fifo1', label: 'FIFO1' },
-                              ]}
-                              disabled={!enabled}
-                              onChange={(value) => patchFilter(selectedFilter, { fifo: value })}
-                            />
-                          </div>
-                        </div>
-                        <div className="can-filter-section">Identifier</div>
-                        <div className="can-filter-grid">
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Filter ID High</span><i className="can-info" data-tip="滤波器 ID 高 16 位">i</i></div>
-                            <div className="uart-control">
-                              <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'idHigh')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { idHigh: Number(event.target.value) || 0 })} />
-                            </div>
-                          </div>
-                          <div className="can-field">
-                            <div className="can-label-row"><span>Filter ID Low</span><i className="can-info" data-tip="滤波器 ID 低 16 位">i</i></div>
-                            <div className="uart-control">
-                              <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'idLow')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { idLow: Number(event.target.value) || 0 })} />
-                            </div>
-                          </div>
-                        </div>
-                        {filters[selectedFilter].mode === 'mask' && (
-                          <>
-                            <div className="can-filter-section">Mask</div>
-                            <div className="can-filter-grid">
-                              <div className="can-field">
-                                <div className="can-label-row"><span>Filter Mask ID High</span><i className="can-info" data-tip="滤波器屏蔽值高 16 位">i</i></div>
-                                <div className="uart-control">
-                                  <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'maskHigh')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { maskHigh: Number(event.target.value) || 0 })} />
-                                </div>
-                              </div>
-                              <div className="can-field">
-                                <div className="can-label-row"><span>Filter Mask ID Low</span><i className="can-info" data-tip="滤波器屏蔽值低 16 位">i</i></div>
-                                <div className="uart-control">
-                                  <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'maskLow')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { maskLow: Number(event.target.value) || 0 })} />
-                                </div>
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <p className="hint">No filters configured.</p>
-                    )}
+                      onChange={(event) => setNumber('can2StartBank', event.target.value, family?.startsWith('STM32F1') ? 14 : 0, 27)}
+                    />
                   </div>
                 </div>
               )}
-            </>
-          )}
-          {paramTab === 'advanced' && (
-            <>
-          <div className="adc-group-title">Advanced Parameters</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Operating Mode</span>
-            <Dropdown
-              value={String(params.operatingMode)}
-              options={[
-                { value: 'normal', label: 'Normal' },
-                { value: 'loopback', label: 'Loopback' },
-                { value: 'silent', label: 'Silent' },
-                { value: 'silent-loopback', label: 'Silent Loopback' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('operatingMode', value)}
-            />
-          </div>
-          {peripheral.instance === 'CAN2' && (
-            <div className="watchdog-row">
-              <span className="uart-label">CAN2 Filter Start Bank</span>
-              <div className="uart-control">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={Number(params.can2StartBank)}
+            </div>
+          </section>
+          <section className="property-card">
+            <div className="property-heading">CAN Filter</div>
+            <div className="property-fields">
+              <div className="watchdog-row">
+                <span className="uart-label" data-tip="开启验收滤波器">Enable Filter</span>
+                {toggle('filterEnabled')}
+              </div>
+            </div>
+          </section>
+          {Boolean(params.filterEnabled) && (
+            <div className="can-filter-layout">
+              <div className="can-filter-list">
+                <div className="can-filter-list-head"><b>Filters</b><span>{filters.length} banks</span></div>
+                {filters.map((row, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className={`can-filter-item ${selectedFilter === index ? 'active' : ''}`}
+                    onClick={() => setSelectedFilter(index)}
+                  >
+                    <span className="can-filter-mark">{index + 1}</span>
+                    <span><b>Filter {index + 1}</b><small>Bank {row.bank} · {row.mode === 'mask' ? 'Mask' : 'List'} · {row.scale}-bit</small></span>
+                    <em>{row.fifo === 'fifo1' ? 'FIFO1' : 'FIFO0'}</em>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="can-filter-add"
                   disabled={!enabled}
-                  onChange={(event) => setNumber('can2StartBank', event.target.value, family?.startsWith('STM32F1') ? 14 : 0, 27)}
-                />
+                  onClick={() => {
+                    setFilters([
+                      ...filters,
+                      { bank: filters.length, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0', extended: false },
+                    ]);
+                    setSelectedFilter(filters.length);
+                  }}
+                >
+                  + Add Filter
+                </button>
+              </div>
+              <div className="can-filter-detail">
+                {filters[selectedFilter] ? (
+                  <>
+                    <div className="can-filter-detail-head">
+                      <div>
+                        <b>Filter {selectedFilter + 1} Configuration</b>
+                        <small>Bank {filters[selectedFilter].bank} · {filters[selectedFilter].mode === 'mask' ? 'Mask mode' : 'List mode'} · {filters[selectedFilter].scale}-bit</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="can-filter-delete"
+                        disabled={!enabled}
+                        onClick={() => {
+                          setFilters(filters.filter((_, i) => i !== selectedFilter));
+                          setSelectedFilter(Math.max(0, selectedFilter - 1));
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    <div className="can-filter-grid">
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Filter Bank</span><i className="can-info" data-tip="滤波器组编号，CAN1 为 0–13，CAN2 共享后续组">i</i></div>
+                        <div className="uart-control">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={filters[selectedFilter].bank}
+                            disabled={!enabled}
+                            onChange={(event) =>
+                              patchFilter(selectedFilter, {
+                                bank: Math.min(
+                                  filterBankMax,
+                                  Math.max(filterBankMin, Number(event.target.value) || filterBankMin),
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Filter Mode</span><i className="can-info" data-tip="Mask 模式按屏蔽位匹配；List 模式使用标识符列表">i</i></div>
+                        <Dropdown
+                          value={filters[selectedFilter].mode}
+                          options={[
+                            { value: 'mask', label: 'Mask Mode', description: '按 ID + 掩码匹配，可覆盖一段标识符范围' },
+                            { value: 'list', label: 'Identifier List Mode', description: '按 ID 列表精确匹配，每个滤波器对应一个标识符' },
+                          ]}
+                          disabled={!enabled}
+                          onChange={(value) => patchFilter(selectedFilter, { mode: value })}
+                        />
+                      </div>
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Filter Scale</span><i className="can-info" data-tip="选择 16 位还是 32 位滤波器">i</i></div>
+                        <Dropdown
+                          value={filters[selectedFilter].scale}
+                          options={[
+                            { value: '16', label: '16-bit', description: '16 位标识符/掩码；一个滤波器组可配置 2 个滤波器' },
+                            { value: '32', label: '32-bit', description: '32 位标识符/掩码；一个滤波器组配置 1 个，支持 29 位扩展帧' },
+                          ]}
+                          disabled={!enabled}
+                          onChange={(value) => patchFilter(selectedFilter, { scale: value, idHigh: undefined, idLow: undefined, maskHigh: undefined, maskLow: undefined })}
+                        />
+                      </div>
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Identifier Type</span><i className="can-info" data-tip="标准帧为 11 位 ID；扩展帧为 29 位 ID">i</i></div>
+                        <Dropdown
+                          value={filters[selectedFilter].extended ? 'extended' : 'standard'}
+                          options={[
+                            { value: 'standard', label: 'Standard', description: '11 位标准帧标识符' },
+                            { value: 'extended', label: 'Extended', description: '29 位扩展帧标识符' },
+                          ]}
+                          disabled={!enabled}
+                          onChange={(value) => patchFilter(selectedFilter, { extended: value === 'extended', idLow: undefined, maskLow: undefined })}
+                        />
+                      </div>
+                      <div className="can-field">
+                        <div className="can-label-row"><span>FIFO Assignment</span><i className="can-info" data-tip="匹配报文进入 FIFO0 或 FIFO1">i</i></div>
+                        <Dropdown
+                          value={filters[selectedFilter].fifo}
+                          options={[
+                            { value: 'fifo0', label: 'FIFO0' },
+                            { value: 'fifo1', label: 'FIFO1' },
+                          ]}
+                          disabled={!enabled}
+                          onChange={(value) => patchFilter(selectedFilter, { fifo: value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="can-filter-section">Identifier</div>
+                    <div className="can-filter-grid">
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Filter ID High</span><i className="can-info" data-tip="滤波器 ID 高 16 位">i</i></div>
+                        <div className="uart-control">
+                          <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'idHigh')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { idHigh: Number(event.target.value) || 0 })} />
+                        </div>
+                      </div>
+                      <div className="can-field">
+                        <div className="can-label-row"><span>Filter ID Low</span><i className="can-info" data-tip="滤波器 ID 低 16 位">i</i></div>
+                        <div className="uart-control">
+                          <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'idLow')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { idLow: Number(event.target.value) || 0 })} />
+                        </div>
+                      </div>
+                    </div>
+                    {filters[selectedFilter].mode === 'mask' && (
+                      <>
+                        <div className="can-filter-section">Mask</div>
+                        <div className="can-filter-grid">
+                          <div className="can-field">
+                            <div className="can-label-row"><span>Filter Mask ID High</span><i className="can-info" data-tip="滤波器屏蔽值高 16 位">i</i></div>
+                            <div className="uart-control">
+                              <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'maskHigh')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { maskHigh: Number(event.target.value) || 0 })} />
+                            </div>
+                          </div>
+                          <div className="can-field">
+                            <div className="can-label-row"><span>Filter Mask ID Low</span><i className="can-info" data-tip="滤波器屏蔽值低 16 位">i</i></div>
+                            <div className="uart-control">
+                              <input type="text" inputMode="numeric" value={filterField(filters[selectedFilter], 'maskLow')} disabled={!enabled} onChange={(event) => patchFilter(selectedFilter, { maskLow: Number(event.target.value) || 0 })} />
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <p className="hint">No filters configured.</p>
+                )}
               </div>
             </div>
           )}
-            </>
-          )}
-            </div>
-          </div>
-        </>
+        </div>
       )}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}

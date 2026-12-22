@@ -1,5 +1,5 @@
 /* Only the marker moves. The selected text and hit areas stay in place. */
-@scope (html[data-motion="full"]) {
+@scope (html) {
   [data-slide] { isolation:isolate }
   [data-slide]:not(.config-header .config-tabs) { position:relative }
   [data-slide]::before {
@@ -34,11 +34,11 @@
   }
   /* Knob and track move independently, including checkbox-based switches. */
   #root .review .pinout-left .item .switch,
-  .update-switch,.dcmi-switch,.frtos2-switch span,.lvgl-switch i,.can-switch-track,.clock-peripheral-switch i {
+  .update-switch,.dcmi-switch,.frtos2-switch span,.lvgl-switch i,.clock-peripheral-switch i {
     transition:background-color .24s,border-color .24s,box-shadow .2s,scale .16s;
   }
   #root .review .pinout-left .item .switch::before,
-  .update-switch i,.dcmi-switch::after,.lvgl-switch i::after,.can-switch-track::after,
+  .update-switch i,.dcmi-switch::after,.lvgl-switch i::after,
   .frtos2-switch span::after,.clock-peripheral-switch i::after {
     transition:transform .32s cubic-bezier(.24,.84,.26,1.24),left .3s cubic-bezier(.24,.84,.26,1.24),scale .18s;
   }
@@ -60,7 +60,7 @@
   .pin-panel .option.on svg,.dropdown-item.active::after {animation:selection-check .25s ease-out}
   .pin-panel .details,.pm-main > section,.pm-code-preview,.menu-popover,.suggest,
   .editor .uart-pane,.editor .adc-params,.editor .frtos-pane,.editor .lvgl-main,
-  .editor .can-param-detail,.editor .rtc-panel-body,details[open] > :not(summary) {
+  .editor .can-config .property-grid,.editor .rtc-panel-body,details[open] > :not(summary) {
     animation:control-enter .22s ease-out
   }
   .config-body > :is(.pinout-layout,.project-manager,.clock-v2,.clock-diagram),

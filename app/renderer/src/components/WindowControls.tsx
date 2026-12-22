@@ -1,7 +1,6 @@
 import { exitMotion } from '../transitions';
 import { useEffect, useRef, useState } from 'react';
 
-import { motion, type MotionMode } from '../motionMode';
 interface Props {
   checking?: boolean;
   version: string;
@@ -13,7 +12,6 @@ interface Props {
 }
 
 export default function WindowControls({ checking, version, onPackages, onCheckUpdate, availableVersion, onUpdateNow, onHome }: Props) {
-  const [mode, setMode] = useState(motion.mode);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [autoCheck, setAutoCheck] = useState(() => window.localStorage.getItem('mgcode.autoUpdate') === '1');
   const updateRef = useRef<HTMLDivElement>(null);
@@ -35,13 +33,13 @@ export default function WindowControls({ checking, version, onPackages, onCheckU
   return (
     <div className="window-controls">
       {onHome && <button className="wc" data-tip="返回主页" aria-label="返回主页" onClick={onHome}>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-          <path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z" />
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 11 10.6 3.6a2 2 0 0 1 2.8 0L22 11M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 16h4" />
         </svg>
       </button>}
       <button className="wc" data-tip="固件包管理器" aria-label="固件包管理器" onClick={onPackages}>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-          <path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5" />
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 7h18v3H3zM4 10v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9M3 7l3-4h12l3 4M10 14h4" />
         </svg>
       </button>
       <div className="update-control" ref={updateRef}>
@@ -52,30 +50,18 @@ export default function WindowControls({ checking, version, onPackages, onCheckU
             aria-label={`发现新版本 v${availableVersion}，点击开始升级`}
             onClick={onUpdateNow}
           >
-            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 14.5V4" />
-              <path d="m6.2 7.8 3.8-3.8 3.8 3.8" />
-              <path d="M4.5 16h11" />
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
             </svg>
           </button>
         )}
         <button className="wc" aria-busy={checking} data-tip="检查更新" aria-label="检查更新" onClick={() => setUpdateOpen((value) => !value)} aria-expanded={updateOpen}>
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M16 10a6 6 0 1 1-1.8-4.3" />
-            <path d="M16 3.8v4.4h-4.4" />
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4 8m-1 6a9.2 9.2 0 0 0 17 2" />
           </svg>
         </button>
         {updateOpen && (
           <div ref={exitMotion} className="update-popover">
-            <div className="motion-setting">
-              <b>界面动画</b>
-              <div className="motion-modes" role="group" aria-label="界面动画">
-                {(['full','simple','off'] as MotionMode[]).map(m =>
-                  <button key={m} aria-pressed={mode === m} onClick={() => { motion.set(m); setMode(m); }}>
-                    {{full:'完整',simple:'简化',off:'关闭'}[m]}
-                  </button>)}
-              </div>
-            </div>
             <div className="update-popover-head"><b>软件更新</b><span>当前版本 {version}</span></div>
             <button className="update-check-btn" disabled={checking} onClick={() => { setUpdateOpen(false); onCheckUpdate(); }}>
               <span>检查更新</span><small>连接 GitHub 检查新版本</small>

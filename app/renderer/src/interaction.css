@@ -1,8 +1,4 @@
 /* Functional layout is independent of the selected motion level. */
-.motion-setting {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:10px}
-.motion-modes {display:flex;border:1px solid #dce6f6;border-radius:9px;padding:3px;background:#f6f8fd}
-.motion-modes button {border:none;background:transparent;font-size:12px;line-height:24px;padding:0 10px;border-radius:6px;color:#536b8d;white-space:nowrap}
-.motion-modes button[aria-pressed=true]{background:#e6eeff;color:#265fff;font-weight:600}
 .tree-fold {display:grid;grid-template-rows:1fr}
 .tree-fold[inert] {grid-template-rows:0fr;visibility:hidden}
 .tree-fold > .tree-items {overflow:clip;min-height:0}
@@ -25,7 +21,7 @@
 @keyframes collapse-in {from{height:0;opacity:0}to{height:auto;opacity:1}}
 @keyframes content-pop {from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
 @keyframes progress-glint {from{background-position:100%}to{background-position:-100%}}
-@scope (html[data-motion="full"]) {
+@scope (html) {
   .lvgl-drawer {animation:sheet-enter .22s ease-out}
   .pm-actions button[aria-busy=true]::before {content:'';display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #ffffff66;border-top-color:white;animation:busy-spin .7s linear infinite}
   .tree-fold {transition:grid-template-rows .23s ease,visibility .23s}
@@ -83,17 +79,6 @@
   .number-stepper button:active {scale:.82}
   .pm-main :is(input,select):focus,.property-editor :is(input,select):focus-visible {box-shadow:0 0 0 3px #255fff1a}
 }
-html[data-motion="simple"] :is(button,input,select,textarea,.item,.option,.route-line,.dropdown-item) {
-  transition:color .12s,background-color .12s,border-color .12s,opacity .12s!important
-}
-html[data-motion="simple"] :is(.modal-overlay,.modal-backdrop,.dropdown-menu,.toast,.sheet,.property-editor) {
-  animation:prop-appear .13s ease-out!important
-}
-html[data-motion="simple"] :is(.lead,.stage,.tree-group-head svg,.switch::before,.switch::after,.update-switch i,.lvgl-switch i) {transition:none!important}
-html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after {
-  animation:none!important;transition:none!important;scroll-behavior:auto!important
-}
-
 .lvgl-card > summary {cursor:pointer;list-style:none}
 .lvgl-card > summary h3::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:-45deg;transition:rotate .2s;margin-right:4px}
 .lvgl-card[open] > summary h3::after {rotate:45deg}

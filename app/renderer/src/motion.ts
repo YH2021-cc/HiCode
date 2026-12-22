@@ -1,11 +1,10 @@
 // One moving background per selection group. Only paint during a change so
 // normal scrolling, resizing and reflow never need a position cache.
 import { slideContent } from './transitions';
-import { motion } from './motionMode';
 const groups = [
-  '.workbench .scroll.table', '.motion-modes', '.pm-tree', '.usb-topics', '.links .wrap', '.config-tabs', '.pinout-tree', '.pin-options', '.tabs', '.seg', '.uart-tabs',
+  '.workbench .scroll.table', '.pm-tree', '.usb-topics', '.links .wrap', '.config-tabs', '.pinout-tree', '.pin-options', '.tabs', '.seg', '.uart-tabs',
   '.frtos-tabs', '.route-tabs', '.rtc-nav', '.dcmi-tabs', '.f1-rcc nav',
-  '.can-param-nav', '.lvgl-nav', '.lvgl-seg', '.pm-nav', '.pm-options',
+  '.lvgl-nav', '.lvgl-seg', '.pm-nav', '.pm-options',
   '.pm-structure-modes', '.code-tabs', '.clock-v2-tabs', '.dropdown-list',
 ].join(',');
 const active = '.on,.sel,.active,.current,.chosen,.selected,[data-selected=true],[aria-pressed=true],[aria-selected=true]';
@@ -21,7 +20,7 @@ function container(item: HTMLElement) {
 
 function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
   const prev = running.get(group);
-  if (motion.mode !== 'full' || prev?.target === to || (!prev && from === to)) return;
+  if (prev?.target === to || (!prev && from === to)) return;
   if (!to.offsetWidth || !from.offsetWidth) return;
   const line = group.matches('.config-header .config-tabs,.pin-panel .tabs,.ref-ui .tabs');
   const inset = group.matches('.config-header .config-tabs') ? 7 : 0;
@@ -60,7 +59,7 @@ function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
   let start: number | undefined;
   function finish(time: number) {
     start ??= time;
-    if (group.isConnected && time - start < 340 && motion.mode === 'full') {
+    if (group.isConnected && time - start < 340) {
       glideState.frame = requestAnimationFrame(finish);
       return;
     }
@@ -90,7 +89,7 @@ function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
       const progress = t * t * (3 - 2 * t);
       group.style.setProperty('--slide-x', (x + dx * progress) + 'px');
       group.style.setProperty('--slide-w', (width + gap * progress) + 'px');
-      if (t < 1 && group.isConnected && motion.mode === 'full') glideState.frame = requestAnimationFrame(glide);
+      if (t < 1 && group.isConnected) glideState.frame = requestAnimationFrame(glide);
       else cleanup();
     };
     glideState.frame = requestAnimationFrame(glide);
@@ -103,7 +102,6 @@ function move(group: HTMLElement, from: HTMLElement, to: HTMLElement) {
 // React commits the outgoing and incoming selection together, including
 // changes made via keyboard, pin assignment or an asynchronous project update.
 const observer = new MutationObserver(records => {
-  if (motion.mode !== 'full') return;
   const changes = new Map<HTMLElement, {from?: HTMLElement; to?: HTMLElement}>();
   for (const record of records) {
     const el = record.target;
@@ -155,7 +153,7 @@ document.addEventListener('pointerout', e => {
 
 const presses = new WeakMap<Element, Animation>();
 document.addEventListener('click', e => {
-  if (motion.mode !== 'full' || !(e.target instanceof Element)) return;
+  if (!(e.target instanceof Element)) return;
   const el = e.target.closest('button,summary,[role=button],[role=switch],input[type=checkbox],input[type=radio],.ps-node,.route-name,.frtos-table tbody tr');
   if (!el || el.matches(':disabled,[aria-disabled=true]')) return;
   presses.get(el)?.cancel();

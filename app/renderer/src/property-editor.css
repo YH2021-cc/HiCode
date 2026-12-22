@@ -134,7 +134,7 @@
       align-items: stretch;
     }
     .property-grid + .property-grid,.frtos2-top + .frtos2-grid {margin-top:16px}
-    :is(.property-card,.serial-all .uart-group,.frtos2-card,.f1-rcc section,.rtc-panel,.timer-section,.dcmi-settings,.can-param-detail,.lvgl-card,.frtos-table-block,.frtos-heap,.frtos-params,.usb-guide,.gpio-table,.route-grid,.dma-settings,.uart-pane:has(.constant-row)) {
+    :is(.property-card,.serial-all .uart-group,.frtos2-card,.f1-rcc section,.rtc-panel,.timer-section,.dcmi-settings,.lvgl-card,.frtos-table-block,.frtos-heap,.frtos-params,.usb-guide,.gpio-table,.route-grid,.dma-settings,.uart-pane:has(.constant-row)) {
       box-sizing: border-box;
       border: 1px solid var(--prop-line);
       border-radius: 14px;
@@ -167,7 +167,22 @@
       background:none;
       &::before {content:"";display:block;position:static;width:3px;height:15px;background:var(--prop-blue);border-radius:2px;flex:none}
     }
-    .timer-section-head,.dcmi-titlebar{padding-inline:16px}
+    .timer-section > summary.timer-section-head,.dcmi-titlebar {padding-inline:16px;margin:0;box-sizing:border-box;width:100%}
+    .timer-section-summary {min-width:0;overflow-wrap:anywhere}
+    .timer-section > summary.timer-section-head::after {
+      display:grid;place-items:center;flex:0 0 24px;height:24px;margin-left:auto;
+      background:#edf3ff;color:var(--prop-blue);border-radius:7px;font:18px/1 Arial;
+    }
+    .can-config {
+      .can-timing-summary {display:grid;grid-template-columns:1fr 1fr;margin-top:14px}
+      .can-timing-summary b {font-size:14px}
+      .can-timing-summary span,.can-timing-legend {font-size:12px}
+      .can-timing-bar {height:10px}
+      .can-timing-bar > div {transition:width .25s ease}
+      .can-timing-legend {flex-wrap:wrap}
+      .can-filter-layout {grid-column:1/-1;margin-top:14px}
+      .can-filter-grid {grid-template-columns:var(--prop-cols)}
+    }
     .property-heading small{color:#687e9c;margin-left:auto;font-size:12px;font-weight:400;white-space:nowrap}
     .property-heading :is(.adc-group-title,h4){padding:0;margin:0;font:inherit;color:inherit;border:0;background:none}
     .property-heading :is(.adc-group-title,h4)::before,.frtos2-dot{display:none}
@@ -267,9 +282,9 @@
     .f1-rcc section:first-of-type {grid-column:1/-1;display:grid;grid-template-columns:var(--prop-cols);gap:0 20px}
     .f1-rcc section:first-of-type > :not(.rcc-field){grid-column:1/-1}
     .frtos2-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px}
-    .frtos2-summary,.lvgl-top,.route-bar,.can-param-nav,.lvgl-nav{background:white;border:1px solid var(--prop-line);border-radius:12px;padding:12px}
+    .frtos2-summary,.lvgl-top,.route-bar,.lvgl-nav{background:white;border:1px solid var(--prop-line);border-radius:12px;padding:12px}
     .lvgl-row{gap:10px;min-width:0}
-    .lvgl-main,.can-param-layout{gap:16px}
+    .lvgl-main{gap:16px}
     .adc-params:has(.constant-row){background:white;padding:16px;border:1px solid var(--prop-line);border-radius:14px}
     .timer-section+.timer-section{margin-top:12px}
     .timer-section-body {padding:8px 18px 16px}
@@ -292,7 +307,7 @@
 @keyframes prop-arrive {from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
 @keyframes prop-pop {from{opacity:0;scale:.985}to{opacity:1;scale:1}}
 :is(button,.btn):not(:disabled):focus-visible {outline:2px solid #7fa5fc;outline-offset:2px}
-@scope (html[data-motion="full"]) {
+@scope (html) {
   :is(button,summary,input,textarea,select,[role=button],[role=switch],.dropdown-item,.switch,.pinout-left .item,.property-card,.frtos2-card,.lvgl-card,tbody tr,.gpio-row,.btn,.icon-btn) {
     transition:background-color .17s ease,color .17s ease,border-color .17s ease,box-shadow .2s ease,opacity .18s ease,scale .14s ease;
   }
@@ -309,7 +324,4 @@
   .modal-backdrop,.help-pop,.property-pop,.editor :is(.uart-tabs,.frtos-tabs,.route-tabs,.dcmi-tabs) button:is(.active,.on) {
     animation:prop-appear .16s ease-out;
   }
-}
-@scope (html[data-motion="off"]) {
-  *,*::before,*::after{transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }

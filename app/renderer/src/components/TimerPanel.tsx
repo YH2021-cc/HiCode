@@ -411,7 +411,7 @@ export default function TimerPanel({
             <details className="timer-section">
               <summary className="timer-section-head">
                 <span>Trigger &amp; Sync</span>
-                <span className="timer-section-summary">触发、主从与外部时钟</span>
+                <span className="timer-section-summary">Trigger, Master &amp; External Clock</span>
               </summary>
               <div className="timer-section-body">
                 {kind !== 'basic' && (

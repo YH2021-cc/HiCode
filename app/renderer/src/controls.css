@@ -546,27 +546,26 @@ body .config-modal .dropdown-item.active .dd-label {
 #root .ref-ui .pin-panel .heading .device-switch{padding:2px;min-width:27px}
 
 
-#root .can-switch { width:27px; height:16px; }
-#root :is(.can-switch,.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input + :is(span,i) {
+#root :is(.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input + :is(span,i) {
   position:relative; width:27px; height:16px; flex:0 0 27px;
   background:#d9e1ed; border-radius:12px; transition:background .16s;
 }
-#root :is(.can-switch,.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:checked + :is(span,i) {
+#root :is(.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:checked + :is(span,i) {
   background:var(--blue);
 }
-#root :is(.can-switch,.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input + :is(span,i)::after {
+#root :is(.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input + :is(span,i)::after {
   content:""; width:12px; height:12px; left:2px; right:auto; top:2px; position:absolute;
   background:white; box-shadow:0 1px 3px #0e244935; border-radius:50%; transition:transform .16s; transform:none;
 }
-#root :is(.can-switch,.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:checked + :is(span,i)::after {
+#root :is(.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:checked + :is(span,i)::after {
   transform:translateX(11px);
 }
-#root :is(.can-switch,.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:focus-visible + :is(span,i) {
+#root :is(.frtos2-switch,.lvgl-switch,.clock-peripheral-switch) input:focus-visible + :is(span,i) {
   outline:2px solid #4576ff60;
 }
 #root .clock-peripheral-search input { background:none!important; border:0!important; height:100%!important; }
 #root .clock-peripheral-switch {font-size:12px;cursor:pointer}
-#root .config-modal input[type=checkbox]:not(.generic-enable input,.can-switch input,.frtos2-switch input,.lvgl-switch input,.rcc-field input) {
+#root .config-modal input[type=checkbox]:not(.generic-enable input,.frtos2-switch input,.lvgl-switch input,.rcc-field input) {
   accent-color:var(--blue);
 }
 

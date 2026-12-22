@@ -456,7 +456,8 @@
   padding: 15px 20px;
   border-top: 1px solid var(--line);
 }
-#root .ref-ui .primary {
+#root .ref-ui button.primary, #root .ref-ui button.primary:hover {
+  transition: scale .2s ease, box-shadow .2s ease;
   background: linear-gradient(175deg, #306afd, #1b52e6);
   color: white;
   border: 1px solid #2158ed;
@@ -466,8 +467,10 @@
   width: 100%;
   padding: 0 18px;
 }
-#root .ref-ui .primary:hover {
-  background: #174ddb;
+#root .ref-ui button.primary:not(:disabled):active {scale:.97}
+#root .ref-ui button.primary:not(:disabled):hover:not(:active) {
+  scale: 1.035;
+  box-shadow: 0 5px 14px #215af133;
   color: white;
 }
 #root .ref-ui .primary svg:last-child:not(:first-child) {

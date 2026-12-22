@@ -1,4 +1,3 @@
-import { motion } from './motionMode';
 
 // React removes the actual interactive element immediately. A short-lived,
 // inert copy lets the last painted frame fade out without delaying a click.
@@ -6,7 +5,7 @@ export function exitMotion(node: HTMLElement | null) {
   if (!node) return;
   return () => {
     const parent = node.parentElement;
-    if (!parent || motion.mode !== 'full' || !node.isConnected) return;
+    if (!parent || !node.isConnected) return;
     const copy = node.cloneNode(true) as HTMLElement;
     copy.inert = true;
     copy.setAttribute('aria-hidden','true');
@@ -41,7 +40,7 @@ function arrange(parent: Element, animate: boolean) {
   const prev = last.get(parent);
   const next = new Map<Element,number>();
   last.set(parent,next);
-  if (!parent.isConnected || motion.mode !== 'full') return;
+  if (!parent.isConnected) return;
   if (parent.matches('.property-fields,.frtos2-rows,.route-grid,.frtos-table tbody')) {
     const height = parent.getBoundingClientRect().height;
     const from = heights.get(parent);
@@ -74,7 +73,6 @@ function flashPin(pin: SVGElement, conflict: boolean, delay: number) {
 }
 
 const observer = new MutationObserver(records => {
-  if (motion.mode !== 'full') return;
   const lists = new Set<Element>(), pins = new Set<SVGElement>();
   for (const r of records) {
     const el = r.target;
@@ -106,7 +104,7 @@ export function slideContent(group: HTMLElement, from: HTMLElement, to: HTMLElem
   const step = from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1;
   const panel = group.matches('.config-header .config-tabs') ? document.querySelector('.config-body')
     : group.matches('.pm-nav') ? group.closest('.project-manager,.pm-side')?.parentElement?.querySelector('.pm-main')
-    : group.closest('.property-editor')?.querySelector('.uart-pane,.adc-params,.route-grid,.frtos-pane,.rtc-panel,.lvgl-main,.can-param-detail,.usb-guide');
+    : group.closest('.property-editor')?.querySelector('.uart-pane,.adc-params,.route-grid,.frtos-pane,.rtc-panel,.lvgl-main,.can-config .property-grid,.usb-guide');
   if (!panel || panel.contains(group)) return;
   panel.animate([{opacity:.45,translate:step*14+'px 0'},{opacity:1,translate:'0 0'}],
     {duration:240,easing:'cubic-bezier(.22,.72,.24,1)'});

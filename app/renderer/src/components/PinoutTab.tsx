@@ -996,7 +996,8 @@ export default function PinoutTab({
                       NVIC: 'Nested Vectored Interrupt Controller',
                     } as any
                   )[selection.id] ??
-                    (selectedPeripheral?.kind === 'serial' ? 'Serial Communication' : state.project.packageName)}
+                    (selectedPeripheral?.kind === 'serial' ? 'Serial Communication' :
+                     selectedPeripheral?.kind === 'can' ? 'Controller Area Network' : state.project.packageName)}
                 </small>
               </div>
               {locked && (
