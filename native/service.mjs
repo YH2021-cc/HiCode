@@ -1,3 +1,4 @@
+import {layout} from './clock-layout.mjs'
 import {drawing} from './drawing.mjs'
 import {createInterface} from 'node:readline'
 import {registerProjectHandlers} from '../app/electron/main.ts'
@@ -75,11 +76,22 @@ const allowed=new Set([
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
 const input=createInterface({input:process.stdin,crlfDelay:Infinity})
+let diagram
 async function serve(){
   for await (const line of input){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      if(action==='clock-layout'){
+        const state=await handlers.get('mg:refresh-state')({})
+        diagram=layout(state)
+        process.stdout.write(JSON.stringify({result:diagram.model})+'\n')
+        continue
+      }
+      if(action==='clock-change'){
+        if(!diagram)throw Error('时钟配置已更改，请重新载入时钟树')
+        ;({action,payload}=diagram.change(payload.index,payload.value))
+      }
       if(action==='target-hclk'){
         const state=await handlers.get('mg:refresh-state')({})
         payload=targetPlan(state,payload.hz)
@@ -97,7 +109,10 @@ async function serve(){
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
       const result=await fn({sender:{send(){}}},payload)
-      if(result?.project?.deviceId && result.clock)result.nativeClock=clockProfile(result)
+      if(result?.project?.deviceId && result.clock){
+        result.nativeClock=clockProfile(result)
+        diagram=null
+      }
       if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')
         result.packageArt=drawing(result)
       reply={result}

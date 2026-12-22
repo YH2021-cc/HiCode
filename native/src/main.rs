@@ -8,6 +8,7 @@ mod engine;
 mod interrupts;
 mod peripherals;
 mod settings;
+mod tree;
 mod views;
 use engine::{Worker, workspace};
 use gpui::*;
@@ -142,6 +143,7 @@ struct HiCode {
     tab: usize,
     files: Vec<V>,
     file: usize,
+    tree: tree::Tree,
     zoom: f32,
     zoom_from: f32,
     zoom_start: Instant,
@@ -190,6 +192,7 @@ impl HiCode {
             tab: 0,
             files: vec![],
             file: 0,
+            tree: Default::default(),
             zoom: 1.,
             zoom_from: 1.,
             zoom_start: Instant::now(),
@@ -238,6 +241,7 @@ impl HiCode {
                             self.error = Some(e.to_string());
                         }
                         Ok(mut data) => match op {
+                            "clock-layout" => self.tree.load(data),
                             "check-updates" => {
                                 self.notice = Some(if data["ok"] == true {
                                     format!(
@@ -286,6 +290,7 @@ impl HiCode {
                                     if matches!(op, "open-device" | "open-recent" | "classic") {
                                         self.pin.clear();
                                         self.id.clear();
+                                        self.tree = Default::default();
                                         self.zoom = 1.;
                                         self.list = false;
                                         self.go(Page::Chip);
@@ -303,6 +308,9 @@ impl HiCode {
                                         self.drawing = Some(art::picture(bytes.as_bytes().to_vec()))
                                     }
                                     self.state = data.take();
+                                    if self.page == Page::Clock {
+                                        self.send("clock-layout", V::Null);
+                                    }
                                     if let Some(id) = self.pending_selection.take() {
                                         self.switching = Some((id.clone(), Instant::now()));
                                         self.act(Action::Select(id));
@@ -335,6 +343,7 @@ impl HiCode {
                 .switching
                 .as_ref()
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
+            || self.tree.start.elapsed().as_millis() < 310
             || self.zoom_start.elapsed().as_millis() < 310
             || self.tab_start.elapsed().as_millis() < 310
             || self.started.elapsed().as_millis() < 340
@@ -375,7 +384,9 @@ impl HiCode {
         self.tab_from = 0.;
         self.edit = None;
         self.hover.clear();
-        if p == Page::Packs {
+        if p == Page::Clock {
+            self.send("clock-layout", V::Null);
+        } else if p == Page::Packs {
             self.send("get-firmware-catalog", V::Null)
         }
     }
@@ -487,6 +498,7 @@ impl HiCode {
             }
             Action::File(i) => self.file = i,
             Action::List => self.list = !self.list,
+            Action::Zoom(z) if self.page == Page::Clock => self.tree.zoom(z),
             Action::Zoom(z) => {
                 self.zoom_from = Self::tween(self.zoom_start, self.zoom_from, self.zoom);
                 self.zoom_start = Instant::now();
@@ -753,7 +765,16 @@ impl Render for HiCode {
                     .font_weight(FontWeight::BOLD),
             );
         if active {
-            header = header.child(gap().h_full().window_control_area(WindowControlArea::Drag));
+            // Balance the wider window controls without overlapping them on narrow windows.
+            let spacer = (f32::from(w.viewport_size().width) - 900.).clamp(0., 218.);
+            header = header
+                .child(
+                    div()
+                        .w(px(spacer))
+                        .h_full()
+                        .window_control_area(WindowControlArea::Drag),
+                )
+                .child(gap().h_full().window_control_area(WindowControlArea::Drag));
         }
         if active {
             let mut nav = div().relative().flex().h_full().items_center();
@@ -876,7 +897,7 @@ impl Render for HiCode {
             Page::Devices => self.devices(cx),
             Page::Packs => self.packages(cx),
             Page::Chip | Page::Params => self.chip(w, cx),
-            Page::Clock => self.clock(cx),
+            Page::Clock => self.clock_tree(w, cx),
             Page::Code => self.code(cx),
         };
         let mut root = div()

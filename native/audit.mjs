@@ -39,7 +39,16 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   const diagram=await call('clock-layout')
+   assert.ok(diagram.svg.includes('f1arr')&&diagram.labels.length>10)
    if(/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id)){
+    if(d.id.endsWith('STM32F407ZGTx'))assert.ok(diagram.labels.some(l=>l.text.trim()==='memory and DMA (MHz)'))
+    const tick=diagram.controls.findIndex(c=>c.name==='tickDiv')
+    assert.ok(tick>=0)
+    const value=diagram.controls[tick].values.at(-1)
+    const reduced=await call('clock-change',{index:tick,value})
+    assert.equal(reduced.clockOverrides.tickDiv,8)
+    await call('set-clock',null)
     const hz=({STM32F0:24000000,STM32F1:36000000,STM32F4:84000000})[d.family]
     const changed=await call('target-hclk',{hz})
     assert.equal(changed.clock.hclk,hz)

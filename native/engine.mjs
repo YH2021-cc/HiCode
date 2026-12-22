@@ -7,6 +7,10 @@ await build({
   absWorkingDir:root,jsx:'automatic',platform:'node',format:'cjs',target:'node20',bundle:true,
   logOverride:{'empty-import-meta':'silent'},
   entryPoints:['native/service.mjs'], outfile:'native/target/engine.cjs',
+  loader:{'.css':'empty'},
+  plugins:[{name:'native-clock-canvas',setup(b){
+    b.onResolve({filter:/^\.\/F4ClockView$/},()=>({path:path.join(root,'native/scene.mjs')}))
+  }}],
   alias:{electron:path.join(root,'native/platform.mjs')},
   banner:{js:"process.env.MGCODE_ROOT = require('path').resolve(__dirname,'../..');"}
 })
