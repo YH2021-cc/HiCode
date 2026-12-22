@@ -353,31 +353,33 @@ impl HiCode {
             || txt(&self.state["project"]["packageName"]).contains("BGA")
             || txt(&self.state["project"]["packageName"]).contains("CSP");
         let list = self.list || grid;
-        let mut stage = col().flex_1().min_w_0().child(
-            row()
-                .bg(rgb(WHITE))
-                .p_2()
-                .child(self.button(
-                    "list",
-                    if grid {
-                        "球栅引脚"
-                    } else if list {
-                        "封装视图"
-                    } else {
-                        "引脚列表"
-                    },
-                    true,
-                    Action::List,
-                    cx,
+        let mut toolbar = row().bg(rgb(WHITE)).p_2();
+        if grid {
+            toolbar = toolbar.child(
+                note(format!(
+                    "{} · 引脚列表",
+                    show(&self.state["project"]["packageName"])
                 ))
-                .child(gap())
-                .child(self.button(
-                    "undo",
-                    "撤销",
-                    false,
-                    Action::Request("undo-pin", V::Null),
-                    cx,
-                ))
+                .ml_2(),
+            );
+        } else {
+            toolbar = toolbar.child(self.button(
+                "list",
+                if list { "封装视图" } else { "引脚列表" },
+                true,
+                Action::List,
+                cx,
+            ));
+        }
+        toolbar = toolbar.child(gap()).child(self.button(
+            "undo",
+            "撤销",
+            false,
+            Action::Request("undo-pin", V::Null),
+            cx,
+        ));
+        if !list {
+            toolbar = toolbar
                 .child(self.button("minus", "−", false, Action::Zoom(-0.1), cx))
                 .child(self.button(
                     "fit",
@@ -386,8 +388,9 @@ impl HiCode {
                     Action::Zoom(0.),
                     cx,
                 ))
-                .child(self.button("plus", "＋", false, Action::Zoom(0.1), cx)),
-        );
+                .child(self.button("plus", "＋", false, Action::Zoom(0.1), cx))
+        }
+        let mut stage = col().flex_1().min_w_0().child(toolbar);
         let signals: HashMap<_, _> = arr(&self.state["pins"])
             .iter()
             .map(|p| (txt(&p["name"]), txt(&p["signal"])))

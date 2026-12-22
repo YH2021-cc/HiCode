@@ -38,6 +38,9 @@ impl Drop for Engine {
 }
 impl Engine {
     pub fn start() -> Result<Self> {
+        Self::start_in(workspace())
+    }
+    fn start_in(dir: PathBuf) -> Result<Self> {
         let path = root().join("native/target/engine.cjs");
         if !path.exists() {
             bail!("请先运行 node native/engine.mjs")
@@ -51,7 +54,7 @@ impl Engine {
         let mut child = command
             .arg(path)
             .current_dir(root())
-            .env("MGCODE_WORKSPACE", workspace())
+            .env("MGCODE_WORKSPACE", dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -139,5 +142,69 @@ impl Worker {
             }
         });
         Self { send, recv }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{arr, catalog, txt};
+    #[test]
+    #[ignore = "build engine.mjs first"]
+    fn native_round_trip() -> Result<()> {
+        struct Temp(PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let path = env::temp_dir().join(format!("hicode-gpui-test-{}", std::process::id()));
+        std::fs::create_dir(&path)?;
+        let temp = Temp(path);
+        let mut engine = Engine::start_in(temp.0.clone())?;
+        let devices = catalog::load()?;
+        for chip in ["STM32F072CBTx", "STM32F103C8Tx", "STM32F407ZGTx"] {
+            let d = arr(&devices["devices"])
+                .iter()
+                .find(|d| txt(&d["id"]).ends_with(chip))
+                .unwrap();
+            let s = engine.call(
+                "open-device",
+                json!({"deviceId":d["id"],"packId":d["packId"]}),
+            )?;
+            assert_eq!(s["project"]["family"], d["family"]);
+            assert!(Path::new(txt(&s["project"]["path"])).starts_with(&temp.0));
+            assert!(!crate::clock::fields(&s).is_empty());
+            let u = engine.call(
+                "set-peripheral",
+                json!({"instance":"USART1","mode":"Asynchronous","params":{"baudRate":9600}}),
+            )?;
+            let uart = arr(&u["peripherals"])
+                .iter()
+                .find(|p| p["instance"] == "USART1")
+                .unwrap();
+            assert_eq!(uart["active"], true);
+            let route = catalog::available(&u, uart, catalog::routes(chip, "USART1"))
+                .into_iter()
+                .find(|r| r["request"] == "USART1_RX")
+                .unwrap();
+            engine.call(
+                "set-peripheral-config",
+                json!({"instance":"USART1","patch":{"dma":[route]}}),
+            )?;
+            let restored = engine.call("open-recent", json!({"path":s["project"]["path"]}))?;
+            let uart = arr(&restored["peripherals"])
+                .iter()
+                .find(|p| p["instance"] == "USART1")
+                .unwrap();
+            assert_eq!(uart["dma"][0]["stream"], route["stream"]);
+            assert!(
+                arr(&uart["irqs"])
+                    .iter()
+                    .any(|i| txt(&i["irq"]).starts_with("DMA"))
+            );
+            let preview = engine.call("preview-files", Value::Null)?;
+            assert_eq!(preview["ok"], true, "{}", preview["error"]);
+        }
+        Ok(())
     }
 }

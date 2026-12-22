@@ -1,0 +1,35 @@
+# HiCode 2.0 · GPUI 开发版
+
+Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。工程读写、求解、校验和 SPL 生成仍调用同仓库的 TypeScript 引擎，通过独立 Node 子进程收发逐行 JSON。只有显式选择“原版完整设置”才启动 Electron，返回时重新打开当前工程。
+
+## 本机运行
+
+在仓库根目录使用 PowerShell 7、Node.js 20 或更新版本、项目 npm 依赖、Rust GNU 和 MinGW-w64 GCC。首次安装依赖可运行以下命令。
+
+```powershell
+npm.cmd ci
+rustup toolchain install stable-x86_64-pc-windows-gnu
+pwsh -NoProfile -File native/build.ps1 -Verify -Run
+```
+
+脚本会编译工程服务、兼容编辑器和 GPUI 程序。去掉 -Verify 跳过测试，去掉 -Run 只构建。修改 TypeScript 后也要重新构建工程服务。若仅修改 Rust，可以运行以下命令。
+
+```powershell
+pwsh -NoProfile -File native/gnu.ps1 build --locked
+& .\native\target\debug\hicode-gpui.exe
+```
+
+开发版依赖仓库中的 packs、模板、运行时资源和 native/target/engine.cjs，不能单独复制 exe 分发。默认新建工程和最近记录在 workspace/native。可将 .mgproj 拖到 exe 上打开。参数编辑自动保存到当前工程，测试已有工程时建议先复制整个工程目录。避免从其他进程同时写入同一工程。
+
+## 当前范围
+
+- 首页、芯片检索、最近工程、封装与引脚列表、外设启用、引脚分配、标注与撤销。BGA 和 WLCSP 优先显示列表，不推测缺失的球位。
+- 通用参数及部分专用配置、定时器通道、DMA 请求、外设与全局 NVIC。点击外设后从右侧进入配置。DMA 中断在 NVIC 修改。
+- 时钟源、主 PLL 和总线分频、工程信息、生成选项、文件预览和生成。数值输入按 Enter 确认，Esc 取消。
+- 主导航、参数页签、开关、缩放与悬停已有动效。尚未覆盖原版全部控件、中文输入法和完整时钟树。USB、中间件、专用外设详细参数、安装管理及更新等仍需原版。
+
+## 验证边界
+
+- -Verify 包括 Rust 单元测试、通过 Rust 子进程接口保存并回读三个系列的样例工程，以及 native/audit.mjs 的 340 型号建项和 main.c 预览检查。
+- STM32F072CBTx、STM32F103C8Tx、STM32F407ZGTx 另测 USART1、DMA 与中断添加及删除、TIM3 PWM 分配与释放、引脚冲突回滚、实际生成文件。测试工程位于临时目录。
+- 这些检查不包含逐页 GUI 交互、全部外设组合、固件编译或实板烧录。原版回归使用 npm.cmd run typecheck 和 npm.cmd test -- --testTimeout=60000。

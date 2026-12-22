@@ -139,7 +139,15 @@ impl HiCode {
             for (i, val) in e.values.iter().enumerate() {
                 let mut payload = e.payload.clone();
                 if let Some(dest) = payload.pointer_mut(&e.path) {
-                    *dest = val.clone()
+                    *dest = val.clone();
+                    if val == false && e.path.ends_with("/useFifo") {
+                        if let Some(row) = payload.pointer_mut(e.path.trim_end_matches("/useFifo"))
+                        {
+                            row["fifoThreshold"] = json!("full");
+                            row["memBurst"] = json!("single");
+                            row["periphBurst"] = json!("single");
+                        }
+                    }
                 }
 
                 list = list.child(
@@ -409,16 +417,40 @@ impl HiCode {
                             cx,
                         )),
                 );
-                for (key, values) in [
+                let mut fields = vec![
                     ("priority", json!(["low", "medium", "high", "veryhigh"])),
                     ("mode", json!(["normal", "circular"])),
-                ] {
+                    ("memInc", json!([true, false])),
+                    ("periphInc", json!([false, true])),
+                ];
+                if !req.starts_with("DCMI") {
+                    for name in ["memDataWidth", "periphDataWidth"] {
+                        fields.push((name, json!(["byte", "halfword", "word"])));
+                    }
+                }
+                if txt(&d["stream"]).contains("Stream") {
+                    fields.push(("useFifo", json!([false, true])));
+                    if d["useFifo"] == true {
+                        fields.push((
+                            "fifoThreshold",
+                            json!(["full", "threeQuarter", "half", "quarter"]),
+                        ));
+                        for key in ["periphBurst", "memBurst"] {
+                            fields.push((key, json!(["single", "inc4", "inc8", "inc16"])))
+                        }
+                    }
+                }
+                for (key, values) in fields {
+                    let mut rows = p["dma"].clone();
+                    if rows[i][key].is_null() {
+                        rows[i][key] = values[0].clone()
+                    }
                     content = content.child(self.field(
-                        &format!("{req} · {key}"),
-                        d[key].clone(),
+                        &format!("{req} · {}", peripherals::label(key)),
+                        rows[i][key].clone(),
                         choices(values),
                         "set-peripheral-config",
-                        json!({"instance":self.id,"patch":{"dma":p["dma"]}}),
+                        json!({"instance":self.id,"patch":{"dma":rows}}),
                         &format!("/patch/dma/{i}/{key}"),
                         cx,
                     ))
@@ -429,13 +461,8 @@ impl HiCode {
             }
             if p["active"] == true {
                 content = content.child(title("Add DMA Request"));
-                for route in routes {
+                for route in catalog::available(&self.state, p, routes) {
                     let mut rows = arr(&p["dma"]).to_vec();
-                    if rows.iter().any(|row| {
-                        row["request"] == route["request"] || row["stream"] == route["stream"]
-                    }) {
-                        continue;
-                    }
                     let label = format!(
                         "＋   {}    →    {}",
                         txt(&route["request"]),

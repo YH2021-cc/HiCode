@@ -1,0 +1,22 @@
+param([switch]$Verify,[switch]$Run)
+$ErrorActionPreference = 'Stop'
+Push-Location (Split-Path $PSScriptRoot -Parent)
+try {
+    node native/engine.mjs
+    if ($LASTEXITCODE) {throw 'Failed to build project service'}
+    npm.cmd run app:build
+    if ($LASTEXITCODE) {throw 'Failed to build classic editors'}
+    if ($Verify) {
+        pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" test --locked -j 6 '--' --include-ignored
+        if ($LASTEXITCODE) {throw 'Rust integration tests failed'}
+        node native/audit.mjs
+        if ($LASTEXITCODE) {throw 'Project service matrix failed'}
+    }
+    pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" build --locked -j 6
+    if ($LASTEXITCODE) {throw 'GPUI build failed'}
+    $exe = Join-Path $PSScriptRoot 'target/debug/hicode-gpui.exe'
+    Write-Output $exe
+    if ($Run) { & $exe }
+} finally {
+    Pop-Location
+}

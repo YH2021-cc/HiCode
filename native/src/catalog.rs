@@ -100,14 +100,106 @@ pub fn routes(chip: &str, instance: &str) -> Vec<V> {
                 } else {
                     "m2p"
                 };
-            result.push(json!({"request":req,"stream":stream,"channel":channel,"direction":direction,"priority":"low","mode":"normal","memInc":true,"periphInc":false}))
+            let width = if req.starts_with("DCMI") {
+                "word"
+            } else if ["ADC", "DAC", "SAI"].iter().any(|k| req.starts_with(k)) {
+                "halfword"
+            } else {
+                "byte"
+            };
+            result.push(json!({"periphDataWidth":width,"memDataWidth":width,"request":req,"stream":stream,"channel":channel,"direction":direction,"priority":"low","mode":"normal","memInc":true,"periphInc":false}))
         }
     }
     result
 }
+pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
+    let id = txt(&p["instance"]);
+    let params = &p["params"];
+    let chip = txt(&state["project"]["deviceId"]);
+    let occupied = arr(&state["peripherals"])
+        .iter()
+        .filter(|per| per["active"] == true)
+        .flat_map(|per| arr(&per["dma"]))
+        .chain(arr(&state["dmaMemory"]))
+        .collect::<Vec<_>>();
+    let remap = state["objectConfigs"]["DAC"]["params"]["tim67DacDmaRemap"] == true;
+    let mut available = Vec::new();
+    for row in &routes {
+        let req = txt(&row["request"]);
+        if occupied
+            .iter()
+            .any(|d| d["request"] == req || d["stream"] == row["stream"])
+        {
+            continue;
+        }
+        if chip.contains("STM32F100")
+            && matches!(req, "TIM6_UP" | "TIM7_UP" | "DAC1" | "DAC2")
+            && routes
+                .iter()
+                .any(|d| d["request"] == req && txt(&d["stream"]).starts_with("DMA2"))
+            && txt(&row["stream"]).starts_with("DMA1") != remap
+        {
+            continue;
+        }
+        let allowed = if id == "SAI1" {
+            req == "SAI1_A"
+        } else if id.starts_with("TIM") && req.contains("_CH") && !req.contains('/') {
+            let n = req.rsplit_once("_CH").unwrap().1;
+            !matches!(
+                txt(&params[format!("ch{n}Mode")]),
+                "" | "disable" | "disabled"
+            )
+        } else if id.starts_with("I2S") {
+            req.ends_with(if txt(&params["i2sMode"]).contains("-rx-") {
+                "_RX"
+            } else {
+                "_TX"
+            })
+        } else if id == "DAC" {
+            if req.ends_with('2') {
+                params["out2"] == true
+            } else {
+                params["out1"] != false
+            }
+        } else if id.starts_with("USART") || id.starts_with("UART") {
+            match txt(&params["dataDirection"]) {
+                "tx" => req.ends_with("_TX"),
+                "rx" => req.ends_with("_RX"),
+                _ => true,
+            }
+        } else {
+            true
+        };
+        if allowed {
+            let mut row = row.clone();
+            if id == "SAI1" && params["direction"] == "rx" {
+                row["direction"] = json!("p2m")
+            }
+            available.push(row)
+        }
+    }
+    available
+}
 #[cfg(test)]
 mod tests {
     use super::{arr, db, load, routes, txt};
+    #[test]
+    fn filter_routes() {
+        let chip = "STM32F103C8Tx";
+        let mut s = super::json!({"peripherals":[]});
+        let p = super::json!({"instance":"USART1","params":{"dataDirection":"rx"}});
+        let rx = super::available(&s, &p, routes(chip, "USART1"));
+        assert_eq!(rx.len(), 1);
+        assert_eq!(rx[0]["request"], "USART1_RX");
+        s["peripherals"] =
+            super::json!([{"active":true,"dma":[{"request":"OTHER","stream":rx[0]["stream"]}]}]);
+        assert!(super::available(&s, &p, routes(chip, "USART1")).is_empty());
+        assert_eq!(routes(chip, "ADC1")[0]["memDataWidth"], "halfword");
+        let t = super::json!({"instance":"TIM3","params":{"ch1Mode":"pwm"}});
+        let channels = super::available(&super::V::Null, &t, routes(chip, "TIM3"));
+        assert!(channels.iter().any(|d| d["request"] == "TIM3_CH1/TRIG"));
+        assert!(!channels.iter().any(|d| d["request"] == "TIM3_CH3"));
+    }
     #[test]
     fn all_families_and_routes() {
         let catalog = load().unwrap();

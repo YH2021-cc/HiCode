@@ -132,7 +132,7 @@ struct HiCode {
     edit: Option<Edit>,
     started: Instant,
     last_tab: f32,
-    hover: HashMap<String, (bool, Instant)>,
+    hover: HashMap<String, (bool, Instant, f32)>,
     recents: Vec<PathBuf>,
     folded: std::collections::HashSet<String>,
     packs: V,
@@ -287,7 +287,7 @@ impl HiCode {
             || self
                 .hover
                 .values()
-                .any(|(_, t)| t.elapsed().as_millis() < 200)
+                .any(|(_, t, _)| t.elapsed().as_millis() < 200)
         {
             w.request_animation_frame()
         }
@@ -494,6 +494,16 @@ impl HiCode {
         }
         cx.notify()
     }
+    fn hover_progress(&self, key: &str) -> f32 {
+        self.hover
+            .get(key)
+            .map(|(inside, t, from)| {
+                let dt = (t.elapsed().as_secs_f32() / 0.18).min(1.);
+                let goal = if *inside { 1. } else { 0. };
+                goal + (from - goal) * (1. - dt).powi(3)
+            })
+            .unwrap_or(0.)
+    }
     fn button(
         &self,
         key: impl Into<String>,
@@ -503,20 +513,14 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Stateful<Div> {
         let key = key.into();
-        let progress = self
-            .hover
-            .get(&key)
-            .map(|(inside, t)| {
-                let dt = (t.elapsed().as_secs_f32() / 0.18).min(1.);
-                if *inside { dt } else { 1. - dt }
-            })
-            .unwrap_or(0.);
+        let progress = self.hover_progress(&key);
         let primary = key.starts_with("primary:");
-        let lift = if key == "primary:choose" || key.starts_with("common") {
-            2. * progress
-        } else {
-            0.
-        };
+        let lift =
+            if key == "primary:choose" || key == "primary:configure" || key.starts_with("common") {
+                2. * progress
+            } else {
+                0.
+            };
         row()
             .id(SharedString::from(key.clone()))
             .relative()
@@ -529,16 +533,19 @@ impl HiCode {
             .cursor_pointer()
             .bg(rgb(if selected { TINT } else { WHITE }))
             .text_color(rgb(if selected { BLUE } else { INK }))
-            .hover(move |s| {
-                if primary {
-                    s.bg(rgb(0x2157e5)).text_color(rgb(WHITE))
-                } else {
-                    s.bg(rgb(TINT)).text_color(rgb(BLUE))
-                }
-            })
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_md()
+                    .bg(rgba(if primary { 0xffffff19 } else { 0x356bff19 }))
+                    .opacity(progress),
+            )
             .active(|s| s.opacity(0.7))
             .on_hover(cx.listener(move |this, inside: &bool, _, cx| {
-                this.hover.insert(key.clone(), (*inside, Instant::now()));
+                let from = this.hover_progress(&key);
+                this.hover
+                    .insert(key.clone(), (*inside, Instant::now(), from));
                 cx.notify()
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
