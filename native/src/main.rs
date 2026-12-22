@@ -79,6 +79,7 @@ enum Action {
     Go(Page),
     Request(&'static str, V),
     Forget(usize),
+    Dismiss,
     Fold(String),
     Dma(String),
     Family(String),
@@ -113,6 +114,7 @@ struct HiCode {
     info: V,
     state: V,
     page: Page,
+    error: Option<String>,
     status: String,
     query: String,
     family: String,
@@ -148,6 +150,7 @@ impl HiCode {
             info: V::Null,
             state: V::Null,
             page: Page::Home,
+            error: None,
             status: "就绪".into(),
             query: String::new(),
             family: String::new(),
@@ -198,7 +201,11 @@ impl HiCode {
                 Ok(result) => {
                     self.busy = None;
                     match result {
-                        Err(e) => self.status = format!("操作失败 · {e}"),
+                        Err(e) => {
+                            self.pending_selection = None;
+                            self.status = "操作失败".into();
+                            self.error = Some(e.to_string());
+                        }
                         Ok(mut data) => match op {
                             "info" => {
                                 self.info = data;
@@ -219,14 +226,16 @@ impl HiCode {
                                     self.file = 0;
                                     self.status = format!("已生成 {} 个预览文件", self.files.len())
                                 } else {
-                                    self.status = show(&data["error"])
+                                    self.error = Some(show(&data["error"]));
+                                    self.status = "预览失败".into()
                                 }
                             }
                             "generate" => {
                                 self.status = if data["ok"] == true {
                                     format!("生成完成 · {}", show(&data["outDir"]))
                                 } else {
-                                    show(&data["error"])
+                                    self.error = Some(show(&data["error"]));
+                                    "生成失败".into()
                                 }
                             }
                             _ => {
@@ -334,6 +343,7 @@ impl HiCode {
                 self.edit = None;
                 self.send(op, v)
             }
+            Action::Dismiss => self.error = None,
             Action::Fold(name) => {
                 if !self.folded.remove(&name) {
                     self.folded.insert(name);
@@ -368,11 +378,19 @@ impl HiCode {
                     .iter()
                     .find(|p| p["name"] == self.pin)
                     .map(|p| {
-                        txt(&p["signal"])
-                            .split('_')
-                            .next()
-                            .unwrap_or("")
-                            .to_string()
+                        let signal = txt(&p["signal"]);
+                        arr(&self.state["peripherals"])
+                            .iter()
+                            .map(|p| txt(&p["instance"]))
+                            .filter(|id| {
+                                signal == *id
+                                    || signal
+                                        .strip_prefix(*id)
+                                        .is_some_and(|suffix| suffix.starts_with('_'))
+                            })
+                            .max_by_key(|id| id.len())
+                            .unwrap_or_default()
+                            .to_owned()
                     })
                     .unwrap_or_default()
             }
@@ -430,6 +448,13 @@ impl HiCode {
     }
     fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
+        if self.error.is_some() {
+            if matches!(k.key.as_str(), "escape" | "enter") {
+                self.error = None;
+                cx.notify();
+            }
+            return;
+        }
         if k.key == "escape" {
             if self.edit.is_some() {
                 self.edit = None
@@ -669,6 +694,37 @@ impl Render for HiCode {
             );
         if let Some(e) = &self.edit {
             root = root.child(self.dialog(e, cx))
+        }
+        if let Some(message) = &self.error {
+            root = root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .bg(rgba(0x10213d66))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        card()
+                            .w(px(490.))
+                            .gap_4()
+                            .child(title("操作未完成"))
+                            .child(
+                                col()
+                                    .id("error-details")
+                                    .max_h(px(260.))
+                                    .overflow_y_scroll()
+                                    .child(message.clone()),
+                            )
+                            .child(row().child(gap()).child(self.primary(
+                                "close-error",
+                                "知道了",
+                                Action::Dismiss,
+                                cx,
+                            ))),
+                    ),
+            )
         }
         root
     }

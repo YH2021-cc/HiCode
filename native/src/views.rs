@@ -235,7 +235,7 @@ impl HiCode {
         let mut groups = std::collections::BTreeMap::<String, Vec<&V>>::new();
         for p in arr(&self.state["peripherals"]) {
             let id = txt(&p["instance"]);
-            if !id.contains(&self.query.to_uppercase()) {
+            if matches!(id, "NVIC" | "DMA") || !id.contains(&self.query.to_uppercase()) {
                 continue;
             }
             let group = if id.starts_with("CAN") {
@@ -245,21 +245,19 @@ impl HiCode {
             };
             groups.entry(group.to_string()).or_default().push(p)
         }
-        if "NVIC".contains(&self.query.to_uppercase())
-            && !arr(&self.state["peripherals"])
-                .iter()
-                .any(|p| p["instance"] == "NVIC")
-        {
-            side = side.child(
-                self.button(
-                    "nvic",
-                    "NVIC",
-                    self.id == "NVIC",
-                    Action::Select("NVIC".into()),
-                    cx,
+        for id in ["NVIC", "DMA"] {
+            if id.contains(&self.query.to_uppercase()) {
+                side = side.child(
+                    self.button(
+                        format!("system-{id}"),
+                        id,
+                        self.id == id,
+                        Action::Select(id.into()),
+                        cx,
+                    )
+                    .justify_start(),
                 )
-                .justify_start(),
-            );
+            }
         }
         for (g, ps) in groups {
             side = side.child(note(g).mt_3().ml_2().text_color(rgb(BLUE)));
@@ -630,7 +628,7 @@ impl HiCode {
             props = props.child(note("选择左侧外设或点击芯片引脚"))
         }
         right = right.child(props);
-        if self.id == "NVIC" || !self.current().is_null() {
+        if matches!(self.id.as_str(), "NVIC" | "DMA") || !self.current().is_null() {
             right = right.child(self.primary(
                 "configure",
                 format!("配置 {}    →", self.id),

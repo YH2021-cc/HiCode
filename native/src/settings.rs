@@ -336,6 +336,8 @@ impl HiCode {
                 for (key, def) in entries {
                     let value = if !p["params"][key].is_null() {
                         &p["params"][key]
+                    } else if !p["paramSpecs"][key]["default"].is_null() {
+                        &p["paramSpecs"][key]["default"]
                     } else if def.is_array() {
                         &def[0]
                     } else {
