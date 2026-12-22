@@ -3,7 +3,7 @@ import {registerProjectHandlers} from '../app/electron/main.ts'
 const handlers = new Map()
 const allowed=new Set([
   'info','open-device','open-recent','refresh-state','remove-recent','assign','assign-many','undo-pin',
-  'set-label','set-pin-config','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
+  'set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
   'set-clock','set-hse-frequency','update-project','preview-files','generate','get-firmware-catalog',
   'get-installed-middleware','get-pack-catalog','set-middleware'
 ])
@@ -24,3 +24,4 @@ async function serve(){
   }
 }
 serve()
+

@@ -1,0 +1,49 @@
+use anyhow::{Context, Result, bail};
+use serde_json::{json, Value};
+use std::{env,io::{BufRead,BufReader,Write},path::{Path,PathBuf},process::{Child,ChildStdin,ChildStdout,Command,Stdio},sync::mpsc::{self,Receiver,Sender},thread};
+
+pub fn root()->PathBuf{
+ env::var_os("MGCODE_ROOT").map(PathBuf::from).unwrap_or_else(||Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_owned())
+}
+pub fn workspace()->PathBuf{
+ env::var_os("MGCODE_WORKSPACE").map(PathBuf::from).unwrap_or_else(||root().join("workspace/native"))
+}
+
+pub struct Engine{child:Child,input:ChildStdin,output:BufReader<ChildStdout>}
+impl Drop for Engine{fn drop(&mut self){let _=self.child.kill();let _=self.child.wait();}}
+impl Engine{
+ pub fn start()->Result<Self>{
+ let path=root().join("native/target/engine.cjs");
+ if !path.exists(){bail!("请先运行 node native/engine.mjs")}
+ let mut command=Command::new("node");
+ #[cfg(windows)] {
+ use std::os::windows::process::CommandExt;
+ command.creation_flags(0x08000000);
+ }
+ let mut child=command.arg(path).current_dir(root()).env("MGCODE_WORKSPACE",workspace()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().context("启动工程服务失败")?;
+ let input=child.stdin.take().unwrap();let output=BufReader::new(child.stdout.take().unwrap());
+ Ok(Self{child,input,output})
+ }
+ pub fn call(&mut self,action:&str,payload:Value)->Result<Value>{
+ writeln!(self.input,"{}",json!({"action":action,"payload":payload}))?;
+ self.input.flush()?;
+ let mut s=String::new();
+ if self.output.read_line(&mut s)?==0{bail!("工程服务已退出")}
+ let mut v:Value=serde_json::from_str(&s)?;
+ if let Some(err)=v["error"].as_str(){bail!("{err}")}
+ Ok(v["result"].take())
+ }
+}
+pub struct Worker{pub send:Sender<(&'static str,Value)>,pub recv:Receiver<Result<Value>>}
+impl Worker{
+ pub fn new()->Self{
+ let (send,rx)=mpsc::channel::<(&'static str,Value)>();
+ let (tx,recv)=mpsc::channel();
+ thread::spawn(move||{
+ let mut engine=match Engine::start(){Ok(e)=>e,Err(e)=>{let _=tx.send(Err(e));return}};
+ for(action,payload)in rx{if tx.send(engine.call(action,payload)).is_err(){break}}
+ });
+ Self{send,recv}
+ }
+}
+

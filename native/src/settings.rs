@@ -1,0 +1,116 @@
+use super::*;
+fn choices(v:V)->Vec<V>{arr(&v).to_vec()}
+fn field_defaults(id:&str)->V{
+ match id.trim_end_matches(|c:char|c.is_ascii_digit()){
+ "TIM"=>json!({"prescaler":0,"counterPeriod":0,"counterMode":["up","down"],"clockDivision":["1","2","4"],"autoReloadPreload":false,"onePulse":false}),
+ "CAN"=>json!({"prescaler":16,"bs1":1,"bs2":1,"sjw":1,"operatingMode":["normal","loopback","silent","silent-loopback"],"abom":false,"awum":false,"ttcm":false,"nart":true,"rflm":false,"txfrq":false,"filterEnabled":false,"filterBank":0,"filterId":0,"filterMask":0}),
+ "IWDG"=>json!({"prescaler":[4,8,16,32,64,128,256],"reload":4095}),
+ "WWDG"=>json!({"prescaler":[1,2,4,8],"window":80,"counter":127,"ewi":false}),
+ "I2C"=>json!({"clockSpeed":400000,"ownAddress1":0,"ack":true,"dualAddress":false,"generalCall":false,"noStretch":false,"addressingMode":["7","10"]}),
+ "SPI"=>json!({"dataSize":["8","16"],"cpol":["low","high"],"cpha":["1edge","2edge"],"baudRatePrescaler":["2","4","8","16","32","64","128","256"],"firstBit":["msb","lsb"],"crc":false,"crcPolynomial":7}),
+ "ADC"=>json!({"scan":false,"continuous":false,"discontinuous":false,"dataAlign":["right","left"],"nbrOfConversion":1}),
+ "RTC"=>json!({"clockSource":["lse","lsi"],"alarmAEnable":false,"alarmValue":0}),
+ _=>json!({})
+ }
+}
+impl HiCode{
+ pub fn field(&self,label:&str,value:V,mut values:Vec<V>,op:&'static str,payload:V,path:&str,cx:&mut Cx)->Div{
+ if value.is_boolean()&&values.is_empty(){values=vec![json!(true),json!(false)]}
+ let edit=Edit{label:label.to_owned(),input:show(&value),values,op,payload,path:path.into(),is_num:value.is_number()};
+ row().px_2().h(px(46.)).flex_shrink_0().border_b_1().border_color(rgb(LINE)).child(div().w(px(210.)).truncate().child(label.to_owned()))
+ .child(self.button(format!("field{path}{label}"),show(&value),false,Action::Edit(edit),cx).flex_1().min_w_0().justify_start().border_1().border_color(rgb(LINE)).child(gap()).child(note("⌄").text_color(rgb(BLUE))).overflow_hidden())
+ }
+ pub fn dialog(&self,e:&Edit,cx:&mut Cx)->Div{
+ let mut panel=card().w(px(410.)).shadow_lg().child(row().child(title(e.label.clone())).child(gap()).child(self.button("close","×",false,Action::Cancel,cx)));
+ if e.values.is_empty(){panel=panel.child(div().px_3().py_2().bg(rgb(TINT)).rounded_md().child(format!("{}│",e.input))).child(note("输入数值或文本，Ctrl+A 清空，Ctrl+V 粘贴，Enter 确认")).child(self.primary("commit","确定",Action::Commit,cx))}
+ else{let mut list=col().id("options").max_h(px(352.)).overflow_y_scroll();
+ for (i,val) in e.values.iter().enumerate(){
+ let mut payload=e.payload.clone();if let Some(dest)=payload.pointer_mut(&e.path){*dest=val.clone()}
+ let mut copy=e.clone();copy.input=show(val);
+ list=list.child(self.button(format!("choice{i}"),show(val),show(val)==e.input,Action::Request(e.op,payload),cx).justify_start())}
+ panel=panel.child(list)}
+ div().absolute().inset_0().bg(rgba(0x10213d66)).flex().items_center().justify_center().child(panel)
+ }
+ pub fn params(&self,cx:&mut Cx)->Div{
+ let p=self.current();
+ let mut body=col().flex_1().min_w_0().p_5().child(row().child(title(self.id.clone())).child(note(show(&self.state["project"]["packageName"]))).child(gap()).child(self.primary("done","Done",Action::Go(Page::Chip),cx)));
+ let mut tabs=row().bg(rgb(WHITE)).p_1().rounded_lg();
+ for(i,label)in ["Parameter Settings","NVIC Settings","GPIO Settings","DMA Settings"].iter().enumerate(){
+ if i==3&&arr(&p["dmaControllers"]).is_empty(){continue}
+ tabs=tabs.child(self.button(format!("param{i}"),*label,self.tab==i,Action::Tab(i),cx))}
+ body=body.child(tabs);
+ let mut content=scroll(format!("props{}{}",self.id,self.tab)).p_4().bg(rgb(WHITE)).rounded_lg();
+ let mode=if p["active"]!=true{json!("Enabled")}else{p["mode"].as_str().map_or(json!("Enabled"),|s|json!(s))};
+ if self.tab==0&&self.id=="RCC"{
+ for (key,opts) in [("hse",json!(["off","on","bypass"])),("lse",json!([])),("lsi",json!([])),("css",json!([])),("mco",json!(["none","sysclk","hsi","hse"]))]{
+ let v=self.state["rcc"][key].clone();
+ content=content.child(self.field(&key.to_uppercase(),v.clone(),choices(opts),"set-rcc",json!({(key):v}),&format!("/{key}"),cx))}
+ }else if self.tab==0{
+ if p["active"]!=true{content=content.child(note("请先使用左侧开关启用外设。"));return body.child(content)}
+ if !arr(&p["modes"]).is_empty(){
+ content=content.child(self.field("Mode",mode.clone(),choices(p["modes"].clone()),"set-peripheral",json!({"instance":self.id,"mode":mode,"params":p["params"]}),"/mode",cx))}
+ let mut defaults=field_defaults(&self.id);
+ if let Some(specs)=p["paramSpecs"].as_object(){for(k,s)in specs{defaults[k]=if s["values"].is_array(){s["values"].clone()}else{s["default"].clone()}}}
+ if let Some(params)=p["params"].as_object(){for(k,v)in params{if defaults[k].is_null(){defaults[k]=v.clone()}}}
+ for (key,def) in defaults.as_object().unwrap(){
+ let value=if !p["params"][key].is_null(){&p["params"][key]}else if def.is_array(){&def[0]}else{def};
+ if value.is_null()||value.is_object()||value.is_array(){continue}
+ let mut patch=p["params"].clone();patch[key]=value.clone();
+ content=content.child(self.field(key,value.clone(),choices(def.clone()),"set-peripheral",json!({"instance":self.id,"mode":mode,"params":patch}),&format!("/params/{key}"),cx))}
+ if defaults.as_object().unwrap().is_empty(){content=content.child(note("此实例的专用参数暂未迁移，请在原版中编辑。"))}
+ }else if self.tab==1{
+ let irqs=&p["irqs"];
+ if arr(irqs).is_empty(){content=content.child(note("No interrupt assigned"))}
+ for(i,irq)in arr(irqs).iter().enumerate(){content=content.child(title(show(&irq["irq"])));
+ for key in ["enabled","preempt","sub"]{
+ content=content.child(self.field(&format!("{} · {key}",txt(&irq["irq"])),irq[key].clone(),vec![],"set-peripheral-config",json!({"instance":self.id,"patch":{"irqs":irqs}}),&format!("/patch/irqs/{i}/{key}"),cx))}}
+ }else if self.tab==2{
+ for pin in arr(&self.state["pins"]).iter().filter(|v|!v["signal"].is_null()&&(self.id=="GPIO"||txt(&v["signal"]).starts_with(&format!("{}_",self.id)))){
+ let name=txt(&pin["name"]);content=content.child(title(format!("{name}  ·  {}",txt(&pin["signal"]))));
+ for(key,opts)in [("pull",json!(["none","up","down"])),("otype",json!(["pushpull","opendrain"])),("speed",json!(["low","medium","high"]))]{
+ let val=pin[key].clone();content=content.child(self.field(&format!("{name} · {key}"),val.clone(),choices(opts),"set-pin-attrs",json!({"pin":name,"patch":{(key):val}}),&format!("/patch/{key}"),cx))}}
+ }else{
+ for(i,d)in arr(&p["dma"]).iter().enumerate(){let req=txt(&d["request"]);content=content.child(title(format!("{req} · {}",txt(&d["stream"]))));
+ for(key,values)in [("priority",json!(["low","medium","high","veryhigh"])),("mode",json!(["normal","circular"]))]{
+ content=content.child(self.field(&format!("{req} · {key}"),d[key].clone(),choices(values),"set-peripheral-config",json!({"instance":self.id,"patch":{"dma":p["dma"]}}),&format!("/patch/dma/{i}/{key}"),cx))}}
+ if arr(&p["dma"]).is_empty(){content=content.child(note("No DMA request assigned"))}
+ }
+ body.child(content)
+ }
+ pub fn clock(&self,cx:&mut Cx)->Div{
+ let c=&self.state["clock"];
+ let mut metrics=row();
+ for k in ["sysclk","hclk","pclk1","pclk2","usbHz"]{
+ let value=c[k].as_f64().map_or("—".into(),|n|format!("{} MHz",n/1e6));
+ metrics=metrics.child(card().flex_1().child(note(k.to_uppercase())).child(title(value).text_color(rgb(BLUE))))}
+ let mut panel=scroll("clock").p_5().child(row().child(title("时钟配置")).child(gap()).child(self.button("resetClock","恢复自动计算",false,Action::Request("set-clock",V::Null),cx))).child(metrics);
+ let mut pll=card().child(title("Oscillator   →   PLL   →   System Clock"));
+ pll=pll.child(self.field("HSE (Hz)",c["hseHz"].clone(),vec![],"set-hse-frequency",json!({"freqHz":c["hseHz"]}),"/freqHz",cx));
+ for(k,field,label) in [("m","pllM","PLL M"),("n","pllN","PLL N"),("p","pllP","PLL P"),("q","pllQ","PLL Q"),("ahb","ahbDiv","AHB Prescaler"),("apb1","apb1Div","APB1 Prescaler"),("apb2","apb2Div","APB2 Prescaler")]{
+ let opts=choices(self.state["clockAllowed"][k].clone());if opts.is_empty(){continue}
+ let mut payload=self.state["clockOverrides"].clone();let prop=if field.ends_with("Div"){field}else{k};payload[prop]=c[field].clone();
+ pll=pll.child(self.field(label,c[field].clone(),opts,"set-clock",payload,&format!("/{prop}"),cx))}
+ panel=panel.child(pll);
+ for d in arr(&self.state["diagnostics"]){panel=panel.child(note(show(&d["message"])))}
+ col().flex_1().min_h_0().child(panel)
+ }
+ pub fn code(&self,cx:&mut Cx)->Div{
+ let p=&self.state["project"];
+ let mut root=col().flex_1().min_h_0().p_5().child(row().child(self.button("config","工程信息",self.tab==0,Action::Tab(0),cx)).child(self.button("files","工程结构与代码",self.tab==1,Action::Tab(1),cx)).child(gap()).child(self.primary("generate","生成代码",Action::Request("generate",V::Null),cx)));
+ if self.tab==0{
+ let mut settings=card().child(title(show(&p["name"]))).child(note(show(&p["path"])));
+ for(k,opts)in [("name",json!([])),("outputDir",json!([])),("toolchain",json!(["mdk","cmake-gcc"])),("sdkMode",json!(["copy","reference"])),("structure",json!(["current","legacy"]))]{
+ let value=if k=="outputDir"{self.state["outputDirRel"].clone()}else{p[k].clone()};
+ settings=settings.child(self.field(k,value.clone(),choices(opts),"update-project",json!({(k):value}),&format!("/{k}"),cx))}
+ for k in ["freertos","lvgl"]{let v=p["middlewareConfig"][k]["enabled"]==true;
+ settings=settings.child(self.field(k,json!(v),vec![],"update-project",json!({"middleware":{(k):{"enabled":v}}}),&format!("/middleware/{k}/enabled"),cx))}
+ root=root.child(scroll("options").child(settings))
+ }else{
+ let mut files=scroll("tree").max_w(px(320.));
+ for(i,f)in self.files.iter().enumerate(){files=files.child(self.button(format!("file{i}"),show(&f["path"]),i==self.file,Action::File(i),cx).justify_start().truncate())}
+ let text=self.files.get(self.file).map(|v|show(&v["content"])).unwrap_or_default();
+ root=root.child(div().flex().gap_3().min_h_0().flex_1().child(files).child(scroll(format!("code{}",self.file)).bg(rgb(WHITE)).p_4().child(div().font_family("Consolas").child(text))))
+ }
+ root
+ }
+}
