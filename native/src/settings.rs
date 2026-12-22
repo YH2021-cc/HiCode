@@ -241,20 +241,13 @@ impl HiCode {
             p["mode"].as_str().map_or(json!("Enabled"), |s| json!(s))
         };
         if self.tab == 0 && self.id == "RCC" {
-            for (key, opts) in [
-                ("hse", json!(["off", "on", "bypass"])),
-                ("lse", json!([])),
-                ("lsi", json!([])),
-                ("css", json!([])),
-                ("mco", json!(["none", "sysclk", "hsi", "hse"])),
-            ] {
-                let v = self.state["rcc"][key].clone();
+            for (key, label, value, opts) in branches::rcc(&self.state) {
                 content = content.child(self.field(
-                    &key.to_uppercase(),
-                    v.clone(),
-                    choices(opts),
+                    label,
+                    value.clone(),
+                    opts,
                     "set-rcc",
-                    json!({(key):v}),
+                    json!({(key):value}),
                     &format!("/{key}"),
                     cx,
                 ))
@@ -504,36 +497,77 @@ impl HiCode {
                     )),
             )
             .child(clock::diagram(&self.state));
-        let mut pll = card().child(title("Oscillator   →   PLL   →   System Clock"));
-        pll = pll.child(self.field(
-            "HSE (Hz)",
-            c["hseHz"].clone(),
+        let mut target = card().child(title("Clock Targets")).child(self.field(
+            "Target HCLK (Hz)",
+            c["hclk"].clone(),
             vec![],
-            "set-hse-frequency",
-            json!({"freqHz":c["hseHz"]}),
-            "/freqHz",
+            "target-hclk",
+            json!({"hz":c["hclk"]}),
+            "/hz",
             cx,
         ));
-        let fields = clock::fields(&self.state);
-        let mut overrides = self.state["clockOverrides"].clone();
-        for (k, _, v, _) in &fields {
-            overrides[*k] = v.clone()
-        }
-        for (prop, label, value, opts) in fields {
-            pll = pll.child(self.field(
-                label,
-                value,
-                opts,
-                "set-clock",
-                overrides.clone(),
-                &format!("/{prop}"),
+        if self.state["rcc"]["hse"] != "off" {
+            target = target.child(self.field(
+                "HSE (Hz)",
+                c["hseHz"].clone(),
+                vec![],
+                "set-hse-frequency",
+                json!({"freqHz":c["hseHz"]}),
+                "/freqHz",
                 cx,
             ))
         }
-        panel = panel.child(pll);
         for d in arr(&self.state["diagnostics"]) {
-            panel = panel.child(note(show(&d["message"])))
+            if txt(&d["code"]).contains("CLOCK") || txt(&d["code"]).contains("PLL") {
+                target = target.child(note(show(&d["message"])).text_color(rgb(0xb95618)))
+            }
         }
+        let fields = clock::fields(&self.state);
+        let mut overrides = self.state["clockOverrides"].clone();
+        for (key, _, v, _) in &fields {
+            overrides[*key] = v.clone()
+        }
+        let mut pll = card().child(title("System Clock & Buses"));
+        let mut sinks = card().child(title("Peripheral Clocks"));
+        for (is_branch, items) in [(false, fields), (true, branches::fields(&self.state))] {
+            for (key, label, value, opts) in items {
+                let mut patch = overrides.clone();
+                patch[key] = value.clone();
+                let field = self.field(
+                    label,
+                    value,
+                    opts,
+                    "set-clock",
+                    patch,
+                    &format!("/{key}"),
+                    cx,
+                );
+                if is_branch {
+                    sinks = sinks.child(field)
+                } else {
+                    pll = pll.child(field)
+                }
+            }
+        }
+        let mut rcc = card().child(title("Oscillators & Clock Output"));
+        for (key, label, value, opts) in branches::rcc(&self.state) {
+            rcc = rcc.child(self.field(
+                label,
+                value.clone(),
+                opts,
+                "set-rcc",
+                json!({(key):value}),
+                &format!("/{key}"),
+                cx,
+            ))
+        }
+        panel = panel.child(
+            row()
+                .items_start()
+                .flex_shrink_0()
+                .child(col().flex_1().min_w_0().child(target).child(pll))
+                .child(col().flex_1().min_w_0().child(sinks).child(rcc)),
+        );
         col().flex_1().min_h_0().child(panel)
     }
     pub fn code(&self, cx: &mut Cx) -> Div {

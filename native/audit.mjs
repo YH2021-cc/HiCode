@@ -34,6 +34,12 @@ try {
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
    if(/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id)){
+    const hz=({STM32F0:24000000,STM32F1:36000000,STM32F4:84000000})[d.family]
+    const changed=await call('target-hclk',{hz})
+    assert.equal(changed.clock.hclk,hz)
+    await assert.rejects(call('target-hclk',{hz:999999999}),/HCLK/)
+    assert.equal((await call('refresh-state')).clock.hclk,hz)
+    await call('set-clock',null)
     const uart=await call('set-peripheral',{instance:'USART1',mode:'Asynchronous',params:{baudRate:9600}})
     assert.ok(uart.pins.some(p=>p.signal==='USART1_TX'))
     const restored=await call('open-recent',{path:uart.project.path})

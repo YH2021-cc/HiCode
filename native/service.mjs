@@ -1,8 +1,12 @@
 import {createInterface} from 'node:readline'
 import {registerProjectHandlers} from '../app/electron/main.ts'
-import {f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
-import {f1Profile} from '../src/solver/f1Profile.ts'
-function clockProfile({project,clockOverrides:o,clock,rcc}) {
+import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
+import {f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
+import {f1Profile,f1Aux,f1Pre,f1Target} from '../src/solver/f1Profile.ts'
+function clockProfile({project,clockOverrides:o,clock,rcc,peripherals,objectConfigs,pins}) {
+  const active=id=>!!objectConfigs[id]?.mode || peripherals.some(p=>p.instance===id&&p.active)
+  const rtcSource=objectConfigs.RTC?.params?.clockSource??'lse'
+  const has=signal=>pins.some(p=>p.candidates.includes(signal))
   const {family,deviceId}=project
   const f0=family==='STM32F0'
   const f1=family==='STM32F1'
@@ -11,9 +15,54 @@ function clockProfile({project,clockOverrides:o,clock,rcc}) {
   if(f0&&f0Profile(deviceId).hsi48)sources.push('HSI48')
   const sys=f0?f0Sys(o):o.sysSource??'PLL'
   const profile=f1?f1Profile(deviceId):null
-  return {sources,sys,sysChoices:['PLL',...sources],
+  const branches=f0?f0Branches(deviceId,o,rcc,rtcSource,active)
+    :f1?profile:f4Clocks(deviceId,o,rcc,clock.inputHz/clock.pllM,active,objectConfigs.SAI1?.params)
+  return {branches,rtcSource,lsePin:has('RCC_OSC32_IN'),usbSource:f0?f0Usb(o):null,
+    sources,sys,sysChoices:['PLL',...sources],
     pre:f1?(clock.source==='HSE'?profile.pre:[]):f0&&(f0Profile(deviceId).prediv||clock.source==='HSE')?f0Pre:[],
     mul:f1?profile.mul:f0?f0Mul:[]}
+}
+// Resolve an exact HCLK before mutating the open project.
+function targetPlan(state,hz) {
+  const {project:{deviceId:id,family},clock:c,clockOverrides:o,rcc,clockLimits}=state
+  const {branches:b,usbSource}=clockProfile(state)
+  const source=rcc.hse==='off'&&c.source==='HSE'?'HSI':c.source
+  const ext=c.hseHz
+  const on=name=>state.peripherals.some(p=>p.instance===name&&p.active)||!!state.objectConfigs[name]?.mode
+  if(!Number.isSafeInteger(hz)||hz<=0||hz>clockLimits.deviceMax)throw Error('HCLK 超出芯片范围')
+  let plan
+  if(family==='STM32F0'){
+    plan=f0Target(id,source,ext,hz,b.usb&&usbSource==='pll')
+  }else{
+    const f1=family==='STM32F1'
+    const usb=f1?b.usb&&(on('USB')||on('USB_OTG_FS')):b.usb
+    if(f1){
+      const use2=b.cl&&source==='HSE'&&o.prediv1Source==='PLL2'
+      const feed=ext/(o.pll3Prediv2??Math.max(1,Math.ceil(ext/5e6)))*(o.pll2Mul??8)
+      if(!use2||(feed>=40e6&&feed<=74e6))
+        plan=f1Target(id,source,use2?feed:ext,hz,clockLimits.deviceMax,usb,c.ahbDiv)
+      if(!plan&&b.cl&&source==='HSE'){
+        search:for(const div of f1Pre){
+          if(ext/div<3e6||ext/div>5e6)continue
+          for(const n of f1Aux){
+            const input=ext/div*n
+            if(input<40e6||input>74e6)continue
+            const candidate=f1Target(id,source,input,hz,clockLimits.deviceMax,usb)
+            if(candidate){
+              plan={...candidate,prediv1Source:'PLL2',pll3Prediv2:div,pll2Mul:n}
+              break search
+            }
+          }
+        }
+      }
+    }else plan=f4Target(id,source,ext,hz,usb,usb||b.rng||b.sdio)
+    const hsi=f1?8e6:16e6
+    if(!plan&&!usb&&(hz===hsi||hz===ext))
+      plan={sysSource:hz===hsi?'HSI':'HSE',ahbDiv:1,apb1Div:1,apb2Div:1}
+  }
+  if(!plan||(plan.sysSource==='HSE'&&rcc.hse==='off'))
+    throw Error('当前输入源和 USB 时钟约束下无法精确达到目标 HCLK，已保留原设置。')
+  return {...o,...plan}
 }
 const handlers = new Map()
 const allowed=new Set([
@@ -29,7 +78,12 @@ async function serve(){
   for await (const line of input){
     let reply
     try{
-      const {action,payload}=JSON.parse(line)
+      let {action,payload}=JSON.parse(line)
+      if(action==='target-hclk'){
+        const state=await handlers.get('mg:refresh-state')({})
+        payload=targetPlan(state,payload.hz)
+        action='set-clock'
+      }
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true

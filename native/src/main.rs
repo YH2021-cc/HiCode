@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod branches;
 mod catalog;
 mod clock;
 mod engine;

@@ -162,6 +162,33 @@ mod tests {
         let temp = Temp(path);
         let mut engine = Engine::start_in(temp.0.clone())?;
         let devices = catalog::load()?;
+        for d in arr(&devices["devices"]) {
+            let state = engine.call(
+                "open-device",
+                json!({"deviceId":d["id"],"packId":d["packId"]}),
+            )?;
+            let main = crate::clock::fields(&state);
+            assert!(main.iter().any(|f| f.0 == "sysSource"));
+            let mut keys = std::collections::BTreeSet::new();
+            for (key, _, val, options) in main
+                .into_iter()
+                .chain(crate::branches::fields(&state))
+                .chain(crate::branches::rcc(&state))
+            {
+                assert!(keys.insert(key));
+                assert!(!val.is_null(), "{} {key}", d["id"]);
+                assert!(
+                    options.is_empty() || options.contains(&val),
+                    "{} {key} = {val} not in {options:?}",
+                    d["id"]
+                );
+            }
+            assert!(
+                crate::branches::rates(&state)
+                    .iter()
+                    .all(|(_, hz)| hz.is_finite() && *hz > 0.)
+            );
+        }
         for chip in ["STM32F072CBTx", "STM32F103C8Tx", "STM32F407ZGTx"] {
             let d = arr(&devices["devices"])
                 .iter()
@@ -178,6 +205,18 @@ mod tests {
                 "set-peripheral",
                 json!({"instance":"USART1","mode":"Asynchronous","params":{"baudRate":9600}}),
             )?;
+            if chip == "STM32F072CBTx" {
+                assert!(
+                    !crate::branches::fields(&s)
+                        .iter()
+                        .any(|f| f.0 == "usart1Source")
+                );
+                assert!(
+                    crate::branches::fields(&u)
+                        .iter()
+                        .any(|f| f.0 == "usart1Source")
+                );
+            }
             let uart = arr(&u["peripherals"])
                 .iter()
                 .find(|p| p["instance"] == "USART1")

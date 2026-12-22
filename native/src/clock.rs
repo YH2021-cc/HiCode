@@ -84,5 +84,8 @@ pub fn diagram(s: &V) -> Div {
             .child(arrow())
             .child(graph.w(relative(0.75)));
     }
-    card().child(graph)
+    card()
+        .flex_shrink_0()
+        .child(graph)
+        .child(branches::outputs(s))
 }
