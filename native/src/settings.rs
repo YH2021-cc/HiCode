@@ -4,9 +4,6 @@ fn choices(v: V) -> Vec<V> {
 }
 fn field_defaults(id: &str) -> V {
     match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
-        "TIM" => {
-            json!({"prescaler":0,"counterPeriod":0,"counterMode":["up","down"],"clockDivision":["1","2","4"],"autoReloadPreload":false,"onePulse":false})
-        }
         "CAN" => {
             json!({"prescaler":16,"bs1":1,"bs2":1,"sjw":1,"operatingMode":["normal","loopback","silent","silent-loopback"],"abom":false,"awum":false,"ttcm":false,"nart":true,"rflm":false,"txfrq":false,"filterEnabled":false,"filterBank":0,"filterId":0,"filterMask":0})
         }
@@ -47,6 +44,16 @@ impl HiCode {
             payload,
             path: path.into(),
             is_num: value.is_number(),
+            bounds: if op == "set-peripheral" {
+                peripherals::bounds(
+                    &self.state,
+                    &self.id,
+                    self.current(),
+                    path.rsplit('/').next().unwrap_or(""),
+                )
+            } else {
+                None
+            },
         };
         row()
             .px_2()
@@ -85,6 +92,20 @@ impl HiCode {
                 .child(gap())
                 .child(self.button("close", "×", false, Action::Cancel, cx)),
         );
+        if let Some((min, max)) = e.bounds {
+            panel = panel.child(
+                note(format!("允许范围   {min}   –   {max}")).text_color(rgb(
+                    if e.input
+                        .parse::<u64>()
+                        .is_ok_and(|n| (min..=max).contains(&n))
+                    {
+                        MUTED
+                    } else {
+                        0xc53b49
+                    },
+                )),
+            )
+        }
         if e.values.is_empty() {
             panel = panel
                 .child(
@@ -224,7 +245,24 @@ impl HiCode {
                     cx,
                 ))
             }
-            let mut defaults = field_defaults(&self.id);
+            let params = &p["params"];
+            if let Some(bar) = peripherals::metrics(&self.state, &self.id, params) {
+                content = content.child(bar)
+            }
+            let mut defaults = if self.id.starts_with("TIM") {
+                peripherals::timer_fields(&self.state, &self.id, params)
+            } else {
+                field_defaults(&self.id)
+            };
+            if self.id.starts_with("CAN") && params["filterEnabled"] != true {
+                for key in ["filterBank", "filterId", "filterMask"] {
+                    defaults.as_object_mut().unwrap().remove(key);
+                }
+            }
+            if self.id == "RTC" && self.state["project"]["family"] == "STM32F1" {
+                defaults["prescaler"] = json!(32767);
+            }
+
             if let Some(specs) = p["paramSpecs"].as_object() {
                 for (k, s) in specs {
                     defaults[k] = if s["values"].is_array() {
@@ -236,7 +274,10 @@ impl HiCode {
             }
             if let Some(params) = p["params"].as_object() {
                 for (k, v) in params {
-                    if defaults[k].is_null() {
+                    if defaults[k].is_null()
+                        && !self.id.starts_with("TIM")
+                        && !k.starts_with("filter")
+                    {
                         defaults[k] = v.clone()
                     }
                 }
@@ -252,10 +293,10 @@ impl HiCode {
                 if value.is_null() || value.is_object() || value.is_array() {
                     continue;
                 }
-                let mut patch = p["params"].clone();
+                let mut patch = json!({});
                 patch[key] = value.clone();
                 content = content.child(self.field(
-                    key,
+                    &peripherals::label(key),
                     value.clone(),
                     choices(def.clone()),
                     "set-peripheral",

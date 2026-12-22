@@ -2,6 +2,7 @@
 mod catalog;
 mod clock;
 mod engine;
+mod peripherals;
 mod settings;
 mod views;
 use engine::{Worker, workspace};
@@ -98,6 +99,7 @@ struct Edit {
     payload: V,
     path: String,
     is_num: bool,
+    bounds: Option<(u64, u64)>,
 }
 struct HiCode {
     engine: Worker,
@@ -386,7 +388,8 @@ impl HiCode {
                     }
                     let val = if e.is_num {
                         match e.input.parse::<u64>() {
-                            Ok(v) => json!(v),
+                            Ok(v) if e.bounds.is_none_or(|(a, b)| (a..=b).contains(&v)) => json!(v),
+                            Ok(_) => return,
                             Err(_) => {
                                 self.status = "请输入非负整数".into();
                                 return;

@@ -1,0 +1,193 @@
+use super::*;
+
+// Restrict channel editors to signals that actually appear on this package.
+pub fn timer_fields(state: &V, id: &str, params: &V) -> V {
+    let mut fields = json!({"prescaler":0,"counterPeriod":0,"autoReloadPreload":false});
+    if matches!(id, "TIM6" | "TIM7") {
+        return fields;
+    }
+    fields["clockDivision"] = json!(["1", "2", "4"]);
+    fields["onePulse"] = json!(false);
+    if matches!(id, "TIM1" | "TIM2" | "TIM3" | "TIM4" | "TIM5" | "TIM8") {
+        fields["counterMode"] = json!(["up", "down", "center1", "center2", "center3"]);
+    }
+    if matches!(id, "TIM1" | "TIM8" | "TIM15" | "TIM16" | "TIM17") {
+        fields["repetitionCounter"] = json!(0)
+    }
+    for n in 1..=4 {
+        let signal = format!("{id}_CH{n}");
+        if !arr(&state["pins"])
+            .iter()
+            .any(|pin| arr(&pin["candidates"]).iter().any(|s| s == &signal))
+        {
+            continue;
+        }
+        let key = |suffix: &str| format!("ch{n}{suffix}");
+        fields[key("Mode")] = json!(["disable", "pwm", "output", "input"]);
+        match txt(&params[key("Mode")]) {
+            "input" => {
+                fields[key("InputFilter")] = json!(0);
+                fields[key("InputPrescaler")] = json!(["div1", "div2", "div4", "div8"]);
+            }
+            "output" | "pwm" => {
+                fields[key("Compare")] = json!(["pwm1", "pwm2", "active", "inactive", "toggle"]);
+                fields[key("Pulse")] = json!(0);
+                fields[key("Preload")] = json!(false);
+                fields[key("Polarity")] = json!(["high", "low"]);
+                fields[key("FastMode")] = json!(false);
+            }
+            _ => {}
+        }
+    }
+    fields
+}
+pub fn label(key: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in key.chars().enumerate() {
+        if i > 0 && ch.is_uppercase() {
+            out.push(' ')
+        }
+        if i == 0 {
+            out.push(ch.to_ascii_uppercase())
+        } else {
+            out.push(ch)
+        }
+    }
+    match key {
+        "bs1" => "Bit Segment 1".into(),
+        "bs2" => "Bit Segment 2".into(),
+        "sjw" => "Resynchronization Jump Width".into(),
+        "abom" => "Automatic Bus-Off Management".into(),
+        "awum" => "Automatic Wake-Up".into(),
+        "nart" => "No Automatic Retransmission".into(),
+        "ttcm" => "Time Triggered Communication".into(),
+        "txfrq" => "Transmit FIFO Priority".into(),
+        "rflm" => "Receive FIFO Locked".into(),
+        "cpol" => "Clock Polarity".into(),
+        "cpha" => "Clock Phase".into(),
+        "usbClass" => "USB Class".into(),
+        "vid" => "Vendor ID".into(),
+        "pid" => "Product ID".into(),
+        _ => out,
+    }
+}
+pub fn bounds(state: &V, id: &str, p: &V, key: &str) -> Option<(u64, u64)> {
+    let spec = &p["paramSpecs"][key];
+    if let Some(max) = spec["max"].as_u64() {
+        return Some((spec["min"].as_u64().unwrap_or(0), max));
+    }
+    let range = match key {
+        "prescaler" if id.starts_with("CAN") => (1, 1024),
+        "prescaler" if id.starts_with("TIM") => (0, 65535),
+        "bs1" => (1, 16),
+        "bs2" => (1, 8),
+        "sjw" => (1, 4),
+        _ if key == "counterPeriod" || key.ends_with("Pulse") => {
+            let wide = matches!(id, "TIM2" | "TIM5") && state["project"]["family"] == "STM32F4";
+            (0, if wide { u32::MAX as u64 } else { 65535 })
+        }
+        "repetitionCounter" => (0, 255),
+        "reload" if id == "IWDG" => (0, 4095),
+        "counter" | "window" if id == "WWDG" => (64, 127),
+        _ if key.ends_with("InputFilter") => (0, 15),
+        _ => return None,
+    };
+    Some(range)
+}
+pub fn metrics(s: &V, id: &str, p: &V) -> Option<Div> {
+    let n = |k: &str, def: f64| p[k].as_f64().unwrap_or(def);
+    let clk = &s["clock"];
+    let apb = clk["pclk1"].as_f64()?;
+    let mut stats = vec![];
+    if id.starts_with("CAN") {
+        let quanta = 1. + n("bs1", 1.) + n("bs2", 1.);
+        let rate = apb / n("prescaler", 16.).max(1.) / quanta;
+        stats.push(("Baud Rate", format!("{rate:.0} bit/s")));
+        stats.push((
+            "Sample Point",
+            format!("{:.1} %", 100. * (1. + n("bs1", 1.)) / quanta),
+        ));
+        stats.push(("Bit Time", format!("{:.2} ns", 1e9 / rate)));
+    } else if id == "IWDG" {
+        let hz = if s["project"]["family"] == "STM32F4" {
+            32000.
+        } else {
+            40000.
+        };
+        stats.push(("LSI", format!("{} kHz", hz / 1000.)));
+        stats.push((
+            "Timeout",
+            format!(
+                "{:.2} ms",
+                (n("reload", 4095.) + 1.) * n("prescaler", 4.) * 1000. / hz
+            ),
+        ));
+    } else if id.starts_with("TIM") && s["clockOverrides"]["timpre"] != true {
+        let bus2 = matches!(
+            id,
+            "TIM1" | "TIM8" | "TIM9" | "TIM10" | "TIM11" | "TIM15" | "TIM16" | "TIM17"
+        ) && s["project"]["family"] != "STM32F0";
+        let hz = if bus2 { clk["pclk2"].as_f64()? } else { apb };
+        let mult = if clk[if bus2 { "apb2Div" } else { "apb1Div" }]
+            .as_u64()
+            .unwrap_or(1)
+            > 1
+        {
+            2.
+        } else {
+            1.
+        };
+        let timer = hz * mult;
+        stats.push(("APB Timer Clock", format!("{} MHz", timer / 1e6)));
+        if matches!(txt(&p["clockSource"]), "" | "internal")
+            && matches!(txt(&p["encoderMode"]), "" | "disable")
+        {
+            stats.push((
+                "Counter Clock",
+                format!("{:.2} Hz", timer / (n("prescaler", 0.) + 1.)),
+            ));
+        }
+    } else {
+        return None;
+    }
+    let mut bar = row().flex_shrink_0().p_3().rounded_lg().bg(rgb(TINT));
+    for (k, v) in stats {
+        bar = bar.child(
+            col()
+                .flex_1()
+                .child(note(k))
+                .child(title(v).text_color(rgb(BLUE))),
+        )
+    }
+    Some(bar)
+}
+#[cfg(test)]
+mod tests {
+    use super::{bounds, json, timer_fields};
+    #[test]
+    fn channels_follow_bonded_pins() {
+        let s = json!({"pins":[{"candidates":["TIM3_CH2","TIM3_CH3N"]}]});
+        let f = timer_fields(&s, "TIM3", &json!({"ch2Mode":"pwm"}));
+        assert!(f["ch2Pulse"].is_number());
+        assert!(f["ch1Mode"].is_null() && f["ch3Mode"].is_null());
+        assert!(timer_fields(&s, "TIM6", &json!({}))["counterMode"].is_null());
+    }
+    #[test]
+    fn period_width() {
+        for (family, id, max) in [
+            ("STM32F1", "TIM2", 65535),
+            ("STM32F4", "TIM5", 4294967295u64),
+            ("STM32F4", "TIM3", 65535),
+        ] {
+            assert_eq!(
+                bounds(
+                    &json!({"project":{"family":family}}),
+                    id,
+                    &json!({}),
+                    "counterPeriod"
+                ),
+                Some((0, max))
+            )
+        }
+    }
+}

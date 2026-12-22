@@ -3,7 +3,7 @@ import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
 import { autoRoute, requirements, match } from './pinRoutes';
 
-type Change = { instance: string; mode: string | null; params?: Record<string, unknown> };
+type Change = { routeTimerChannels?: boolean; instance: string; mode: string | null; params?: Record<string, unknown> };
 const controller = /^F(S)?MC$/;
 const bank = /^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/;
 const bus = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
@@ -118,6 +118,22 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = f4Signals(k, {phy, ...current[k]?.params, ...change.params});
     for (const [name,cfg] of Object.entries(pins))
       if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
+  }
+  // Native editors have no React pin-sync effect. Validate channel changes
+  // together with activation so a failed route never saves a partial edit.
+  if (enable && change.routeTimerChannels && /^TIM\d+$/.test(k)) {
+    const params = { ...current[k]?.params, ...change.params };
+    for (let ch = 1; ch <= 4; ch++) {
+      const field = 'ch' + ch;
+      if (!(field + 'Mode' in (change.params ?? {}))) continue;
+      const mode = params[field + 'Mode'];
+      const signal = k + '_CH' + ch;
+      const direct = mode !== 'input' || !['indirect', 'trc'].includes(String(params[field + 'InputSelection']));
+      if (mode !== 'disable' && direct) needed.push(signal);
+      else for (const [name, pin] of Object.entries(pins)) {
+        if (pin.signal === signal || (mode === 'disable' && pin.signal === signal + 'N')) delete pins[name];
+      }
+    }
   }
   if (needed.length) {
     const live = state.pins.map((p) => ({

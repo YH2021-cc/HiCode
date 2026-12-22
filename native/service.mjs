@@ -32,6 +32,7 @@ async function serve(){
       const {action,payload}=JSON.parse(line)
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
+      if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
       const result=await fn({sender:{send(){}}},payload)
       if(result?.project?.deviceId && result.clock)result.nativeClock=clockProfile(result)
       reply={result}
