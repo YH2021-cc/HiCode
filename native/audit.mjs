@@ -1,4 +1,6 @@
 // Integration check in a disposable workspace. Never write to a user's projects.
+import {build} from 'esbuild'
+import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
@@ -21,6 +23,10 @@ async function call(action,payload){
   return response.result
 }
 try {
+ const modulePath=join(temp,'serial.cjs')
+ await build({entryPoints:['native/serial.mjs'],platform:'node',format:'cjs',bundle:true,outfile:modulePath})
+ const {serialModel}=createRequire(import.meta.url)(modulePath)
+ let instances=0,modes=0
  const {devices}=await call('info')
  assert.equal(devices.length,340)
  const counts={},failures=[]
@@ -36,6 +42,22 @@ try {
      assert.equal(JSON.parse(await readFile(state.project.path,'utf8')).device.id,d.id)
    }
    assert.ok(state.pins.length&&state.packagePins.length)
+   const ports=state.peripherals.filter(p=>p.kind==='serial')
+   assert.ok(ports.length)
+   for(const port of ports){
+     const p={...port,params:port.params??{},mode:'Asynchronous'}
+     const options=serialModel(state,p).mode[0].options
+     assert.ok(options.some(o=>o.value==='Asynchronous'))
+     for(const {value:mode} of options){
+       if(/^UART/.test(p.instance))assert.ok(!['Synchronous','SmartCard'].includes(mode))
+       const model=serialModel(state,{...p,mode})
+       assert.equal(model.advanced.some(f=>f.key==='overSampling'),d.family!=='STM32F1')
+       assert.ok(model.basic[0].value>0)
+       for(const f of Object.values(model).flat())assert.ok(f.label&&f.value!=null,p.instance+' '+mode+' '+f.key)
+       modes++
+     }
+     instances++
+   }
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
@@ -66,11 +88,26 @@ try {
     assert.ok(uart.pins.some(p=>p.signal==='USART1_TX'))
     const restored=await call('open-recent',{path:uart.project.path})
     assert.equal(restored.objectConfigs.USART1.params.baudRate,9600)
+    const serial=s=>s.peripherals.find(p=>p.instance==='USART1')
+    const change=(key,value)=>call('serial-change',{instance:'USART1',key,value})
+    assert.equal(serial(uart).serial.advanced.some(f=>f.key==='oneBitMethod'),d.family!=='STM32F1')
+    assert.equal(serial(uart).serial.specific.length,0)
+    await assert.rejects(change('baudRate',0))
+    await assert.rejects(change('guardTime',7))
+    const even=await change('parity','Even')
+    assert.equal(even.objectConfigs.USART1.params.parity,'even')
+    const lin=await change('mode','LIN')
+    assert.ok(serial(lin).serial.specific.some(f=>f.key==='linBreak'))
+    await change('linBreak','11 Bits')
+    await change('mode','Asynchronous')
+    await change('parity','None')
+    await change('baudRate',57600)
     const profile=db.profiles[db.devices[d.id.split('/').at(-1)]]
     const stream=Object.keys(profile.routes.USART1_RX)[0]
     const config=patch=>call('set-peripheral-config',{instance:'USART1',patch})
     const interrupts=s=>s.peripherals.find(p=>p.instance==='USART1').irqs
-    const dma=await config({dma:[{request:'USART1_RX',stream,direction:'p2m',priority:'low',mode:'normal',memInc:true,periphInc:false}]})
+    const addDma=()=>config({dma:[{request:'USART1_RX',stream,direction:'p2m',priority:'low',mode:'normal',memInc:true,periphInc:false}]})
+    const dma=await addDma()
     const irqs=interrupts(dma)
     const row=irqs.find(r=>r.irq===profile.slots[stream])
     assert.ok(row)
@@ -78,7 +115,19 @@ try {
     row.preempt=1
     const irqState=await config({irqs})
     assert.ok(interrupts(irqState).some(r=>r.irq===row.irq&&r.enabled&&r.preempt===1))
-    const removed=await config({dma:[]})
+    assert.ok(!interrupts(await config({dma:[]})).some(r=>r.irq===row.irq))
+    await addDma()
+    await config({irqs})
+    await config({constants:[{name:'SERIAL_LIMIT',value:'16'}]})
+    const saved=await call('open-recent',{path:uart.project.path})
+    assert.equal(serial(saved).constants[0].name,'SERIAL_LIMIT')
+    assert.equal(serial(saved).params.baudRate,57600)
+    const removed=await change('reset')
+    assert.equal(serial(removed).constants.length,0)
+    assert.equal(serial(removed).dma.length,0)
+    assert.equal(serial(removed).params.baudRate,serial(removed).paramSpecs.baudRate.default)
+    assert.ok(!serial(removed).irqs.some(r=>r.enabled))
+    await change('baudRate',9600)
     assert.ok(!interrupts(removed).some(r=>r.irq===row.irq))
     const timer=await call('set-peripheral',{instance:'TIM3',mode:'Enabled',params:{prescaler:71,counterPeriod:999,ch1Mode:'pwm',ch1Pulse:250}})
     assert.ok(timer.pins.some(p=>p.signal==='TIM3_CH1'))
@@ -172,6 +221,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
+ console.log({instances,modes})
 }finally{
  child.stdin.end()
  await exited

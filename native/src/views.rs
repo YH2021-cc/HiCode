@@ -471,7 +471,7 @@ impl HiCode {
             .child(side);
         let body = div().flex().flex_1().min_h_0().child(left);
         if self.page == Page::Params {
-            return body.child(self.params(cx));
+            return body.child(self.params(w, cx));
         }
         let pins = arr(&self.state["packagePins"]);
         let list = self.list;

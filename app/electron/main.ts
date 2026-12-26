@@ -3715,7 +3715,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     'mg:set-peripheral',
     async (
       _event,
-      payload: { instance: string; mode: string | null; params?: Record<string, unknown> },
+      payload: { instance: string; mode: string | null; resetSerial?: boolean; params?: Record<string, unknown> },
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
@@ -3740,6 +3740,14 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.resetSerial && /^U(S)?ART\d+$/.test(payload.instance)) {
+            const serial = project.peripherals[payload.instance]!;
+            serial.params = { ...payload.params };
+            serial.constants = [];
+            serial.dma = [];
+            serial.irqs = [];
+            serial.nvic = {enabled:false, preempt:0, sub:0};
+          }
           if (payload.instance === 'SAI1' && payload.params?.direction) {
             for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
           }

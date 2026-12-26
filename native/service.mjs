@@ -1,3 +1,4 @@
+import {serialModel,serialChange} from './serial.mjs'
 import {packageRequest} from './packages.mjs'
 import {editor,toggle} from './middleware.mjs'
 import {usbPages} from './usb.mjs'
@@ -113,6 +114,10 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
+      if(action==='serial-change'){
+        const state=await handlers.get('mg:refresh-state')({})
+        ;({action,payload}=serialChange(state,payload))
+      }
       if(action==='usb-edit'){
         const {id,key,value}=payload
         const patch=usb?.[id]?.change(key,value)
@@ -153,6 +158,7 @@ async function serve(){
       }
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
+        for(const p of result.peripherals)if(p.kind==='serial'&&p.active)p.serial=serialModel(result,p)
         usb=usbPages(result)
         result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
         diagram=null

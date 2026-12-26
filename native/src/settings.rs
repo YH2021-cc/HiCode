@@ -259,16 +259,51 @@ impl HiCode {
             .justify_center()
             .child(panel.relative().top(px(6. * (1. - enter))).opacity(enter))
     }
-    pub fn params(&self, cx: &mut Cx) -> Div {
+    pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
-        let mut body = col().flex_1().min_w_0().p_5().child(
-            row()
-                .child(title(self.id.clone()))
-                .child(note(show(&self.state["project"]["packageName"])))
-                .child(gap())
-                .child(self.primary("done", "Done", Action::Go(Page::Chip), cx)),
-        );
+        let serial = p["kind"] == "serial";
+        let mut header = row();
+        if serial {
+            header = header
+                .child(
+                    self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
+                        .bg(transparent_black()),
+                )
+                .child(icon("right", 14.))
+                .child(
+                    row()
+                        .size(px(42.))
+                        .rounded_lg()
+                        .bg(rgb(TINT))
+                        .justify_center()
+                        .child(icon("cpu", 22.)),
+                )
+        }
+        header = header
+            .child(title(self.id.clone()).text_size(px(21.)))
+            .child(
+                note(if serial {
+                    "Serial Communication".into()
+                } else {
+                    show(&self.state["project"]["packageName"])
+                })
+                .bg(rgb(WHITE))
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(LINE)),
+            )
+            .child(gap())
+            .child(self.primary("done", "Done", Action::Go(Page::Chip), cx));
+        let mut body = col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .p_5()
+            .gap_4()
+            .child(header);
         if matches!(self.id.as_str(), "FreeRTOS" | "LVGL") {
             if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] != true
             {
@@ -286,6 +321,27 @@ impl HiCode {
         if self.id == "DMA" {
             return body.child(self.dma_overview(cx));
         }
+        let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
+        let mut sections = vec![(0, "Parameter Settings")];
+        if serial {
+            sections.push((4, "User Constants"))
+        }
+        sections.push((1, "NVIC Settings"));
+        if !serial {
+            sections.push((2, "GPIO Settings"))
+        }
+        if dma {
+            sections.push((3, "DMA Settings"))
+        }
+        if serial {
+            sections.push((2, "GPIO Settings"))
+        }
+        let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
+        let available = f32::from(w.viewport_size().width) - 270.;
+        let reset_below = serial && available < sections.len() as f32 * 134. + 178.;
+        let tab_width = ((available - if serial && !reset_below { 178. } else { 12. })
+            / sections.len() as f32)
+            .clamp(126., 155.);
         let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
         let mut tabs = row()
             .relative()
@@ -293,28 +349,21 @@ impl HiCode {
             .bg(rgb(WHITE))
             .p_1()
             .rounded_lg()
+            .flex_1()
+            .min_w_0()
+            .id("parameter-tabs")
+            .overflow_x_scroll()
             .child(
                 div()
                     .absolute()
                     .top(px(4.))
-                    .left(px(4. + offset * 155.))
+                    .left(px(4. + offset * tab_width))
                     .h(px(34.))
-                    .w(px(155.))
+                    .w(px(tab_width))
                     .rounded_md()
                     .bg(rgb(TINT)),
             );
-        for (i, label) in [
-            "Parameter Settings",
-            "NVIC Settings",
-            "GPIO Settings",
-            "DMA Settings",
-        ]
-        .iter()
-        .enumerate()
-        {
-            if i == 3 && routes.is_empty() && arr(&p["dma"]).is_empty() {
-                continue;
-            }
+        for (i, (_, label)) in sections.iter().enumerate() {
             tabs = tabs.child(
                 self.button(
                     format!("param{i}"),
@@ -323,11 +372,38 @@ impl HiCode {
                     Action::Tab(i),
                     cx,
                 )
-                .w(px(155.))
+                .w(px(tab_width))
+                .px_1()
+                .text_size(px(if tab_width < 140. { 12. } else { 13. }))
                 .bg(transparent_black()),
             )
         }
-        body = body.child(tabs);
+        if serial && p["active"] == true {
+            let reset = self
+                .button(
+                    "serial-reset",
+                    "Reset Configuration",
+                    false,
+                    Action::Request("serial-change", json!({"instance":self.id,"key":"reset"})),
+                    cx,
+                )
+                .border_1()
+                .border_color(rgb(LINE));
+            body = if reset_below {
+                body.child(row().child(tabs))
+                    .child(row().child(gap()).child(reset))
+            } else {
+                body.child(row().child(tabs).child(reset))
+            };
+            if pane == 0 {
+                return body.child(self.serial_parameters(&p["serial"], available > 690., cx));
+            }
+            if pane == 4 {
+                return body.child(self.constants(p, cx));
+            }
+        } else {
+            body = body.child(row().child(tabs))
+        }
         let mut content = scroll(format!("props{}{}", self.id, self.tab))
             .p_4()
             .bg(rgb(WHITE))
@@ -337,7 +413,7 @@ impl HiCode {
         } else {
             p["mode"].as_str().map_or(json!("Enabled"), |s| json!(s))
         };
-        if self.tab == 0 && self.id == "RCC" {
+        if pane == 0 && self.id == "RCC" {
             for (key, label, value, opts) in branches::rcc(&self.state) {
                 content = content.child(self.field(
                     label,
@@ -349,7 +425,7 @@ impl HiCode {
                     cx,
                 ))
             }
-        } else if self.tab == 0 {
+        } else if pane == 0 {
             if p["active"] != true {
                 content = content.child(note("请先使用左侧开关启用外设。"));
                 return body.child(content);
@@ -473,9 +549,9 @@ impl HiCode {
             if defaults.as_object().unwrap().is_empty() {
                 content = content.child(note("此实例的专用参数暂未迁移，请在原版中编辑。"))
             }
-        } else if self.tab == 1 {
+        } else if pane == 1 {
             return body.child(self.vectors(Some(&self.id), cx));
-        } else if self.tab == 2 {
+        } else if pane == 2 {
             for pin in arr(&self.state["pins"]).iter().filter(|v| {
                 !v["signal"].is_null()
                     && (self.id == "GPIO"

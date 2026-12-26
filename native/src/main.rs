@@ -9,6 +9,7 @@ mod interrupts;
 mod packages;
 mod peripherals;
 mod properties;
+mod serial;
 mod settings;
 mod tree;
 mod views;
