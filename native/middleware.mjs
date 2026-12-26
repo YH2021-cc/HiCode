@@ -22,7 +22,7 @@ export function toggle(state,id,enabled,installed){
  const config=structuredClone(state.project.middlewareConfig[name])
  if(enabled){
    const list=versions(id,installed)
-   if(!list.length)throw Error('请先在原版包管理器安装 '+id)
+   if(!list.length)throw Error('请先在包管理器安装 '+id)
    if(!list.includes(config.version))versionChange(config,id,list.at(-1))
    if(id==='FreeRTOS'){
      config.cmsisV2=true
@@ -55,7 +55,7 @@ export function editor(state,id,installed,dirs=[]){
  page(id==='LVGL'?'LVGL':'Config parameters')
  const list=versions(id,installed)
  if(list.length)field('version','Version',config.version,list,'已安装版本',(c,v)=>versionChange(c,id,v))
- else rows.push({body:'未安装对应的软件包，请在原版包管理器安装。'})
+ else rows.push({body:'未安装对应的软件包，请在包管理器安装。'})
  if(id==='LVGL'){
    const props=LVGL_PROPS[config.version]??[]
    const defaults=Object.fromEntries(props.map(p=>[p.n,lvglDefaultValue(p)]))

@@ -1,3 +1,4 @@
+import {packageRequest} from './packages.mjs'
 import {editor,toggle} from './middleware.mjs'
 import {usbPages} from './usb.mjs'
 import {layout} from './clock-layout.mjs'
@@ -85,6 +86,13 @@ async function serve(){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      if(action==='packages'||action==='package-change'){
+        const progress=value=>process.stdout.write(JSON.stringify({progress:value})+'\n')
+        const result=await packageRequest(handlers,action==='package-change'?payload:null,progress)
+        directoryCache.clear()
+        process.stdout.write(JSON.stringify({result})+'\n')
+        continue
+      }
       let middlewareId
       if(action==='middleware-edit'||action==='middleware-toggle'||action==='middleware-pages'){
         const {id,key,value}=payload

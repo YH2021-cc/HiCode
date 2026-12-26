@@ -44,7 +44,7 @@ export async function installFirmwareArchive(input: FirmwareInstallInput): Promi
       '-NoProfile',
       '-Command',
       `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
-    ]);
+    ], { windowsHide: true });
     const repo = await findCmsisRoot(extractDir);
     if (!repo) return { ok: false, message: '固件包中未找到 CMSIS 目录' };
     const cmsis = existsSync(join(repo, 'CMSIS')) ? join(repo, 'CMSIS') : join(repo, 'Libraries', 'CMSIS');

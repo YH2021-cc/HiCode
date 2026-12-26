@@ -794,7 +794,7 @@ async function defaultSdkPath(family = 'STM32F4', adapter = ''): Promise<string>
   }
 }
 
-const SPL_LAYOUT: Record<string, { driver: string; device: string }> = {
+export const SPL_LAYOUT: Record<string, { driver: string; device: string }> = {
   F0: { driver: 'STM32F0xx_StdPeriph_Driver', device: 'STM32F0xx' },
   F1: { driver: 'STM32F10x_StdPeriph_Driver', device: 'STM32F10x' },
   F2: { driver: 'STM32F2xx_StdPeriph_Driver', device: 'STM32F2xx' },
@@ -3275,6 +3275,90 @@ async function createWindow(): Promise<void> {
   });
 }
 
+export async function downloadMiddleware(id:string, middlewareRoot:string, progressSink:(progress:unknown)=>void):Promise<InstallPackResult> {
+  const item = availableMiddleware(id);
+  if (!item) return { ok: false, message: '此中间件暂未开放' };
+  if (!/^https?:\/\//i.test(item.url)) return { ok: false, message: '中间件下载地址无效' };
+  const target = path.join(middlewareRoot, item.id);
+  const temp = path.join(middlewareRoot, `.${item.id}-download`);
+  const zipPath = path.join(temp, 'middleware.zip');
+  const extractDir = path.join(temp, 'extract');
+  const notify = (progress: { phase: 'download' | 'extract' | 'install' | 'done'; percent?: number; message?: string }) => {
+    try {
+      progressSink({ id: item.id, ...progress });
+    } catch {
+      // 窗口关闭时忽略
+    }
+  };
+  try {
+    await mkdir(temp, { recursive: true });
+    await mkdir(middlewareRoot, { recursive: true });
+    notify({ phase: 'download', percent: 2, message: '连接下载源…' });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 300_000);
+    let response: Response;
+    try {
+      response = await net.fetch(item.url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!response.ok) return { ok: false, message: `下载失败: HTTP ${response.status}` };
+    const total = Number(response.headers.get('content-length')) || 0;
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        chunks.push(value);
+        received += value.byteLength;
+        const percent = total > 0 ? Math.min(70, 5 + Math.round((received / total) * 65)) : undefined;
+        notify({ phase: 'download', percent, message: `${(received / 1024 / 1024).toFixed(1)} MB${total > 0 ? ` / ${(total / 1024 / 1024).toFixed(1)} MB` : ''}` });
+      }
+    } else {
+      chunks.push(new Uint8Array(await response.arrayBuffer()));
+      received = chunks[0]!.byteLength;
+    }
+    await writeFile(zipPath, Buffer.concat(chunks));
+    notify({ phase: 'extract', percent: 75, message: '解压中间件…' });
+    await rm(extractDir, { recursive: true, force: true });
+    await mkdir(extractDir, { recursive: true });
+    const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+    await execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-Command',
+      `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
+    ], { windowsHide: true });
+    const entries = await readdir(extractDir, { withFileTypes: true });
+    const onlyDir = entries.length === 1 && entries[0]?.isDirectory() ? entries[0].name : null;
+    notify({ phase: 'install', percent: 90, message: '写入 packages/middleware…' });
+    await rm(target, { recursive: true, force: true });
+    await mkdir(target, { recursive: true });
+    if (onlyDir) {
+      await cp(path.join(extractDir, onlyDir), target, { recursive: true });
+    } else {
+      await cp(extractDir, target, { recursive: true });
+    }
+    if (item.id.includes('cmsis-v2')) {
+      notify({ phase: 'install', percent: 94, message: '安装 CMSIS-RTOS v2 封装…' });
+      const cmsisDir = path.join(target, 'CMSIS_RTOS_V2');
+      await mkdir(cmsisDir, { recursive: true });
+      for (const file of CMSIS_V2_FILES) {
+        const content = await fetchGithubFile(file.repo, file.ref, file.path);
+        await writeFile(path.join(cmsisDir, file.dest), content);
+      }
+    }
+    await rm(temp, { recursive: true, force: true });
+    notify({ phase: 'done', percent: 100, message: '下载完成' });
+    return { ok: true, message: `已下载 ${item.name} ${item.version} 到 ${target}` };
+  } catch (error) {
+    await rm(temp, { recursive: true, force: true }).catch(() => undefined);
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").ipcMain, "handle">) {
   ipcMain.handle('mg:info', () => appInfo());
   ipcMain.handle('mg:preview-files', async () => {
@@ -4194,96 +4278,10 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     }
   });
 
-  ipcMain.handle(
-    'mg:download-middleware',
-    async (
-      event,
-      payload: { item: { id: string; name: string; version: string; url: string } },
-    ): Promise<InstallPackResult> => {
-      const item = availableMiddleware(payload.item.id);
-      if (!item) return { ok: false, message: '此中间件暂未开放' };
-      if (!/^https?:\/\//i.test(item.url)) return { ok: false, message: '中间件下载地址无效' };
-      const middlewareRoot = middlewareDir;
-      const target = path.join(middlewareRoot, item.id);
-      const temp = path.join(middlewareRoot, `.${item.id}-download`);
-      const zipPath = path.join(temp, 'middleware.zip');
-      const extractDir = path.join(temp, 'extract');
-      const notify = (progress: { phase: 'download' | 'extract' | 'install' | 'done'; percent?: number; message?: string }) => {
-        try {
-          event.sender.send('mg:firmware-progress', { id: item.id, ...progress });
-        } catch {
-          // 窗口关闭时忽略
-        }
-      };
-      try {
-        await mkdir(temp, { recursive: true });
-        await mkdir(middlewareRoot, { recursive: true });
-        notify({ phase: 'download', percent: 2, message: '连接下载源…' });
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 300_000);
-        let response: Response;
-        try {
-          response = await net.fetch(item.url, { signal: controller.signal });
-        } finally {
-          clearTimeout(timeout);
-        }
-        if (!response.ok) return { ok: false, message: `下载失败: HTTP ${response.status}` };
-        const total = Number(response.headers.get('content-length')) || 0;
-        const chunks: Uint8Array[] = [];
-        let received = 0;
-        if (response.body) {
-          const reader = response.body.getReader();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (!value) continue;
-            chunks.push(value);
-            received += value.byteLength;
-            const percent = total > 0 ? Math.min(70, 5 + Math.round((received / total) * 65)) : undefined;
-            notify({ phase: 'download', percent, message: `${(received / 1024 / 1024).toFixed(1)} MB${total > 0 ? ` / ${(total / 1024 / 1024).toFixed(1)} MB` : ''}` });
-          }
-        } else {
-          chunks.push(new Uint8Array(await response.arrayBuffer()));
-          received = chunks[0]!.byteLength;
-        }
-        await writeFile(zipPath, Buffer.concat(chunks));
-        notify({ phase: 'extract', percent: 75, message: '解压中间件…' });
-        await rm(extractDir, { recursive: true, force: true });
-        await mkdir(extractDir, { recursive: true });
-        const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
-        await execFileAsync('powershell.exe', [
-          '-NoProfile',
-          '-Command',
-          `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(extractDir)} -Force`,
-        ]);
-        const entries = await readdir(extractDir, { withFileTypes: true });
-        const onlyDir = entries.length === 1 && entries[0]?.isDirectory() ? entries[0].name : null;
-        notify({ phase: 'install', percent: 90, message: '写入 packages/middleware…' });
-        await rm(target, { recursive: true, force: true });
-        await mkdir(target, { recursive: true });
-        if (onlyDir) {
-          await cp(path.join(extractDir, onlyDir), target, { recursive: true });
-        } else {
-          await cp(extractDir, target, { recursive: true });
-        }
-        if (item.id.includes('cmsis-v2')) {
-          notify({ phase: 'install', percent: 94, message: '安装 CMSIS-RTOS v2 封装…' });
-          const cmsisDir = path.join(target, 'CMSIS_RTOS_V2');
-          await mkdir(cmsisDir, { recursive: true });
-          for (const file of CMSIS_V2_FILES) {
-            const content = await fetchGithubFile(file.repo, file.ref, file.path);
-            await writeFile(path.join(cmsisDir, file.dest), content);
-          }
-        }
-        await rm(temp, { recursive: true, force: true });
-        notify({ phase: 'done', percent: 100, message: '下载完成' });
-        return { ok: true, message: `已下载 ${item.name} ${item.version} 到 ${target}`, info: await appInfo() };
-      } catch (error) {
-        await rm(temp, { recursive: true, force: true }).catch(() => undefined);
-        return { ok: false, message: error instanceof Error ? error.message : String(error) };
-      }
-    },
-  );
+  ipcMain.handle('mg:download-middleware', async (event, payload: {item:{id:string}}) => {
+    const result = await downloadMiddleware(payload.item.id, middlewareDir, progress => event.sender.send('mg:firmware-progress', progress));
+    return result.ok ? {...result, info:await appInfo()} : result;
+  });
 
   ipcMain.handle('mg:choose-package-dir', async () => {
     await mkdir(packageDir, { recursive: true });

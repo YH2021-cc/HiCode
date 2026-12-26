@@ -9,6 +9,8 @@ try {
     if ($Verify) {
         pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" test --locked -j 6 '--' --include-ignored
         if ($LASTEXITCODE) {throw 'Rust integration tests failed'}
+        node native/audit-packages.mjs
+        if ($LASTEXITCODE) {throw 'Offline package tests failed'}
         node native/audit.mjs
         if ($LASTEXITCODE) {throw 'Project service matrix failed'}
     }

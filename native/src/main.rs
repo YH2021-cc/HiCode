@@ -6,6 +6,7 @@ mod catalog;
 mod clock;
 mod engine;
 mod interrupts;
+mod packages;
 mod peripherals;
 mod properties;
 mod settings;
@@ -73,7 +74,6 @@ type Cx<'a> = Context<'a, HiCode>;
 enum Page {
     Home,
     Devices,
-    Packs,
     Chip,
     Params,
     Clock,
@@ -81,6 +81,7 @@ enum Page {
 }
 #[derive(Clone)]
 enum Action {
+    Library(packages::Event),
     Go(Page),
     Request(&'static str, V),
     Forget(usize),
@@ -161,7 +162,7 @@ struct HiCode {
     hover: HashMap<String, (bool, Instant, f32)>,
     recents: Vec<PathBuf>,
     folded: std::collections::HashSet<String>,
-    packs: V,
+    library: packages::Library,
 }
 impl HiCode {
     fn new(w: &mut Window, cx: &mut Cx) -> Self {
@@ -211,7 +212,7 @@ impl HiCode {
             hover: HashMap::new(),
             recents: vec![],
             folded: Default::default(),
-            packs: V::Null,
+            library: Default::default(),
         };
         s.recents = std::fs::read(workspace().join("recent.json"))
             .ok()
@@ -239,6 +240,10 @@ impl HiCode {
         }
     }
     fn poll(&mut self, w: &mut Window) {
+        self.library.tick();
+        if let Some(p) = self.engine.progress.try_iter().last() {
+            self.library.progress = p
+        }
         if let Some(op) = self.busy {
             match self.engine.recv.try_recv() {
                 Ok(result) => {
@@ -271,7 +276,18 @@ impl HiCode {
                                     self.send("open-recent", json!({"path":path}))
                                 }
                             }
-                            "get-firmware-catalog" => self.packs = data,
+                            "packages" | "package-change" => {
+                                self.library.data = data;
+                                self.library.progress = V::Null;
+                                if op == "package-change" {
+                                    self.library.filter = "全部".into();
+                                    if self.page == Page::Params
+                                        && matches!(self.id.as_str(), "LVGL" | "FreeRTOS")
+                                    {
+                                        self.load_middleware()
+                                    }
+                                }
+                            }
                             "preview-files" => {
                                 if data["ok"] == true {
                                     self.files = arr(&data["files"])
@@ -345,6 +361,7 @@ impl HiCode {
             }
         }
         if self.busy.is_some()
+            || self.library.moving()
             || self.rail.moving()
             || self.dropdown.moving()
             || self.edit_start.elapsed().as_millis() < 230
@@ -403,8 +420,6 @@ impl HiCode {
         self.hover.clear();
         if p == Page::Clock {
             self.send("clock-layout", V::Null);
-        } else if p == Page::Packs {
-            self.send("get-firmware-catalog", V::Null)
         }
     }
     fn load_middleware(&mut self) {
@@ -423,6 +438,7 @@ impl HiCode {
             return;
         }
         match a {
+            Action::Library(_) => unreachable!("library events require a UI context"),
             Action::Go(p) => self.go(p),
             Action::Request(op, v) => {
                 self.edit = None;
@@ -593,6 +609,11 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "pack-filter" {
+            self.library.filter = show(&val);
+            self.edit = None;
+            return;
+        }
         if let Some(dest) = e.payload.pointer_mut(&e.path) {
             *dest = val;
             self.edit = None;
@@ -603,7 +624,7 @@ impl HiCode {
     }
     fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
-        if self.page == Page::Home && k.modifiers.control && k.key == "k" {
+        if !self.library.open && self.page == Page::Home && k.modifiers.control && k.key == "k" {
             self.act(Action::Go(Page::Devices));
             cx.notify();
             return;
@@ -612,6 +633,18 @@ impl HiCode {
             if matches!(k.key.as_str(), "escape" | "enter") {
                 self.error = None;
                 self.notice = None;
+                cx.notify();
+            }
+            return;
+        }
+        if self.library.open
+            && self.edit.is_none()
+            && (self.busy.is_some() || self.library.confirm.is_some() || k.key == "escape")
+        {
+            if self.busy.is_none() && k.key == "escape" {
+                if self.library.confirm.take().is_none() {
+                    self.library.close();
+                }
                 cx.notify();
             }
             return;
@@ -639,6 +672,7 @@ impl HiCode {
         } else if k.key == "enter" && self.edit.is_some() {
             self.act(Action::Commit)
         } else if self.edit.is_some()
+            || self.library.open
             || matches!(self.page, Page::Devices | Page::Chip | Page::Params)
         {
             let target = if let Some(ed) = &mut self.edit {
@@ -647,7 +681,11 @@ impl HiCode {
                 }
                 &mut ed.input
             } else {
-                &mut self.query
+                if self.library.open {
+                    &mut self.library.query
+                } else {
+                    &mut self.query
+                }
             };
             if k.key == "backspace" {
                 target.pop();
@@ -762,7 +800,11 @@ impl HiCode {
                 cx.notify()
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.act(a.clone());
+                if let Action::Library(event) = &a {
+                    this.library_event(event.clone(), cx)
+                } else {
+                    this.act(a.clone())
+                }
                 cx.notify()
             }))
             .children(
@@ -789,7 +831,7 @@ impl HiCode {
 impl Render for HiCode {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.poll(w);
-        let active = !matches!(self.page, Page::Home | Page::Devices | Page::Packs);
+        let active = !matches!(self.page, Page::Home | Page::Devices);
         let mut header = row()
             .h(px(65.))
             .pl(px(20.))
@@ -865,7 +907,7 @@ impl Render for HiCode {
                 cx,
             ))
         }
-        if active || self.page == Page::Packs {
+        if active {
             header = header.child(
                 self.button(
                     "classic",
@@ -888,10 +930,16 @@ impl Render for HiCode {
         }
         header = header
             .child(
-                self.button("packs", "", false, Action::Go(Page::Packs), cx)
-                    .gap_0()
-                    .px_0()
-                    .w(px(40.)),
+                self.button(
+                    "packs",
+                    "",
+                    false,
+                    Action::Library(packages::Event::Open),
+                    cx,
+                )
+                .gap_0()
+                .px_0()
+                .w(px(40.)),
             )
             .child(
                 self.button(
@@ -943,7 +991,7 @@ impl Render for HiCode {
         let body = match self.page {
             Page::Home => self.home(w, cx),
             Page::Devices => self.devices(cx),
-            Page::Packs => self.packages(cx),
+
             Page::Chip | Page::Params => self.chip(w, cx),
             Page::Clock => self.clock_tree(w, cx),
             Page::Code => self.code(cx),
@@ -991,6 +1039,9 @@ impl Render for HiCode {
                         txt(&self.state["project"]["packageName"])
                     ))),
             );
+        if self.library.open {
+            root = root.child(self.packages(w, cx))
+        }
         if let Some(e) = &self.edit {
             root = root.child(self.dialog(e, w, cx))
         }

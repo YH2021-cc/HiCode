@@ -132,7 +132,7 @@ impl HiCode {
                             "home-packs",
                             "器件包管理",
                             false,
-                            Action::Go(Page::Packs),
+                            Action::Library(packages::Event::Open),
                             cx,
                         )
                         .bg(transparent_black()),
@@ -248,33 +248,6 @@ impl HiCode {
                 .child(note(format!("{count} 款  ·  点击清空"))),
             )
             .child(list)
-    }
-    pub fn packages(&self, _: &mut Cx) -> Div {
-        let mut body = scroll("packages").p_6().child(title("固件包管理器"));
-        for brand in arr(&self.packs["brands"]) {
-            body = body.child(note(show(&brand["name"])));
-            for f in arr(&brand["firmwares"]) {
-                body = body.child(
-                    card()
-                        .child(
-                            row()
-                                .child(title(show(&f["name"])))
-                                .child(note(show(&f["version"])))
-                                .child(gap())
-                                .child(
-                                    note(if f["installed"] == true {
-                                        "已安装"
-                                    } else {
-                                        "未安装"
-                                    })
-                                    .text_color(rgb(BLUE)),
-                                ),
-                        )
-                        .child(note(show(&f["path"]))),
-                )
-            }
-        }
-        col().flex_1().min_h_0().child(body)
     }
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
         let mut side = scroll("peripherals").gap_1().px_2();

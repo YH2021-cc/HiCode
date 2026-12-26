@@ -29,6 +29,7 @@ pub struct Engine {
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
+    progress: Option<Sender<Value>>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
@@ -66,20 +67,29 @@ impl Engine {
             child,
             input,
             output,
+            progress: None,
         })
     }
     pub fn call(&mut self, action: &str, payload: Value) -> Result<Value> {
         writeln!(self.input, "{}", json!({"action":action,"payload":payload}))?;
         self.input.flush()?;
-        let mut s = String::new();
-        if self.output.read_line(&mut s)? == 0 {
-            bail!("工程服务已退出")
+        loop {
+            let mut s = String::new();
+            if self.output.read_line(&mut s)? == 0 {
+                bail!("工程服务已退出")
+            }
+            let mut v: Value = serde_json::from_str(&s)?;
+            if let Some(err) = v["error"].as_str() {
+                bail!("{err}")
+            }
+            if let Some(progress) = v.get("progress") {
+                if let Some(tx) = &self.progress {
+                    let _ = tx.send(progress.clone());
+                }
+                continue;
+            }
+            return Ok(v["result"].take());
         }
-        let mut v: Value = serde_json::from_str(&s)?;
-        if let Some(err) = v["error"].as_str() {
-            bail!("{err}")
-        }
-        Ok(v["result"].take())
     }
 }
 // Explicit hand-off for editors still in v1. Suspend writes until it exits.
@@ -109,11 +119,13 @@ fn classic(path: &Value) -> Result<()> {
 pub struct Worker {
     pub send: Sender<(&'static str, Value)>,
     pub recv: Receiver<Result<Value>>,
+    pub progress: Receiver<Value>,
 }
 impl Worker {
     pub fn new() -> Self {
         let (send, rx) = mpsc::channel::<(&'static str, Value)>();
         let (tx, recv) = mpsc::channel();
+        let (events, progress) = mpsc::channel();
         thread::spawn(move || {
             let mut engine = None;
             for (action, payload) in rx {
@@ -135,14 +147,20 @@ impl Worker {
                     if engine.is_none() {
                         engine = Some(Engine::start()?)
                     }
-                    engine.as_mut().unwrap().call(action, payload)
+                    let live = engine.as_mut().unwrap();
+                    live.progress = Some(events.clone());
+                    live.call(action, payload)
                 })();
                 if tx.send(reply).is_err() {
                     break;
                 }
             }
         });
-        Self { send, recv }
+        Self {
+            send,
+            recv,
+            progress,
+        }
     }
 }
 #[cfg(test)]
