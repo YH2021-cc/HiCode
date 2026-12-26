@@ -1192,17 +1192,18 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   const has = (name: string) => pinNames.includes(name);
   if (instance === 'TIM1') {
     if (['PE7', 'PE8', 'PE9', 'PE10', 'PE11', 'PE12', 'PE13', 'PE14', 'PE15'].some(has)) return 'GPIO_FullRemap_TIM1';
+    if (['PA6', 'PA7', 'PB0', 'PB1'].some(has)) return 'GPIO_PartialRemap_TIM1';
   }
   if (instance === 'TIM2') {
-    if (has('PA15') && has('PB3') && has('PB10') && has('PB11')) return 'GPIO_FullRemap_TIM2';
-    if (has('PA15') && has('PB3')) return 'GPIO_PartialRemap1_TIM2';
-    if (has('PB10') && has('PB11')) return 'GPIO_PartialRemap2_TIM2';
+    if ((has('PA15') || has('PB3')) && (has('PB10') || has('PB11'))) return 'GPIO_FullRemap_TIM2';
+    if (has('PA15') || has('PB3')) return 'GPIO_PartialRemap1_TIM2';
+    if (has('PB10') || has('PB11')) return 'GPIO_PartialRemap2_TIM2';
   }
   if (instance === 'TIM3') {
-    if (has('PC6') && has('PC7') && has('PC8') && has('PC9')) return 'GPIO_FullRemap_TIM3';
-    if (has('PB4') && has('PB5')) return 'GPIO_PartialRemap_TIM3';
+    if (['PC6','PC7','PC8','PC9'].some(has)) return 'GPIO_FullRemap_TIM3';
+    if (has('PB4') || has('PB5')) return 'GPIO_PartialRemap_TIM3';
   }
-  if (instance === 'TIM4' && has('PD12') && has('PD13') && has('PD14') && has('PD15')) return 'GPIO_Remap_TIM4';
+  if (instance === 'TIM4' && ['PD12','PD13','PD14','PD15'].some(has)) return 'GPIO_Remap_TIM4';
   if (instance === 'TIM9' && has('PE5') && has('PE6')) return 'GPIO_Remap_TIM9';
   if (instance === 'TIM10' && has('PF6')) return 'GPIO_Remap_TIM10';
   if (instance === 'TIM11' && has('PF7')) return 'GPIO_Remap_TIM11';
@@ -1238,11 +1239,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       const params = cfg.params ?? {};
       const pins = r.pins
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
-        .filter((pin) => {
-          const channel = pin.signal.slice(`${instance}_CH`.length);
-          if (!['input', 'pwmi'].includes(String(params[`ch${channel}Mode`]))) return true;
-          return params[`ch${channel}InputSelection`] === 'direct';
-        })
+        // The routed pin can be the paired input (indirect TI), ETR or BKIN.
         .map((pin) => ({
           port: pin.port,
           portName: `GPIO${pin.port}`,
@@ -1252,7 +1249,9 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
           afMacro: `GPIO_AF_TIM${instance.replace('TIM', '')}`,
           af: pin.af,
           signal: pin.signal,
-          input: ['input', 'pwmi'].includes(String(params[`ch${pin.signal.slice(`${instance}_CH`.length)}Mode`])),
+          input: !/CH[1-4]N$/.test(pin.signal) && !['pwm', 'output', 'compare', 'pwm1', 'pwm2'].includes(
+            String(params[`ch${pin.signal.slice(`${instance}_CH`.length)}Mode`]),
+          ),
           otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
           speedMacro: 'GPIO_Speed_100MHz',
           pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',

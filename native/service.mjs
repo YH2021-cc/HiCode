@@ -1,3 +1,4 @@
+import {timerModel,timerChange} from './timer.mjs'
 import {activateAdc,adcChange,adcModel} from './adc.mjs'
 import {vectors,vectorChange} from './nvic.mjs'
 import {canModel,canChange} from './can.mjs'
@@ -117,6 +118,10 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
+      if(action==='timer-change'){
+        payload=timerChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='adc-change'||(action==='set-peripheral'&&/^ADC\d*$/.test(payload.instance)&&payload.mode==='Enabled')){
         const state=await handlers.get('mg:refresh-state')({})
         if(action==='adc-change')payload=adcChange(state,payload)
@@ -174,6 +179,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.kind==='tim'&&p.active)p.timer=timerModel(result,p)
         for(const p of result.peripherals)if(p.kind==='adc'&&p.active)p.adc=adcModel(result,p)
         for(const p of result.peripherals)if(p.kind==='serial'&&p.active)p.serial=serialModel(result,p)
         for(const p of result.peripherals)if(p.kind==='can'&&p.active)p.can=canModel(result,p)

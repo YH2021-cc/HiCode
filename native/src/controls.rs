@@ -30,13 +30,14 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Div {
         let key = txt(&f["key"]);
+        let help_id = f["helpId"].as_str().unwrap_or(key);
         let label = show(&f["label"]);
         let mut entry = col().gap_1().child(
             row()
                 .gap_1()
                 .child(label.clone())
                 .child(note("ⓘ").text_color(rgb(BLUE)))
-                .id(SharedString::from(format!("help-{op}-{key}-{label}")))
+                .id(SharedString::from(format!("help-{op}-{help_id}-{label}")))
                 .tooltip({
                     let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
                     move |_, cx| cx.new(|_| Tip(tip.clone())).into()

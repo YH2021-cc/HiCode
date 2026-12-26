@@ -8,6 +8,43 @@ const controller = /^F(S)?MC$/;
 const bank = /^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/;
 const bus = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
 
+// AFIO selects a complete timer route on F1. Independent per-pin matches can
+// otherwise combine, for example, a fully remapped CH1 with a default CH1N.
+const timerRoutes: Record<string, string[][]> = {
+  TIM1: [
+    ['PA8','PA9','PA10','PA11','PB13','PB14','PB15','PB12','PA12'],
+    ['PA8','PA9','PA10','PA11','PA7','PB0','PB1','PA6','PA12'],
+    ['PE9','PE11','PE13','PE14','PE8','PE10','PE12','PE15','PE7'],
+  ],
+  TIM2: [
+    ['PA0','PA1','PA2','PA3'], ['PA15','PB3','PA2','PA3'],
+    ['PA0','PA1','PB10','PB11'], ['PA15','PB3','PB10','PB11'],
+  ],
+  TIM3: [['PA6','PA7','PB0','PB1'], ['PB4','PB5','PB0','PB1'], ['PC6','PC7','PC8','PC9']],
+  TIM4: [['PB6','PB7','PB8','PB9'], ['PD12','PD13','PD14','PD15']],
+};
+
+function timerRoutePins(id: string, signals: string[], pins: GuiState['pins']) {
+  const routes = timerRoutes[id];
+  if (!routes) return pins;
+  const slot = (signal: string) => {
+    const key = signal.slice(id.length + 1);
+    if (key === 'ETR' && id === 'TIM2') return 0;
+    if (key === 'ETR' && id !== 'TIM1') return -1;
+    return ['CH1','CH2','CH3','CH4','CH1N','CH2N','CH3N','BKIN','ETR'].indexOf(key);
+  };
+  const route = routes.find(group => signals.every(signal => {
+    const index = slot(signal);
+    if (index < 0) return true;
+    const assigned = pins.find(p => p.signal === signal);
+    return assigned ? assigned.name === group[index]
+      : pins.some(p => p.name === group[index] && p.candidates.includes(signal));
+  }));
+  if (!route) throw new Error('引脚冲突：' + id + ' 无法使用同一组 AFIO 重映射，请先调整已有引脚。');
+  return pins.map(p => ({ ...p, candidates: p.candidates.filter(signal =>
+    !signals.includes(signal) || slot(signal) < 0 || route[slot(signal)] === p.name) }));
+}
+
 function bankSignals(id: string, config: PeripheralConfig, prefix: string) {
   const p = config.params ?? {},
     n = id.slice(-1);
@@ -134,16 +171,33 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
   }
   if (enable && change.routeTimerChannels && /^TIM\d+$/.test(k)) {
     const params = { ...current[k]?.params, ...change.params };
+    const wanted = new Set<string>();
+    const channel = (n: number) => k + '_CH' + n;
+    const trigger = params.triggerSource;
+    if (params.encoderMode && params.encoderMode !== 'disable') {
+      wanted.add(channel(1));
+      wanted.add(channel(2));
+    }
+    if (params.clockSource === 'etr' || trigger === 'etrf') wanted.add(k + '_ETR');
+    if (trigger === 'ti1fp1' || trigger === 'ti1f_ed') wanted.add(channel(1));
+    if (trigger === 'ti2fp2') wanted.add(channel(2));
+    if (params.breakEnable) wanted.add(k + '_BKIN');
     for (let ch = 1; ch <= 4; ch++) {
       const field = 'ch' + ch;
-      if (!(field + 'Mode' in (change.params ?? {}))) continue;
       const mode = params[field + 'Mode'];
-      const signal = k + '_CH' + ch;
-      const direct = mode !== 'input' || !['indirect', 'trc'].includes(String(params[field + 'InputSelection']));
-      if (mode !== 'disable' && direct) needed.push(signal);
-      else for (const [name, pin] of Object.entries(pins)) {
-        if (pin.signal === signal || (mode === 'disable' && pin.signal === signal + 'N')) delete pins[name];
+      if (!mode || mode === 'disable') continue;
+      if (mode === 'input') {
+        const selection = params[field + 'InputSelection'];
+        if (selection === 'trc') continue;
+        wanted.add(channel(selection === 'indirect' ? (ch % 2 ? ch + 1 : ch - 1) : ch));
+      } else {
+        wanted.add(channel(ch));
+        if (mode !== 'pwmi' && params[field + 'Complementary']) wanted.add(channel(ch) + 'N');
       }
+    }
+    needed = [...wanted];
+    for (const [name, pin] of Object.entries(pins)) {
+      if (pin.signal?.startsWith(k + '_') && !wanted.has(pin.signal)) delete pins[name];
     }
   }
   if (needed.length) {
@@ -158,7 +212,9 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     const defaults = live.map((p) =>
       p.signal && needed.includes(p.signal) ? p : { ...p, signal: null, label: undefined, extiMode: undefined },
     );
-    const planned = autoRoute({ ...state, pins: defaults }, k, needed);
+    const routed = change.routeTimerChannels && state.project.family === 'STM32F1'
+      ? timerRoutePins(k, needed, defaults) : defaults;
+    const planned = autoRoute({ ...state, pins: routed }, k, needed);
     const conflicts: string[] = [];
     for (const [pin, signal] of planned) {
       const used = pins[pin.name];

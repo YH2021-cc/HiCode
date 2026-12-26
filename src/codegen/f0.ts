@@ -243,17 +243,17 @@ function timIcPrescaler(value: unknown): string {
 function timTriggerOutput(value: unknown): string {
   const key = String(value ?? 'reset');
   const map: Record<string, string> = {
-    disable: 'TIM_TRGO_Reset',
-    reset: 'TIM_TRGO_Reset',
-    enable: 'TIM_TRGO_Enable',
-    update: 'TIM_TRGO_Update',
-    oc1: 'TIM_TRGO_OC1',
-    oc1ref: 'TIM_TRGO_OC1REF',
-    oc2ref: 'TIM_TRGO_OC2REF',
-    oc3ref: 'TIM_TRGO_OC3REF',
-    oc4ref: 'TIM_TRGO_OC4REF',
+    disable: 'TIM_TRGOSource_Reset',
+    reset: 'TIM_TRGOSource_Reset',
+    enable: 'TIM_TRGOSource_Enable',
+    update: 'TIM_TRGOSource_Update',
+    oc1: 'TIM_TRGOSource_OC1',
+    oc1ref: 'TIM_TRGOSource_OC1Ref',
+    oc2ref: 'TIM_TRGOSource_OC2Ref',
+    oc3ref: 'TIM_TRGOSource_OC3Ref',
+    oc4ref: 'TIM_TRGOSource_OC4Ref',
   };
-  return map[key] ?? 'TIM_TRGO_Reset';
+  return map[key] ?? 'TIM_TRGOSource_Reset';
 }
 
 function timSlaveMode(value: unknown): string {
@@ -278,7 +278,7 @@ function timInputTrigger(value: unknown): string {
 
 function timEtrPrescaler(value: unknown): string {
   const key = String(value ?? 'div1');
-  return key === 'div2' ? 'TIM_ExtTRGPSC_DIV2' : key === 'div4' ? 'TIM_ExtTRGPSC_DIV4' : key === 'div8' ? 'TIM_ExtTRGPSC_DIV8' : 'TIM_ExtTRGPSC_DIV1';
+  return key === 'div2' ? 'TIM_ExtTRGPSC_DIV2' : key === 'div4' ? 'TIM_ExtTRGPSC_DIV4' : key === 'div8' ? 'TIM_ExtTRGPSC_DIV8' : 'TIM_ExtTRGPSC_OFF';
 }
 
 function timEtrPolarity(value: unknown): string {
@@ -1360,6 +1360,7 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
       const channelCode = [1, 2, 3, 4].map((channel) => {
         const mode = String(p[`ch${channel}Mode`] ?? 'disable');
         if (mode === 'disable') return '';
+        if ((channel === 1 && p.ch2Mode === 'pwmi') || (channel === 2 && p.ch1Mode === 'pwmi')) return '';
         if (mode === 'input' || mode === 'pwmi') {
           return `    TIM_ICInitTypeDef ic${channel};
     TIM_ICStructInit(&ic${channel});
@@ -1368,9 +1369,12 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
     ic${channel}.TIM_ICSelection = ${timIcSelection(p[`ch${channel}InputSelection`])};
     ic${channel}.TIM_ICPrescaler = ${timIcPrescaler(p[`ch${channel}InputPrescaler`])};
     ic${channel}.TIM_ICFilter = ${Number(p[`ch${channel}InputFilter`] ?? 0)}U;
-    TIM_ICInit(${instance}, &ic${channel});`;
+    ${mode === 'pwmi' ? 'TIM_PWMIConfig' : 'TIM_ICInit'}(${instance}, &ic${channel});`;
         }
         const complementary = Boolean(p[`ch${channel}Complementary`]);
+        const compare = p[`ch${channel}Compare`];
+        const force = compare === 'forcedactive' || compare === 'forcedinactive'
+          ? `\n    TIM_ForcedOC${channel}Config(${instance}, ${compare === 'forcedactive' ? 'TIM_ForcedAction_Active' : 'TIM_ForcedAction_InActive'});` : '';
         return `    TIM_OCInitTypeDef oc${channel};
     TIM_OCStructInit(&oc${channel});
     oc${channel}.TIM_OCMode = ${timOcMode(p[`ch${channel}Compare`], mode)};
@@ -1378,10 +1382,10 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
     oc${channel}.TIM_OutputNState = ${complementary ? 'TIM_OutputNState_Enable' : 'TIM_OutputNState_Disable'};
     oc${channel}.TIM_Pulse = ${Number(p[`ch${channel}Pulse`] ?? 0)}U;
     oc${channel}.TIM_OCPolarity = ${timPolarity(p[`ch${channel}Polarity`])};
-    oc${channel}.TIM_OCNPolarity = ${timPolarity(p[`ch${channel}PolarityN`])};
+    oc${channel}.TIM_OCNPolarity = ${p[`ch${channel}PolarityN`] === 'low' ? 'TIM_OCNPolarity_Low' : 'TIM_OCNPolarity_High'};
     oc${channel}.TIM_OCIdleState = ${String(p[`ch${channel}IdleState`] ?? 'reset') === 'set' ? 'TIM_OCIdleState_Set' : 'TIM_OCIdleState_Reset'};
     oc${channel}.TIM_OCNIdleState = ${String(p[`ch${channel}IdleStateN`] ?? 'reset') === 'set' ? 'TIM_OCNIdleState_Set' : 'TIM_OCNIdleState_Reset'};
-    TIM_OC${channel}Init(${instance}, &oc${channel});
+    TIM_OC${channel}Init(${instance}, &oc${channel});${force}
     TIM_OC${channel}PreloadConfig(${instance}, ${p[`ch${channel}Preload`] === false ? 'TIM_OCPreload_Disable' : 'TIM_OCPreload_Enable'});${p[`ch${channel}FastMode`] ? `\n    TIM_OC${channel}FastConfig(${instance}, TIM_OCFast_Enable);` : ''}`;
       }).filter(Boolean).join('\n');
       const encoderCode = encoder !== 'disable'
@@ -1395,7 +1399,7 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
     bdtr.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
     bdtr.TIM_DeadTime = ${Number(p.deadTime ?? 0)}U;
     bdtr.TIM_Break = ${p.breakEnable ? 'TIM_Break_Enable' : 'TIM_Break_Disable'};
-    bdtr.TIM_BreakPolarity = ${String(p.breakPolarity ?? 'high') === 'low' ? 'TIM_BreakPolarity_Low' : 'TIM_BreakPolarity_High'};
+    bdtr.TIM_BreakPolarity = ${String(p.breakPolarity ?? 'low') === 'low' ? 'TIM_BreakPolarity_Low' : 'TIM_BreakPolarity_High'};
     bdtr.TIM_AutomaticOutput = ${p.automaticOutput ? 'TIM_AutomaticOutput_Enable' : 'TIM_AutomaticOutput_Disable'};
     TIM_BDTRConfig(${instance}, &bdtr);
     TIM_CtrlPWMOutputs(${instance}, ENABLE);`
@@ -1404,9 +1408,14 @@ ${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
         const lines: string[] = [];
         if (p.onePulse) lines.push(`    TIM_SelectOnePulseMode(${instance}, TIM_OPMode_Single);`);
         if (String(p.triggerOutput ?? 'disable') !== 'disable') lines.push(`    TIM_SelectOutputTrigger(${instance}, ${timTriggerOutput(p.triggerOutput)});`);
-        if (p.masterSlaveMode) lines.push(`    TIM_SelectMasterSlaveMode(${instance}, TIM_MasterSlaveMode_Enable);`);
-        if (String(p.slaveMode ?? 'disable') !== 'disable') {
+        if (p.masterSlaveMode === true || p.masterSlaveMode === 'enable') lines.push(`    TIM_SelectMasterSlaveMode(${instance}, TIM_MasterSlaveMode_Enable);`);
+        if (p.triggerSource === 'etrf' && p.clockSource !== 'etr') {
+          lines.push(`    TIM_ETRConfig(${instance}, ${timEtrPrescaler(p.etrPrescaler)}, ${timEtrPolarity(p.etrPolarity)}, ${Number(p.etrFilter ?? 0)}U);`);
+        }
+        if (p.triggerSource && p.triggerSource !== 'disable' && p.clockSource !== 'itr') {
           lines.push(`    TIM_SelectInputTrigger(${instance}, ${timInputTrigger(p.triggerSource)});`);
+        }
+        if (String(p.slaveMode ?? 'disable') !== 'disable') {
           lines.push(`    TIM_SelectSlaveMode(${instance}, ${timSlaveMode(p.slaveMode)});`);
         }
         if (String(p.clockSource ?? 'internal') === 'etr') {
@@ -1454,7 +1463,7 @@ ${gpio}
     TIM_TimeBaseStructure.TIM_CounterMode = ${timCounterMode(p.counterMode)};
     TIM_TimeBaseStructure.TIM_RepetitionCounter = ${Number(p.repetitionCounter ?? 0)}U;
     TIM_TimeBaseInit(${instance}, &TIM_TimeBaseStructure);
-    TIM_ARRPreloadConfig(${instance}, ${p.autoReloadPreload === false ? 'DISABLE' : 'ENABLE'});
+    TIM_ARRPreloadConfig(${instance}, ${p.autoReloadPreload ? 'ENABLE' : 'DISABLE'});
 ${clockSetup}
 ${itCode}${channelCode}
 ${encoderCode}

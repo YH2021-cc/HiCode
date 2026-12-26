@@ -14,6 +14,7 @@ mod peripherals;
 mod properties;
 mod serial;
 mod settings;
+mod timer;
 mod tree;
 mod views;
 use engine::{Worker, workspace};
@@ -748,14 +749,17 @@ impl HiCode {
         cx.notify()
     }
     fn group_state(&self, name: &str) -> (bool, f32) {
-        if !self.query.is_empty() {
+        if !self.query.is_empty() && !name.starts_with("timer:") {
             return (true, 1.);
         }
         if let Some(&(open, start, from)) = self.expanded.get(name) {
             let t = art::ease(start.elapsed().as_secs_f32() / 0.23, 0.25, 0.1, 0.25, 1.);
             let to = if open { 1. } else { 0. };
             (open, from + (to - from) * t)
-        } else if matches!(name, "内核与系统" | "通信接口") {
+        } else if matches!(name, "内核与系统" | "通信接口")
+            || (name.starts_with("timer:")
+                && (name.ends_with(":base") || name.ends_with(":channels")))
+        {
             (true, 1.)
         } else {
             (false, 0.)

@@ -258,8 +258,9 @@ impl HiCode {
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
         let adc = p["kind"] == "adc";
+        let timer = p["kind"] == "tim";
         let mut header = row();
-        if serial || adc || p["kind"] == "can" || self.id == "NVIC" {
+        if serial || adc || timer || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -280,6 +281,13 @@ impl HiCode {
             .child(
                 note(if serial {
                     "Serial Communication".into()
+                } else if timer && p["timer"].is_object() {
+                    match txt(&p["timer"]["kind"]) {
+                        "advanced" => "Advanced Timer",
+                        "basic" => "Basic Timer",
+                        _ => "General Timer",
+                    }
+                    .into()
                 } else {
                     show(&self.state["project"]["packageName"])
                 })
@@ -322,13 +330,13 @@ impl HiCode {
             sections.push((4, "User Constants"))
         }
         sections.push((1, "NVIC Settings"));
-        if !serial && !adc {
+        if !serial && !adc && !timer {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc {
+        if serial || adc || timer {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -398,6 +406,9 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if timer && p["timer"].is_object() && pane == 0 {
+            return body.child(self.timer_parameters(p, available, cx));
         }
         if adc && p["active"] == true {
             if pane == 0 {

@@ -22,6 +22,76 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditTimer(state,timerModel,full){
+  const timers=state.peripherals.filter(p=>/^TIM\d+$/.test(p.instance))
+  const signals=new Set(state.pins.flatMap(pin=>pin.candidates))
+  let channels=0
+  for(const port of timers){
+    const id=port.instance
+    const model=timerModel(state,port)
+    const wide=(id==='TIM2'&&state.project.family!=='STM32F1')||(id==='TIM5'&&state.project.family==='STM32F4')
+    assert.equal(model.base.find(f=>f.key==='counterPeriod').max,wide?4294967295:65535)
+    const expected=[1,2,3,4].filter(i=>signals.has(id+'_CH'+i))
+    assert.deepEqual(model.channels.map(c=>c.n),expected,id+' pin channels')
+    if(['TIM6','TIM7'].includes(id))assert.equal(model.kind,'basic')
+    const pwm=timerModel(state,{...port,params:{ch1Mode:'pwm',ch2Mode:'pwm',ch3Mode:'pwm',ch4Mode:'pwm'}})
+    for(const {n,fields} of pwm.channels){
+      assert.equal(fields.find(f=>f.key==='ch'+n+'Pulse').max,wide?4294967295:65535)
+      assert.equal(fields.some(f=>f.key==='ch'+n+'Complementary'),signals.has(id+'_CH'+n+'N'))
+      channels++
+    }
+    assert.equal(model.extra.some(f=>f.key==='breakEnable'),signals.has(id+'_BKIN'))
+  }
+  if(full){
+    const instance='TIM1',edit=(key,value)=>call('timer-change',{instance,key,value})
+    const pins=s=>s.pins.map(p=>p.signal).filter(sig=>sig?.startsWith('TIM1_')).sort()
+    const code=async()=>{
+      const result=await call('preview-files')
+      assert.ok(result.ok,result.error)
+      return result.files.find(f=>/stl_tim(?:_TIM1)?\.c$/i.test(f.path)).content
+    }
+    await call('set-peripheral',{instance,mode:'Enabled'})
+    await edit('prescaler',47)
+    await edit('counterPeriod',999)
+    await assert.rejects(edit('counterPeriod',65536))
+    await edit('ch1Mode','PWM Generation')
+    await edit('ch1Compare','PWM Mode 2')
+    await edit('ch1Pulse',250)
+    await edit('ch1Complementary','Enabled')
+    await edit('ch1PolarityN','Low')
+    await edit('repetitionCounter',3)
+    await edit('onePulse','Enabled')
+    assert.deepEqual(pins(await edit('breakEnable','Enabled')),['TIM1_BKIN','TIM1_CH1','TIM1_CH1N'])
+    if(state.project.family==='STM32F1'){
+      const live=await call('refresh-state')
+      const pin=s=>live.pins.find(p=>p.signal==='TIM1_'+s)?.name
+      assert.deepEqual([pin('CH1'),pin('CH1N'),pin('BKIN')],['PA8','PB13','PB12'])
+    }
+    const text=await code()
+    for(const token of ['TIM_OCMode_PWM2','TIM_OutputNState_Enable','TIM_OCNPolarity_Low','TIM_Break_Enable','TIM_RepetitionCounter = 3','TIM_OPMode_Single','TIM_AutomaticOutput_Disable','TIM_OSSRState_Disable','TIM_BreakPolarity_Low'])assert.ok(text.includes(token),token)
+    await edit('triggerOutput','Update Event')
+    assert.match(await code(),/TIM_TRGOSource_Update/)
+    await edit('breakEnable','Disabled')
+    assert.deepEqual(pins(await edit('ch1Mode','PWM Input')),['TIM1_CH1'])
+    assert.match(await code(),/TIM_PWMIConfig\(TIM1,/)
+    await edit('ch1Mode','Disable')
+    const pin=state.pins.find(p=>p.candidates.includes('TIM1_CH2'))
+    await call('assign',{pin:pin.name,signal:'GPIO_Output'})
+    await assert.rejects(edit('encoderMode','Encoder TI1 + TI2'),/冲突/)
+    assert.deepEqual(pins(await call('refresh-state')),[])
+    await call('assign',{pin:pin.name,signal:null})
+    assert.deepEqual(pins(await edit('encoderMode','Encoder TI1 + TI2')),['TIM1_CH1','TIM1_CH2'])
+    assert.match(await code(),/TIM_EncoderInterfaceConfig\(TIM1,/)
+    await edit('encoderMode','Disable')
+    assert.deepEqual(pins(await edit('clockSource','External Clock (ETR)')),['TIM1_ETR'])
+    await edit('etrFilter',7)
+    assert.match(await code(),/TIM_ETRClockMode2Config\(TIM1, TIM_ExtTRGPSC_OFF, TIM_ExtTRGPolarity_NonInverted, 7U\)/)
+    const saved=await call('open-recent',{path:state.project.path})
+    assert.equal(saved.objectConfigs.TIM1.params.etrFilter,7)
+    assert.deepEqual(pins(await call('set-peripheral',{instance,mode:null})),[])
+  }
+  return [timers.length,channels]
+}
 async function auditAdc(state,full){
  const ports=state.peripherals.filter(p=>/^ADC\d*$/.test(p.instance))
  assert.ok(ports.length)
@@ -221,6 +291,10 @@ try {
  const modulePath=join(temp,'serial.cjs')
  await build({entryPoints:['native/serial.mjs'],platform:'node',format:'cjs',bundle:true,outfile:modulePath})
  const {serialModel}=createRequire(import.meta.url)(modulePath)
+ const timerPath=join(temp,'timer.cjs')
+ await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
+ const {timerModel}=createRequire(import.meta.url)(timerPath)
+ let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
  assert.equal(devices.length,340)
@@ -256,6 +330,9 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   const [timers,channels]=await auditTimer(state,timerModel,/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))
+   timerPorts+=timers
+   timerChannels+=channels
    adcPorts+=await auditAdc(state,/STM32F(030C8Tx|072CBTx|103C8Tx|103ZETx|407ZGTx|429ZITx)$/.test(d.id))
    const portsChecked=await auditCan(state,/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx)$/.test(d.id))
    if(portsChecked){canDevices++;canPorts+=portsChecked}
@@ -425,7 +502,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels})
 }finally{
  child.stdin.end()
  await exited

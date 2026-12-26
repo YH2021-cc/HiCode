@@ -91,6 +91,8 @@ void STL_{{ t.instance }}_Init(void)
 
 {%- if t.channels > 0 and t.params.clockSource == 'etr' %}
     TIM_ETRClockMode2Config({{ t.instance }}, {% if t.params.etrPrescaler == 'div2' %}TIM_ExtTRGPSC_DIV2{% elif t.params.etrPrescaler == 'div4' %}TIM_ExtTRGPSC_DIV4{% elif t.params.etrPrescaler == 'div8' %}TIM_ExtTRGPSC_DIV8{% else %}TIM_ExtTRGPSC_OFF{% endif %}, {% if t.params.etrPolarity == 'inverted' %}TIM_ExtTRGPolarity_Inverted{% else %}TIM_ExtTRGPolarity_NonInverted{% endif %}, {{ t.params.etrFilter or 0 }}U);
+{%- elif t.params.triggerSource == 'etrf' %}
+    TIM_ETRConfig({{ t.instance }}, {% if t.params.etrPrescaler == 'div2' %}TIM_ExtTRGPSC_DIV2{% elif t.params.etrPrescaler == 'div4' %}TIM_ExtTRGPSC_DIV4{% elif t.params.etrPrescaler == 'div8' %}TIM_ExtTRGPSC_DIV8{% else %}TIM_ExtTRGPSC_OFF{% endif %}, {% if t.params.etrPolarity == 'inverted' %}TIM_ExtTRGPolarity_Inverted{% else %}TIM_ExtTRGPolarity_NonInverted{% endif %}, {{ t.params.etrFilter or 0 }}U);
 {%- endif %}
 {%- if t.channels > 0 and t.params.clockSource == 'itr' %}
     TIM_SelectSlaveMode({{ t.instance }}, TIM_SlaveMode_External1);
@@ -98,7 +100,7 @@ void STL_{{ t.instance }}_Init(void)
 {%- if t.channels > 0 and t.params.onePulse %}
     TIM_SelectOnePulseMode({{ t.instance }}, TIM_OPMode_Single);
 {%- endif %}
-{% if t.channels > 0 and t.params.triggerOutput and t.params.triggerOutput != 'disable' %}
+{% if t.params.triggerOutput and t.params.triggerOutput != 'disable' %}
     TIM_SelectOutputTrigger({{ t.instance }}, {% if t.params.triggerOutput == 'enable' %}TIM_TRGOSource_Enable{% elif t.params.triggerOutput == 'update' %}TIM_TRGOSource_Update{% elif t.params.triggerOutput == 'oc1' %}TIM_TRGOSource_OC1{% elif t.params.triggerOutput == 'oc1ref' %}TIM_TRGOSource_OC1Ref{% elif t.params.triggerOutput == 'oc2ref' %}TIM_TRGOSource_OC2Ref{% elif t.params.triggerOutput == 'oc3ref' %}TIM_TRGOSource_OC3Ref{% elif t.params.triggerOutput == 'oc4ref' %}TIM_TRGOSource_OC4Ref{% else %}TIM_TRGOSource_Reset{% endif %});
 {% endif %}
 {% if t.channels > 0 and t.params.masterSlaveMode == 'enable' %}
@@ -128,7 +130,7 @@ void STL_{{ t.instance }}_Init(void)
 {%- endif %}
 {%- else %}
     TIM_OCStructInit(&oc);
-    oc.TIM_OCMode = {% if t.params['ch' ~ channel ~ 'Compare'] == 'pwm2' %}TIM_OCMode_PWM2{% elif t.params['ch' ~ channel ~ 'Compare'] == 'active' %}TIM_OCMode_Active{% elif t.params['ch' ~ channel ~ 'Compare'] == 'inactive' %}TIM_OCMode_Inactive{% elif t.params['ch' ~ channel ~ 'Compare'] == 'toggle' %}TIM_OCMode_Toggle{% elif t.params['ch' ~ channel ~ 'Compare'] == 'forcedactive' %}TIM_ForcedAction_Active{% elif t.params['ch' ~ channel ~ 'Compare'] == 'forcedinactive' %}TIM_ForcedAction_InActive{% else %}TIM_OCMode_PWM1{% endif %};
+    oc.TIM_OCMode = {% if t.params['ch' ~ channel ~ 'Compare'] == 'pwm2' %}TIM_OCMode_PWM2{% elif t.params['ch' ~ channel ~ 'Compare'] == 'active' %}TIM_OCMode_Active{% elif t.params['ch' ~ channel ~ 'Compare'] == 'inactive' %}TIM_OCMode_Inactive{% elif t.params['ch' ~ channel ~ 'Compare'] == 'toggle' %}TIM_OCMode_Toggle{% else %}TIM_OCMode_PWM1{% endif %};
     oc.TIM_OutputState = TIM_OutputState_Enable;
 {% if t.advanced %}
     oc.TIM_OutputNState = {% if channel <= 3 and t.params['ch' ~ channel ~ 'Complementary'] %}TIM_OutputNState_Enable{% else %}TIM_OutputNState_Disable{% endif %};
@@ -141,6 +143,9 @@ void STL_{{ t.instance }}_Init(void)
     oc.TIM_OCIdleState = {% if t.params['ch' ~ channel ~ 'IdleState'] == 'set' %}TIM_OCIdleState_Set{% else %}TIM_OCIdleState_Reset{% endif %};
 {% endif %}
     TIM_OC{{ channel }}Init({{ t.instance }}, &oc);
+{% if t.params['ch' ~ channel ~ 'Compare'] == 'forcedactive' or t.params['ch' ~ channel ~ 'Compare'] == 'forcedinactive' %}
+    TIM_ForcedOC{{ channel }}Config({{ t.instance }}, {% if t.params['ch' ~ channel ~ 'Compare'] == 'forcedactive' %}TIM_ForcedAction_Active{% else %}TIM_ForcedAction_InActive{% endif %});
+{% endif %}
 {% if t.params['ch' ~ channel ~ 'Preload'] %}
     TIM_OC{{ channel }}PreloadConfig({{ t.instance }}, TIM_OCPreload_Enable);
 {% endif %}
@@ -166,13 +171,12 @@ void STL_{{ t.instance }}_Init(void)
     bdtr.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
     bdtr.TIM_DeadTime = {{ t.params.deadTime or 0 }}U;
     bdtr.TIM_Break = {% if t.params.breakEnable %}TIM_Break_Enable{% else %}TIM_Break_Disable{% endif %};
-    bdtr.TIM_BreakPolarity = {% if t.params.breakPolarity == 'low' %}TIM_BreakPolarity_Low{% else %}TIM_BreakPolarity_High{% endif %};
-    bdtr.TIM_AutomaticOutput = {% if t.params.automaticOutput == false %}TIM_AutomaticOutput_Disable{% else %}TIM_AutomaticOutput_Enable{% endif %};
+    bdtr.TIM_BreakPolarity = {% if t.params.breakPolarity == 'high' %}TIM_BreakPolarity_High{% else %}TIM_BreakPolarity_Low{% endif %};
+    bdtr.TIM_AutomaticOutput = {% if t.params.automaticOutput %}TIM_AutomaticOutput_Enable{% else %}TIM_AutomaticOutput_Disable{% endif %};
     TIM_BDTRConfig({{ t.instance }}, &bdtr);
-    {{ t.instance }}->BDTR |= (({{ t.params.breakFilter or 0 }}U & 0xFU) << 8);
 {%- endif %}
 
-{% if t.channels > 0 and t.params.autoReloadPreload %}
+{% if t.params.autoReloadPreload %}
     TIM_ARRPreloadConfig({{ t.instance }}, ENABLE);
 {% endif %}
 {%- for d in t.dma %}
