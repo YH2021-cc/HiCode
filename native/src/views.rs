@@ -279,7 +279,10 @@ impl HiCode {
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
         let mut side = scroll("peripherals").gap_1().px_2();
         let mut groups = std::collections::BTreeMap::<(u8, &str, &str), Vec<&V>>::new();
-        let mut stacks = Vec::new();
+        let mut stacks = vec![];
+        for id in ["FreeRTOS", "LVGL"] {
+            stacks.push(json!({"instance":id,"middleware":true,"active":self.state["project"]["middlewareConfig"][id.to_lowercase()]["enabled"]}))
+        }
         if self.state["project"]["family"] != "STM32F0" {
             if let Some(controller) = arr(&self.state["peripherals"]).iter().find(|p| {
                 p["active"] == true
@@ -307,7 +310,7 @@ impl HiCode {
             .chain(stacks.iter())
         {
             let id = txt(&p["instance"]);
-            let group = if p["controller"].is_string() {
+            let group = if p["middleware"] == true || p["controller"].is_string() {
                 (9, "中间件", "layers")
             } else if ["TIM", "RTC", "LPTIM"].iter().any(|s| id.starts_with(s)) {
                 (3, "定时器", "clock")
@@ -402,7 +405,9 @@ impl HiCode {
                         format!("per{id}"),
                         id.to_string(),
                         self.id == id,
-                        if p["controller"].is_string() {
+                        if p["middleware"] == true {
+                            Action::Middleware(id.into())
+                        } else if p["controller"].is_string() {
                             Action::UsbStack(show(&p["controller"]), id == "USB_HOST")
                         } else {
                             Action::Select(id.into())
@@ -416,7 +421,12 @@ impl HiCode {
                     .truncate(),
                 );
                 if !matches!(id, "RCC" | "GPIO" | "DMA" | "NVIC") {
-                    let action = if p["controller"].is_string() {
+                    let action = if p["middleware"] == true {
+                        Action::Request(
+                            "middleware-toggle",
+                            json!({"id":id,"value":!on,"stack":id}),
+                        )
+                    } else if p["controller"].is_string() {
                         Action::Request(
                             "usb-edit",
                             json!({"id":p["controller"],"key":"stack","value":if on{"Disabled"}else{"Enabled"},"stack":id}),

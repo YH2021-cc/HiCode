@@ -7,9 +7,9 @@ mod clock;
 mod engine;
 mod interrupts;
 mod peripherals;
+mod properties;
 mod settings;
 mod tree;
-mod usb;
 mod views;
 use engine::{Worker, workspace};
 use gpui::*;
@@ -97,7 +97,8 @@ enum Action {
     Tab(usize),
     File(usize),
     UsbStack(String, bool),
-    Usb(usize),
+    Section(usize),
+    Middleware(String),
     Zoom(f32),
     List,
     Edit(Edit),
@@ -150,7 +151,7 @@ struct HiCode {
     zoom: f32,
     zoom_from: f32,
     zoom_start: Instant,
-    usb: (usize, f32, Instant),
+    section: (usize, f32, Instant),
     tab_start: Instant,
     tab_from: f32,
     list: bool,
@@ -200,7 +201,7 @@ impl HiCode {
             zoom: 1.,
             zoom_from: 1.,
             zoom_start: Instant::now(),
-            usb: (0, 0., Instant::now()),
+            section: (0, 0., Instant::now()),
             tab_start: Instant::now(),
             tab_from: 0.,
             list: false,
@@ -249,6 +250,7 @@ impl HiCode {
                             self.error = Some(e.to_string());
                         }
                         Ok(mut data) => match op {
+                            "middleware-pages" => self.state["nativeMiddleware"] = data,
                             "clock-layout" => self.tree.load(data),
                             "check-updates" => {
                                 self.notice = Some(if data["ok"] == true {
@@ -316,6 +318,11 @@ impl HiCode {
                                         self.drawing = Some(art::picture(bytes.as_bytes().to_vec()))
                                     }
                                     self.state = data.take();
+                                    if self.page == Page::Params
+                                        && matches!(self.id.as_str(), "FreeRTOS" | "LVGL")
+                                    {
+                                        self.load_middleware();
+                                    }
                                     if self.page == Page::Clock {
                                         self.send("clock-layout", V::Null);
                                     }
@@ -353,7 +360,7 @@ impl HiCode {
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
             || self.tree.start.elapsed().as_millis() < 310
             || self.zoom_start.elapsed().as_millis() < 310
-            || self.usb.2.elapsed().as_millis() < 310
+            || self.section.2.elapsed().as_millis() < 310
             || self.tab_start.elapsed().as_millis() < 310
             || self.started.elapsed().as_millis() < 340
             || self
@@ -389,7 +396,7 @@ impl HiCode {
         self.page = p;
         self.started = Instant::now();
         self.query.clear();
-        self.usb = (0, 0., Instant::now());
+        self.section = (0, 0., Instant::now());
         self.tab = 0;
         self.tab_from = 0.;
         self.edit = None;
@@ -398,6 +405,11 @@ impl HiCode {
             self.send("clock-layout", V::Null);
         } else if p == Page::Packs {
             self.send("get-firmware-catalog", V::Null)
+        }
+    }
+    fn load_middleware(&mut self) {
+        if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] == true {
+            self.send("middleware-pages", json!({"id":self.id}))
         }
     }
     fn current(&self) -> &V {
@@ -508,6 +520,11 @@ impl HiCode {
             }
             Action::File(i) => self.file = i,
             Action::List => self.list = !self.list,
+            Action::Middleware(id) => {
+                self.id = id;
+                self.go(Page::Params);
+                self.load_middleware();
+            }
             Action::UsbStack(id, host) => {
                 self.id = id;
                 self.go(Page::Params);
@@ -520,12 +537,12 @@ impl HiCode {
                     .iter()
                     .position(|page| page["label"] == target)
                     .unwrap_or(0);
-                self.act(Action::Usb(idx))
+                self.act(Action::Section(idx))
             }
-            Action::Usb(i) => {
-                self.usb = (
+            Action::Section(i) => {
+                self.section = (
                     i,
-                    Self::tween(self.usb.2, self.usb.1, self.usb.0 as f32),
+                    Self::tween(self.section.2, self.section.1, self.section.0 as f32),
                     Instant::now(),
                 );
             }

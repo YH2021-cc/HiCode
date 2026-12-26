@@ -7,9 +7,9 @@ impl Render for Hint {
     }
 }
 impl HiCode {
-    pub fn usb_view(&self, pages: &[V], cx: &mut Cx) -> Div {
-        let index = self.usb.0.min(pages.len() - 1);
-        let y = Self::tween(self.usb.2, self.usb.1, index as f32);
+    pub fn property_view(&self, pages: &[V], op: &'static str, cx: &mut Cx) -> Div {
+        let index = self.section.0.min(pages.len() - 1);
+        let y = Self::tween(self.section.2, self.section.1, index as f32);
         let mut nav = col().relative().gap_0().child(
             div()
                 .absolute()
@@ -24,14 +24,14 @@ impl HiCode {
         for (i, p) in pages.iter().enumerate() {
             nav = nav.child(
                 self.button(
-                    format!("usb{i}"),
-                    if i == 0 {
+                    format!("section{i}"),
+                    if i == 0 && op == "usb-edit" {
                         "Hardware".to_owned()
                     } else {
                         show(&p["label"])
                     },
                     i == index,
-                    Action::Usb(i),
+                    Action::Section(i),
                     cx,
                 )
                 .bg(transparent_black())
@@ -42,7 +42,7 @@ impl HiCode {
             );
         }
         let page = &pages[index];
-        let mut panel = scroll(format!("usb-{}-{index}", self.id))
+        let mut panel = scroll(format!("property-{}-{index}", self.id))
             .p_4()
             .bg(rgb(WHITE))
             .rounded_lg()
@@ -51,7 +51,20 @@ impl HiCode {
             .border_color(rgb(LINE));
         for (i, r) in arr(&page["rows"]).iter().enumerate() {
             let label = show(&r["label"]);
-            if let Some(facts) = r["facts"].as_array() {
+            if let Some(button) = r["button"].as_str() {
+                panel = panel.child(
+                    self.button(
+                        format!("row-{i}"),
+                        button.to_owned(),
+                        false,
+                        Action::Request(op, json!({"id":self.id,"key":r["key"]})),
+                        cx,
+                    )
+                    .text_color(rgb(BLUE))
+                    .border_1()
+                    .border_color(rgb(LINE)),
+                )
+            } else if let Some(facts) = r["facts"].as_array() {
                 let mut strip = row();
                 for pair in facts {
                     strip = strip.child(
@@ -83,24 +96,29 @@ impl HiCode {
                         .rounded_lg()
                         .bg(rgb(BG))
                         .child(
-                            row().child(note("C · 标准库示例")).child(gap()).child(
-                                row()
-                                    .id("usb-copy")
-                                    .cursor_pointer()
-                                    .text_color(rgb(BLUE))
-                                    .px_2()
-                                    .rounded_md()
-                                    .hover(|s| s.bg(rgb(TINT)))
-                                    .active(|s| s.opacity(0.7))
-                                    .child("复制代码")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            snippet.clone(),
-                                        ));
-                                        this.status = "示例代码已复制".into();
-                                        cx.notify()
-                                    })),
-                            ),
+                            row()
+                                .child(note(
+                                    r["caption"].as_str().unwrap_or("C · 标准库示例").to_owned(),
+                                ))
+                                .child(gap())
+                                .child(
+                                    row()
+                                        .id("property-copy")
+                                        .cursor_pointer()
+                                        .text_color(rgb(BLUE))
+                                        .px_2()
+                                        .rounded_md()
+                                        .hover(|s| s.bg(rgb(TINT)))
+                                        .active(|s| s.opacity(0.7))
+                                        .child("复制代码")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                snippet.clone(),
+                                            ));
+                                            this.status = "示例代码已复制".into();
+                                            cx.notify()
+                                        })),
+                                ),
                         )
                         .child(
                             div()
@@ -124,7 +142,7 @@ impl HiCode {
                         &label,
                         r["value"].clone(),
                         arr(&r["values"]).to_vec(),
-                        "usb-edit",
+                        op,
                         json!({"id":self.id,"key":r["key"],"value":r["value"]}),
                         "/value",
                         cx,
@@ -133,7 +151,7 @@ impl HiCode {
                     row()
                         .px_2()
                         .min_h(px(42.))
-                        .child(div().w(px(210.)).child(label))
+                        .child(div().w(px(210.)).child(label.clone()))
                         .child(
                             div()
                                 .flex_1()
@@ -141,12 +159,17 @@ impl HiCode {
                                 .child(show(&r["value"])),
                         )
                 };
+                let tip = if op == "middleware-edit" {
+                    format!("{label}  {tip}")
+                } else {
+                    tip
+                };
                 if tip.is_empty() || self.edit.is_some() {
                     panel = panel.child(field)
                 } else {
                     panel = panel.child(
                         field
-                            .id(("usb-tip", i))
+                            .id(("property-tip", i))
                             .tooltip(move |_, cx| cx.new(|_| Hint(tip.clone())).into()),
                     )
                 }
@@ -158,7 +181,7 @@ impl HiCode {
             .flex_1()
             .min_h_0()
             .child(
-                scroll("usb-nav")
+                scroll("property-nav")
                     .flex_none()
                     .w(px(218.))
                     .bg(rgb(WHITE))

@@ -122,6 +122,48 @@ try {
       }
     }
     console.log(d.name,'USB OK')
+    if(d.family==='STM32F4'&&process.argv.includes('--middleware')){
+      for(const id of ['FreeRTOS','LVGL']){
+        const toggle=value=>call('middleware-toggle',{id,value})
+        const edit=(key,value)=>call('middleware-edit',{id,key,value})
+        const get=async()=> (await call('middleware-pages',{id})).flatMap(p=>p.rows)
+        const enabled=await toggle(true)
+        assert.ok(enabled.project.middlewareConfig[id.toLowerCase()].enabled)
+        const rows=await get()
+        let expected
+        if(id==='FreeRTOS'){
+          expected=/^#define\s+configTICK_RATE_HZ\s+500U\b/m
+          assert.ok(rows.some(r=>r.title==='FreeRTOS tasks'))
+          await assert.rejects(edit('tickRate',0))
+          await edit('tickRate',500)
+          await edit('tasks-add')
+          await edit('tasks/1/Task Name','sampleTask')
+          assert.ok((await get()).some(r=>r.value==='sampleTask'))
+          await edit('tasks-remove-1')
+        }else{
+          assert.ok(rows.length>100)
+          const depth=rows.find(r=>r.key==='LV_COLOR_DEPTH')
+          const value=depth.values.find(v=>v!==depth.value)
+          expected=new RegExp('^\\s*#define\\s+LV_COLOR_DEPTH\\s+'+value+'\\b','m')
+          const dir=rows.find(r=>r.key?.startsWith('dir/'))
+          if(dir){
+            await edit(dir.key,'Enabled')
+            assert.ok((await get()).some(r=>r.key===dir.key&&r.value==='Enabled'))
+            await edit(dir.key,dir.value)
+          }
+          await edit(depth.key,value)
+          assert.ok((await get()).some(r=>r.key===depth.key&&String(r.value)===String(value)))
+        }
+        const again=await call('open-recent',{path:enabled.project.path})
+        assert.ok(again.project.middlewareConfig[id.toLowerCase()].enabled)
+        const gen=await call('generate')
+        assert.ok(gen.ok,gen.error)
+        const header=await readFile(join(gen.outDir,'Core','Inc',id==='FreeRTOS'?'FreeRTOSConfig.h':'lv_conf.h'),'utf8')
+        assert.ok(expected.test(header),'missing generated macro '+expected)
+        console.log(id,rows.length,'rows and generation OK')
+        await toggle(false)
+      }
+    }
     console.log(d.name,'HCLK, RTC, USART1, DMA/NVIC, TIM3, conflicts and generation OK')
    }
    counts[d.family]=(counts[d.family]??0)+1

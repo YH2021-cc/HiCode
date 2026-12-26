@@ -1,3 +1,4 @@
+import {editor,toggle} from './middleware.mjs'
 import {usbPages} from './usb.mjs'
 import {layout} from './clock-layout.mjs'
 import {drawing} from './drawing.mjs'
@@ -78,11 +79,32 @@ registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
 const input=createInterface({input:process.stdin,crlfDelay:Infinity})
 let diagram,usb
+const directoryCache=new Map()
 async function serve(){
   for await (const line of input){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      let middlewareId
+      if(action==='middleware-edit'||action==='middleware-toggle'||action==='middleware-pages'){
+        const {id,key,value}=payload
+        if(!['FreeRTOS','LVGL'].includes(id))throw Error('不支持的中间件')
+        const state=await handlers.get('mg:refresh-state')({})
+        const installed=await handlers.get('mg:get-installed-middleware')({})
+        const version=state.project.middlewareConfig.lvgl.version
+        if(id==='LVGL'&&action!=='middleware-toggle'&&!directoryCache.has(version)){
+          const info=await handlers.get('mg:lvgl-dirs')({},{version})
+          if(info.ok)directoryCache.set(version,info.dirs)
+        }
+        if(action==='middleware-pages'){
+          process.stdout.write(JSON.stringify({result:editor(state,id,installed,directoryCache.get(version)).pages})+'\n')
+          continue
+        }
+        const middleware=action==='middleware-toggle'?toggle(state,id,value,installed):editor(state,id,installed,directoryCache.get(version)).change(key,value)
+        middlewareId=id
+        payload={middleware}
+        action='update-project'
+      }
       if(action==='usb-edit'){
         const {id,key,value}=payload
         const patch=usb?.[id]?.change(key,value)
@@ -116,7 +138,11 @@ async function serve(){
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
-      const result=await fn({sender:{send(){}}},payload)
+      let result=await fn({sender:{send(){}}},payload)
+      const fr=payload?.middleware?.freertos
+      if(middlewareId==='FreeRTOS'&&fr.enabled&&fr.tickSource==='systick'&&result.sys?.systick?.enabled){
+        result=await handlers.get('mg:set-sys')({}, {systick:{...result.sys.systick,enabled:false,delay:false,interrupt:false}})
+      }
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         usb=usbPages(result)

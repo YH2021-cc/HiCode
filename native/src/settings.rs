@@ -53,6 +53,12 @@ impl HiCode {
             values = vec![json!(true), json!(false)]
         }
         let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
+        let field_key = if op == "middleware-edit" {
+            show(&payload["key"])
+        } else {
+            format!("{path}{label}")
+        };
+        let dropdown = !values.is_empty();
         let edit = Edit {
             anchor: anchor.clone(),
             label: label.to_owned(),
@@ -82,13 +88,19 @@ impl HiCode {
             .border_color(rgb(LINE))
             .child(
                 div()
-                    .w(px(if op == "set-label" { 72. } else { 210. }))
+                    .w(px(if op == "set-label" {
+                        72.
+                    } else if op == "middleware-edit" {
+                        310.
+                    } else {
+                        210.
+                    }))
                     .truncate()
                     .child(label.to_owned()),
             )
             .child(
                 self.button(
-                    format!("field{path}{label}"),
+                    format!("field{field_key}"),
                     show(&value),
                     false,
                     Action::Edit(edit),
@@ -100,7 +112,7 @@ impl HiCode {
                 .border_1()
                 .border_color(rgb(LINE))
                 .child(gap())
-                .child(note("⌄").text_color(rgb(BLUE)))
+                .child(note(if dropdown { "⌄" } else { "" }).text_color(rgb(BLUE)))
                 .overflow_hidden(),
             )
     }
@@ -257,6 +269,17 @@ impl HiCode {
                 .child(gap())
                 .child(self.primary("done", "Done", Action::Go(Page::Chip), cx)),
         );
+        if matches!(self.id.as_str(), "FreeRTOS" | "LVGL") {
+            if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] != true
+            {
+                return body.child(card().child(note("请先使用左侧开关启用中间件。")));
+            }
+            let pages = arr(&self.state["nativeMiddleware"]);
+            if pages.is_empty() {
+                return body.child(note("正在读取配置…"));
+            }
+            return body.child(self.property_view(pages, "middleware-edit", cx));
+        }
         if self.id == "NVIC" {
             return body.child(self.vectors(None, cx));
         }
@@ -333,7 +356,7 @@ impl HiCode {
             }
             let pages = arr(&self.state["nativeUsb"][&self.id]);
             if !pages.is_empty() {
-                return body.child(self.usb_view(pages, cx));
+                return body.child(self.property_view(pages, "usb-edit", cx));
             }
             if !arr(&p["modes"]).is_empty() {
                 content = content.child(self.field(
