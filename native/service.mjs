@@ -1,3 +1,5 @@
+import {vectors,vectorChange} from './nvic.mjs'
+import {canModel,canChange} from './can.mjs'
 import {serialModel,serialChange} from './serial.mjs'
 import {packageRequest} from './packages.mjs'
 import {editor,toggle} from './middleware.mjs'
@@ -114,9 +116,15 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
-      if(action==='serial-change'){
+      if(action==='nvic-change'){
         const state=await handlers.get('mg:refresh-state')({})
-        ;({action,payload}=serialChange(state,payload))
+        const edits=vectorChange(state,payload)
+        for(const edit of edits.slice(0,-1))await handlers.get('mg:'+edit.action)({},edit.payload)
+        ;({action,payload}=edits.at(-1))
+      }
+      if(action==='serial-change'||action==='can-change'){
+        const state=await handlers.get('mg:refresh-state')({})
+        ;({action,payload}=(action==='can-change'?canChange:serialChange)(state,payload))
       }
       if(action==='usb-edit'){
         const {id,key,value}=payload
@@ -158,7 +166,9 @@ async function serve(){
       }
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
+        result.nativeVectors=vectors(result)
         for(const p of result.peripherals)if(p.kind==='serial'&&p.active)p.serial=serialModel(result,p)
+        for(const p of result.peripherals)if(p.kind==='can'&&p.active)p.can=canModel(result,p)
         usb=usbPages(result)
         result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
         diagram=null

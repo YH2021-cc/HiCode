@@ -22,11 +22,108 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditCan(state,full){
+ const ports=state.peripherals.filter(p=>/^CAN\d*$/.test(p.instance))
+ if(!ports.length)return 0
+ const preview=async()=>{
+   const out=await call('preview-files')
+   assert.ok(out.ok,out.error)
+   const code=out.files.filter(f=>/stl_can.*\.c$/i.test(f.path)).map(f=>f.content).join('\n')
+   assert.ok(code.includes('CAN_Init('),'missing CAN init')
+   return code
+ }
+ for(const {instance} of ports){
+   const live=await call('set-peripheral',{instance,mode:'Enabled'})
+   const get=s=>s.peripherals.find(p=>p.instance===instance)
+   const {can,irqs}=get(live)
+   assert.ok(can&&irqs.length)
+   const table=live.nativeVectors.filter(r=>r.owners.includes(instance))
+   assert.ok(table.length,instance+' missing NVIC rows')
+   assert.equal(new Set(table.map(r=>r.irq)).size,table.length)
+   for(const role of ['RX','TX'])assert.ok(live.pins.some(p=>p.signal===instance+'_'+role),instance+' '+role)
+   assert.deepEqual(can.timing.slice(1).map(f=>f.options.length),[16,8,4])
+   assert.equal(can.basic.length,6)
+   assert.equal(can.advanced.some(f=>f.key==='can2StartBank'),instance==='CAN2')
+   assert.equal(can.summary[0][1],Math.round(live.clock.pclk1/48)+' bit/s')
+   if(!full)continue
+   const irq=table[0].irq
+   const vector=(key,value)=>call('nvic-change',{irq,key,value})
+   const read=s=>s.nativeVectors.find(r=>r.irq===irq)
+   assert.equal(read(await vector('enabled',true)).enabled,true)
+   assert.equal(read(await vector('preempt',1)).preempt,1)
+   await assert.rejects(vector('preempt',16))
+   if(state.project.family==='STM32F0'){
+     await assert.rejects(vector('sub',1))
+     await assert.rejects(vector('priorityGroup',3))
+   }else{
+     await vector('priorityGroup',3)
+     assert.equal(read(await vector('sub',1)).sub,1)
+     await vector('priorityGroup',4)
+   }
+   assert.ok((await vector('sequence',true)).nvic.order.includes(irq))
+   const manual=await vector('initEnabled',false)
+   assert.ok(!manual.nvic.order.includes(irq))
+   assert.equal(manual.nvic.initEnabled[irq],false)
+   assert.equal((await vector('handlers',false)).nvic.handlers[irq],false)
+   await vector('handlers',true)
+   await vector('initEnabled',true)
+   const nvicCode=await call('preview-files')
+   assert.ok(nvicCode.ok,nvicCode.error)
+   assert.ok(nvicCode.files.some(f=>f.path.endsWith('.c')&&f.content.includes('NVIC_IRQChannel = '+irq)),irq+' missing init')
+   await vector('enabled',false)
+   const change=(key,value,index)=>call('can-change',{instance,key,value,index})
+   await assert.rejects(change('prescaler',0))
+   await assert.rejects(change('sjw','5 Time'))
+   const timed=await change('bs1','5 Time')
+   assert.equal(get(timed).can.summary[3][1],'85.7%')
+   await change('operatingMode','Silent Loopback')
+   await change('nart','Enable')
+   await change('txfrq','Enable')
+   if(instance==='CAN2')await change('can2StartBank',15)
+   const enabled=await change('filterEnabled','Enable')
+   const bank=instance==='CAN2'?15:0
+   assert.equal(get(enabled).can.filters[0].bank,bank)
+   const added=await change('add')
+   assert.equal(get(added).can.filters[1].bank,bank+1)
+   await assert.rejects(change('bank',bank,1))
+   await assert.rejects(change('idHigh',65536,0))
+   await change('mode','Identifier List Mode',1)
+   await assert.rejects(change('maskHigh',33,1))
+   await change('delete',null,1)
+   await change('scale','16-bit',0)
+   await change('fifo','FIFO1',0)
+   await change('idHigh',1234,0)
+   await change('maskLow',65000,0)
+   const saved=get(await call('open-recent',{path:state.project.path}))
+   assert.equal(saved.params.filters.length,1)
+   assert.equal(saved.params.filters[0].maskLow,65000)
+   const code=await preview()
+   assert.match(code,/CAN_Mode_Silent_LoopBack/)
+   assert.match(code,/CAN_NART = DISABLE/)
+   assert.match(code,/CAN_TXFP = ENABLE/)
+   assert.match(code,/CAN_FilterIdHigh = .*1234U/)
+   assert.match(code,/CAN_FilterMaskIdLow = .*65000U/)
+   assert.match(code,/CAN_FilterScale_16bit/)
+   assert.match(code,/CAN_FilterFIFOAssignment = CAN_(Filter_)?FIFO1/)
+   if(instance==='CAN2'){
+     assert.match(code,/CAN_SlaveStartBank\(15U\)/)
+     assert.match(code,/CAN_FilterNumber = 15U/)
+     assert.doesNotMatch(code.split('void STL_CAN2_Init')[1],/GPIO_AF_CAN1\)/)
+   }
+   await change('filterEnabled','Disable')
+   assert.doesNotMatch(await preview(),/CAN_FilterInit\(/)
+   assert.equal(get(await change('filterEnabled','Enable')).params.filters[0].idHigh,1234)
+   assert.equal(get(await change('delete',null,0)).can.filters.length,0)
+ }
+ if(!full)await preview()
+ for(const {instance} of ports)await call('set-peripheral',{instance,mode:null})
+ return ports.length
+}
 try {
  const modulePath=join(temp,'serial.cjs')
  await build({entryPoints:['native/serial.mjs'],platform:'node',format:'cjs',bundle:true,outfile:modulePath})
  const {serialModel}=createRequire(import.meta.url)(modulePath)
- let instances=0,modes=0
+ let instances=0,modes=0,canDevices=0,canPorts=0
  const {devices}=await call('info')
  assert.equal(devices.length,340)
  const counts={},failures=[]
@@ -61,6 +158,8 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   const portsChecked=await auditCan(state,/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx)$/.test(d.id))
+   if(portsChecked){canDevices++;canPorts+=portsChecked}
    const diagram=await call('clock-layout')
    assert.ok(diagram.svg.includes('f1arr')&&diagram.labels.length>10)
    if(/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id)){
@@ -109,6 +208,12 @@ try {
     const addDma=()=>config({dma:[{request:'USART1_RX',stream,direction:'p2m',priority:'low',mode:'normal',memInc:true,periphInc:false}]})
     const dma=await addDma()
     const irqs=interrupts(dma)
+    const dmaRow=dma.nativeVectors.find(r=>r.requests?.some(req=>req.name==='USART1_RX'))
+    assert.ok(dmaRow?.owners.includes('USART1'))
+    const force=await call('nvic-change',{key:'forceDma',value:true})
+    assert.ok(force.nativeVectors.find(r=>r.irq===dmaRow.irq).forced)
+    await assert.rejects(call('nvic-change',{irq:dmaRow.irq,key:'enabled',value:false}))
+    await call('nvic-change',{key:'forceDma',value:false})
     const row=irqs.find(r=>r.irq===profile.slots[stream])
     assert.ok(row)
     row.enabled=true
@@ -221,7 +326,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes})
+ console.log({instances,modes,canDevices,canPorts})
 }finally{
  child.stdin.end()
  await exited

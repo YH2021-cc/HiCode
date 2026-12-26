@@ -4,9 +4,6 @@ fn choices(v: V) -> Vec<V> {
 }
 fn field_defaults(id: &str) -> V {
     match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
-        "CAN" => {
-            json!({"prescaler":16,"bs1":1,"bs2":1,"sjw":1,"operatingMode":["normal","loopback","silent","silent-loopback"],"abom":false,"awum":false,"ttcm":false,"nart":true,"rflm":false,"txfrq":false,"filterEnabled":false,"filterBank":0,"filterId":0,"filterMask":0})
-        }
         "IWDG" => json!({"prescaler":[4,8,16,32,64,128,256],"reload":4095}),
         "WWDG" => json!({"prescaler":[1,2,4,8],"window":80,"counter":127,"ewi":false}),
         "I2C" => {
@@ -264,7 +261,7 @@ impl HiCode {
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
         let mut header = row();
-        if serial {
+        if serial || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -430,6 +427,9 @@ impl HiCode {
                 content = content.child(note("请先使用左侧开关启用外设。"));
                 return body.child(content);
             }
+            if p["can"].is_object() {
+                return body.child(self.can_parameters(&p["can"], available + 40. >= 760., cx));
+            }
             let pages = arr(&self.state["nativeUsb"][&self.id]);
             if !pages.is_empty() {
                 return body.child(self.property_view(pages, "usb-edit", cx));
@@ -454,11 +454,6 @@ impl HiCode {
             } else {
                 field_defaults(&self.id)
             };
-            if self.id.starts_with("CAN") && params["filterEnabled"] != true {
-                for key in ["filterBank", "filterId", "filterMask"] {
-                    defaults.as_object_mut().unwrap().remove(key);
-                }
-            }
             if self.id == "RTC" && self.state["project"]["family"] == "STM32F1" {
                 defaults["prescaler"] = json!(32767);
             }

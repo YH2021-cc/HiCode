@@ -1,13 +1,6 @@
 use super::*;
 
-struct Tip(String);
-impl Render for Tip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        card().max_w(px(320.)).shadow_md().child(self.0.clone())
-    }
-}
-
-fn hint(key: &str) -> &'static str {
+pub(super) fn hint(key: &str) -> &'static str {
     match key {
         "mode" => "通信模式决定可用参数和所需引脚。",
         "flowControl" => "同时使用 RTS 和 CTS 硬件流控引脚。",
@@ -34,121 +27,15 @@ fn hint(key: &str) -> &'static str {
 }
 
 impl HiCode {
-    fn serial_card(&self, name: &'static str, rows: &V, cx: &mut Cx) -> Div {
-        let mut panel = card().gap_3().min_w_0().flex_shrink_0().child(
-            row()
-                .pb_3()
-                .border_b_1()
-                .border_color(rgb(LINE))
-                .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
-                .child(title(name)),
-        );
-        for f in arr(rows) {
-            let key = txt(&f["key"]);
-            let label = show(&f["label"]);
-            let mut entry = col().gap_1().child(
-                row()
-                    .gap_1()
-                    .child(label.clone())
-                    .child(note("ⓘ").text_color(rgb(BLUE)))
-                    .id(SharedString::from(format!("help-{label}")))
-                    .tooltip({
-                        let tip = hint(key);
-                        move |_, cx| cx.new(|_| Tip(tip.into())).into()
-                    }),
-            );
-            if key.is_empty() {
-                entry = entry.child(
-                    row()
-                        .h(px(36.))
-                        .px_3()
-                        .bg(rgb(BG))
-                        .rounded_md()
-                        .text_color(rgb(if f["bad"] == true { 0xc34334 } else { BLUE }))
-                        .child(show(&f["value"])),
-                );
-            } else {
-                let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
-                let capture = anchor.clone();
-                let values = arr(&f["options"])
-                    .iter()
-                    .map(|opt| opt["text"].clone())
-                    .collect::<Vec<_>>();
-                let dropdown = !values.is_empty();
-                let value = show(&f["value"]);
-                let edit = Edit {
-                    anchor,
-                    label,
-                    input: value.clone(),
-                    values,
-                    op: "serial-change",
-                    payload: json!({"instance":self.id,"key":key,"value":f["value"]}),
-                    path: "/value".into(),
-                    is_num: !dropdown,
-                    bounds: None,
-                };
-                let mut control = self
-                    .button(
-                        format!("serial-{key}"),
-                        value,
-                        false,
-                        Action::Edit(edit),
-                        cx,
-                    )
-                    .justify_start()
-                    .w_full()
-                    .min_w_0()
-                    .h(px(36.))
-                    .border_1()
-                    .border_color(rgb(LINE));
-                if dropdown {
-                    control = control.child(gap()).child(icon("down", 14.))
-                }
-                let mut line = row().gap_1().child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .on_children_prepainted(move |bounds, _, _| {
-                            capture.set(bounds.last().copied())
-                        })
-                        .child(control),
-                );
-                if key == "baudRate" {
-                    let mut steps = col().gap_0();
-                    for (id, delta, text) in [("inc", 100, "+"), ("dec", -100, "−")] {
-                        let next =
-                            (f["value"].as_i64().unwrap_or(115200) + delta).clamp(1200, 10500000);
-                        steps = steps.child(
-                            self.button(
-                                format!("baud{id}"),
-                                text,
-                                false,
-                                Action::Request(
-                                    "serial-change",
-                                    json!({"instance":self.id,"key":key,"value":next}),
-                                ),
-                                cx,
-                            )
-                            .w(px(28.))
-                            .h(px(18.))
-                            .px_0()
-                            .bg(rgb(BG))
-                            .line_height(px(16.)),
-                        )
-                    }
-                    line = line.child(steps).child(note("Bits/s").ml_1())
-                }
-                entry = entry.child(line)
-            }
-            panel = panel.child(entry);
-        }
-        panel
-    }
-
     pub fn serial_parameters(&self, model: &V, wide: bool, cx: &mut Cx) -> Div {
-        let mode = self.serial_card("Mode", &model["mode"], cx);
-        let basic = self.serial_card("Basic Parameters", &model["basic"], cx);
-        let advanced = self.serial_card("Advanced Parameters", &model["advanced"], cx);
+        let mode = self.parameter_group("Mode", &model["mode"], "serial-change", cx);
+        let basic = self.parameter_group("Basic Parameters", &model["basic"], "serial-change", cx);
+        let advanced = self.parameter_group(
+            "Advanced Parameters",
+            &model["advanced"],
+            "serial-change",
+            cx,
+        );
         let mut panel = scroll(format!("serial-{}", self.id)).gap_4();
         if wide {
             let left = col()
@@ -170,7 +57,12 @@ impl HiCode {
             panel = panel.child(mode).child(basic).child(advanced)
         }
         if !arr(&model["specific"]).is_empty() {
-            panel = panel.child(self.serial_card("Mode Parameters", &model["specific"], cx))
+            panel = panel.child(self.parameter_group(
+                "Mode Parameters",
+                &model["specific"],
+                "serial-change",
+                cx,
+            ))
         }
         col().flex_1().min_h_0().child(panel)
     }

@@ -1,3 +1,4 @@
+import {canParams, canWords} from '../../../../src/core/can';
 import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
 import type { GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
@@ -26,27 +27,6 @@ interface Props {
   apb1Hz?: number;
   family?: string;
 }
-
-const DEFAULTS: Record<string, unknown> = {
-  prescaler: 16,
-  bs1: 1,
-  bs2: 1,
-  sjw: 1,
-  ttcm: false,
-  abom: false,
-  awum: false,
-  nart: true,
-  rflm: false,
-  txfrq: false,
-  operatingMode: 'normal',
-  filterEnabled: false,
-  filterBank: 0,
-  filterMode: 'mask',
-  filterScale: '32',
-  filterId: 0,
-  filterMask: 0,
-  can2StartBank: 14,
-};
 
 const PREFERRED_PINS: Record<string, Record<string, string>> = {
   CAN1: { RX: 'PA11', TX: 'PA12' },
@@ -84,12 +64,12 @@ export default function CanPanel({
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const params: Record<string, unknown> = canParams(config?.params ?? {});
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
   const legacyCan = isF1 && peripheral.instance === 'CAN';
   const can2 = peripheral.instance === 'CAN2';
-  const filterBankMin = can2 ? 14 : 0;
+  const filterBankMin = can2 ? Number(params.can2StartBank ?? 14) : 0;
   const filterBankMax = isF1 || isF0 ? (can2 ? 27 : 13) : 27;
   const canBase = peripheral.instance === 'CAN' ? 'CAN1' : peripheral.instance;
   const canIrqName = (kind: 'TX' | 'RX0' | 'RX1' | 'SCE') => {
@@ -124,7 +104,7 @@ export default function CanPanel({
       ? (params.filters as CanFilterRow[])
       : [
           {
-            bank: can2 ? 14 : Number(params.filterBank ?? 0),
+            bank: can2 ? filterBankMin : Number(params.filterBank ?? 0),
             mode: String(params.filterMode ?? 'mask'),
             scale: String(params.filterScale ?? '32'),
             id: Number(params.filterId ?? 0),
@@ -137,16 +117,16 @@ export default function CanPanel({
     row: CanFilterRow,
     field: 'idHigh' | 'idLow' | 'maskHigh' | 'maskLow',
   ): number => {
-    const explicit = row[field];
-    if (explicit !== undefined) return Number(explicit) & 0xffff;
-    const sixteen = row.scale === '16';
-    if (field === 'idHigh') return sixteen ? (row.id << 5) & 0xffff : (row.id >> 13) & 0xffff;
-    if (field === 'idLow') return sixteen ? ((row.id2 ?? 0) << 5) & 0xffff : ((row.id << 3) | 0x4) & 0xffff;
-    if (field === 'maskHigh') return sixteen ? (row.mask << 5) & 0xffff : (row.mask >> 13) & 0xffff;
-    return sixteen ? 0 : ((row.mask << 3) | 0x4) & 0xffff;
+    return canWords(row)[field];
   };
 
-  const setFilters = (next: CanFilterRow[]) => setValue('filters', next);
+  const nextBank = Array.from(
+    {length: filterBankMax - filterBankMin + 1}, (_, index) => filterBankMin + index,
+  ).find(bank => !filters.some(row => row.bank === bank));
+  const setFilters = (next: CanFilterRow[]) => {
+    if (next.length) setValue('filters', next);
+    else onPeripheral(peripheral.instance, 'Enabled', { filters: [], filterEnabled: false });
+  };
   useEffect(() => {
     if (selectedFilter >= filters.length) setSelectedFilter(Math.max(0, filters.length - 1));
   }, [filters.length, selectedFilter]);
@@ -404,11 +384,12 @@ export default function CanPanel({
                 <button
                   type="button"
                   className="can-filter-add"
-                  disabled={!enabled}
+                  disabled={!enabled || nextBank === undefined}
                   onClick={() => {
+                    if (nextBank === undefined) return;
                     setFilters([
                       ...filters,
-                      { bank: filters.length, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0', extended: false },
+                      { bank: nextBank, mode: 'mask', scale: '32', id: 0, mask: 0, fifo: 'fifo0', extended: false },
                     ]);
                     setSelectedFilter(filters.length);
                   }}

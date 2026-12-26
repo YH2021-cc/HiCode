@@ -51,14 +51,6 @@ pub fn group(id: &str, key: &str) -> (u8, &'static str) {
             _ => (0, "Time Base"),
         };
     }
-    if id.starts_with("CAN") {
-        return match key {
-            "prescaler" | "bs1" | "bs2" | "sjw" => (0, "Bit Timings"),
-            "operatingMode" | "can2StartBank" => (2, "Advanced Parameters"),
-            s if s.starts_with("filter") => (3, "CAN Filter"),
-            _ => (1, "Basic Parameters"),
-        };
-    }
     if id.starts_with("USB")
         && matches!(key, "vid" | "pid" | "product" | "manufacturer" | "maxPower")
     {
@@ -108,7 +100,6 @@ pub fn bounds(state: &V, id: &str, p: &V, key: &str) -> Option<(u64, u64)> {
         return Some((spec["min"].as_u64().unwrap_or(0), max));
     }
     let range = match key {
-        "prescaler" if id.starts_with("CAN") => (1, 1024),
         "prescaler" if id.starts_with("TIM") => (0, 65535),
         "clockDiv" if id == "SDIO" => (0, 255),
         "phyAddress" => (0, 31),
@@ -138,16 +129,7 @@ pub fn metrics(s: &V, id: &str, p: &V) -> Option<Div> {
     let clk = &s["clock"];
     let apb = clk["pclk1"].as_f64()?;
     let mut stats = vec![];
-    if id.starts_with("CAN") {
-        let quanta = 1. + n("bs1", 1.) + n("bs2", 1.);
-        let rate = apb / n("prescaler", 16.).max(1.) / quanta;
-        stats.push(("Baud Rate", format!("{rate:.0} bit/s")));
-        stats.push((
-            "Sample Point",
-            format!("{:.1} %", 100. * (1. + n("bs1", 1.)) / quanta),
-        ));
-        stats.push(("Bit Time", format!("{:.2} ns", 1e9 / rate)));
-    } else if id == "IWDG" {
+    if id == "IWDG" {
         let hz = if s["project"]["family"] == "STM32F4" {
             32000.
         } else {

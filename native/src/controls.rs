@@ -1,0 +1,135 @@
+use super::*;
+
+struct Tip(String);
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        card().max_w(px(320.)).shadow_md().child(self.0.clone())
+    }
+}
+
+use super::serial::hint;
+
+pub fn parameter_card(name: &'static str, detail: &str) -> Div {
+    card().gap_3().min_w_0().flex_shrink_0().child(
+        row()
+            .pb_3()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
+            .child(title(name))
+            .child(gap())
+            .child(note(detail.to_owned())),
+    )
+}
+impl HiCode {
+    pub fn parameter_field(
+        &self,
+        f: &V,
+        op: &'static str,
+        index: Option<usize>,
+        cx: &mut Cx,
+    ) -> Div {
+        let key = txt(&f["key"]);
+        let label = show(&f["label"]);
+        let mut entry = col().gap_1().child(
+            row()
+                .gap_1()
+                .child(label.clone())
+                .child(note("ⓘ").text_color(rgb(BLUE)))
+                .id(SharedString::from(format!("help-{label}")))
+                .tooltip({
+                    let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
+                    move |_, cx| cx.new(|_| Tip(tip.clone())).into()
+                }),
+        );
+        if key.is_empty() {
+            entry = entry.child(
+                row()
+                    .h(px(36.))
+                    .px_3()
+                    .bg(rgb(BG))
+                    .rounded_md()
+                    .text_color(rgb(if f["bad"] == true { 0xc34334 } else { BLUE }))
+                    .child(show(&f["value"])),
+            );
+        } else {
+            let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
+            let capture = anchor.clone();
+            let values = arr(&f["options"])
+                .iter()
+                .map(|opt| opt["text"].clone())
+                .collect::<Vec<_>>();
+            let dropdown = !values.is_empty();
+            let value = show(&f["value"]);
+            let edit = Edit {
+                anchor,
+                label,
+                input: value.clone(),
+                values,
+                op,
+                payload: json!({"instance":self.id,"key":key,"value":f["value"],"index":index}),
+                path: "/value".into(),
+                is_num: !dropdown,
+                bounds: f["min"].as_u64().zip(f["max"].as_u64()),
+            };
+            let mut control = self
+                .button(format!("{op}-{key}"), value, false, Action::Edit(edit), cx)
+                .justify_start()
+                .w_full()
+                .min_w_0()
+                .h(px(36.))
+                .border_1()
+                .border_color(rgb(LINE));
+            if dropdown {
+                control = control.child(gap()).child(icon("down", 14.))
+            }
+            let mut line = row().gap_1().child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .on_children_prepainted(move |bounds, _, _| capture.set(bounds.last().copied()))
+                    .child(control),
+            );
+            if key == "baudRate" {
+                let mut steps = col().gap_0();
+                for (id, delta, text) in [("inc", 100, "+"), ("dec", -100, "−")] {
+                    let next =
+                        (f["value"].as_i64().unwrap_or(115200) + delta).clamp(1200, 10500000);
+                    steps = steps.child(
+                        self.button(
+                            format!("baud{id}"),
+                            text,
+                            false,
+                            Action::Request(
+                                "serial-change",
+                                json!({"instance":self.id,"key":key,"value":next}),
+                            ),
+                            cx,
+                        )
+                        .w(px(28.))
+                        .h(px(18.))
+                        .px_0()
+                        .bg(rgb(BG))
+                        .line_height(px(16.)),
+                    )
+                }
+                line = line.child(steps).child(note("Bits/s").ml_1())
+            }
+            entry = entry.child(line)
+        }
+        entry
+    }
+    pub fn parameter_group(
+        &self,
+        name: &'static str,
+        rows: &V,
+        op: &'static str,
+        cx: &mut Cx,
+    ) -> Div {
+        let mut panel = parameter_card(name, "");
+        for f in arr(rows) {
+            panel = panel.child(self.parameter_field(f, op, None, cx));
+        }
+        panel
+    }
+}

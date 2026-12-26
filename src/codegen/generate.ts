@@ -1,3 +1,4 @@
+import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { deviceFs, otgBoard } from './f1Usb.js';
 import { withMdkMemory } from './mdk-memory.js';
@@ -959,25 +960,9 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
   const cans: CanModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => /^CAN\d*$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => {
-      const params = cfg.params ?? {};
-      const rawFilters = Array.isArray(params.filters)
-        ? (params.filters as Record<string, unknown>[])
-        : params.filterEnabled
-          ? [{ bank: params.filterBank, mode: params.filterMode, scale: params.filterScale, id: params.filterId, mask: params.filterMask }]
-          : [];
-      const filters = rawFilters.map((filter, index) => {
-        const scale = String(filter.scale ?? '32');
-        const mode = String(filter.mode ?? 'mask');
-        const id = Number(filter.id ?? 0);
-        const mask = Number(filter.mask ?? 0);
-        const id2 = Number(filter.id2 ?? 0);
-        const ideBit = Boolean(filter.extended) ? 4 : 0;
-        const idHigh = filter.idHigh === undefined ? (scale === '16' ? (id << 5) & 0xffff : (id >> 13) & 0xffff) : Number(filter.idHigh) & 0xffff;
-        const idLow = filter.idLow === undefined ? (scale === '16' ? (id2 << 5) & 0xffff : ((id << 3) | ideBit) & 0xffff) : Number(filter.idLow) & 0xffff;
-        const maskHigh = filter.maskHigh === undefined ? (scale === '16' ? (mask << 5) & 0xffff : (mask >> 13) & 0xffff) : Number(filter.maskHigh) & 0xffff;
-        const maskLow = filter.maskLow === undefined ? (scale === '16' ? 0 : ((mask << 3) | ideBit) & 0xffff) : Number(filter.maskLow) & 0xffff;
-        return { bank: Number(filter.bank ?? index), mode, scale, idHigh, idLow, maskHigh, maskLow, fifo: String(filter.fifo ?? 'fifo0') };
-      });
+      const params = canParams(cfg.params ?? {});
+      const filters = canFilters(params, instance);
+      const pins = r.pins.filter(pin => pin.signal.startsWith(instance + '_'));
       const canSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => irq.source!);
       const legacyCan = r.device.family.startsWith('STM32F1') && instance === 'CAN';
       const canTxHandler = legacyCan ? 'USB_HP_CAN1_TX_IRQHandler' : `${instance === 'CAN' ? 'CAN1' : instance}_TX_IRQHandler`;
@@ -993,12 +978,12 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
         instance: instance === 'CAN' ? 'CAN1' : instance,
         remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name)),
         params,
-        ports: [...new Set(r.pins.filter((pin) => /^CAN\d*_/.test(pin.signal)).map((pin) => pin.port))],
+        ports: [...new Set(pins.map((pin) => pin.port))],
         irqSources: canSourceRows,
         irqGroups: canGroups,
         filters,
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-        pins: r.pins.filter((pin) => /^CAN\d*_/.test(pin.signal)).map(toGpioPin),
+        pins: pins.map(toGpioPin),
       };
     });
 
@@ -1169,6 +1154,9 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
       for (const entry of entries) if (entry.irq === 'ADC1_2_IRQn') entry.irq = 'ADC1_IRQn';
     }
   }
+
+  // Single-controller F1 projects call the peripheral CAN, but SPL initializes CAN1.
+  if (nvicByInstance.CAN && !nvicByInstance.CAN1) nvicByInstance.CAN1 = nvicByInstance.CAN;
 
   // I2S uses the SPI block's initialization template and physical IRQ.
   for (const i2s of ['I2S2', 'I2S3']) {

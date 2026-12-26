@@ -29,6 +29,7 @@ void STL_{{ c.instance }}_Init(void)
 {% else %}
     gpio.GPIO_Pin = {{ p.pinMacro }};
     gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_OType = GPIO_OType_PP;
     gpio.GPIO_PuPd = GPIO_PuPd_UP;
     gpio.GPIO_Speed = GPIO_Speed_50MHz;
 {% endif %}
@@ -38,7 +39,8 @@ void STL_{{ c.instance }}_Init(void)
 {% endfor %}
 {% endif %}
 
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ c.instance }}, ENABLE);
+{% if c.instance == "CAN2" %}    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN1, ENABLE);
+{% endif %}    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ c.instance }}, ENABLE);
     CAN_DeInit({{ c.instance }});
     CAN_StructInit(&can);
     can.CAN_Prescaler = {{ c.params.prescaler or 16 }}U;
@@ -54,7 +56,7 @@ void STL_{{ c.instance }}_Init(void)
     can.CAN_TXFP = {% if c.params.txfrq %}ENABLE{% else %}DISABLE{% endif %};
     CAN_Init({{ c.instance }}, &can);
 {% if c.instance == 'CAN2' %}
-    CAN_SlaveStartBank({{ c.params.can2StartBank or 14 }}U);
+    CAN_SlaveStartBank({{ c.params.can2StartBank }}U);
 {% endif %}
 
 {% for f in c.filters %}

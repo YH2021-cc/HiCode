@@ -2,8 +2,10 @@
 mod art;
 use art::icon;
 mod branches;
+mod can;
 mod catalog;
 mod clock;
+mod controls;
 mod engine;
 mod interrupts;
 mod packages;
@@ -83,6 +85,8 @@ enum Page {
 #[derive(Clone)]
 enum Action {
     Library(packages::Event),
+    IrqView(interrupts::Event),
+    IrqCheck(String, Box<Action>),
     Go(Page),
     Request(&'static str, V),
     Forget(usize),
@@ -154,6 +158,8 @@ struct HiCode {
     zoom_from: f32,
     zoom_start: Instant,
     section: (usize, f32, Instant),
+    can_motion: can::Motion,
+    irq_view: interrupts::View,
     tab_start: Instant,
     tab_from: f32,
     list: bool,
@@ -204,6 +210,8 @@ impl HiCode {
             zoom_from: 1.,
             zoom_start: Instant::now(),
             section: (0, 0., Instant::now()),
+            can_motion: Default::default(),
+            irq_view: Default::default(),
             tab_start: Instant::now(),
             tab_from: 0.,
             list: false,
@@ -334,6 +342,9 @@ impl HiCode {
                                     if let Some(bytes) = data["packageArt"].take().as_str() {
                                         self.drawing = Some(art::picture(bytes.as_bytes().to_vec()))
                                     }
+                                    if op == "can-change" {
+                                        self.update_can(&data);
+                                    }
                                     self.state = data.take();
                                     if self.page == Page::Params
                                         && matches!(self.id.as_str(), "FreeRTOS" | "LVGL")
@@ -378,6 +389,8 @@ impl HiCode {
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
             || self.tree.start.elapsed().as_millis() < 310
             || self.zoom_start.elapsed().as_millis() < 310
+            || self.can_motion.moving()
+            || self.irq_view.moving()
             || self.section.2.elapsed().as_millis() < 310
             || self.tab_start.elapsed().as_millis() < 310
             || self.started.elapsed().as_millis() < 340
@@ -415,6 +428,8 @@ impl HiCode {
         self.started = Instant::now();
         self.query.clear();
         self.section = (0, 0., Instant::now());
+        self.can_motion = Default::default();
+        self.irq_view = Default::default();
         self.tab = 0;
         self.tab_from = 0.;
         self.edit = None;
@@ -441,6 +456,11 @@ impl HiCode {
         match a {
             Action::Library(_) => unreachable!("library events require a UI context"),
             Action::Go(p) => self.go(p),
+            Action::IrqView(e) => self.irq_view.apply(e),
+            Action::IrqCheck(key, action) => {
+                self.irq_view.mark(key);
+                self.act(*action)
+            }
             Action::Request(op, v) => {
                 self.edit = None;
                 self.send(op, v)
@@ -485,7 +505,10 @@ impl HiCode {
                 self.save_recent()
             }
             Action::Family(f) => self.family = f,
-            Action::Filter => self.query.clear(),
+            Action::Filter => {
+                self.irq_view.focus = false;
+                self.query.clear()
+            }
             Action::Dma(id) => {
                 self.id = id;
                 self.go(Page::Params);
@@ -610,6 +633,11 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "vector-filter" {
+            self.irq_view.filter = show(&val);
+            self.edit = None;
+            return;
+        }
         if e.op == "pack-filter" {
             self.library.filter = show(&val);
             self.edit = None;
@@ -650,8 +678,20 @@ impl HiCode {
             }
             return;
         }
+        let nvic = self.page == Page::Params
+            && self.id == "NVIC"
+            && self.edit.is_none()
+            && !self.library.open;
+        if nvic && k.modifiers.control && k.key == "f" {
+            self.irq_view.focus = true;
+            cx.notify();
+            return;
+        }
         if k.key == "escape" {
-            if self.edit.is_some() {
+            if nvic && self.irq_view.focus {
+                self.irq_view.focus = false;
+                self.irq_view.search.clear()
+            } else if self.edit.is_some() {
                 self.edit = None
             } else if self.page == Page::Params {
                 self.go(Page::Chip)
@@ -684,6 +724,8 @@ impl HiCode {
             } else {
                 if self.library.open {
                     &mut self.library.query
+                } else if nvic && self.irq_view.focus {
+                    &mut self.irq_view.search
                 } else {
                     &mut self.query
                 }

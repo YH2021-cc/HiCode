@@ -1,3 +1,4 @@
+import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { withMdkMemory } from './mdk-memory.js';
 import { f0Branches, f0Sys, f0Usb } from '../solver/f0Profile.js';
@@ -1175,25 +1176,22 @@ ${gpio.lines}
     } else if (/^CAN\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
-      const p = cfg.params ?? {};
+      const p = canParams(cfg.params ?? {});
       const mode = String(p.operatingMode ?? 'normal');
       const modeMacro =
         mode === 'loopback' ? 'CAN_Mode_LoopBack'
           : mode === 'silent' ? 'CAN_Mode_Silent'
-            : mode === 'silent_loopback' ? 'CAN_Mode_Silent_LoopBack'
+            : mode === 'silent-loopback' ? 'CAN_Mode_Silent_LoopBack'
               : 'CAN_Mode_Normal';
-      const filters = Array.isArray(p.filters) ? (p.filters as Array<Record<string, unknown>>) : [];
-      const filterCode = filters.map((filter, index) => {
-        const id = (Number(filter.id ?? 0) & 0x7ff) << 21;
-        const mask = (Number(filter.mask ?? 0x7ff) & 0x7ff) << 21;
+      const filterCode = canFilters(p, instance).map((filter, index) => {
         return `    CAN_FilterInitTypeDef filter${index};
     filter${index}.CAN_FilterNumber = ${Math.max(0, Math.min(13, Number(filter.bank ?? index)))};
     filter${index}.CAN_FilterMode = ${String(filter.mode ?? 'mask') === 'list' ? 'CAN_FilterMode_IdList' : 'CAN_FilterMode_IdMask'};
     filter${index}.CAN_FilterScale = ${String(filter.scale ?? '32') === '16' ? 'CAN_FilterScale_16bit' : 'CAN_FilterScale_32bit'};
-    filter${index}.CAN_FilterIdHigh = ${((id >>> 16) & 0xffff)}U;
-    filter${index}.CAN_FilterIdLow = ${(id & 0xffff)}U;
-    filter${index}.CAN_FilterMaskIdHigh = ${((mask >>> 16) & 0xffff)}U;
-    filter${index}.CAN_FilterMaskIdLow = ${(mask & 0xffff)}U;
+    filter${index}.CAN_FilterIdHigh = ${filter.idHigh}U;
+    filter${index}.CAN_FilterIdLow = ${filter.idLow}U;
+    filter${index}.CAN_FilterMaskIdHigh = ${filter.maskHigh}U;
+    filter${index}.CAN_FilterMaskIdLow = ${filter.maskLow}U;
     filter${index}.CAN_FilterFIFOAssignment = ${String(filter.fifo ?? 'fifo0') === 'fifo1' ? 'CAN_Filter_FIFO1' : 'CAN_Filter_FIFO0'};
     filter${index}.CAN_FilterActivation = ENABLE;
     CAN_FilterInit(&filter${index});`;
@@ -1221,7 +1219,7 @@ ${gpio.lines}
     CAN_InitStructure.CAN_AWUM = ${p.awum ? 'ENABLE' : 'DISABLE'};
     CAN_InitStructure.CAN_NART = ${p.nart === false ? 'DISABLE' : 'ENABLE'};
     CAN_InitStructure.CAN_RFLM = ${p.rflm ? 'ENABLE' : 'DISABLE'};
-    CAN_InitStructure.CAN_TXFP = ${p.txfp ? 'ENABLE' : 'DISABLE'};
+    CAN_InitStructure.CAN_TXFP = ${p.txfrq ? 'ENABLE' : 'DISABLE'};
     CAN_Init(CAN, &CAN_InitStructure);
 ${filterCode}
 }
