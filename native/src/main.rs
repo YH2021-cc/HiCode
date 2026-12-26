@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod adc;
 mod art;
 use art::icon;
 mod branches;

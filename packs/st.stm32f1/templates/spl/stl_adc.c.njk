@@ -50,58 +50,64 @@ void STL_{{ a.instance }}_Init(void)
 
     ADC_StructInit(&adc);
 {% if family == 'STM32F1' %}
-    adc.ADC_Mode = ADC_Mode_Independent;
+    adc.ADC_Mode = ADC_Mode_{{ a.conversion.f1Mode }};
 {% else %}
     adc.ADC_Resolution = ADC_Resolution_12b;
 {% endif %}
     adc.ADC_ScanConvMode = {% if a.params.scan %}ENABLE{% else %}DISABLE{% endif %};
     adc.ADC_ContinuousConvMode = {% if a.params.continuous %}ENABLE{% else %}DISABLE{% endif %};
-{% if a.params.extTrigger == 'software' %}
-{% if family == 'STM32F1' %}
-    adc.ADC_ExternalTrigConv = ADC_ExternalTrigConv_None;
-{% else %}
-    adc.ADC_ExternalTrigConv = ADC_ExternalTrigConv_T1_CC1;
-    adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_None;
-{% endif %}
-{% else %}
-{% if family == 'STM32F1' %}
-    adc.ADC_ExternalTrigConv = {% if a.params.extTrigger == 't1cc1' %}ADC_ExternalTrigConv_T1_CC1{% elif a.params.extTrigger == 't1cc2' %}ADC_ExternalTrigConv_T1_CC2{% elif a.params.extTrigger == 't1cc3' %}ADC_ExternalTrigConv_T1_CC3{% elif a.params.extTrigger == 't2cc2' %}ADC_ExternalTrigConv_T2_CC2{% elif a.params.extTrigger == 't3trgo' %}ADC_ExternalTrigConv_T3_TRGO{% elif a.params.extTrigger == 't4cc4' %}ADC_ExternalTrigConv_T4_CC4{% elif a.params.extTrigger == 't3cc1' %}ADC_ExternalTrigConv_T3_CC1{% elif a.params.extTrigger == 't2cc3' %}ADC_ExternalTrigConv_T2_CC3{% elif a.params.extTrigger == 't8cc1' %}ADC_ExternalTrigConv_T8_CC1{% elif a.params.extTrigger == 't8trgo' %}ADC_ExternalTrigConv_T8_TRGO{% elif a.params.extTrigger == 't5cc1' %}ADC_ExternalTrigConv_T5_CC1{% elif a.params.extTrigger == 't5cc3' %}ADC_ExternalTrigConv_T5_CC3{% elif a.params.extTrigger == 'exti11' %}ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO{% else %}ADC_ExternalTrigConv_None{% endif %};
-{% else %}
-    adc.ADC_ExternalTrigConv = {% if a.params.extTrigger == 't1cc1' %}ADC_ExternalTrigConv_T1_CC1{% elif a.params.extTrigger == 't1cc2' %}ADC_ExternalTrigConv_T1_CC2{% elif a.params.extTrigger == 't1cc3' %}ADC_ExternalTrigConv_T1_CC3{% elif a.params.extTrigger == 't2cc2' %}ADC_ExternalTrigConv_T2_CC2{% elif a.params.extTrigger == 't2cc3' %}ADC_ExternalTrigConv_T2_CC3{% elif a.params.extTrigger == 't2cc4' %}ADC_ExternalTrigConv_T2_CC4{% elif a.params.extTrigger == 't2trgo' %}ADC_ExternalTrigConv_T2_TRGO{% elif a.params.extTrigger == 't3cc1' %}ADC_ExternalTrigConv_T3_CC1{% elif a.params.extTrigger == 't3trgo' %}ADC_ExternalTrigConv_T3_TRGO{% elif a.params.extTrigger == 't4cc4' %}ADC_ExternalTrigConv_T4_CC4{% elif a.params.extTrigger == 't5cc1' %}ADC_ExternalTrigConv_T5_CC1{% elif a.params.extTrigger == 't5cc2' %}ADC_ExternalTrigConv_T5_CC2{% elif a.params.extTrigger == 't5cc3' %}ADC_ExternalTrigConv_T5_CC3{% elif a.params.extTrigger == 'exti11' %}ADC_ExternalTrigConv_Ext_IT11{% else %}ADC_ExternalTrigConv_T1_CC1{% endif %};
-    adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_Rising;
-{% endif %}
+    adc.ADC_ExternalTrigConv = {{ a.conversion.ext }};
+{% if family != 'STM32F1' %}
+    adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_{{ a.conversion.edge }};
 {% endif %}
     adc.ADC_DataAlign = {% if a.params.dataAlign == 'left' %}ADC_DataAlign_Left{% else %}ADC_DataAlign_Right{% endif %};
 {% if family == 'STM32F1' %}
-    adc.ADC_NbrOfChannel = {{ a.params.nbrOfConversion or a.channels.length or 1 }}U;
+    adc.ADC_NbrOfChannel = {{ a.conversion.regular.length }}U;
 {% else %}
-    adc.ADC_NbrOfConversion = {{ a.params.nbrOfConversion or a.channels.length or 1 }}U;
+    adc.ADC_NbrOfConversion = {{ a.conversion.regular.length }}U;
 {% endif %}
     ADC_Init({{ a.instance }}, &adc);
-
-{% for ch in a.channels %}
-    ADC_RegularChannelConfig({{ a.instance }}, ADC_Channel_{{ ch.channel }}, {{ loop.index }}U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if ch.samplingTime == '1' %}1Cycles5{% elif ch.samplingTime == '2' %}7Cycles5{% elif ch.samplingTime == '3' %}13Cycles5{% elif ch.samplingTime == '4' %}28Cycles5{% elif ch.samplingTime == '5' %}41Cycles5{% elif ch.samplingTime == '7' %}71Cycles5{% elif ch.samplingTime == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ ch.samplingTime }}Cycles{% endif %});
+{% if family == 'STM32F1' %}
+{% if not a.conversion.software %}
+    ADC_ExternalTrigConvCmd({{ a.instance }}, ENABLE);
+{% endif %}
+{% else %}
+    ADC_EOCOnEachRegularChannelCmd({{ a.instance }}, {% if a.params.eocSelection == 'sequence' %}DISABLE{% else %}ENABLE{% endif %});
+    ADC_DMARequestAfterLastTransferCmd({{ a.instance }}, {% if a.params.dmaContinuous %}ENABLE{% else %}DISABLE{% endif %});
+{% endif %}
+{% if a.conversion.temp %}
+    ADC_TempSensorVrefintCmd(ENABLE);
+{% endif %}
+{% if a.conversion.vbat %}
+    ADC_VBATCmd(ENABLE);
+{% endif %}
+{% for ch in a.conversion.regular %}
+    ADC_RegularChannelConfig({{ a.instance }}, {{ ch.channel }}, {{ loop.index }}U, {{ ch.sample }});
 {% endfor %}
 {% if a.params.discontinuous %}
     ADC_DiscModeChannelCountConfig({{ a.instance }}, {{ a.params.discontinuousCount or 1 }}U);
     ADC_DiscModeCmd({{ a.instance }}, ENABLE);
 {% endif %}
-
-{% if a.params.injectedCount and a.params.injectedCount > 0 %}
-    ADC_InjectedSequencerLengthConfig({{ a.instance }}, {{ a.params.injectedCount }}U);
-    ADC_InjectedChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.injectedChannel1 or 0 }}, 1U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if a.params.injectedSample1 == '1' %}1Cycles5{% elif a.params.injectedSample1 == '2' %}7Cycles5{% elif a.params.injectedSample1 == '3' %}13Cycles5{% elif a.params.injectedSample1 == '4' %}28Cycles5{% elif a.params.injectedSample1 == '5' %}41Cycles5{% elif a.params.injectedSample1 == '7' %}71Cycles5{% elif a.params.injectedSample1 == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ a.params.injectedSample1 or 56 }}Cycles{% endif %});
-{% if a.params.injectedCount > 1 %}
-    ADC_InjectedChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.injectedChannel2 or 1 }}, 2U, {% if family == 'STM32F1' %}ADC_SampleTime_{% if a.params.injectedSample2 == '1' %}1Cycles5{% elif a.params.injectedSample2 == '2' %}7Cycles5{% elif a.params.injectedSample2 == '3' %}13Cycles5{% elif a.params.injectedSample2 == '4' %}28Cycles5{% elif a.params.injectedSample2 == '5' %}41Cycles5{% elif a.params.injectedSample2 == '7' %}71Cycles5{% elif a.params.injectedSample2 == '8' %}239Cycles5{% else %}55Cycles5{% endif %}{% else %}ADC_SampleTime_{{ a.params.injectedSample2 or 56 }}Cycles{% endif %});
-{% endif %}
-{% if a.params.injTrigger and a.params.injTrigger != 'software' %}
-    ADC_ExternalTrigInjectedConvConfig({{ a.instance }}, {% if a.params.injTrigger == 't1trgo' %}ADC_ExternalTrigInjecConv_T1_TRGO{% elif a.params.injTrigger == 't1cc4' %}ADC_ExternalTrigInjecConv_T1_CC4{% elif a.params.injTrigger == 't2trgo' %}ADC_ExternalTrigInjecConv_T2_TRGO{% elif a.params.injTrigger == 't2cc1' %}ADC_ExternalTrigInjecConv_T2_CC1{% elif a.params.injTrigger == 't3cc4' %}ADC_ExternalTrigInjecConv_T3_CC4{% elif a.params.injTrigger == 't4trgo' %}ADC_ExternalTrigInjecConv_T4_TRGO{% elif a.params.injTrigger == 't4cc3' %}ADC_ExternalTrigInjecConv_T4_CC3{% elif a.params.injTrigger == 't8cc2' %}ADC_ExternalTrigInjecConv_T8_CC2{% elif a.params.injTrigger == 't8cc4' %}ADC_ExternalTrigInjecConv_T8_CC4{% elif a.params.injTrigger == 't5trgo' %}ADC_ExternalTrigInjecConv_T5_TRGO{% elif a.params.injTrigger == 't5cc4' %}ADC_ExternalTrigInjecConv_T5_CC4{% elif a.params.injTrigger == 'exti15' %}ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4{% else %}ADC_ExternalTrigInjecConv_None{% endif %});
+{% if a.conversion.injected.length %}
+    ADC_InjectedSequencerLengthConfig({{ a.instance }}, {{ a.conversion.injected.length }}U);
+{% for ch in a.conversion.injected %}
+    ADC_InjectedChannelConfig({{ a.instance }}, {{ ch.channel }}, {{ loop.index }}U, {{ ch.sample }});
+{% endfor %}
+    ADC_ExternalTrigInjectedConvConfig({{ a.instance }}, {{ a.conversion.inj }});
+{% if not a.conversion.injSoftware %}
+{% if family == 'STM32F1' %}
     ADC_ExternalTrigInjectedConvCmd({{ a.instance }}, ENABLE);
+{% else %}
+    ADC_ExternalTrigInjectedConvEdgeConfig({{ a.instance }}, ADC_ExternalTrigInjecConvEdge_Rising);
+{% endif %}
 {% endif %}
 {% endif %}
 {% if a.params.analogWatchdog %}
-    ADC_AnalogWatchdogThresholdsConfig({{ a.instance }}, {{ a.params.watchdogHigh or 4095 }}U, {{ a.params.watchdogLow or 0 }}U);
-    ADC_AnalogWatchdogSingleChannelConfig({{ a.instance }}, ADC_Channel_{{ a.params.watchdogChannel or 0 }});
-    ADC_AnalogWatchdogCmd({{ a.instance }}, {% if a.params.watchdogMode == 'singleInjected' %}ADC_AnalogWatchdog_SingleInjecEnable{% elif a.params.watchdogMode == 'allRegular' %}ADC_AnalogWatchdog_AllRegEnable{% elif a.params.watchdogMode == 'allInjected' %}ADC_AnalogWatchdog_AllInjecEnable{% elif a.params.watchdogMode == 'all' %}ADC_AnalogWatchdog_AllRegAllInjecEnable{% else %}ADC_AnalogWatchdog_SingleRegEnable{% endif %});
+    ADC_AnalogWatchdogThresholdsConfig({{ a.instance }}, {{ a.conversion.high }}U, {{ a.params.watchdogLow or 0 }}U);
+{% if a.conversion.watchdogChannel %}
+    ADC_AnalogWatchdogSingleChannelConfig({{ a.instance }}, {{ a.conversion.watchdogChannel }});
+{% endif %}
+    ADC_AnalogWatchdogCmd({{ a.instance }}, ADC_AnalogWatchdog_{{ a.conversion.watchdog }});
 {% endif %}
 {% if a.irqEnabled %}
 {% for src in a.irqSources %}
@@ -160,18 +166,26 @@ void STL_{{ a.instance }}_Init(void)
     while (ADC_GetCalibrationStatus({{ a.instance }}) == SET) {
     }
 {% endif %}
-{% if a.params.extTrigger == 'software' %}
+{% if a.conversion.software %}
+{% if family == 'STM32F1' %}
     ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
+{% else %}
+    ADC_SoftwareStartConv({{ a.instance }});
+{% endif %}
 {% endif %}
 }
-{% if a.irqEnabled %}
+{% if a.emitHandler %}
 void {{ a.irqHandler }}(void)
 {
-{% for src in a.irqSources %}
-    if (ADC_GetITStatus({{ a.instance }}, {{ src.source }}) != RESET) {
-        {% if src.source == 'ADC_IT_EOC' %}(void)ADC_GetConversionValue({{ a.instance }});{% endif %}
-        ADC_ClearITPendingBit({{ a.instance }}, {{ src.source }});
+{% for peer in adcs %}
+{% if peer.irqEnabled and peer.irqHandler == a.irqHandler %}
+{% for src in peer.irqSources %}
+    if (ADC_GetITStatus({{ peer.instance }}, {{ src.source }}) != RESET) {
+        {% if src.source == 'ADC_IT_EOC' %}(void)ADC_GetConversionValue({{ peer.instance }});{% endif %}
+        ADC_ClearITPendingBit({{ peer.instance }}, {{ src.source }});
     }
+{% endfor %}
+{% endif %}
 {% endfor %}
 }
 {% endif %}

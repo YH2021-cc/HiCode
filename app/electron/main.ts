@@ -150,11 +150,23 @@ function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
   if(!cfg?.mode)continue
   if(/^ADC\d*_IN\d+$/.test(x)){
    const params=cfg.params??={}
-   const channels=(Array.isArray(params.channels)?params.channels:[]).filter(c=>!changed.has(id+'_IN'+c.channel)||signals.has(id+'_IN'+c.channel))
-   for(const sig of signals)if(sig?.startsWith(id+'_IN')&&changed.has(sig)){
-    const channel=sig.slice(id.length+3)
-    if(!channels.some(c=>String(c.channel)===channel))channels.push({channel,samplingTime:'3'})
+   const f0=project.device.id.includes('STM32F0')
+   const injected=new Set<string>()
+   for(let rank=1;rank<=Number(params.injectedCount??0);rank++){
+    const signal=id+'_IN'+String(params['injectedChannel'+rank]??rank-1)
+    if(changed.has(signal)&&!signals.has(signal))throw new Error(signal+' 正用于注入转换，请先在 '+id+' 中更换或移除该通道')
+    injected.add(signal)
    }
+   const previous=Array.isArray(params.channels)?params.channels:[]
+   const channels=previous.filter(c=>!changed.has(id+'_IN'+c.channel)||signals.has(id+'_IN'+c.channel))
+   for(const sig of signals)if(sig?.startsWith(id+'_IN')&&changed.has(sig)&&!injected.has(sig)){
+    const channel=sig.slice(id.length+3)
+    if(!channels.some(c=>String(c.channel)===channel))channels.push({channel,samplingTime:f0?(previous[0]?.samplingTime??'3'):'3'})
+   }
+   if(previous.length&&!channels.length)throw new Error(id+' 至少需要一个规则通道，请先更换通道或关闭外设')
+   if(!f0&&channels.length>16)throw new Error(id+' 规则转换序列最多包含 16 项')
+   if(!f0&&(channels.length>1||Number(params.injectedCount)>1))params.scan=true
+   if(params.discontinuous)params.discontinuousCount=Math.min(channels.length,Number(params.discontinuousCount??1))
    Object.assign(params,{channels,nbrOfConversion:channels.length,scanConvMode:channels.length>1})
   }
   if(/^DAC\d*_OUT[12]$/.test(x)){
@@ -3715,7 +3727,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     'mg:set-peripheral',
     async (
       _event,
-      payload: { instance: string; mode: string | null; resetSerial?: boolean; params?: Record<string, unknown> },
+      payload: { instance: string; mode: string | null; resetSerial?: boolean; routeAdcChannels?: boolean; params?: Record<string, unknown> },
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
@@ -3740,6 +3752,23 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.routeAdcChannels && /^ADC\d*$/.test(payload.instance)) {
+            const shared = payload.params ?? {};
+            if (project.device.id.includes('STM32F1') && shared.clockPrescaler) {
+              const adcDiv = Number(String(shared.clockPrescaler).slice(3));
+              if (adcDiv === 2 || adcDiv === 4 || adcDiv === 6 || adcDiv === 8) {
+                project.clocks = { ...project.clocks, overrides: { ...project.clocks?.overrides, adcDiv } };
+              }
+            }
+            if (project.device.id.includes('STM32F4')) {
+              for (const [key, adc] of Object.entries(project.peripherals)) {
+                if (!/^ADC\d+$/.test(key) || adc.mode !== 'Enabled') continue;
+                for (const field of ['clockPrescaler', 'commonMode', 'dmaAccessMode', 'twoSamplingDelay']) {
+                  if (field in shared) (adc.params ??= {})[field] = shared[field];
+                }
+              }
+            }
+          }
           if (payload.resetSerial && /^U(S)?ART\d+$/.test(payload.instance)) {
             const serial = project.peripherals[payload.instance]!;
             serial.params = { ...payload.params };

@@ -22,6 +22,104 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditAdc(state,full){
+ const ports=state.peripherals.filter(p=>/^ADC\d*$/.test(p.instance))
+ assert.ok(ports.length)
+ const f0=state.project.family==='STM32F0',f1=state.project.family==='STM32F1'
+ for(const {instance} of ports){
+   const port=s=>s.peripherals.find(p=>p.instance===instance)
+   const edit=(key,value)=>call('adc-change',{instance,key,value})
+   const live=await call('set-peripheral',{instance,mode:'Enabled'})
+   const m=port(live).adc
+   assert.ok(m&&m.ranks.length===1)
+   const external=m.ranks[0][0].options.filter(o=>/^\d+$/.test(o.value))
+   const valid=new Set(state.pins.flatMap(p=>p.candidates).filter(x=>x.startsWith(instance+'_IN')&&/_IN\d+$/.test(x)))
+   assert.equal(external.length,valid.size)
+   for(const o of external)assert.ok(valid.has(instance+'_IN'+o.value))
+   const signal=instance+'_IN'+external[0].value
+   assert.ok(live.pins.some(p=>p.signal===signal),signal)
+   assert.equal(m.injected.length===0,f0)
+   assert.equal(m.basic.some(f=>f.key==='resolution'),!f1)
+   assert.equal(m.ranks[0][1].options.length,8)
+   assert.equal(m.ranks[0][0].options.some(o=>o.value==='temp'),['ADC1','ADC'].includes(instance))
+   for(const option of m.regular.find(f=>f.key==='extTrigger').options){
+     const timer=/^t(\d+)/.exec(option.value)
+     if(timer)assert.ok(state.peripherals.some(p=>p.instance==='TIM'+timer[1]))
+   }
+   if(full){
+     const pin=live.pins.find(p=>p.candidates.includes(instance+'_IN'+external[1].value))
+     await call('assign',{pin:pin.name,signal:'GPIO_Output'})
+     await assert.rejects(edit('channel0',external[1].text),/冲突/)
+     const after=await call('refresh-state')
+     assert.ok(after.pins.some(p=>p.signal===signal))
+     assert.equal(after.pins.find(p=>p.name===pin.name).signal,'GPIO_Output')
+     await call('assign',{pin:pin.name,signal:null})
+     const original=live.pins.find(p=>p.signal===signal)
+     await assert.rejects(call('assign',{pin:original.name,signal:null}),/规则通道/)
+     if(f0)await edit('sample0','71.5 Cycles')
+     const extra=port(await call('assign',{pin:pin.name,signal:instance+'_IN'+external[1].value}))
+     assert.equal(extra.adc.ranks.length,2)
+     if(f0){
+       assert.equal(extra.adc.ranks[1][1].value,'71.5 Cycles')
+       const reverse=port(await edit('scanDirection','Backward'))
+       assert.equal(reverse.adc.ranks[0][0].value,external[1].text)
+     }else assert.equal(extra.params.scan,true)
+     assert.equal(port(await call('undo-pin')).adc.ranks.length,1)
+     if(['ADC','ADC1'].includes(instance)){
+       const temp=await edit('channel0','Temperature Sensor Channel')
+       assert.ok(!temp.pins.some(p=>p.signal===signal))
+     }else await edit('channel0',external.at(-1).text)
+     await edit('analogWatchdog','Enabled')
+     await edit('watchdogLow',47)
+     await assert.rejects(edit('watchdogHigh',40))
+     await edit('watchdogHigh',3890)
+     if(!f0){
+       await edit('nbrOfConversion',2)
+       await edit('injectedCount',4)
+       await assert.rejects(call('assign',{pin:original.name,signal:null}),/注入转换/)
+       await assert.rejects(edit('injectedCount',5))
+       await edit('injectedChannel4',external.at(-1).text)
+       await edit('injectedSample4',f1?'71.5 Cycles':'144 Cycles')
+       assert.ok(port(await edit('discontinuous','Enabled')).params.scan)
+       await edit('continuous','Enabled')
+       if(f1){
+         const changed=await edit('clockPrescaler','PCLK2 divided by 8')
+         assert.equal(changed.clock.adcDiv,8)
+       }
+     }else{
+       await assert.rejects(edit('injectedCount',1))
+       await edit('extTrigger','Timer 1 TRGO event')
+       await edit('extTriggerEdge','Both edges')
+       const vector=port(live).irqs.find(r=>r.irq.startsWith('ADC'))
+       await call('nvic-change',{irq:vector.irq,key:'enabled',value:true})
+     }
+     const saved=port(await call('open-recent',{path:state.project.path}))
+     assert.equal(saved.params.watchdogHigh,3890)
+     if(!f0)assert.equal(saved.params.discontinuous,false)
+   }
+   const result=await call('preview-files')
+   assert.ok(result.ok,result.error)
+   const code=result.files.find(f=>/stl_adc.*\.c$/i.test(f.path))?.content
+   assert.ok(code?.includes('ADC_Init('),instance+' missing ADC init')
+   assert.doesNotMatch(code,/ADC_Channel_(temp|vrefint|vbat)|HAL_ADC/)
+   if(full){
+     assert.match(code,/ADC_AnalogWatchdogThresholdsConfig\(ADC\d, 3890U?, 47U?\)/)
+     if(f0){
+       assert.match(code,/ADC_ExternalTrigConvEdge_RisingFalling/)
+       assert.match(code,/ADC_GetCalibrationFactor[\s\S]+ADC_Cmd[\s\S]+ADC_ITConfig\(ADC1, ADC_IT_EOC, ENABLE\)[\s\S]+ADC_StartOfConversion/)
+       const handler=result.files.find(f=>f.path.endsWith('stm32f0xx_it.c')).content
+       assert.match(handler,/ADC_ClearITPendingBit\(ADC1, ADC_IT_EOC\)/)
+     }
+     else{
+       assert.equal(code.match(/ADC_InjectedChannelConfig\(/g)?.length,4)
+       assert.equal(code.match(/ADC_SoftwareStartConv(?:Cmd)?\(/g)?.length,1)
+     }
+   }
+   const closed=await call('set-peripheral',{instance,mode:null})
+   assert.ok(!closed.pins.some(p=>p.signal?.startsWith(instance+'_IN')))
+ }
+ return ports.length
+}
 async function auditCan(state,full){
  const ports=state.peripherals.filter(p=>/^CAN\d*$/.test(p.instance))
  if(!ports.length)return 0
@@ -123,7 +221,7 @@ try {
  const modulePath=join(temp,'serial.cjs')
  await build({entryPoints:['native/serial.mjs'],platform:'node',format:'cjs',bundle:true,outfile:modulePath})
  const {serialModel}=createRequire(import.meta.url)(modulePath)
- let instances=0,modes=0,canDevices=0,canPorts=0
+ let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
  assert.equal(devices.length,340)
  const counts={},failures=[]
@@ -158,6 +256,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   adcPorts+=await auditAdc(state,/STM32F(030C8Tx|072CBTx|103C8Tx|103ZETx|407ZGTx|429ZITx)$/.test(d.id))
    const portsChecked=await auditCan(state,/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx)$/.test(d.id))
    if(portsChecked){canDevices++;canPorts+=portsChecked}
    const diagram=await call('clock-layout')
@@ -326,7 +425,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts})
 }finally{
  child.stdin.end()
  await exited

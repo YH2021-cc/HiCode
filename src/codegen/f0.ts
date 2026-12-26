@@ -1,3 +1,4 @@
+import { adcEdge, adcInput } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { withMdkMemory } from './mdk-memory.js';
@@ -313,9 +314,19 @@ function dmaPriority(value: unknown): string {
   return key === 'veryhigh' ? 'DMA_Priority_VeryHigh' : key === 'high' ? 'DMA_Priority_High' : key === 'medium' ? 'DMA_Priority_Medium' : 'DMA_Priority_Low';
 }
 
-function f0DmaSource(r: ResolvedProject, instance: string, source: string): string {
+function adcInterrupts(r: ResolvedProject): string[] {
+  const adc = r.file.peripherals?.ADC ?? r.file.peripherals?.ADC1;
+  if (!adc?.mode) return [];
+  const sources = (adc.irqs ?? [])
+    .filter(it => it.enabled && /^ADC/.test(it.irq))
+    .map(it => it.source || 'ADC_IT_EOC')
+    .filter(source => /^ADC_IT_(EOC|EOSEQ|EOSMP|OVR|AWD)$/.test(source));
+  return [...new Set(sources)];
+}
+
+function f0DmaSource(r: ResolvedProject, instance: string, source: string, afterDma = ''): string {
   const rows = (r.file.peripherals?.[instance]?.dma ?? []) as unknown as Array<Record<string, unknown>>;
-  if (rows.length === 0) return source;
+  if (rows.length === 0) return afterDma ? source.replace(/\n}\s*$/, '\n' + afterDma + '\n}\n') : source;
   const buffers = rows.map((row, index) =>
     `extern uint8_t STL_${instance}_DMA_BUFFER_${index}[]; /* user-defined DMA buffer */`,
   ).join('\n');
@@ -358,7 +369,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string): stri
   return result.replace(/\n}\s*$/, `
     DMA_InitTypeDef DMA_InitStructure;
     RCC_AHBPeriphClockCmd(${[...new Set(rows.map(row=>String(row.stream).startsWith("DMA2")?"RCC_AHBPeriph_DMA2":"RCC_AHBPeriph_DMA1"))].join(" | ")}, ENABLE);
-${inits}
+${inits}${afterDma ? '\n' + afterDma : ''}
 }
 `);
 }
@@ -1456,7 +1467,9 @@ ${dmaCode}    TIM_Cmd(${instance}, ENABLE);
       const pins = pinsOf(r, instance);
       const p = cfg.params ?? {};
       const adc = instance === 'ADC' ? 'ADC1' : instance;
-      const trigger = adcTrigger(p.trigger ?? p.externalTrigger ?? p.extTrigger);
+      const sourceKey = p.extTrigger ?? p.trigger ?? p.externalTrigger ?? 'software';
+      const trigger = adcTrigger(sourceKey);
+      if (sourceKey !== 'software') trigger.edge = 'ADC_ExternalTrigConvEdge_' + adcEdge(p.extTriggerEdge);
       const resolution = String(p.resolution ?? p.adcResolution ?? '12b');
       const resolutionMacro =
         resolution === '10b' ? 'ADC_Resolution_10b'
@@ -1469,11 +1482,14 @@ ${dmaCode}    TIM_Cmd(${instance}, ENABLE);
       const fromPins = pins.map((pin) => ({ channel: pin.signal.match(/_IN(\d+)$/)?.[1], samplingTime: '6' }));
       const channels = (configured.length > 0 ? configured : fromPins)
         .map((entry) => ({ channel: String(entry.channel ?? ''), samplingTime: entry.samplingTime }))
-        .filter((entry) => /^\d+$/.test(entry.channel));
+        .filter((entry) => /^(?:\d+|temp|vrefint|vbat)$/.test(entry.channel));
+      const internal: Record<string, string> = {temp:'ADC_TempSensorCmd',vrefint:'ADC_VrefintCmd',vbat:'ADC_VbatCmd'};
       const channelCode = channels
-        .map((entry) => `    ADC_ChannelConfig(${adc}, ADC_Channel_${entry.channel}, ${adcSampleTime(entry.samplingTime)});`)
+        .map(entry => (internal[entry.channel] ? '    ' + internal[entry.channel] + '(ENABLE);\n' : '') +
+          `    ADC_ChannelConfig(${adc}, ${adcInput(entry.channel)}, ${adcSampleTime(channels[0]?.samplingTime)});`)
         .join('\n');
-      const watchdogChannel = Math.max(0, Math.min(18, Number(p.watchdogChannel ?? 0)));
+      const numbers: Record<string,number> = {temp:16,vrefint:17,vbat:18};
+      const watchdogChannel = numbers[String(p.watchdogChannel)] ?? Math.max(0, Math.min(18, Number(p.watchdogChannel ?? 0)));
       const watchdogCode = p.analogWatchdog
         ? `    ADC_AnalogWatchdogThresholdsConfig(${adc}, ${Math.max(0, Math.min(4095, Number(p.watchdogHigh ?? 4095)))}, ${Math.max(0, Math.min(4095, Number(p.watchdogLow ?? 0)))});
 ${String(p.watchdogMode ?? 'single') === 'single' ? `    ADC_AnalogWatchdogSingleChannelConfig(${adc}, ADC_AnalogWatchdog_Channel_${watchdogChannel});
@@ -1503,12 +1519,18 @@ ${gpio.lines}
     ADC_Init(${adc}, &ADC_InitStructure);
 ${channelCode}
 ${watchdogCode}
+    (void)ADC_GetCalibrationFactor(${adc});
     ADC_Cmd(${adc}, ENABLE);
-${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? `    ADC_DMACmd(${adc}, ENABLE);` : ''}
-${String(p.trigger ?? '').toLowerCase() === 'software' ? `    ADC_StartOfConversion(${adc});` : ''}
+    while (ADC_GetFlagStatus(${adc}, ADC_FLAG_ADRDY) == RESET) { }
 }
 `;
-      add(`stl_adc_${instance}`, f0DmaSource(r, instance, source), `stl_adc_${instance}.h`, `STL_${instance}_Init`);
+      // ADSTART arms an external trigger too. Set up the DMA channel before enabling requests.
+      const start = [
+        ...adcInterrupts(r).map(it => `    ADC_ITConfig(${adc}, ${it}, ENABLE);`),
+        ...(cfg.dma?.length ? [`    ADC_DMACmd(${adc}, ENABLE);`] : []),
+        `    ADC_StartOfConversion(${adc});`,
+      ].join('\n');
+      add(`stl_adc_${instance}`, f0DmaSource(r, instance, source, start), `stl_adc_${instance}.h`, `STL_${instance}_Init`);
     } else if (instance === 'USB') {
       const shared = /^(TSSOP20|UFQFPN28)$/.test(r.file.device.package);
       const source = `#include "stm32f0xx.h"
@@ -1953,9 +1975,11 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false): string {
+function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = []): string {
   const handlers = irqs.filter(entry => !/^DMA[12]_/.test(entry.irq)).map((entry) => {
-    const body = usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
+    const body = /^ADC/.test(entry.irq) ? adcSources.map(it =>
+      `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
+      : usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
     return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
 ${body}}
@@ -2166,7 +2190,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb) },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r)) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },

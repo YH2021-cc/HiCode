@@ -1,3 +1,4 @@
+import { adcSettings } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { deviceFs, otgBoard } from './f1Usb.js';
@@ -91,9 +92,9 @@ export interface UartPinModel {
 }
 
 interface AdcModel {
+  conversion: ReturnType<typeof adcSettings>;
   instance: string;
   params: Record<string, unknown>;
-  channels: { channel: string; samplingTime: string }[];
   dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string; buffer: string; bufferSize: number }[];
   irqEnabled: boolean;
   dmaIrqEnabled: boolean;
@@ -652,9 +653,6 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
   const adcs: AdcModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => /^ADC\d+$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => {
-      const adcInstances = Object.keys(r.file.peripherals ?? {}).filter((name) =>
-        /^ADC\d+$/.test(name),
-      );
       const adcDmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
       const adcDmaMatch = adcDmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
       const adcDmaController = adcDmaMatch?.[1] ?? '';
@@ -670,9 +668,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       return {
         instance,
         params: cfg.params ?? {},
-        channels: Array.isArray(cfg.params?.channels)
-          ? (cfg.params.channels as { channel: string; samplingTime: string }[])
-          : [{ channel: '0', samplingTime: '3' }],
+        conversion: adcSettings(cfg.params ?? {}, r.device.family.startsWith('STM32F1')),
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
         irqSources: (() => {
@@ -684,10 +680,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
         dmaFlag: adcDmaFlag,
         ports: [...new Set(adcPins.map((pin) => pin.port))],
         irqHandler: adcIrqHandler(instance, r.device.family, r.device.id.split('/')[1] ?? ''),
-        emitHandler:
-          instance === 'ADC1' ||
-          instance === 'ADC3' ||
-          (instance === 'ADC2' && !adcInstances.includes('ADC1')),
+        emitHandler: false,
         pins: adcPins.map(toGpioPin),
         gpioGroups: gpioGroups(adcPins.map(toGpioPin)),
         dma: Array.isArray(cfg.dma)
@@ -719,6 +712,12 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
         : [],
       };
     });
+
+  const adcHandlers = new Set<string>();
+  for (const adc of adcs) {
+    adc.emitHandler = adc.irqEnabled && !adcHandlers.has(adc.irqHandler);
+    if (adc.emitHandler) adcHandlers.add(adc.irqHandler);
+  }
 
   const dacs: DacModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => instance === 'DAC' && cfg.mode === 'Enabled')

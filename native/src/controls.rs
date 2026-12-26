@@ -36,7 +36,7 @@ impl HiCode {
                 .gap_1()
                 .child(label.clone())
                 .child(note("ⓘ").text_color(rgb(BLUE)))
-                .id(SharedString::from(format!("help-{label}")))
+                .id(SharedString::from(format!("help-{op}-{key}-{label}")))
                 .tooltip({
                     let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
                     move |_, cx| cx.new(|_| Tip(tip.clone())).into()

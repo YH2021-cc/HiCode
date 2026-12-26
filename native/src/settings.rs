@@ -12,9 +12,6 @@ fn field_defaults(id: &str) -> V {
         "SPI" => {
             json!({"dataSize":["8","16"],"cpol":["low","high"],"cpha":["1edge","2edge"],"baudRatePrescaler":["2","4","8","16","32","64","128","256"],"firstBit":["msb","lsb"],"crc":false,"crcPolynomial":7})
         }
-        "ADC" => {
-            json!({"scan":false,"continuous":false,"discontinuous":false,"dataAlign":["right","left"],"nbrOfConversion":1})
-        }
         "I2S" => {
             json!({"audioFreq":[8000,11025,16000,22050,32000,44100,48000,96000,192000],"standard":["philips","msb","lsb","pcm-short","pcm-long"],"dataFormat":["16-16","16-32","24-32","32-32"],"mclk":false,"cpol":["low","high"]})
         }
@@ -260,8 +257,9 @@ impl HiCode {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
+        let adc = p["kind"] == "adc";
         let mut header = row();
-        if serial || p["kind"] == "can" || self.id == "NVIC" {
+        if serial || adc || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -320,17 +318,17 @@ impl HiCode {
         }
         let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
         let mut sections = vec![(0, "Parameter Settings")];
-        if serial {
+        if serial || adc {
             sections.push((4, "User Constants"))
         }
         sections.push((1, "NVIC Settings"));
-        if !serial {
+        if !serial && !adc {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial {
+        if serial || adc {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -400,6 +398,14 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if adc && p["active"] == true {
+            if pane == 0 {
+                return body.child(self.adc_parameters(&p["adc"], available + 40. >= 760., cx));
+            }
+            if pane == 4 {
+                return body.child(self.constants(p, cx));
+            }
         }
         let mut content = scroll(format!("props{}{}", self.id, self.tab))
             .p_4()

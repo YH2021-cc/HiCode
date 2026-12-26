@@ -68,3 +68,22 @@ describe('实际重复生成', () => {
     }
   });
 });
+
+describe('ADC initialization order on disk', () => {
+  it.each([
+    ['ADC', ['ADC_GetCalibrationFactor', 'ADC_Cmd', 'ADC_GetFlagStatus', 'DMA_Cmd', 'ADC_DMACmd', 'ADC_StartOfConversion']],
+    ['ADC1', ['ADC_Cmd', 'ADC_ResetCalibration', 'ADC_StartCalibration', 'ADC_SoftwareStartConvCmd']],
+    ['ADC3', ['DMA_Cmd', 'ADC_DMACmd', 'ADC_Cmd', 'ADC_SoftwareStartConv']],
+  ] as const)('preserves the SPL sequence for %s', async (id, calls) => {
+    const root = await mkdtemp(join(tmpdir(), 'mgcode-adc-'));
+    try {
+      const path = 'Core/Src/stl_adc.c';
+      const content = ['void STL_' + id + '_Init(void)', '{', ...calls.map(fn => fn + '(ADC1, ENABLE);'), '}'].join('\n');
+      await writeFiles(root, [{ path, ownership: 'generated', content }]);
+      const actual = await readFile(join(root, path), 'utf8');
+      expect([...actual.matchAll(/^\s*((?:ADC|DMA)_\w+)\(/gm)].map(match => match[1])).toEqual(calls);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

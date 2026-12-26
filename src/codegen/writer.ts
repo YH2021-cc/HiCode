@@ -204,7 +204,10 @@ function reorderInitBodies(text: string): string {
       body.push(line);
       depth += opens - closes;
     }
-    result.push(...reorderBody(body));
+    // ADC enable, calibration, DMA and conversion start are order-dependent.
+    // Sorting ADC_Cmd into the last group would move it past its first use.
+    const adcInit = /^void\s+STL_ADC\d*_Init\s*\(/.test(header);
+    result.push(...(adcInit ? body : reorderBody(body)));
     if (j < lines.length) result.push(lines[j]!);
     i = j;
   }
