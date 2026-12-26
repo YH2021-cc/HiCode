@@ -9,6 +9,7 @@ mod interrupts;
 mod peripherals;
 mod settings;
 mod tree;
+mod usb;
 mod views;
 use engine::{Worker, workspace};
 use gpui::*;
@@ -95,6 +96,8 @@ enum Action {
     Pin(String),
     Tab(usize),
     File(usize),
+    UsbStack(String, bool),
+    Usb(usize),
     Zoom(f32),
     List,
     Edit(Edit),
@@ -147,6 +150,7 @@ struct HiCode {
     zoom: f32,
     zoom_from: f32,
     zoom_start: Instant,
+    usb: (usize, f32, Instant),
     tab_start: Instant,
     tab_from: f32,
     list: bool,
@@ -196,6 +200,7 @@ impl HiCode {
             zoom: 1.,
             zoom_from: 1.,
             zoom_start: Instant::now(),
+            usb: (0, 0., Instant::now()),
             tab_start: Instant::now(),
             tab_from: 0.,
             list: false,
@@ -217,6 +222,9 @@ impl HiCode {
     fn send(&mut self, op: &'static str, v: V) {
         if self.busy.is_some() {
             return;
+        }
+        if let Some(name) = v["stack"].as_str() {
+            self.switching = Some((name.into(), Instant::now()));
         }
         self.pending_selection = if op == "set-peripheral" && v.get("params").is_none() {
             Some(show(&v["instance"]))
@@ -345,6 +353,7 @@ impl HiCode {
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
             || self.tree.start.elapsed().as_millis() < 310
             || self.zoom_start.elapsed().as_millis() < 310
+            || self.usb.2.elapsed().as_millis() < 310
             || self.tab_start.elapsed().as_millis() < 310
             || self.started.elapsed().as_millis() < 340
             || self
@@ -380,6 +389,7 @@ impl HiCode {
         self.page = p;
         self.started = Instant::now();
         self.query.clear();
+        self.usb = (0, 0., Instant::now());
         self.tab = 0;
         self.tab_from = 0.;
         self.edit = None;
@@ -498,6 +508,27 @@ impl HiCode {
             }
             Action::File(i) => self.file = i,
             Action::List => self.list = !self.list,
+            Action::UsbStack(id, host) => {
+                self.id = id;
+                self.go(Page::Params);
+                let target = if host {
+                    "Host Class"
+                } else {
+                    "Class Parameters"
+                };
+                let idx = arr(&self.state["nativeUsb"][&self.id])
+                    .iter()
+                    .position(|page| page["label"] == target)
+                    .unwrap_or(0);
+                self.act(Action::Usb(idx))
+            }
+            Action::Usb(i) => {
+                self.usb = (
+                    i,
+                    Self::tween(self.usb.2, self.usb.1, self.usb.0 as f32),
+                    Instant::now(),
+                );
+            }
             Action::Zoom(z) if self.page == Page::Clock => self.tree.zoom(z),
             Action::Zoom(z) => {
                 self.zoom_from = Self::tween(self.zoom_start, self.zoom_from, self.zoom);

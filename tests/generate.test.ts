@@ -69,6 +69,7 @@ describe('工程解析与代码生成', () => {
 
   it('SDK copy 模式：规划出 CMSIS、SPL 源码与启动文件', async () => {
     const resolved = await resolveProjectFile(projectFile);
+    resolved.file.sdk.path = process.env.MGCODE_SDK_F4 || join(repoRoot, 'packages', 'st.spl.f4');
     const vendor = await planSdkFiles(resolved);
     const paths = vendor.map((v) => v.path);
     expect(paths).toContain('startup_stm32f40_41xxx.s');
@@ -82,6 +83,7 @@ describe('工程解析与代码生成', () => {
     resolved.file.toolchain.id = 'mdk';
     resolved.file.toolchain.heapSize = '0x600';
     resolved.file.toolchain.stackSize = '0x1000';
+    resolved.file.sdk.path = process.env.MGCODE_SDK_F4 || join(repoRoot, 'packages', 'st.spl.f4');
     const vendor = await planSdkFiles(resolved);
     const startup = vendor.find((file) => /^startup_.*\.s$/.test(file.path));
     expect(startup?.content).toContain('Heap_Size       EQU     0x00000600');

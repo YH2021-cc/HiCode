@@ -1,3 +1,4 @@
+import {usbPages} from './usb.mjs'
 import {layout} from './clock-layout.mjs'
 import {drawing} from './drawing.mjs'
 import {createInterface} from 'node:readline'
@@ -76,12 +77,19 @@ const allowed=new Set([
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
 const input=createInterface({input:process.stdin,crlfDelay:Infinity})
-let diagram
+let diagram,usb
 async function serve(){
   for await (const line of input){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      if(action==='usb-edit'){
+        const {id,key,value}=payload
+        const patch=usb?.[id]?.change(key,value)
+        if(!patch)throw Error('USB 参数无效，请检查格式、范围和当前模式')
+        payload={instance:id,mode:'Enabled',params:patch}
+        action='set-peripheral'
+      }
       if(action==='clock-layout'){
         const state=await handlers.get('mg:refresh-state')({})
         diagram=layout(state)
@@ -111,6 +119,8 @@ async function serve(){
       const result=await fn({sender:{send(){}}},payload)
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
+        usb=usbPages(result)
+        result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
         diagram=null
       }
       if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')

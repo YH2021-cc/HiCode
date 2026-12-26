@@ -9,6 +9,8 @@ await build({
   entryPoints:['native/service.mjs'], outfile:'native/target/engine.cjs',
   loader:{'.css':'empty'},
   plugins:[{name:'native-clock-canvas',setup(b){
+    b.onResolve({filter:/^\.\/(PropertyPanel|Dropdown)$/},args=>args.importer.endsWith('F1UsbSettings.tsx')?{path:args.path,namespace:'usb-element'}:undefined)
+    b.onLoad({filter:/.*/,namespace:'usb-element'},args=>({contents:'export default '+JSON.stringify(args.path.slice(2))}))
     b.onResolve({filter:/^\.\/F4ClockView$/},()=>({path:path.join(root,'native/scene.mjs')}))
   }}],
   alias:{electron:path.join(root,'native/platform.mjs')},

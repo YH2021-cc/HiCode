@@ -66,12 +66,14 @@ function Example({ code }: { code:string }) {
   </div>;
 }
 
-export default function UsbHelp({ id, f0, f4, page, params:p, pins, hz }:Props) {
+export default function UsbHelp(props:Props) {
+  const [host,setHost]=useState(props.page==='USB_HOST'||(props.page==='hardware'&&props.params.usbRole==='host'));
+  return usbHelpView(props,host,setHost);
+}
+
+export function usbHelpView({ id, f0, f4, page, params:p, pins, hz }:Props,host:boolean,setHost:(host:boolean)=>void) {
   const hs=id==='USB_OTG_HS', otg=id.startsWith('USB_OTG_'), legacy=otg&&!f4;
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
-  const role=String(p.usbRole??'device');
-  const initialHost=page==='USB_HOST'||(page==='hardware'&&role==='host');
-  const [host,setHost]=useState(initialHost);
   const kind=legacy?'hid':String(p.usbClass??'hid');
   const cdc=kind==='cdc', custom=kind==='custom';
   const keyOnly=p.hidInterfaces==='keyboard';

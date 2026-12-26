@@ -279,15 +279,37 @@ impl HiCode {
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
         let mut side = scroll("peripherals").gap_1().px_2();
         let mut groups = std::collections::BTreeMap::<(u8, &str, &str), Vec<&V>>::new();
+        let mut stacks = Vec::new();
+        if self.state["project"]["family"] != "STM32F0" {
+            if let Some(controller) = arr(&self.state["peripherals"]).iter().find(|p| {
+                p["active"] == true
+                    && matches!(txt(&p["instance"]), "USB" | "USB_OTG_FS" | "USB_OTG_HS")
+            }) {
+                let id = txt(&controller["instance"]);
+                let params = &self.state["objectConfigs"][id]["params"];
+                let role = txt(&params["usbRole"]);
+                for (name, allowed) in [
+                    ("USB_DEVICE", role != "host"),
+                    ("USB_HOST", matches!(role, "host" | "otg")),
+                ] {
+                    if allowed {
+                        stacks.push(json!({"instance":name,"controller":id,"active":params["stackEnabled"]!=false}))
+                    }
+                }
+            }
+        }
         let dma = json!({"instance":"DMA"});
         let nvic = json!({"instance":"NVIC"});
         for p in arr(&self.state["peripherals"])
             .iter()
             .filter(|p| p["instance"] != "NVIC" && p["instance"] != "DMA")
             .chain([&dma, &nvic])
+            .chain(stacks.iter())
         {
             let id = txt(&p["instance"]);
-            let group = if ["TIM", "RTC", "LPTIM"].iter().any(|s| id.starts_with(s)) {
+            let group = if p["controller"].is_string() {
+                (9, "中间件", "layers")
+            } else if ["TIM", "RTC", "LPTIM"].iter().any(|s| id.starts_with(s)) {
                 (3, "定时器", "clock")
             } else if ["ADC", "DAC", "COMP", "TSC", "TOUCH"]
                 .iter()
@@ -380,7 +402,11 @@ impl HiCode {
                         format!("per{id}"),
                         id.to_string(),
                         self.id == id,
-                        Action::Select(id.into()),
+                        if p["controller"].is_string() {
+                            Action::UsbStack(show(&p["controller"]), id == "USB_HOST")
+                        } else {
+                            Action::Select(id.into())
+                        },
                         cx,
                     )
                     .justify_start()
@@ -390,8 +416,14 @@ impl HiCode {
                     .truncate(),
                 );
                 if !matches!(id, "RCC" | "GPIO" | "DMA" | "NVIC") {
-                    let action =
-                        Action::Request("set-peripheral", json!({"instance":id,"mode":mode}));
+                    let action = if p["controller"].is_string() {
+                        Action::Request(
+                            "usb-edit",
+                            json!({"id":p["controller"],"key":"stack","value":if on{"Disabled"}else{"Enabled"},"stack":id}),
+                        )
+                    } else {
+                        Action::Request("set-peripheral", json!({"instance":id,"mode":mode}))
+                    };
                     item = item.child(
                         self.button(format!("toggle{id}"), "", false, action, cx)
                             .bg(transparent_black())

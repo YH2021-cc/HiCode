@@ -96,6 +96,32 @@ try {
     assert.ok(gen.ok,gen.error)
     const code=await readFile(join(gen.outDir,'Core','Src','main.c'),'utf8')
     assert.ok(code.includes('main('))
+    const usb=state.peripherals.find(p=>['USB','USB_OTG_FS'].includes(p.instance)).instance
+    const u=await call('set-peripheral',{instance:usb,mode:'Enabled'})
+    const pages=u.nativeUsb[usb]
+    assert.ok(pages.some(p=>p.rows.some(r=>r.code)))
+    const vendor=pages.flatMap(p=>p.rows).find(r=>r.label==='Vendor ID')
+    const edit=(key,value)=>call('usb-edit',{id:usb,key,value})
+    await assert.rejects(edit(vendor.key,'xyz'),/USB/)
+    const updated=await edit(vendor.key,'0x1234')
+    assert.equal(updated.objectConfigs[usb].params.vid,'0x1234')
+    if(d.family!=='STM32F0'){
+      const off=await edit('stack','Disabled')
+      assert.equal(off.objectConfigs[usb].params.stackEnabled,false)
+      assert.ok(!off.nativeUsb[usb].some(p=>p.label==='Class Parameters'))
+      const on=await edit('stack','Enabled')
+      assert.equal(on.objectConfigs[usb].params.stackEnabled,true)
+      assert.equal(on.objectConfigs[usb].params.vid,'0x1234')
+      const field=pages.flatMap(p=>p.rows).find(r=>r.label==='Class For FS IP')
+      const cdc=await edit(field.key,'CDC · Virtual COM Port')
+      assert.equal(cdc.objectConfigs[usb].params.usbClass,'cdc')
+      assert.ok(cdc.nativeUsb[usb].some(p=>p.rows.some(r=>r.label==='Baud Rate')))
+      if(d.family==='STM32F4'){
+        const host=await edit('Parameter Settings/Mode','Host Only')
+        assert.ok(host.nativeUsb[usb].some(p=>p.label==='Host Class'))
+      }
+    }
+    console.log(d.name,'USB OK')
     console.log(d.name,'HCLK, RTC, USART1, DMA/NVIC, TIM3, conflicts and generation OK')
    }
    counts[d.family]=(counts[d.family]??0)+1

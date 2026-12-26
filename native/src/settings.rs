@@ -331,6 +331,10 @@ impl HiCode {
                 content = content.child(note("请先使用左侧开关启用外设。"));
                 return body.child(content);
             }
+            let pages = arr(&self.state["nativeUsb"][&self.id]);
+            if !pages.is_empty() {
+                return body.child(self.usb_view(pages, cx));
+            }
             if !arr(&p["modes"]).is_empty() {
                 content = content.child(self.field(
                     "Mode",

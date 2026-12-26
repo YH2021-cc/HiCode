@@ -18,13 +18,18 @@ interface Props {
   save:(patch: Record<string,unknown>)=>void;
 }
 
-export default function F1UsbSettings({id,f0,f4,page,pins,hz,params:p,busy,save}:Props) {
+export default function F1UsbSettings(props:Props) {
+  const [tab,select]=useState(props.page==='USB_HOST'?'Host Class':'Class Parameters');
+  return usbSettingsView(props,tab,select);
+}
+
+export function usbSettingsView({id,f0,f4,page,pins,hz,params:p,busy,save}:Props,tab:string,select:(tab:string)=>void) {
   const hs=id==='USB_OTG_HS', otg=hs||id==='USB_OTG_FS', hw=page==='hardware', host=page==='USB_HOST';
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
   const legacyOtg=otg&&!f4;
   const role=String(p.usbRole??'device');
   const tabs=[...(host?['Host Class']:['Class Parameters','Device Descriptor',...(legacyOtg?[]:['Configuration Descriptor']),otg?'FIFO Settings':'Endpoint Settings']), '使用帮助'];
-  const [tab,select]=useState(tabs[0]);
+
   const l=fsLayout(f4?{...p,ep0:64}:p);
   function row(label:string,tip:string,content:React.ReactNode) {
     return <div className="usb-line"><span data-tip={tip}>{label} <i>i</i></span>{content}</div>;
