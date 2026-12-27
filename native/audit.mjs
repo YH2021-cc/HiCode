@@ -22,6 +22,87 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditTouch(state){
+ const port=s=>s.peripherals.find(p=>p.kind==='tsc')
+ const id=state.project.deviceId
+ const pads=state.pins.flatMap(pin=>pin.candidates.filter(s=>/^TSC_G\d_IO\d$/.test(s)))
+ assert.equal(!!port(state),pads.length>0,id)
+ if(!port(state))return 0
+ const instance=port(state).instance
+ const full=/STM32F(042F6Px|051C8Tx|072CBTx|091RCTx)$/.test(id)
+ const toggle=on=>call('set-peripheral',{instance,mode:on?'Enabled':null})
+ const edit=(key,value)=>call('tsc-change',{instance,key,value})
+ const assign=(pin,signal)=>call('assign',{pin,signal})
+ const preview=async()=>{
+   const files=await call('preview-files')
+   assert.ok(files.ok,files.error)
+   return files.files.filter(f=>/\.[ch]$/.test(f.path)&&f.path.startsWith('Core/')).map(f=>f.content).join('\n')
+ }
+ if(full){
+   await assign('PA3','GPIO_Output')
+   await assert.rejects(toggle(true),/PA3/)
+   assert.ok(!(await call('refresh-state')).pins.find(p=>p.name==='PA0').signal)
+   await assign('PA3',null)
+ }
+ const start=await toggle(true)
+ const model=port(start).touch
+ assert.ok(model.settings.length===2&&model.channels.length>0)
+ for(const g of model.channels)for(const choice of g.fields[0].options.slice(1))
+   assert.ok(pads.includes(choice.value))
+ for(const f of model.settings.flatMap(g=>g.fields))assert.ok(f.hint&&f.value!=null)
+ const pin=(s,signal)=>s.pins.find(p=>p.signal===signal)
+ assert.equal(pin(start,'TSC_G1_IO4').otype,'opendrain')
+ assert.equal(pin(start,'TSC_G1_IO1').otype,'pushpull')
+ await edit('interrupt','Enabled')
+ const code=await preview()
+ assert.match(code,/TSC->IOSCR = 0x8U;/)
+ assert.match(code,/TSC->CR = 0x77000001U;/)
+ assert.match(code,/TSC->IER = 3U;/)
+ assert.match(code,/GPIO_OType_OD/)
+ assert.match(code,/GPIO_PinAFConfig\(GPIOA, GPIO_PinSource3, GPIO_AF_3\)/)
+ assert.equal(code.match(/void TSC?_IRQHandler\(void\)\s*\{/g)?.length,1)
+ assert.ok(code.includes('void '+(/STM32F05/.test(id)?'TS':'TSC')+'_IRQHandler(void)'))
+ if(full){
+   await assert.rejects(assign('PA3',null),/TSC|Touch Channels/)
+   await assert.rejects(edit('TSC_G1_IO1','Disabled'),/TSC/)
+   await assert.rejects(edit('ctpl','2 cycles'))
+   await assert.rejects(edit('mcv','32767'))
+   await assign('PA6','GPIO_Output')
+   await assert.rejects(edit('sample2','PA6 · G2_IO3'),/PA6/)
+   await assign('PA6',null)
+   await edit('sample2','PA6 · G2_IO3')
+   await edit('TSC_G1_IO2','Enabled')
+   const swapped=await edit('sample1','PA1 · G1_IO2')
+   assert.equal(pin(swapped,'TSC_G1_IO4').otype,'pushpull')
+   assert.equal(pin(swapped,'TSC_G1_IO2').otype,'opendrain')
+   await edit('pgpsc','HCLK / 8')
+   await edit('ctph','1 cycle')
+   await edit('ctpl','1 cycle')
+   await edit('mcv','16383')
+   await edit('spread','Enabled')
+   await edit('ssd',127)
+   await assert.rejects(edit('ssd',128))
+   await edit('sync','PB8 · TSC_SYNC')
+   await edit('rising','Rising Edge / High Level')
+   const saved=await call('open-recent',{path:state.project.path})
+   assert.equal(port(saved).params.sample1,'TSC_G1_IO2')
+   const multi=await preview()
+   assert.match(multi,/TSC->CR = 0xFF30CDU;/)
+   assert.match(multi,/TSC->IOSCR = 0x42U;/)
+   assert.ok(multi.includes('{ 0x11U, 0x3U }')&&multi.includes('{ 0x8U, 0x1U }'))
+   assert.match(multi,/STL_TSC_BANK_COUNT 2U/)
+   const back=await edit('pgpsc','HCLK / 1')
+   assert.equal(port(back).params.ctpl,3)
+   assert.ok(!pin(await edit('sample2','Disabled'),'TSC_G2_IO3'))
+   const off=await call('nvic-change',{irq:'TSC_IRQn',key:'enabled',value:false})
+   assert.equal(port(off).params.interrupt,false)
+   assert.doesNotMatch(await preview(),/void TSC?_IRQHandler\(void\)|TSC->IER = 3U|NVIC_IRQChannel = TSC?_IRQn/)
+ }
+ const end=await toggle(false)
+ assert.ok(!end.pins.some(p=>p.signal?.startsWith('TSC_')))
+ return 1
+}
+
 async function auditAuxiliary(state,counts) {
  const id=state.project.deviceId
  const f1=id.includes('STM32F100')
@@ -942,7 +1023,7 @@ try {
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
  const auxCounts={}
- let crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -979,6 +1060,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   touchDevices+=await auditTouch(state)
    await auditAuxiliary(state,auxCounts)
    crcProgrammable+=await auditCrc(state)
    crcDevices++
@@ -1162,7 +1244,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,auxCounts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,touchDevices,auxCounts})
 }finally{
  child.stdin.end()
  await exited

@@ -1,3 +1,4 @@
+import {touchChange,touchModel} from '../app/shared/tsc.ts'
 import {auxiliary} from '../src/core/f0aux.ts'
 import {auxiliaryChange,auxiliaryModel} from './f0aux.mjs'
 import {crcChange,crcModel} from './crc.mjs'
@@ -149,6 +150,10 @@ async function serve(){
         payload=activateAdc(state,payload)
         action='set-peripheral'
       }
+      if(action==='tsc-change'){
+        payload=touchChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='aux-change'){
         payload=auxiliaryChange(await handlers.get('mg:refresh-state')({}),payload)
         action='set-peripheral'
@@ -210,6 +215,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.active&&p.kind==='tsc')p.touch=touchModel(result,p)
         for(const p of result.peripherals)if(p.active&&auxiliary.test(p.instance))p.auxiliary=auxiliaryModel(result,p)
         for(const p of result.peripherals)if(p.instance==='CRC'&&p.active)p.crc=crcModel(result,p)
         for(const p of result.peripherals)if(p.instance==='RTC'&&p.active)p.rtc=rtcModel(result,p)

@@ -10,7 +10,6 @@ fn field_defaults(id: &str) -> V {
         "ETH" => {
             json!({"phyAddress":1,"autoNegotiation":true,"speed":["100","10"],"duplex":["full","half"],"macAddress":"00:00:00:00:00:00","receiveAll":false,"promiscuous":false,"broadcast":true})
         }
-        "TSC" => json!({"ctph":8,"ctpl":8,"ssd":0,"pgpsc":1,"mcv":0,"interrupt":true}),
 
         _ => json!({}),
     }
@@ -239,6 +238,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let touch = p["touch"].is_object();
         let aux = p["auxiliary"].is_array();
         let crc = self.id == "CRC";
         let rtc = self.id == "RTC";
@@ -250,7 +250,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if aux
+        if touch
+            || aux
             || crc
             || rtc
             || watchdog
@@ -285,6 +286,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if touch {
+                    "Touch Sensing Controller".into()
                 } else if aux {
                     match self.id.as_str() {
                         "IRTIM" => "Infrared Modulation",
@@ -351,6 +354,9 @@ impl HiCode {
         }
         let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
         let mut sections = vec![(0, "Parameter Settings")];
+        if touch {
+            sections.push((5, "Touch Channels"));
+        }
         if rtc {
             sections = vec![(0, "Clock & Time"), (5, "Alarms")];
             if self.state["project"]["family"] != "STM32F1" {
@@ -445,6 +451,16 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if touch && matches!(pane, 0 | 5) {
+            let page = if pane == 0 { "settings" } else { "channels" };
+            return body.child(self.parameter_columns(
+                &p["touch"][page],
+                "tsc-change",
+                pane,
+                available > 690.,
+                cx,
+            ));
         }
         if aux && pane == 0 {
             return body.child(self.parameter_columns(

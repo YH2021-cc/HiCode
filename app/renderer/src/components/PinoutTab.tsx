@@ -1077,14 +1077,7 @@ export default function PinoutTab({
                     onLabel={onLabel}
                   />
                 ) : selectedPeripheral.kind === 'tsc' ? (
-                  <TscPanel
-                    peripheral={selectedPeripheral}
-                    config={state.objectConfigs[selectedPeripheral.instance]}
-                    pins={state.pins}
-                    busy={busy}
-                    onPeripheral={onPeripheral}
-                    onAssignMany={onAssignMany}
-                  />
+                  <TscPanel state={state} peripheral={selectedPeripheral} busy={busy} onPeripheral={onPeripheral} />
                 ) : selectedPeripheral.kind === 'cec' && family !== 'STM32F1' ? (
                   <CecPanel
                     peripheral={selectedPeripheral}

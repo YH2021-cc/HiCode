@@ -1,3 +1,4 @@
+import { tscGroups,tscPad } from './tsc.js';
 import { spiParams, i2sParams } from './spi.js';
 import { f4Signals, usbConflict } from './f1Usb.js';
 import { join } from 'node:path';
@@ -329,6 +330,9 @@ export async function resolveProject(
 
   const pinByName = new Map(pkg.pins.map((p) => [p.name, p]));
   const resolved = new Map<string, ResolvedPin>();
+  const touch = project.peripherals?.TSC ?? project.peripherals?.TOUCHSENSING;
+  const samples = new Set(tscGroups(Object.values(project.pins ?? {}).map(p => p.signal), touch?.params)
+    .map(group => group.sample));
   const usedPins = new Set<string>();
 
   for (const [pinName, cfg] of Object.entries(project.pins ?? {})) {
@@ -388,6 +392,7 @@ export async function resolveProject(
       timerConfig?.params?.[`ch${timerMatch[2]}Mode`] === 'input' &&
       (timerConfig?.params?.[`ch${timerMatch[2]}InputSelection`] ?? 'direct') === 'direct';
     const auto = autoElectrical(cfg.signal, device.family, project.peripherals);
+    if (tscPad.test(cfg.signal)) auto.otype = samples.has(cfg.signal) ? 'opendrain' : 'pushpull';
     resolved.set(pinName, {
       name: pinName,
       port: pin.port,
@@ -401,9 +406,9 @@ export async function resolveProject(
             : auto.mode,
       af: mux.af,
       label: cfg.label,
-      pull: /^COMP[12]_IN/.test(cfg.signal) ? 'none' : cfg.pull ?? auto.pull,
+      pull: /^(COMP[12]_IN|TSC_G)/.test(cfg.signal) ? 'none' : cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: /^(I2C\d+_|CEC$)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
+      otype: /^(I2C\d+_|CEC$|TSC_G)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,

@@ -1,3 +1,4 @@
+import { touchSource } from './tsc.js';
 import { hasIrMux } from '../core/f0aux.js';
 import { crcSettings } from '../core/crc.js';
 import { rtcCode } from './rtc.js';
@@ -1081,9 +1082,9 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
   const files: GeneratedFile[] = [];
   const calls: string[] = [];
   const includes: string[] = [];
-  const add = (name: string, source: string, header: string, call: string, constants: { name: string; value: string }[] = []) => {
+  const add = (name: string, source: string, header: string, call: string, constants: { name: string; value: string }[] = [], api = '') => {
     const defines = constants.filter(c => /^[a-zA-Z_]\w*$/.test(c.name)).map(c => '#define ' + c.name + ' ' + c.value + '\n').join('');
-    files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n${defines}void ${call}(void);\n#endif\n` });
+    files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n${defines}${api}void ${call}(void);\n#endif\n` });
     files.push({ path: `Core/Src/${name}.c`, ownership: 'generated', content: source.replace(/#include "stl_[^"]+\.h"/, `#include "${header}"`) });
     includes.push(header);
     calls.push(call);
@@ -1521,62 +1522,9 @@ uint8_t STL_USB_SendReport(uint8_t *report, uint16_t length)
 uint8_t STL_USB_SendReport(uint8_t *report, uint16_t length);
 #endif`);
     } else if (instance === 'TSC' || instance === 'TOUCHSENSING') {
-      const tscPins = instance === 'TOUCHSENSING'
-        ? r.pins.filter((pin) => /^TSC_G\d+_IO\d+$/.test(pin.signal))
-        : pinsOf(r, instance);
-      const gpio = gpioLines(tscPins, 'GPIO_Mode_AF');
-      const p = cfg.params ?? {};
-      const channels = tscPins
-        .map((pin) => /TSC_G(\d+)_IO(\d+)/.exec(pin.signal))
-        .filter((match): match is RegExpExecArray => Boolean(match))
-        .map((match) => ({
-          group: Number(match[1]),
-          channel: (Number(match[1]) - 1) * 4 + (Number(match[2]) - 1),
-        }));
-      const groupMask = channels.reduce((mask, item) => mask | (1 << (item.group - 1)), 0);
-      const channelMask = channels.reduce((mask, item) => mask | (1 << item.channel), 0);
-      const ctph = Math.max(2, Math.min(16, Number(p.ctph ?? 8)));
-      const ctpl = Math.max(2, Math.min(16, Number(p.ctpl ?? 8)));
-      const ssd = Math.max(0, Math.min(127, Number(p.ssd ?? 0)));
-      const pgpsc = Math.max(1, Math.min(8, Number(p.pgpsc ?? 1)));
-      const mcv = Math.max(0, Math.min(7, Number(p.mcv ?? 0)));
-      const source = `#include "stm32f0xx.h"
-#include "stl_tsc.h"
-
-void STL_TSC_Init(void)
-{
-    GPIO_InitTypeDef GPIO_InitStructure;
-${gpio.clocks}
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_TS, ENABLE);
-    GPIO_StructInit(&GPIO_InitStructure);
-${gpio.lines}
-    TSC->CR = 0U;
-    TSC->IER = 0U;
-    TSC->IOHCR = 0U;
-    TSC->IOASCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
-    TSC->IOSCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
-    TSC->IOCCR = 0x${(channelMask >>> 0).toString(16).toUpperCase()}U;
-    TSC->IOGCSR = 0x${(groupMask >>> 0).toString(16).toUpperCase()}U;
-    TSC->CR = (1U << 0) | (1U << 8)
-        | ((${ctph}U - 1U) << 9)
-        | ((${ctpl}U - 1U) << 13)
-        | (${mcv}U << 5)
-        | (${ssd}U << 17)
-        | (${pgpsc === 1 ? 0 : pgpsc - 1}U << 25);
-${p.interrupt ? '    TSC->IER = (1U << 0);\n' : ''}}
-
-void STL_TSC_Start(void)
-{
-    TSC->CR |= (1U << 1);
-}
-
-uint32_t STL_TSC_Read(uint8_t group)
-{
-    if (group >= 8U) return 0U;
-    return TSC->IOGXCR[group];
-}
-`;
-      add('stl_tsc', source, 'stl_tsc.h', 'STL_TSC_Init');
+      const pins=pinsOf(r,'TSC');
+      const {source,api}=touchSource(cfg,pins,gpioLines(pins,'GPIO_Mode_AF'));
+      add('stl_tsc',source,'stl_tsc.h','STL_TSC_Init',[],api);
     } else if (instance === 'IRTIM') {
       const gpio = gpioLines(r.pins.filter(pin => pin.signal === 'IR_OUT'), 'GPIO_Mode_AF');
       const env = cfg.params?.envelope;
@@ -1853,7 +1801,6 @@ function f0Irqs(r: ResolvedProject): F0Irq[] {
     }
   }
   if (r.file.peripherals?.USB?.mode && !irqs.has('USB_IRQn')) add('USB_IRQn', 1);
-  if (r.file.peripherals?.TSC?.mode || r.file.peripherals?.TOUCHSENSING?.mode) add('TSC_IRQn', 1);
   for (const pin of r.pins) {
     if (pin.extiMode !== 'interrupt' || pin.extiLine === undefined) continue;
     const line = Number(pin.extiLine);
@@ -1896,6 +1843,7 @@ function renderInterrupts(r:ResolvedProject, irqs: F0Irq[], freertos = false, us
     const body = /^ADC/.test(entry.irq) ? adcSources.map(it =>
       `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
         + compBody
+      : /^TSC?_IRQn$/.test(entry.irq) ? '    STL_TSC_SaveEvents();\n'
       : entry.irq.startsWith('CEC') ? cecBody
       : entry.irq === 'TIM6_DAC_IRQn' ? dacChannels.map(n =>
         `    if (DAC_GetITStatus(DAC_Channel_${n}, DAC_IT_DMAUDR) != RESET) {\n        DAC_ClearITPendingBit(DAC_Channel_${n}, DAC_IT_DMAUDR);\n    }\n`).join('')
@@ -1907,7 +1855,7 @@ ${sharedTimer}${body}}
 `;
   }).join('\n');
   return `#include "stm32f0xx.h"
-${cecBody ? '#include "stm32f0xx_cec.h"\n' : ''}${irqs.some(q=>q.irq==='WWDG_IRQn') ? '#include "stm32f0xx_wwdg.h"\n' : ''}${usb ? '#include "usb_dcd_int.h"\n' : ''}
+${irqs.some(q=>/^TSC?_IRQn$/.test(q.irq)) ? '#include "stl_tsc.h"\n' : ''}${cecBody ? '#include "stm32f0xx_cec.h"\n' : ''}${irqs.some(q=>q.irq==='WWDG_IRQn') ? '#include "stm32f0xx_wwdg.h"\n' : ''}${usb ? '#include "usb_dcd_int.h"\n' : ''}
 void NMI_Handler(void) {}
 void HardFault_Handler(void) { while (1) {} }
 ${freertos ? '' : `void SVC_Handler(void) {}

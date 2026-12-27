@@ -1,3 +1,4 @@
+import { tscIrq } from '../core/tsc.js';
 import { syncAuxIrq } from '../core/f0aux.js';
 import { rtcCode } from './rtc.js';
 import { normalizeRtc } from '../core/rtc.js';
@@ -3224,6 +3225,8 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
  for(const id of ['COMP1','COMP2','HDMI_CEC','CEC'])syncAuxIrq(file,id);
+ const touch=file.peripherals?.TSC??file.peripherals?.TOUCHSENSING;
+ if(touch?.mode==='Enabled')touch.irqs=[tscIrq(touch)];
  const rtc = file.peripherals?.RTC;
  if (rtc?.mode === 'Enabled') normalizeRtc(rtc,file.device.id,file.nvic?.priorityGroup);
  const independent = file.peripherals?.IWDG;

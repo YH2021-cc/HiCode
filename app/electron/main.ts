@@ -1,3 +1,4 @@
+import { checkTscPinEdit, tscPort, tscIrq } from '../../src/core/tsc.js';
 import { auxiliary, comparator, syncAuxIrq, validateAuxPins } from '../../src/core/f0aux.js';
 import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.js';
 import { watchdogIrq } from '../../src/core/watchdog.js';
@@ -141,6 +142,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ checkTscPinEdit(project,before)
  validateAuxPins(project,before)
  const now=project.pins??{}
  const signals=new Set(Object.values(now).map(p=>p.signal))
@@ -1138,7 +1140,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
     if (isF1 && dev.instance === 'ADC1' && modelName.startsWith('STM32F100')) {
       deviceIrqs = ['ADC1_IRQn'];
     }
-    const irqRows = kind === 'usb' && (isF0 || /^USB_OTG_(FS|HS)$/.test(dev.instance))
+    const irqRows = kind === 'tsc' && cfg?.mode ? [tscIrq(cfg)] : kind === 'usb' && (isF0 || /^USB_OTG_(FS|HS)$/.test(dev.instance))
       ? deviceIrqs.map(irq => {
           const saved = cfg?.irqs?.find(row => row.irq === irq);
           const wake = irq.includes('_WKUP_');
@@ -3507,6 +3509,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           delete candidate.pins[entry.pin];
         }
       }
+      checkTscPinEdit(candidate,project.pins);
       validateAuxPins(candidate,project.pins);
       try {
         await resolveProject(candidate, { packsRoot });
@@ -3756,6 +3759,12 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (tscPort.test(payload.instance)) {
+            const cfg=project.peripherals[payload.instance]!;
+            delete cfg.params!.tscRoute;
+            delete cfg.params!.tscValue;
+            cfg.irqs=[tscIrq(cfg)];
+          }
           if (auxiliary.test(payload.instance)) {
             const cfg = project.peripherals[payload.instance]!;
             const params = cfg.params ??= {};
@@ -3913,7 +3922,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           for(const row of patch.irqs){
             row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
             row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
-            if (auxiliary.test(instance) && !row.irq.startsWith('DMA'))
+            if ((auxiliary.test(instance)||tscPort.test(instance)) && !row.irq.startsWith('DMA'))
               (cfg.params??={}).interrupt=row.enabled;
             if (instance === 'WWDG' && row.irq === 'WWDG_IRQn') {
               Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });

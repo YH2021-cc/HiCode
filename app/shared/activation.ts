@@ -1,3 +1,4 @@
+import { checkTscGroups, tscGroups, tscPad, tscPort } from '../../src/core/tsc.js';
 import { i2cSignals } from '../../src/core/i2c';
 import { busSignals } from '../../src/core/spi';
 import { f4Signals, otgSignals, usbConflict } from '../../src/core/f1Usb';
@@ -176,6 +177,71 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       if (current.RTC?.mode && (current.RTC.params?.clockSource ?? 'lse') === 'lse' &&
           !project.rcc?.lse && project.rcc?.mco !== 'lse' && /^RCC_OSC32_(IN|OUT)$/.test(pin.signal)) delete pins[name];
     }
+  }
+  if (enable && tscPort.test(k)) {
+    const params={...current[k]?.params,...change.params};
+    const pads=state.pins.flatMap(p=>p.candidates.filter(s=>tscPad.test(s)).map(signal=>({name:p.name,signal})))
+      .sort((a,b)=>a.signal.localeCompare(b.signal));
+    const assigned=()=>Object.values(pins).map(p=>p.signal);
+    // Freeze inferred roles before adding pads to an older project.
+    for(const g of tscGroups(assigned(),params))params['sample'+g.group]=g.sample;
+    const put=(signal:string,name?:string)=>{
+      const target=state.pins.find(p=>(!name||p.name===name)&&p.candidates.includes(signal));
+      if(!target)throw message('当前封装不支持 '+signal);
+      const old=pins[target.name];
+      if(old&&old.signal!==signal)throw message(target.name+' 已被 '+(old.signal||old.label||'GPIO')+' 占用');
+      pins[target.name]={...old,signal};
+    };
+    const drop=(signal:string)=>{
+      for(const [name,p] of Object.entries(pins))if(p.signal===signal)delete pins[name];
+    };
+    if(!current[k]?.mode||current[k]?.mode==='Disabled'){
+      if(!assigned().some(s=>tscPad.test(s))){
+        put('TSC_G1_IO1');
+        put('TSC_G1_IO4');
+      }
+      for(const g of tscGroups(assigned(),params)){
+        if(!g.channels.length){
+          const pair=pads.find(p=>p.signal.startsWith('TSC_G'+g.group+'_')&&p.signal!==g.sample&&!pins[p.name]);
+          if(!pair)throw message('G'+g.group+' 没有配对引脚');
+          put(pair.signal);
+        }
+      }
+    }
+    const key=String(change.params?.tscRoute??'');
+    const value=String(change.params?.tscValue??'');
+    if(key==='sync'){
+      drop('TSC_SYNC');
+      if(value!=='none')put('TSC_SYNC',value);
+    }else if(/^sample[1-8]$/.test(key)){
+      const group=Number(key.slice(-1));
+      const row=tscGroups(assigned(),params).find(g=>g.group===group);
+      if(value==='none'){
+        row?.ios.forEach(drop);
+        delete params[key];
+      }else{
+        const prefix='TSC_G'+group+'_';
+        if(!value.startsWith(prefix)||!tscPad.test(value))throw message('采样引脚不属于当前组');
+        if(row&&!row.ios.includes(value))drop(row.sample);
+        put(value);
+        if(!row){
+          const peer=pads.find(p=>p.signal.startsWith(prefix)&&p.signal!==value&&!pins[p.name]);
+          if(!peer)throw message('同组没有可用的电极引脚');
+          put(peer.signal);
+        }
+        params[key]=value;
+      }
+    }else if(tscPad.test(key)){
+      if(value==='true')put(key);
+      else drop(key);
+    }
+    delete params.tscRoute;
+    delete params.tscValue;
+    const groups=tscGroups(assigned(),params);
+    checkTscGroups(groups);
+    for(const g of groups)params['sample'+g.group]=g.sample;
+    next[k]={...current[k],mode:'Enabled',params};
+    needed=[];
   }
   if (enable && auxiliary.test(k)) {
     // Work on the cloned pin plan. Replace a route only after checking its new pad.
