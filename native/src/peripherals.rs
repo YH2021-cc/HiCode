@@ -3,7 +3,17 @@ use super::*;
 // Only expose electrical properties that the peripheral GPIO initializer can apply.
 pub fn fixed_gpio(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
     let signal = txt(&pin["signal"]);
-    if signal.starts_with("DAC") && signal.contains("_OUT") {
+    if signal == "CEC" {
+        return match key {
+            "otype" => Some("Open Drain"),
+            "pull" if f1 => Some("None"),
+            "speed" if f1 => Some("2 MHz"),
+            _ => None,
+        };
+    }
+    if (signal.starts_with("DAC") && signal.contains("_OUT"))
+        || (signal.starts_with("COMP") && signal.contains("_IN"))
+    {
         return Some(match key {
             "pull" => "None",
             "otype" => "Analog",

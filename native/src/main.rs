@@ -33,6 +33,14 @@ const WHITE: u32 = 0xffffff;
 fn arr(v: &V) -> &[V] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
 }
+fn owns_signal(id: &str, signal: &str) -> bool {
+    !id.is_empty()
+        && (id == signal
+            || matches!((id, signal), ("HDMI_CEC", "CEC") | ("IRTIM", "IR_OUT"))
+            || signal
+                .strip_prefix(id)
+                .is_some_and(|suffix| suffix.starts_with('_')))
+}
 fn txt(v: &V) -> &str {
     v.as_str().unwrap_or("")
 }
@@ -362,6 +370,13 @@ impl HiCode {
                                     if let Some(id) = self.pending_selection.take() {
                                         self.switching = Some((id.clone(), Instant::now()));
                                         self.act(Action::Select(id));
+                                    } else if op == "aux-change"
+                                        && !arr(&self.state["pins"]).iter().any(|p| {
+                                            txt(&p["name"]) == self.pin
+                                                && owns_signal(&self.id, txt(&p["signal"]))
+                                        })
+                                    {
+                                        self.pin = self.first_signal_pin();
                                     } else if op == "assign" {
                                         self.act(Action::Pin(self.pin.clone()));
                                     }
@@ -427,6 +442,13 @@ impl HiCode {
     }
     fn offset(&self) -> f32 {
         Self::tween(self.started, self.last_tab, self.nav())
+    }
+    fn first_signal_pin(&self) -> String {
+        arr(&self.state["pins"])
+            .iter()
+            .find(|p| owns_signal(&self.id, txt(&p["signal"])))
+            .map(|p| show(&p["name"]))
+            .unwrap_or_default()
     }
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
@@ -526,11 +548,7 @@ impl HiCode {
                 self.pin_tab = 0;
                 self.pin_from = 0.;
                 self.id = id;
-                self.pin = arr(&self.state["pins"])
-                    .iter()
-                    .find(|p| txt(&p["signal"]).starts_with(&format!("{}_", self.id)))
-                    .map(|p| show(&p["name"]))
-                    .unwrap_or_default();
+                self.pin = self.first_signal_pin();
                 if self.page == Page::Params {
                     self.go(Page::Chip)
                 }
@@ -545,12 +563,7 @@ impl HiCode {
                         arr(&self.state["peripherals"])
                             .iter()
                             .map(|p| txt(&p["instance"]))
-                            .filter(|id| {
-                                signal == *id
-                                    || signal
-                                        .strip_prefix(*id)
-                                        .is_some_and(|suffix| suffix.starts_with('_'))
-                            })
+                            .filter(|id| owns_signal(id, signal))
                             .max_by_key(|id| id.len())
                             .unwrap_or_default()
                             .to_owned()

@@ -1,6 +1,7 @@
 import {nvicRows} from '../app/shared/nvicRows'
 import {routing,limits} from '../src/core/routes'
 
+const sharedSource=irq=>/^(ADC1_COMP|CEC_CAN)_IRQn$/.test(irq)
 export function vectors(state){
   const slots=routing(state.project.deviceId)?.slots??{}
   const requests=new Map()
@@ -15,11 +16,13 @@ export function vectors(state){
   }
   return nvicRows(state).map(row=>({
     ...row,requests:requests.get(row.irq),
+    activeSources:sharedSource(row.irq)?state.peripherals.filter(p=>p.active&&
+      p.irqs.some(r=>r.irq===row.irq&&r.enabled)).map(p=>p.instance):undefined,
     forced:!!(state.nvic.forceDma&&row.owners.length&&/^DMA[12]_/.test(row.irq))
   }))
 }
 
-export function vectorChange(state,{irq,key,value}){
+export function vectorChange(state,{irq,key,value,source}){
   const n=state.nvic
   const rtos=state.project.middlewareConfig.freertos.enabled
   const f0=state.project.family==='STM32F0'
@@ -62,7 +65,11 @@ export function vectorChange(state,{irq,key,value}){
     value>max[key]||(key==='preempt'&&uses&&value<5))throw Error('优先级超出当前分组的范围')
   if(core)return nvic({core:n.core.map(r=>r.irq===irq?{...r,[key]:value}:r)})
   const edits=[]
-  for(const owner of owners){
+  // Prioritize an already enabled source when editing a shared IRQ priority.
+  if(source&&(!row.activeSources||key!=='enabled'||!owners.includes(source)))throw Error('无效的中断来源')
+  const orderOwners=source?[source]:row.activeSources
+    ? [...new Set([...row.activeSources,...owners])] : owners
+  for(const owner of orderOwners){
     if(owner==='__systick'){
       edits.push({action:'set-sys',payload:{systick:{...state.sys.systick,[key==='enabled'?'interrupt':key]:value}}})
     }else if(owner.startsWith('__exti:')){
@@ -81,8 +88,9 @@ export function vectorChange(state,{irq,key,value}){
             params:{timestampEnable:true,timestampInterrupt:true}}}]
         }
       }
-      const irqs=port.irqs.map(r=>r.irq===irq?{...r,[key]:value}:r)
-      edits.push({action:'set-peripheral-config',payload:{instance:owner,patch:{irqs}}})
+      const priority=source&&enabled?{preempt:row.preempt,sub:row.sub}:{}
+      const irqs=port.irqs.map(r=>r.irq===irq?{...r,...priority,[key]:value}:r)
+      edits.push({action:'set-peripheral-config',payload:{instance:owner,sourceOnly:!!source,patch:{irqs}}})
       break // The project handler synchronizes all peripherals sharing this vector.
     }
   }

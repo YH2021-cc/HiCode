@@ -1,3 +1,4 @@
+import { hasIrMux } from '../core/f0aux.js';
 import { crcSettings } from '../core/crc.js';
 import { rtcCode } from './rtc.js';
 import { dacParams } from '../core/dac.js';
@@ -127,7 +128,7 @@ function gpioLines(pins: ReturnType<typeof pinsOf>, mode: string) {
     GPIO_InitStructure.GPIO_OType = ${gpioOType(pin)};
     GPIO_InitStructure.GPIO_PuPd = ${gpioPull(pin)};
     GPIO_InitStructure.GPIO_Speed = ${gpioSpeed(pin)};
-    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
+    GPIO_Init(GPIO${pin.port}, &GPIO_InitStructure);${mode === 'GPIO_Mode_AF' && af !== null ? `\n    GPIO_PinAFConfig(GPIO${pin.port}, GPIO_PinSource${pin.index}, GPIO_AF_${af});` : ''}`;
     }).join('\n'),
   };
 }
@@ -1590,14 +1591,15 @@ void STL_IRTIM_Init(void)
 ${gpio.clocks}
     GPIO_StructInit(&GPIO_InitStructure);
 ${gpio.lines}
-    /* Configure TIM17 carrier and the selected envelope separately. */
-    SYSCFG_IRDAEnvSelection(SYSCFG_IRDA_ENV_SEL_${source});
+    /* Configure TIM17 CH1 carrier and the envelope generator separately. */
+${hasIrMux(r.device.id) ? '    SYSCFG_IRDAEnvSelection(SYSCFG_IRDA_ENV_SEL_' + source + ');' : '    /* TIM16 CH1 is the fixed envelope source on this device. */'}
 }
 `, 'stl_irtim.h', 'STL_IRTIM_Init');
     } else if (instance === 'HDMI_CEC' || instance === 'CEC') {
       const cecPins = r.pins.filter((pin) => pin.signal === 'CEC');
       const gpio = gpioLines(cecPins, 'GPIO_Mode_AF');
       const p = cfg.params ?? {};
+      const cecInterrupt = cfg.irqs?.some(q=>q.enabled&&q.irq.startsWith('CEC'));
       const sft =
         p.signalFreeTime === '1T' ? 'CEC_SignalFreeTime_1T'
           : p.signalFreeTime === '2T' ? 'CEC_SignalFreeTime_2T'
@@ -1622,15 +1624,15 @@ ${gpio.lines}
     CEC_StructInit(&CEC_InitStructure);
     CEC_InitStructure.CEC_SignalFreeTime = ${sft};
     CEC_InitStructure.CEC_RxTolerance = ${p.tolerance === 'extended' ? 'CEC_RxTolerance_Extended' : 'CEC_RxTolerance_Standard'};
-    CEC_InitStructure.CEC_StopReception = ${p.stopReception ? 'CEC_StopReception_On' : 'CEC_StopReception_Off'};
-    CEC_InitStructure.CEC_BitRisingError = ${p.bitRisingError ? 'CEC_BitRisingError_On' : 'CEC_BitRisingError_Off'};
-    CEC_InitStructure.CEC_LongBitPeriodError = ${p.longBitPeriodError ? 'CEC_LongBitPeriodError_On' : 'CEC_LongBitPeriodError_Off'};
+    CEC_InitStructure.CEC_StopReception = ${!p.listen && p.stopReception ? 'CEC_StopReception_On' : 'CEC_StopReception_Off'};
+    CEC_InitStructure.CEC_BitRisingError = ${!p.listen && p.bitRisingError ? 'CEC_BitRisingError_On' : 'CEC_BitRisingError_Off'};
+    CEC_InitStructure.CEC_LongBitPeriodError = ${!p.listen && p.longBitPeriodError ? 'CEC_LongBitPeriodError_On' : 'CEC_LongBitPeriodError_Off'};
     CEC_InitStructure.CEC_BRDNoGen = ${p.brdNoGen ? 'CEC_BRDNoGen_On' : 'CEC_BRDNoGen_Off'};
     CEC_InitStructure.CEC_SFTOption = ${p.sftOption ? 'CEC_SFTOption_On' : 'CEC_SFTOption_Off'};
     CEC_Init(&CEC_InitStructure);
     CEC_OwnAddressConfig(${Math.max(0, Math.min(14, Number(p.ownAddress ?? 0)))}U);
     CEC_ListenModeCmd(${p.listen ? 'ENABLE' : 'DISABLE'});
-${p.interrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}    CEC_Cmd(ENABLE);
+${cecInterrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}    CEC_Cmd(ENABLE);
 }
 `;
       add('stl_cec', source, 'stl_cec.h', 'STL_HDMI_CEC_Init');
@@ -1664,9 +1666,20 @@ ${p.interrupt ? '    CEC_ITConfig(CEC_IT_RXEND | CEC_IT_TXEND, ENABLE);\n' : ''}
             : p.hysteresis === 'high' ? 'COMP_Hysteresis_High'
               : 'COMP_Hysteresis_No';
       const speed =
-        p.speed === 'low' ? 'COMP_Mode_LowPower'
+        p.speed === 'ultra' ? 'COMP_Mode_UltraLowPower'
+          : p.speed === 'low' ? 'COMP_Mode_LowPower'
           : p.speed === 'high' ? 'COMP_Mode_HighSpeed'
             : 'COMP_Mode_MediumSpeed';
+      const line = instance.endsWith('2') ? 22 : 21;
+      const edge = p.edge === 'both' ? 'Rising_Falling' : p.edge === 'falling' ? 'Falling' : 'Rising';
+      const exti = cfg.irqs?.some(q=>q.enabled&&q.irq==='ADC1_COMP_IRQn') ? `
+    EXTI_InitTypeDef exti;
+    exti.EXTI_Line = EXTI_Line${line};
+    exti.EXTI_Mode = EXTI_Mode_Interrupt;
+    exti.EXTI_Trigger = EXTI_Trigger_${edge};
+    exti.EXTI_LineCmd = ENABLE;
+    EXTI_ClearITPendingBit(EXTI_Line${line});
+    EXTI_Init(&exti);` : '';
       const selection = instance.endsWith('2') ? 'COMP_Selection_COMP2' : 'COMP_Selection_COMP1';
       const source = `#include "stm32f0xx.h"
 #include "stm32f0xx_comp.h"
@@ -1676,10 +1689,12 @@ void STL_${instance}_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
     COMP_InitTypeDef COMP_InitStructure;
-${gpioOut.clocks}${gpioIn.clocks}
+${gpioOut.clocks}
+${gpioIn.clocks}
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
     GPIO_StructInit(&GPIO_InitStructure);
-${gpioOut.lines}${gpioIn.lines}
+${gpioOut.lines}
+${gpioIn.lines}
     COMP_StructInit(&COMP_InitStructure);
     COMP_InitStructure.COMP_InvertingInput = ${inverting};
     COMP_InitStructure.COMP_Output = ${output};
@@ -1687,7 +1702,7 @@ ${gpioOut.lines}${gpioIn.lines}
     COMP_InitStructure.COMP_Hysteresis = ${hysteresis};
     COMP_InitStructure.COMP_Mode = ${speed};
     COMP_Init(${selection}, &COMP_InitStructure);
-    COMP_Cmd(${selection}, ENABLE);
+    COMP_Cmd(${selection}, ENABLE);${exti}
 }
 `;
       add(`stl_comp_${instance}`, f0DmaSource(r, instance, source), `stl_comp_${instance}.h`, `STL_${instance}_Init`);
@@ -1865,12 +1880,23 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = [], dacChannels: number[] = [], tim6Update = false, rtcBody = ''): string {
+function renderInterrupts(r:ResolvedProject, irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = [], dacChannels: number[] = [], tim6Update = false, rtcBody = ''): string {
+  const compBody = ['COMP1','COMP2'].flatMap((id,index) => {
+    const cfg = r.file.peripherals?.[id];
+    if (!cfg?.mode || !cfg.irqs?.some(q=>q.enabled&&q.irq==='ADC1_COMP_IRQn')) return [];
+    const line='EXTI_Line'+(21+index);
+    return ['    if (EXTI_GetITStatus('+line+') != RESET) {\n        EXTI_ClearITPendingBit('+line+');\n    }\n'];
+  }).join('');
+  const cec = r.file.peripherals?.HDMI_CEC ?? r.file.peripherals?.CEC;
+  const cecBody = cec?.mode && cec.irqs?.some(q=>q.enabled&&q.irq.startsWith('CEC'))
+    ? ['CEC_IT_RXEND','CEC_IT_TXEND'].map(it=>'    if (CEC_GetITStatus('+it+') != RESET) {\n        CEC_ClearITPendingBit('+it+');\n    }\n').join('') : '';
   const handlers = irqs.filter(entry => !/^DMA[12]_/.test(entry.irq)).map((entry) => {
     const sharedTimer = entry.irq === 'TIM6_DAC_IRQn' && tim6Update
       ? '    if (TIM_GetITStatus(TIM6, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM6, TIM_IT_Update);\n    }\n' : '';
     const body = /^ADC/.test(entry.irq) ? adcSources.map(it =>
       `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
+        + compBody
+      : entry.irq.startsWith('CEC') ? cecBody
       : entry.irq === 'TIM6_DAC_IRQn' ? dacChannels.map(n =>
         `    if (DAC_GetITStatus(DAC_Channel_${n}, DAC_IT_DMAUDR) != RESET) {\n        DAC_ClearITPendingBit(DAC_Channel_${n}, DAC_IT_DMAUDR);\n    }\n`).join('')
       : entry.irq === 'RTC_IRQn' ? rtcBody
@@ -1881,7 +1907,7 @@ ${sharedTimer}${body}}
 `;
   }).join('\n');
   return `#include "stm32f0xx.h"
-${irqs.some(q=>q.irq==='WWDG_IRQn') ? '#include "stm32f0xx_wwdg.h"\n' : ''}${usb ? '#include "usb_dcd_int.h"\n' : ''}
+${cecBody ? '#include "stm32f0xx_cec.h"\n' : ''}${irqs.some(q=>q.irq==='WWDG_IRQn') ? '#include "stm32f0xx_wwdg.h"\n' : ''}${usb ? '#include "usb_dcd_int.h"\n' : ''}
 void NMI_Handler(void) {}
 void HardFault_Handler(void) { while (1) {} }
 ${freertos ? '' : `void SVC_Handler(void) {}
@@ -2093,7 +2119,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_rtc.h"\n#include "stm32f0xx_exti.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update, rtcBody) },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(r,irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update, rtcBody) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },

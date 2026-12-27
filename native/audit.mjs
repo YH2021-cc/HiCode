@@ -22,6 +22,169 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditAuxiliary(state,counts) {
+ const id=state.project.deviceId
+ const f1=id.includes('STM32F100')
+ const full=/STM32F(051C8Tx|072CBTx|091RCTx|100RBTx)$/.test(id)
+ const ids=state.peripherals.map(p=>p.instance).filter(k=>/^(COMP[12]|IRTIM|HDMI_CEC)$/.test(k))
+ if(!ids.length)return
+ const enable=(instance,on)=>call('set-peripheral',{instance,mode:on?'Enabled':null})
+ const edit=(instance,key,value)=>call('aux-change',{instance,key,value})
+ const port=(s,k)=>s.peripherals.find(p=>p.instance===k)
+ const pin=(s,x)=>s.pins.find(p=>p.signal===x)?.name
+ const gpio=(name,used)=>call('assign',{pin:name,signal:used?'GPIO_Output':null})
+ const preview=async()=>{
+   const files=await call('preview-files')
+   assert.ok(files.ok,files.error)
+   return files.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+ }
+ if(full&&ids.includes('COMP1')){
+   await gpio('PA1',true)
+   await assert.rejects(enable('COMP1',true),/PA1/)
+   assert.ok(!port(await call('refresh-state'),'COMP1').active)
+   await gpio('PA1',false)
+ }
+ for(const k of ids){
+   const s=await enable(k,true)
+   const fields=port(s,k).auxiliary.flatMap(g=>g.fields)
+   assert.ok(fields.length>2&&fields.every(f=>f.hint&&f.value!=null))
+   if(full){
+     const required=k.startsWith('COMP')?[k+'_INP',k+'_INM']:[k==='IRTIM'?'IR_OUT':'CEC']
+     for(const signal of required){
+       const pad=pin(s,signal)
+       await assert.rejects(gpio(pad,false),new RegExp(signal))
+       await assert.rejects(gpio(pad,true),new RegExp(signal))
+       assert.equal(pin(await call('refresh-state'),signal),pad)
+     }
+   }
+   if(k.startsWith('COMP')){
+     const first=k==='COMP1'
+     assert.equal(pin(s,k+'_INP'),first?'PA1':'PA3')
+     assert.equal(pin(s,k+'_INM'),first?'PA0':'PA2')
+     assert.equal(fields.find(f=>f.key==='inverting').options.some(o=>o.value==='dac2'),
+       state.pins.some(p=>p.candidates.includes('DAC_OUT2')))
+     await edit(k,'interrupt','Enabled')
+     if(first){
+       assert.equal(pin(await edit(k,'inverting','1/2 VREFINT'),'COMP1_INM'),undefined)
+       await edit(k,'edge','Rising / Falling')
+       if(full){
+         await gpio('PA6',true)
+         await assert.rejects(edit(k,'routePin','PA6'),/PA6/)
+         await gpio('PA6',false)
+         assert.equal(pin(await edit(k,'routePin','PA6'),'COMP1_OUT'),'PA6')
+       }
+     }
+   }else if(k==='IRTIM'){
+     const pb9=state.pins.some(p=>p.name==='PB9'&&p.candidates.includes('IR_OUT'))
+     assert.equal(pin(s,'IR_OUT'),pb9?'PB9':'PA13')
+     const mux=/STM32F09[18]/.test(id)
+     assert.equal(fields.some(f=>f.key==='envelope'),mux)
+     if(mux)await edit(k,'envelope','USART1')
+     else if(full)await assert.rejects(edit(k,'envelope','USART1'))
+   }else{
+     assert.ok(pin(s,'CEC'))
+     assert.equal(fields.some(f=>f.key==='prescaler'),f1)
+     await edit(k,'interrupt','Enabled')
+     if(f1){
+       if(full)await edit(k,'routePin','PB10')
+       await edit(k,'address',3)
+     }else{
+       await edit(k,'ownAddress',14)
+       if(full){
+         await assert.rejects(edit(k,'ownAddress',15))
+         await edit(k,'stopReception','Enabled')
+         await edit(k,'listen','Enabled')
+         await assert.rejects(edit(k,'stopReception','Enabled'))
+       }
+     }
+   }
+   counts[k]=(counts[k]??0)+1
+ }
+ const code=await preview()
+ if(ids.includes('COMP1')){
+   assert.match(code,/COMP_InvertingInput_1_2VREFINT/)
+   assert.match(code,/EXTI_Trigger_Rising_Falling/)
+   assert.equal(code.match(/void ADC1_COMP_IRQHandler\(void\)/g)?.length,1)
+   assert.equal(code.match(/NVIC_IRQChannel = ADC1_COMP_IRQn;/g)?.length,1)
+   assert.match(code,/EXTI_GetITStatus\(EXTI_Line21\)/)
+   assert.match(code,/EXTI_GetITStatus\(EXTI_Line22\)/)
+   if(full){
+     await edit('COMP1','interrupt','Disabled')
+     await call('nvic-change',{irq:'ADC1_COMP_IRQn',key:'preempt',value:2})
+     const saved=await call('open-recent',{path:state.project.path})
+     assert.equal(port(saved,'COMP1').params.interrupt,false)
+     assert.equal(port(saved,'COMP2').irqs[0].preempt,2)
+     const partial=await preview()
+     assert.doesNotMatch(partial,/EXTI_GetITStatus\(EXTI_Line21\)/)
+     assert.match(partial,/EXTI_GetITStatus\(EXTI_Line22\)/)
+   }
+ }
+ if(ids.includes('HDMI_CEC')){
+   assert.ok(code.includes('void '+(f1||/STM32F05/.test(id)?'CEC':'CEC_CAN')+'_IRQHandler(void)'))
+   assert.ok(code.includes('CEC_OwnAddressConfig('+(f1?3:14)+'U);'))
+   if(f1){
+     assert.ok(code.includes('CEC_SetPrescaler('+(Math.round(state.clock.pclk1/20000)-1)+'U);'))
+     assert.match(code,/GPIO_Mode_AF_OD/)
+     if(full)assert.match(code,/GPIO_PinRemapConfig\(GPIO_Remap_CEC, ENABLE\)/)
+   }else{
+     assert.match(code,/GPIO_OType_OD/)
+     assert.match(code,/CEC_ClearITPendingBit\(CEC_IT_RXEND\)/)
+     if(full)assert.match(code,/CEC_StopReception_Off/)
+   }
+ }
+ if(ids.includes('IRTIM')){
+   assert.match(code,/STL_IRTIM_Init\(\);/)
+   assert.equal(code.includes('SYSCFG_IRDAEnvSelection('),/STM32F09[18]/.test(id))
+ }
+ if(id.endsWith('STM32F072CBTx')){
+   const adc=state.peripherals.find(p=>/^ADC\d*$/.test(p.instance)).instance
+   await call('set-peripheral',{instance:adc,mode:'Enabled',params:{channels:[{channel:'7'}]}})
+   const shared=(key,value)=>call('nvic-change',{irq:'ADC1_COMP_IRQn',key,value})
+   const local=(source,value)=>call('nvic-change',{irq:'ADC1_COMP_IRQn',key:'enabled',source,value})
+   const localAdc=await local(adc,true)
+   assert.ok(!port(localAdc,'COMP1').params.interrupt)
+   assert.ok(port(localAdc,'COMP2').params.interrupt)
+   assert.equal(port(localAdc,adc).irqs.find(r=>r.irq==='ADC1_COMP_IRQn').preempt,2)
+   await local('COMP1',true)
+   const active=await shared('preempt',1)
+   for(const k of [adc,'COMP1','COMP2'])assert.equal(port(active,k).irqs.find(r=>r.irq==='ADC1_COMP_IRQn').preempt,1)
+   const combined=await preview()
+   assert.equal(combined.match(/void ADC1_COMP_IRQHandler\(void\)/g)?.length,1)
+   assert.match(combined,/ADC_IT_EOC/)
+   for(const n of [21,22])assert.ok(combined.includes('EXTI_GetITStatus(EXTI_Line'+n+')'))
+   const single=await local('COMP2',false)
+   assert.ok(port(single,'COMP1').params.interrupt)
+   assert.ok(!port(single,'COMP2').params.interrupt)
+   assert.ok(port(single,adc).irqs.some(r=>r.irq==='ADC1_COMP_IRQn'&&r.enabled))
+   const off=await shared('enabled',false)
+   for(const k of [adc,'COMP1','COMP2'])assert.ok(!port(off,k).irqs.some(r=>r.irq==='ADC1_COMP_IRQn'&&r.enabled))
+   await enable(adc,false)
+   await enable('CAN',true)
+   const bus=(key,value,source)=>call('nvic-change',{irq:'CEC_CAN_IRQn',key,value,source})
+   await bus('preempt',3)
+   await bus('enabled',true,'CAN')
+   const canOnly=await bus('enabled',false,'HDMI_CEC')
+   assert.equal(port(canOnly,'HDMI_CEC').params.interrupt,false)
+   const can=port(canOnly,'CAN').irqs.find(r=>r.irq==='CEC_CAN_IRQn')
+   assert.ok(can.enabled&&can.preempt===3)
+   await bus('enabled',false)
+   await enable('CAN',false)
+ }
+ if(f1&&full){
+   const cec=(key,value)=>call('nvic-change',{irq:'CEC_IRQn',key,value})
+   await cec('sequence',true)
+   const ordered=await preview()
+   assert.match(ordered,/NVIC_EnableIRQ\(CEC_IRQn\)/)
+   assert.doesNotMatch(ordered,/NVIC_IRQChannel = CEC_IRQn/)
+   await cec('handlers',false)
+   assert.match(await preview(),/#if 0 [^\n]*\nvoid CEC_IRQHandler/)
+   await cec('handlers',true)
+   await cec('sequence',false)
+ }
+ for(const k of ids)await enable(k,false)
+ const end=await call('refresh-state')
+ assert.ok(!end.pins.some(p=>/^(COMP[12]_|CEC$|IR_OUT$)/.test(p.signal)))
+}
 async function auditCrc(state){
  const id=state.project.deviceId
  const f0=id.includes('STM32F0'),custom=/STM32F0(71|72|78|91|98)/.test(id)
@@ -778,6 +941,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
+ const auxCounts={}
  let crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
@@ -815,6 +979,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   await auditAuxiliary(state,auxCounts)
    crcProgrammable+=await auditCrc(state)
    crcDevices++
    await auditRtc(state,/STM32F(030F4Px|030CCTx|070CBTx|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
@@ -997,7 +1162,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,auxCounts})
 }finally{
  child.stdin.end()
  await exited

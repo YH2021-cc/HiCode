@@ -1,3 +1,4 @@
+import { cecDivider } from '../core/f0aux.js';
 import type { ResolvedProject } from '../core/types.js';
 
 // Initialization only. Application keys, IVs and payloads remain in user code.
@@ -7,9 +8,21 @@ export function extraModules(r: ResolvedProject) {
   if (r.device.family.startsWith('STM32F1')) {
     if (!cfg.HDMI_CEC?.mode || !r.device.id.includes('STM32F100')) return modules;
     const p = cfg.HDMI_CEC.params ?? {};
+    const irq = cfg.HDMI_CEC.irqs?.find(q=>q.irq==='CEC_IRQn'&&q.enabled);
+    const nvic = irq && r.file.nvic?.initEnabled?.CEC_IRQn!==false && !r.file.nvic?.order?.includes('CEC_IRQn') ? `
+    NVIC_InitTypeDef nvic;
+    nvic.NVIC_IRQChannel = CEC_IRQn;
+    nvic.NVIC_IRQChannelPreemptionPriority = ${irq.preempt}U;
+    nvic.NVIC_IRQChannelSubPriority = ${irq.sub}U;
+    nvic.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&nvic);` : '';
+    const handler = irq ? '\nvoid CEC_IRQHandler(void)\n{\n' +
+      ['CEC_IT_TERR','CEC_IT_TBTRF','CEC_IT_RERR','CEC_IT_RBTF'].map(it=>
+        '    if (CEC_GetITStatus('+it+') != RESET) {\n        CEC_ClearITPendingBit('+it+');\n    }\n').join('') + '}\n' : '';
     const remap = r.pins.some(pin => pin.signal === 'CEC' && pin.name === 'PB10');
     modules.push({ id: 'HDMI_CEC', name: 'stl_cec', driver: 'stm32f10x_cec.c', source: `#include "stm32f10x.h"
 #include "stm32f10x_cec.h"
+#include "misc.h"
 #include "stm32f10x_gpio.h"
 #include "stm32f10x_rcc.h"
 #include "stl_cec.h"
@@ -29,10 +42,11 @@ void STL_HDMI_CEC_Init(void)
     init.CEC_BitPeriodMode = CEC_BitPeriod${p.period === 'flex' ? 'Flexible' : 'Std'}Mode;
     CEC_Init(&init);
     CEC_OwnAddressConfig(${Number(p.address) & 15}U);
-    CEC_SetPrescaler(${Number(p.prescaler ?? (Math.round(r.clock.pclk1 / 50000) - 1)) & 16383}U);
+    CEC_SetPrescaler(${Number(p.prescaler ?? cecDivider(r.clock.pclk1)) & 16383}U);
+${irq ? '    CEC_ITConfig(ENABLE);' : ''}${nvic}
     CEC_Cmd(ENABLE);
 }
-` });
+${handler}` });
     return modules;
   }
   for (const id of ['DMA2D','LTDC','SAI1']) {

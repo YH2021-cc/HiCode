@@ -119,6 +119,7 @@ export function splVector(id: string, irq: string) {
     };
     return xl[irq] ?? irq;
   }
+  if (/STM32F0(51|58)/.test(id) && irq === 'CEC_CAN_IRQn') return 'CEC_IRQn';
   if (irq === 'VDDIO2_IRQn') return 'PVD_VDDIO2_IRQn';
   return irq;
 }

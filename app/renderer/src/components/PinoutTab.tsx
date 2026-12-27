@@ -1,3 +1,4 @@
+import {hasIrMux,cecDivider} from '../../../../src/core/f0aux';
 import {hasCrcPolynomial} from '../../../../src/core/crc';
 import { exitMotion } from '../transitions';
 import PropertyPanel from './PropertyPanel';
@@ -1708,10 +1709,10 @@ function genericFields(id: string, state: GuiState, params: Record<string, unkno
     en('timing', 'Bit Timing Error Mode', [['std','Standard'],['free','Error Free']], 'std'),
     en('period', 'Bit Period Error Mode', [['std','Standard'],['flex','Flexible']], 'std'),
     num('address', 'Own Address', 0, 0, 15),
-    num('prescaler', 'Prescaler', 0, 0, 16383),
+    num('prescaler', 'Prescaler', cecDivider(state.clock.pclk1), 0, 16383),
   ];
   if (id === 'IRTIM') {
-    const sources = ['TIM16', 'USART1', 'USART4'].filter(name => state.peripherals.some(d => d.instance === name));
+    const sources = (hasIrMux(chip) ? ['TIM16', 'USART1', 'USART4'] : ['TIM16']).filter(name => state.peripherals.some(d => d.instance === name));
     return [en('envelope', 'Envelope Source', sources.map(name => [name, name]), 'TIM16')];
   }
   if (id === 'CRC' && chip.includes('STM32F0')) return [

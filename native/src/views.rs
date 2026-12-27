@@ -728,7 +728,7 @@ impl HiCode {
             let mut connected = false;
             for p in arr(&self.state["pins"])
                 .iter()
-                .filter(|p| txt(&p["signal"]).starts_with(&format!("{}_", self.id)))
+                .filter(|p| owns_signal(&self.id, txt(&p["signal"])))
             {
                 connected = true;
                 links = links.child(self.button(

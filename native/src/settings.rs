@@ -7,14 +7,8 @@ fn field_defaults(id: &str) -> V {
         "SDIO" => {
             json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
         }
-        "COMP" => {
-            json!({"polarity":["notinverted","inverted"],"hysteresis":["none","low","medium","high"],"speed":["medium","low","high"]})
-        }
         "ETH" => {
             json!({"phyAddress":1,"autoNegotiation":true,"speed":["100","10"],"duplex":["full","half"],"macAddress":"00:00:00:00:00:00","receiveAll":false,"promiscuous":false,"broadcast":true})
-        }
-        "HDMI_CEC" | "CEC" => {
-            json!({"ownAddress":0,"listen":false,"stopReception":false,"bitRisingError":false,"longBitPeriodError":false,"brdNoGen":false,"sftOption":false,"interrupt":true})
         }
         "TSC" => json!({"ctph":8,"ctpl":8,"ssd":0,"pgpsc":1,"mcv":0,"interrupt":true}),
 
@@ -245,6 +239,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let aux = p["auxiliary"].is_array();
         let crc = self.id == "CRC";
         let rtc = self.id == "RTC";
         let watchdog = matches!(self.id.as_str(), "IWDG" | "WWDG");
@@ -255,7 +250,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if crc
+        if aux
+            || crc
             || rtc
             || watchdog
             || serial
@@ -289,6 +285,13 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if aux {
+                    match self.id.as_str() {
+                        "IRTIM" => "Infrared Modulation",
+                        "COMP1" | "COMP2" => "Analog Comparator",
+                        _ => "Consumer Electronics Control",
+                    }
+                    .into()
                 } else if crc {
                     "Cyclic Redundancy Check".into()
                 } else if rtc {
@@ -358,7 +361,7 @@ impl HiCode {
         if serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
-        if !crc && self.id != "IWDG" {
+        if !crc && self.id != "IWDG" && self.id != "IRTIM" {
             sections.push((1, "NVIC Settings"));
         }
         if !crc && !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
@@ -442,6 +445,15 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if aux && pane == 0 {
+            return body.child(self.parameter_columns(
+                &p["auxiliary"],
+                "aux-change",
+                pane,
+                available > 690.,
+                cx,
+            ));
         }
         if crc && p["crc"].is_array() {
             return body.child(self.parameter_columns(
@@ -672,7 +684,7 @@ impl HiCode {
                 !v["signal"].is_null()
                     && (self.id == "GPIO"
                         || (dac && v["label"] == "DAC_EXTI9")
-                        || txt(&v["signal"]).starts_with(&format!("{}_", self.id)))
+                        || owns_signal(&self.id, txt(&v["signal"])))
             }) {
                 let name = txt(&pin["name"]);
                 content = content.child(title(format!("{name}  ·  {}", txt(&pin["signal"]))));

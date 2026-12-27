@@ -136,7 +136,11 @@ impl HiCode {
     ) -> Div {
         let n = &self.state["nvic"];
         let irq = txt(&r["irq"]);
-        let on = enabled(r);
+        let source = only.filter(|_| r["activeSources"].is_array());
+        let on = source.map_or_else(
+            || enabled(r),
+            |id| arr(&r["activeSources"]).iter().any(|s| s == id),
+        );
         let core = r["core"] == true;
         let fixed = r["fixed"] == true;
         let init = !core
@@ -169,7 +173,12 @@ impl HiCode {
             cell(w).child(self.check(
                 format!("{irq}-{key}"),
                 value,
-                editable.then(|| edit(irq, key, json!(!value))),
+                editable.then(|| match source {
+                    Some(id) if key == "enabled" => {
+                        Action::Request(OP, json!({"irq":irq,"key":key,"value":!value,"source":id}))
+                    }
+                    _ => edit(irq, key, json!(!value)),
+                }),
                 cx,
             ))
         };

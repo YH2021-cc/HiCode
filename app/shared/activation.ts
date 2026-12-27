@@ -3,6 +3,7 @@ import { busSignals } from '../../src/core/spi';
 import { f4Signals, otgSignals, usbConflict } from '../../src/core/f1Usb';
 import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
+import { auxiliary, comparator, compInput } from '../../src/core/f0aux.js';
 import { autoRoute, requirements, match } from './pinRoutes';
 
 type Change = { routeDacChannels?: boolean; routeAdcChannels?: boolean; routeTimerChannels?: boolean; instance: string; mode: string | null; params?: Record<string, unknown> };
@@ -175,6 +176,40 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       if (current.RTC?.mode && (current.RTC.params?.clockSource ?? 'lse') === 'lse' &&
           !project.rcc?.lse && project.rcc?.mco !== 'lse' && /^RCC_OSC32_(IN|OUT)$/.test(pin.signal)) delete pins[name];
     }
+  }
+  if (enable && auxiliary.test(k)) {
+    // Work on the cloned pin plan. Replace a route only after checking its new pad.
+    const assigned = (signal:string) => Object.keys(pins).find(n=>pins[n]?.signal===signal);
+    const route = (signal:string, target:string) => {
+      const old = assigned(signal);
+      if (old === target) return;
+      if (target !== 'none') {
+        if (!state.pins.some(p=>p.name===target&&p.candidates.includes(signal)))
+          throw message(target+' 不支持 '+signal);
+        const used = pins[target];
+        if (used) throw message(target+' 已被 '+(used.signal||used.label||'GPIO')+' 占用');
+        pins[target] = { ...(old ? pins[old] : {}), signal };
+      }
+      if (old) delete pins[old];
+    };
+    const target = change.params?.routePin;
+    const params = { ...current[k]?.params, ...change.params };
+    if (comparator.test(k)) {
+      const input = params.inverting ?? (current[k]?.mode && !assigned(k+'_INM') ? '1_4vref' : 'io');
+      const out = String(target ?? assigned(k+'_OUT') ?? 'none');
+      if (out === 'none') route(k+'_OUT','none');
+      route(k+'_INP',k==='COMP1'?'PA1':'PA3');
+      route(k+'_INM',input==='io'?compInput(k):'none');
+      route(k+'_OUT',out);
+    } else {
+      const signal = k==='IRTIM'?'IR_OUT':'CEC';
+      const options = state.pins.filter(p=>p.candidates.includes(signal)).map(p=>p.name);
+      const defaultPin = k==='IRTIM'?'PB9':'PB8';
+      const pin = String(target ?? assigned(signal) ?? (options.includes(defaultPin)?defaultPin:options[0]));
+      if (pin==='none') throw message('必须选择 '+signal+' 引脚');
+      route(signal,pin);
+    }
+    needed = [];
   }
   const serialBus = /^(SPI|I2S)\d+$/.test(k);
   if (enable && serialBus) {

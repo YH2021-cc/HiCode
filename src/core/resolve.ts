@@ -53,6 +53,7 @@ function autoElectrical(signal: string, family: string, peripherals: ProjectFile
   if (/^(ADC|DAC)/.test(signal)) {
     return { mode: 'analog', speed: 'high' };
   }
+  if (signal === 'CEC') return { mode: 'af', pull: 'none', otype: 'opendrain' };
   if (isF1 && /^I2C\d+_SMBA$/.test(signal)) return { mode: 'gpio-in', pull: 'none' };
   if (/^I2C/.test(signal)) {
     return { mode: 'af', otype: 'opendrain', pull: 'up', speed: 'high' };
@@ -393,16 +394,16 @@ export async function resolveProject(
       index: pin.index,
       signal: cfg.signal,
       mode:
-        mux.af === 'ANALOG' || /^(ADC|DAC)/.test(cfg.signal)
+        mux.af === 'ANALOG' || /^(ADC|DAC|COMP[12]_IN)/.test(cfg.signal)
           ? 'analog'
           : timerInput && device.family.startsWith('STM32F1')
             ? 'gpio-in'
             : auto.mode,
       af: mux.af,
       label: cfg.label,
-      pull: cfg.pull ?? auto.pull,
+      pull: /^COMP[12]_IN/.test(cfg.signal) ? 'none' : cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: /^I2C\d+_/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
+      otype: /^(I2C\d+_|CEC$)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,

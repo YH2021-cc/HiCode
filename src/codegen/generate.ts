@@ -1,3 +1,4 @@
+import { syncAuxIrq } from '../core/f0aux.js';
 import { rtcCode } from './rtc.js';
 import { normalizeRtc } from '../core/rtc.js';
 import { watchdogIrq, watchdogSettings } from '../core/watchdog.js';
@@ -3222,6 +3223,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
+ for(const id of ['COMP1','COMP2','HDMI_CEC','CEC'])syncAuxIrq(file,id);
  const rtc = file.peripherals?.RTC;
  if (rtc?.mode === 'Enabled') normalizeRtc(rtc,file.device.id,file.nvic?.priorityGroup);
  const independent = file.peripherals?.IWDG;

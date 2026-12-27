@@ -1,3 +1,4 @@
+import { auxiliary, comparator, syncAuxIrq, validateAuxPins } from '../../src/core/f0aux.js';
 import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.js';
 import { watchdogIrq } from '../../src/core/watchdog.js';
 import { busDma, i2sParams } from '../../src/core/spi.js';
@@ -140,6 +141,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ validateAuxPins(project,before)
  const now=project.pins??{}
  const signals=new Set(Object.values(now).map(p=>p.signal))
  const changed=new Set<string>()
@@ -3505,6 +3507,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           delete candidate.pins[entry.pin];
         }
       }
+      validateAuxPins(candidate,project.pins);
       try {
         await resolveProject(candidate, { packsRoot });
       } catch (error) {
@@ -3753,6 +3756,15 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (auxiliary.test(payload.instance)) {
+            const cfg = project.peripherals[payload.instance]!;
+            const params = cfg.params ??= {};
+            // The authoritative pad is in project.pins, including manual assignments.
+            delete params.routePin;
+            if (comparator.test(payload.instance) && !params.inverting)
+              params.inverting = Object.values(project.pins).some(p=>p.signal===payload.instance+'_INM') ? 'io' : '1_4vref';
+            syncAuxIrq(project,payload.instance);
+          }
           if (payload.instance === 'RTC') {
             const cfg = project.peripherals.RTC!;
             normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
@@ -3870,6 +3882,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       _event,
       payload: {
         instance: string;
+        sourceOnly?: boolean;
         patch: {
           constants?: { name: string; value: string }[];
           nvic?: { enabled: boolean; preempt: number; sub: number };
@@ -3900,6 +3913,8 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           for(const row of patch.irqs){
             row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
             row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+            if (auxiliary.test(instance) && !row.irq.startsWith('DMA'))
+              (cfg.params??={}).interrupt=row.enabled;
             if (instance === 'WWDG' && row.irq === 'WWDG_IRQn') {
               Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });
             }
@@ -3913,6 +3928,13 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
               if(id===instance||!other.mode)continue;
               if(!vectorNames(project.device.id,id,other.dma??[]).some(x=>x.irq===row.irq))continue;
               const same=(other.irqs??=[]).filter(x=>x.irq===row.irq);
+              if (project.device.id.includes('STM32F0') && /^(ADC1_COMP|CEC_CAN)_IRQn$/.test(row.irq)) {
+                // Enabling one source must not enable a peer. A global disable masks every source.
+                const maskAll=!payload.sourceOnly&&!row.enabled;
+                for (const copy of same) Object.assign(copy,{enabled:copy.enabled&&!maskAll,preempt:row.preempt,sub:row.sub});
+                if (maskAll && auxiliary.test(id)) (other.params??={}).interrupt=false;
+                continue;
+              }
               if(!same.length)other.irqs.push({...row,source:undefined});
               else for(const copy of same)Object.assign(copy,{enabled:row.enabled,preempt:row.preempt,sub:row.sub});
             }
