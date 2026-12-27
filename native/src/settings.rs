@@ -17,7 +17,7 @@ fn field_defaults(id: &str) -> V {
             json!({"ownAddress":0,"listen":false,"stopReception":false,"bitRisingError":false,"longBitPeriodError":false,"brdNoGen":false,"sftOption":false,"interrupt":true})
         }
         "TSC" => json!({"ctph":8,"ctpl":8,"ssd":0,"pgpsc":1,"mcv":0,"interrupt":true}),
-        "RTC" => json!({"clockSource":["lse","lsi"],"alarmAEnable":false,"alarmValue":0}),
+
         _ => json!({}),
     }
 }
@@ -245,6 +245,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let rtc = self.id == "RTC";
         let watchdog = matches!(self.id.as_str(), "IWDG" | "WWDG");
         let serial = p["kind"] == "serial";
         let dac = p["kind"] == "dac";
@@ -253,7 +254,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if watchdog
+        if rtc
+            || watchdog
             || serial
             || adc
             || dac
@@ -285,6 +287,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if rtc {
+                    "Real-Time Clock".into()
                 } else if self.id == "IWDG" {
                     "Independent Watchdog".into()
                 } else if self.id == "WWDG" {
@@ -340,13 +344,20 @@ impl HiCode {
         }
         let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
         let mut sections = vec![(0, "Parameter Settings")];
+        if rtc {
+            sections = vec![(0, "Clock & Time"), (5, "Alarms")];
+            if self.state["project"]["family"] != "STM32F1" {
+                sections.push((6, "Wakeup / Timestamp"));
+            }
+            sections.push((7, "Output & Calibration"));
+        }
         if serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
         if self.id != "IWDG" {
             sections.push((1, "NVIC Settings"));
         }
-        if !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
+        if !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
@@ -427,6 +438,14 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if rtc && pane != 1 && p["rtc"].is_object() {
+            return body.child(self.rtc_parameters(
+                &p["rtc"][pane.to_string()],
+                pane,
+                available > 690.,
+                cx,
+            ));
         }
         if watchdog && pane == 0 && p["watchdog"].is_object() {
             return body.child(self.watchdog_parameters(&p["watchdog"], available > 690., cx));
@@ -555,10 +574,6 @@ impl HiCode {
             } else {
                 field_defaults(&self.id)
             };
-            if self.id == "RTC" && self.state["project"]["family"] == "STM32F1" {
-                defaults["prescaler"] = json!(32767);
-            }
-
             if let Some(specs) = p["paramSpecs"].as_object() {
                 for (k, s) in specs {
                     defaults[k] = if s["values"].is_array() {
@@ -567,13 +582,6 @@ impl HiCode {
                         s["default"].clone()
                     }
                 }
-            }
-            if self.id == "RTC" {
-                defaults["clockSource"] = if self.state["nativeClock"]["lsePin"] == true {
-                    json!(["lse", "lsi", "hse"])
-                } else {
-                    json!(["lsi", "hse"])
-                };
             }
             if let Some(params) = p["params"].as_object() {
                 for (k, v) in params {
@@ -615,9 +623,7 @@ impl HiCode {
                     !k.ends_with("Mode") && *k != "prescaler" && *k != "filterEnabled"
                 });
                 for (key, def) in entries {
-                    let value = if self.id == "RTC" && key == "clockSource" {
-                        &self.state["nativeClock"]["rtcSource"]
-                    } else if !p["params"][key].is_null() {
+                    let value = if !p["params"][key].is_null() {
                         &p["params"][key]
                     } else if !p["paramSpecs"][key]["default"].is_null() {
                         &p["paramSpecs"][key]["default"]

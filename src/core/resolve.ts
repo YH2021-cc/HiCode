@@ -331,7 +331,11 @@ export async function resolveProject(
   const usedPins = new Set<string>();
 
   for (const [pinName, cfg] of Object.entries(project.pins ?? {})) {
-    const pin = pinByName.get(pinName);
+    // F0 pack names retain the oscillator suffix. Preserve the project key
+    // while recovering the missing GPIO metadata for these two package pins.
+    const entry = pinByName.get(pinName);
+    const pin = entry && /^PC(14OSC32_IN|15OSC32_OUT)$/.test(pinName)
+      ? { ...entry, port: 'C', index: Number(pinName.slice(2,4)) } : entry;
     if (!pin) {
       diagnostics.push(err('PIN_NOT_FOUND', `工程引用了封装中不存在的引脚 ${pinName}`, pinName));
       continue;

@@ -130,12 +130,6 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     if (other !== k && current[other]?.mode && current[other]?.mode !== 'Disabled')
       throw message(other + ' 已使用同一硬件接口，请先停用 ' + other + '。');
     needed = requirements(state, k);
-    if (
-      k === 'RTC' &&
-      (change.params?.clockSource ?? 'lse') === 'lse' &&
-      state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'))
-    )
-      needed = ['RCC_OSC32_IN', 'RCC_OSC32_OUT'];
   }
   if (enable && project.device.id.includes('STM32F0') && /^(TSSOP20|UFQFPN28)$/.test(project.device.package)) {
     if (k === 'USB' && (pins.PA9?.signal || pins.PA10?.signal)) throw message('USB 与 PA9、PA10 共用封装引脚，请先解除冲突。');
@@ -162,6 +156,24 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = i2cSignals({ ...current[k]?.params, ...change.params }).map(signal => k + '_' + signal);
     for (const [name, pin] of Object.entries(pins)) {
       if (pin.signal === k + '_SMBA' && !needed.includes(pin.signal)) delete pins[name];
+    }
+  }
+  if (k === 'RTC') {
+    const p = { ...current.RTC?.params, ...change.params };
+    const lse = enable && (p.clockSource ?? 'lse') === 'lse';
+    if (lse && state.pins.some(pin => pin.candidates.includes('RCC_OSC32_IN')))
+      needed = ['RCC_OSC32_IN', 'RCC_OSC32_OUT'];
+    const useOutput = p.calibrationOutput || (p.output && p.output !== 'disable');
+    if (enable && (useOutput || p.timestampEnable)) {
+      needed.push(project.device.id.includes('STM32F4') ? 'RTC_AF1' :
+        project.device.id.includes('STM32F1') ? 'RTC_OUT' :
+        p.timestampEnable ? 'RTC_TS' : p.calibrationOutput ? 'RTC_OUT_CALIB' : 'RTC_OUT_ALARM');
+    }
+    for (const [name,pin] of Object.entries(pins)) {
+      if (!pin.signal || needed.includes(pin.signal)) continue;
+      if (/^RTC_(OUT|OUT_CALIB|OUT_ALARM|TS|AF1)$/.test(pin.signal)) delete pins[name];
+      if (current.RTC?.mode && (current.RTC.params?.clockSource ?? 'lse') === 'lse' &&
+          !project.rcc?.lse && project.rcc?.mco !== 'lse' && /^RCC_OSC32_(IN|OUT)$/.test(pin.signal)) delete pins[name];
     }
   }
   const serialBus = /^(SPI|I2S)\d+$/.test(k);

@@ -71,6 +71,16 @@ export function vectorChange(state,{irq,key,value}){
     }else{
       const port=state.peripherals.find(p=>p.instance===owner&&p.active)
       if(!port)continue
+      if(owner==='RTC'&&key==='enabled'&&value){
+        if(irq==='TAMPER_IRQn')throw Error('F1 防侵入中断需要单独配置 BKP，当前 RTC 页面未提供该功能')
+        if(irq==='TAMP_STAMP_IRQn'&&!port.params.timestampEnable){
+          if(port.params.calibrationOutput||(port.params.output&&port.params.output!=='disable'))
+            throw Error('时间戳与 RTC 输出共用引脚，请先关闭输出')
+          // Route the timestamp input through the same conflict check as the RTC editor.
+          return [{action:'set-peripheral',payload:{instance:'RTC',mode:'Enabled',
+            params:{timestampEnable:true,timestampInterrupt:true}}}]
+        }
+      }
       const irqs=port.irqs.map(r=>r.irq===irq?{...r,[key]:value}:r)
       edits.push({action:'set-peripheral-config',payload:{instance:owner,patch:{irqs}}})
       break // The project handler synchronizes all peripherals sharing this vector.

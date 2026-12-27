@@ -22,6 +22,97 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditRtc(state,full) {
+ const {deviceId:id,family}=state.project
+ const f1=family==='STM32F1', f4=family==='STM32F4'
+ const port=s=>s.peripherals.find(p=>p.instance==='RTC')
+ const field=(s,key)=>Object.values(port(s).rtc).flat().flatMap(c=>c.fields).find(f=>f.key===key)
+ const edit=(key,value)=>call('rtc-change',{instance:'RTC',key,value})
+ const vector=(irq,key,value)=>call('nvic-change',{irq,key,value})
+ const lse=state.pins.some(p=>p.candidates.includes('RCC_OSC32_IN'))
+ const irq=f1?'RTCAlarm_IRQn':f4?'RTC_Alarm_IRQn':'RTC_IRQn'
+ const start=await call('set-peripheral',{instance:'RTC',mode:'Enabled',params:{
+    alarmAEnable:true,alarmAInterrupt:true,...(f4?{alarmBEnable:true,alarmBInterrupt:true}:{})
+ }})
+ assert.equal(start.nativeClock.rtcSource,lse?'lse':'lsi')
+ assert.ok(start.nativeVectors.some(q=>q.irq===irq&&q.enabled))
+ assert.equal(!!field(start,'prescaler'),f1)
+ assert.equal(!!field(start,'alarmBEnable'),f4)
+ assert.equal(!!field(start,'output'),lse)
+ assert.equal(!!field(start,'wakeupEnable'),f4||/STM32F0(30.C|70.B|71|72|78|91|98)/.test(id))
+ assert.equal(!!field(start,'timestampEnable'),!f1&&lse)
+ for(const card of Object.values(port(start).rtc).flat()){
+   assert.ok(card.title&&card.fields.length)
+   for(const f of card.fields)assert.ok(f.label&&f.hint&&f.value!=null,f.key)
+ }
+ const preview=await call('preview-files')
+ assert.ok(preview.ok,preview.error)
+ const code=preview.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+ assert.ok(code.includes('STL_RTC_Init();'))
+ assert.match(code,/EXTI_ClearITPendingBit\(EXTI_Line17\)/)
+ assert.ok(code.includes('RTC_ITConfig('+(f1?'RTC_IT_ALR':'RTC_IT_ALRA')+', ENABLE)'))
+ assert.equal(code.includes('RTC_AlarmCmd(RTC_Alarm_B, ENABLE)'),f4)
+ assert.equal(code.split('NVIC_IRQChannel = '+irq+';').length,2)
+ if(full){
+   await assert.rejects(edit(f1?'prescaler':'asyncPrescaler',f1?1048576:128))
+   if(lse) await edit('clockSource',f4?'LSI · 32 kHz':'LSI · 40 kHz')
+   if(f1){
+     await edit('prescaler',0)
+     await edit('secondInterrupt','Enabled')
+     await edit('alarmValue',4294967295)
+   }else{
+     await edit('timeHour',23)
+     const twelve=await edit('hourFormat','12-hour')
+     assert.equal(field(twelve,'timeHour').value,11)
+     assert.equal(field(twelve,'timeAmPm').value,'PM')
+     await edit('dateDay',31)
+     assert.equal(field(await edit('dateMonth',2),'dateDay').value,29)
+     assert.equal(field(await edit('dateYear',1),'dateDay').value,28)
+     if(field(start,'wakeupEnable')){
+       await edit('wakeupEnable','Enabled')
+       await edit('wakeupInterrupt','Enabled')
+     }
+   }
+   if(lse){
+     await call('assign',{pin:'PC13',signal:'GPIO_Output'})
+     await assert.rejects(edit('calibrationOutput','Enabled'),/冲突/)
+     if(f4)await assert.rejects(vector('TAMP_STAMP_IRQn','enabled',true),/冲突/)
+     assert.equal((await call('refresh-state')).pins.find(p=>p.name==='PC13').signal,'GPIO_Output')
+     await call('assign',{pin:'PC13',signal:null})
+     const out=await edit('calibrationOutput','Enabled')
+     assert.ok(out.pins.some(p=>p.signal?.startsWith('RTC_')))
+     await edit('calibrationOutput','Disabled')
+     if(!f1){
+       if(f4){
+         const stamp=await vector('TAMP_STAMP_IRQn','enabled',true)
+         assert.equal(stamp.pins.find(p=>p.name==='PC13').signal,'RTC_AF1')
+       }else{
+         await edit('timestampEnable','Enabled')
+         await edit('timestampInterrupt','Enabled')
+       }
+     }
+   }
+   const priority=await vector(irq,'preempt',2)
+   assert.equal(priority.nativeVectors.find(q=>q.irq===irq).preempt,2)
+   const saved=await call('open-recent',{path:state.project.path})
+   assert.equal(saved.nativeVectors.find(q=>q.irq===irq).preempt,2)
+   assert.equal(field(saved,'alarmAInterrupt').value,'Enabled')
+   const updated=await call('preview-files')
+   assert.ok(updated.ok,updated.error)
+   const c=updated.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+   if(f1) assert.ok(c.includes('RTC_SetPrescaler(0U)')&&c.includes('RTC_SetAlarm(4294967295U)'))
+   else{
+     assert.ok(c.includes('time.RTC_H12 = RTC_H12_PM'))
+     if(lse)assert.ok(c.includes('RTC_ClearITPendingBit(RTC_IT_TS)'))
+     if(field(start,'wakeupEnable'))assert.ok(c.includes('RTC_ClearITPendingBit(RTC_IT_WUT)'))
+   }
+   const off=await vector(irq,'enabled',false)
+   assert.equal(field(off,'alarmAInterrupt').value,'Disabled')
+   if(f4)assert.equal(field(off,'alarmBInterrupt').value,'Disabled')
+ }
+ const end=await call('set-peripheral',{instance:'RTC',mode:null})
+ assert.ok(!port(end).active)
+}
 async function auditWatchdogs(state,full) {
  const f0 = state.project.family === 'STM32F0'
  const enable = (instance,on) => call('set-peripheral',{instance,mode:on?'Enabled':null})
@@ -646,7 +737,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
- let watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -683,6 +774,8 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   await auditRtc(state,/STM32F(030F4Px|030CCTx|070CBTx|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
+   rtcDevices++
    watchdogs+=await auditWatchdogs(state,/STM32F(030F4Px|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    dacChannels+=await auditDac(state,/STM32F(051K8Tx|072CBTx|091RCTx|100RBTx|100ZETx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
    i2cPorts+=await auditI2c(state,/STM32F(072CBTx|091RCTx|103C8Tx|103ZETx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
@@ -861,7 +954,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices})
 }finally{
  child.stdin.end()
  await exited

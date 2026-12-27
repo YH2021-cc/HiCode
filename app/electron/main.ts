@@ -1,3 +1,4 @@
+import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.js';
 import { watchdogIrq } from '../../src/core/watchdog.js';
 import { busDma, i2sParams } from '../../src/core/spi.js';
 import { availableMiddleware } from '../shared/middleware.js';
@@ -1509,7 +1510,9 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
   const profile = routing(resolved.device.id);
   if(profile) for(const p of peripherals){
     p.dmaControllers=[...new Set(Object.keys(profile.slots).map(s=>s.split(' ')[0]!))];
-    const saved=dmaVectors(project,p.instance,p.dma);
+    const saved = p.instance==='RTC' && project.peripherals?.RTC
+      ? rtcInterrupts(project.peripherals.RTC,project.device.id,project.nvic?.priorityGroup).rows
+      : dmaVectors(project,p.instance,p.dma);
     const names=vectorNames(resolved.device.id,p.instance,p.dma);
     const rows=names.flatMap(({irq,name})=>{
       const entries=saved.filter(x=>x.irq===irq);
@@ -1518,15 +1521,6 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       return [{enabled:false,preempt:0,sub:0,...previous,irq,name}];
     });
     const params=project.peripherals?.[p.instance]?.params;
-    if(p.instance==='RTC'&&params){
-      for(const entry of rows){
-        const key=entry.irq==='RTC_WKUP_IRQn'?'wakeup':entry.irq==='TAMP_STAMP_IRQn'?'timestamp':
-          (/Alarm/.test(entry.irq)||resolved.device.family.startsWith('STM32F0'))?'alarm':'';
-        if(!key)continue;
-        const enabled=key==='alarm'?params.alarmAInterrupt||params.alarmBInterrupt:params[key+'Interrupt'];
-        if(enabled)Object.assign(entry,{enabled:true,preempt:Number(params[key+'Preempt']??entry.preempt),sub:Number(params[key+'Sub']??entry.sub)});
-      }
-    }
     if(/^TIM\d+$/.test(p.instance)&&params?.updateInterrupt){
       const update=rows.find(x=>!x.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(p.instance)||x.irq.includes('_UP')));
       if(update)Object.assign(update,{enabled:true,preempt:Number(params.updatePreempt)||0,sub:Number(params.updateSub)||0});
@@ -3759,6 +3753,10 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.instance === 'RTC') {
+            const cfg = project.peripherals.RTC!;
+            normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
+          }
           if (payload.instance === 'WWDG') {
             const cfg = project.peripherals.WWDG!;
             cfg.irqs = [watchdogIrq(cfg, project.device.id, project.nvic?.priorityGroup)];
@@ -3890,6 +3888,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         if(!cfg)throw new Error('请先启用该外设');
         if(patch.constants)cfg.constants=patch.constants;
         if(patch.nvic)cfg.nvic=patch.nvic;
+        if(instance==='RTC' && patch.irqs) normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
         if(patch.irqs)cfg.irqs=patch.irqs;
         if(dma){
           cfg.irqs=dmaVectors(project,instance,dma);
@@ -3905,17 +3904,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
               Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });
             }
             if(instance==='RTC'&&!('source' in row&&row.source)){
-              const params=(cfg.params??={});
-              const key=row.irq==='RTC_WKUP_IRQn'?'wakeup':row.irq==='TAMP_STAMP_IRQn'?'timestamp':
-                (/Alarm/.test(row.irq)||project.device.id.includes('stm32f0'))?'alarm':'';
-              if(key){
-                params[key+'Preempt']=row.preempt;
-                params[key+'Sub']=row.sub;
-                if(key==='alarm'){
-                  params.alarmAInterrupt=row.enabled&&(!params.alarmBEnable||!!params.alarmAEnable);
-                  params.alarmBInterrupt=row.enabled&&!!params.alarmBEnable;
-                }else params[key+'Interrupt']=row.enabled;
-              }
+              applyRtcVector(cfg.params??={},project.device.id,row);
             }
             if(/^TIM\d+$/.test(instance)&&!row.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(instance)||row.irq.includes('_UP'))){
               Object.assign(cfg.params??={},{updateInterrupt:row.enabled,updatePreempt:row.preempt,updateSub:row.sub});

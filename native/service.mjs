@@ -1,3 +1,4 @@
+import {rtcActivation,rtcChange,rtcModel} from './rtc.mjs'
 import {watchdogModel,watchdogChange} from './watchdog.mjs'
 import {dacModel,dacChange} from './dac.mjs'
 import {i2cModel,i2cChange} from './i2c.mjs'
@@ -16,7 +17,7 @@ import {drawing} from './drawing.mjs'
 import {createInterface} from 'node:readline'
 import {registerProjectHandlers} from '../app/electron/main.ts'
 import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
-import {f0RtcParams,f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
+import {f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
 import {f1Profile,f1Aux,f1Pre,f1Target} from '../src/solver/f1Profile.ts'
 function clockProfile({project,clockOverrides:o,clock,rcc,peripherals,objectConfigs,pins}) {
   const active=id=>peripherals.find(p=>p.instance===id)?.active ?? (!!objectConfigs[id]?.mode && objectConfigs[id].mode!=='Disabled')
@@ -181,13 +182,10 @@ async function serve(){
         payload=targetPlan(state,payload.hz)
         action='set-clock'
       }
-      if(action==='set-peripheral'&&payload.instance==='RTC'&&payload.mode&&payload.params?.clockSource){
+      if(action==='rtc-change'||(action==='set-peripheral'&&payload.instance==='RTC'&&payload.mode&&payload.mode!=='Disabled')){
         const state=await handlers.get('mg:refresh-state')({})
-        const {clockSource:src}=payload.params
-        const ext=state.clock.hseHz
-        if(src==='lse'&&!clockProfile(state).lsePin)throw Error('当前封装不支持 LSE')
-        if(state.project.family==='STM32F0')Object.assign(payload.params,f0RtcParams(src,ext))
-        if(state.project.family==='STM32F1')payload.params.prescaler=Math.round(src==='lse'?32768:src==='lsi'?40000:ext/128)-1
+        if(action==='rtc-change')({action,payload}=rtcChange(state,payload))
+        rtcActivation(state,payload)
       }
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
@@ -201,6 +199,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.instance==='RTC'&&p.active)p.rtc=rtcModel(result,p)
         for(const p of result.peripherals)if(['IWDG','WWDG'].includes(p.instance)&&p.active)p.watchdog=watchdogModel(result,p)
         for(const p of result.peripherals)if(p.kind==='dac'&&p.active)p.dac=dacModel(result,p)
         for(const p of result.peripherals)if(p.kind==='i2c'&&p.active)p.i2c=i2cModel(result,p)

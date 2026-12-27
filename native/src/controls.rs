@@ -9,7 +9,7 @@ impl Render for Tip {
 
 use super::serial::hint;
 
-pub fn parameter_card(name: &'static str, detail: &str) -> Div {
+pub fn parameter_card(name: impl Into<SharedString>, detail: &str) -> Div {
     card().gap_3().min_w_0().flex_shrink_0().child(
         row()
             .pb_3()
@@ -122,7 +122,7 @@ impl HiCode {
     }
     pub fn parameter_group(
         &self,
-        name: &'static str,
+        name: impl Into<SharedString>,
         rows: &V,
         op: &'static str,
         cx: &mut Cx,

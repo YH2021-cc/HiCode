@@ -1,3 +1,5 @@
+import { rtcCode } from './rtc.js';
+import { normalizeRtc } from '../core/rtc.js';
 import { watchdogIrq, watchdogSettings } from '../core/watchdog.js';
 import { dacParams } from '../core/dac.js';
 import { i2cRegisters } from '../core/i2c.js';
@@ -178,12 +180,6 @@ interface SdioModel {
   irqEnabled: boolean;
   pins: UartPinModel[];
   gpioGroups: { port: string; pins: UartPinModel[] }[];
-}
-
-interface RtcModel {
-  params: Record<string, unknown>;
-  irqEnabled: boolean;
-  irqSources: { source: string; irq: string; preempt: number; sub: number }[];
 }
 
 interface WdgModel {
@@ -380,7 +376,7 @@ export interface CodegenModel {
   dmaEvents: Record<string,string>;
   nvicByInstance: Record<string, { irq: string; preempt: number; sub: number }[]>;
   dmaClockByInstance: Record<string, string[]>;
-  rtc?: RtcModel;
+  rtc?: ReturnType<typeof rtcCode>;
   wdg?: WdgModel;
   crc?: CrcModel;
   fsmcs: FsmcModel[];
@@ -1047,28 +1043,9 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     }));
 
   const rtcConfig = r.file.peripherals?.RTC;
-  const rtc =
-    rtcConfig?.mode === 'Enabled'
-      ? (() => {
-          const params = rtcConfig.params ?? {};
-          const family = r.device.family;
-          const f1 = family.startsWith('STM32F1');
-          const sources = (rtcConfig.irqs ?? [])
-            .filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA'))
-            .map((irq) => ({ source: irq.source!, irq: irq.irq, preempt: irq.preempt, sub: irq.sub }));
-          const add = (source: string, irq: string, preempt: unknown, sub: unknown) => {
-            if (sources.some((entry) => entry.source === source)) return;
-            sources.push({ source, irq, preempt: Number(preempt) || 0, sub: Number(sub) || 0 });
-          };
-          if (params.alarmAInterrupt || (f1 && params.alarmBInterrupt)) {
-            add(f1 ? 'RTC_IT_ALR' : 'RTC_IT_ALRA', f1 ? 'RTCAlarm_IRQn' : 'RTC_Alarm_IRQn', params.alarmPreempt, params.alarmSub);
-          }
-          if (!f1&&params.alarmBInterrupt) add('RTC_IT_ALRB','RTC_Alarm_IRQn',params.alarmPreempt,params.alarmSub);
-          if (params.wakeupInterrupt) add('RTC_IT_WUT', 'RTC_WKUP_IRQn', params.wakeupPreempt, params.wakeupSub);
-          if (params.timestampInterrupt) add('RTC_IT_TS', 'TAMP_STAMP_IRQn', params.timestampPreempt, params.timestampSub);
-          return { params, irqEnabled: sources.length > 0, irqSources: sources };
-        })()
-      : undefined;
+  const rtc = rtcConfig?.mode === 'Enabled'
+    ? rtcCode(rtcConfig,r.device.id,r.file.clocks?.sources?.HSE?.freq,r.file.clocks?.overrides?.rtcDiv)
+    : undefined;
 
   const useFmc = r.device.peripherals.some(p => p.instance === 'FMC');
   const fsmcPins = r.pins.filter((pin) => /^(FSMC|FMC)_/.test(pin.signal)).map(toGpioPin);
@@ -1445,12 +1422,6 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       sub: Number(timer.params.updateSub) || 0,
     });
   }
-  if (rtc) {
-    for (const source of rtc.irqSources) {
-      peripheralIrqs.set(source.irq, { irq: source.irq, preempt: source.preempt, sub: source.sub });
-    }
-  }
-
   const order=r.file.nvic?.order??[];
   const init=r.file.nvic?.initEnabled??{};
   const deferred=order.flatMap(irq=>{
@@ -1564,7 +1535,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   }
 
   if (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode && !splSources.includes('stm32f10x_pwr.c')) splSources.push('stm32f10x_pwr.c');
-  if (exti.length > 0 || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
+  if (exti.length > 0 || rtc?.exti || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
@@ -3251,6 +3222,8 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
+ const rtc = file.peripherals?.RTC;
+ if (rtc?.mode === 'Enabled') normalizeRtc(rtc,file.device.id,file.nvic?.priorityGroup);
  const independent = file.peripherals?.IWDG;
  if (independent?.mode === 'Enabled') independent.params = watchdogSettings('IWDG', independent.params);
  const windowed = file.peripherals?.WWDG;

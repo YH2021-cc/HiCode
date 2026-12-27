@@ -1,3 +1,4 @@
+import { RTC_DEFAULTS as DEFAULTS } from '../../../../src/core/rtc.js';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
 import { f0RtcParams } from '../../../../src/solver/f0Profile';
@@ -14,65 +15,6 @@ interface Props {
   onConfig?: (instance: string, patch: { irqs?: NvicEntry[] }) => void | Promise<void>;
   irqs?: NvicEntry[];
 }
-
-const DEFAULTS: Record<string, unknown> = {
-  clockSource: 'lse',
-  hourFormat: '24',
-  dataFormat: 'bcd',
-  asyncPrescaler: 127,
-  syncPrescaler: 255,
-  timeHour: 0,
-  timeMinute: 0,
-  timeSecond: 0,
-  timeAmPm: 'am',
-  dateYear: 0,
-  dateMonth: 1,
-  dateDay: 1,
-  dateWeekDay: 1,
-  alarmAEnable: false,
-  alarmPreempt: 0,
-  alarmSub: 0,
-  alarmValue: 0,
-  alarmAHour: 0,
-  alarmAMinute: 0,
-  alarmASecond: 0,
-  alarmASubSeconds: 0,
-  alarmAMask: 'none',
-  alarmAMaskDateWeekDay: false,
-  alarmAMaskHours: false,
-  alarmAMaskMinutes: false,
-  alarmAMaskSeconds: false,
-  alarmASubSecondMask: 'all',
-  alarmADateWeekDaySel: 'date',
-  alarmADate: 1,
-  alarmAInterrupt: false,
-  alarmAEnabled: false,
-  alarmBEnable: false,
-  alarmBHour: 0,
-  alarmBMinute: 0,
-  alarmBSecond: 0,
-  alarmBSubSeconds: 0,
-  alarmBMask: 'none',
-  alarmBMaskDateWeekDay: false,
-  alarmBMaskHours: false,
-  alarmBMaskMinutes: false,
-  alarmBMaskSeconds: false,
-  alarmBSubSecondMask: 'all',
-  alarmBDateWeekDaySel: 'date',
-  alarmBDate: 1,
-  alarmBInterrupt: false,
-  wakeupEnable: false,
-  wakeupClock: 'ck_spre_16bits',
-  wakeupCounter: 0,
-  wakeupInterrupt: false,
-  timestampEnable: false,
-  timestampInterrupt: false,
-  output: 'disable',
-  outputPolarity: 'high',
-  calibrationSign: 'positive',
-  calibrationValue: 0,
-  calibrationOutput: false,
-};
 
 const HOURS = Array.from({ length: 24 }, (_, index) => ({
   value: String(index),

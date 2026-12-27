@@ -1,3 +1,4 @@
+import { rtcCode } from './rtc.js';
 import { dacParams } from '../core/dac.js';
 import { i2cRegisters, f0I2cClock, i2cTiming } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
@@ -417,6 +418,13 @@ function renderConfig(r: ResolvedProject): string {
   if (f.lse || f.rtc) {
     emit('RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);');
     emit('PWR_BackupAccessCmd(ENABLE);');
+  }
+  if (f.rtc) {
+    const src = f.rtcSrc === 'hse' ? 'HSE_Div32' : f.rtcSrc === 'lsi' ? 'LSI' : 'LSE';
+    emit('if ((RCC->BDCR & RCC_BDCR_RTCSEL) != 0U && (RCC->BDCR & RCC_BDCR_RTCSEL) != RCC_RTCCLKSource_' + src + ') {');
+    emit('    RCC_BackupResetCmd(ENABLE);');
+    emit('    RCC_BackupResetCmd(DISABLE);');
+    emit('}');
   }
   if (f.lse) {
     emit('RCC_LSEConfig(' + (rcc?.lseBypass ? 'RCC_LSE_Bypass' : 'RCC_LSE_ON') + ');');
@@ -1744,76 +1752,18 @@ ${lines}
     add('stl_exti', source, 'stl_exti.h', 'STL_EXTI_Init');
   }
   const rtc = r.file.peripherals?.RTC;
-  if (rtc?.mode) {
-    const p = rtc.params ?? {};
-    const calibration = Math.min(511, Math.max(0, Number(p.calibrationValue ?? 0)));
-    const plus = p.calibrationSign === 'positive' && calibration > 0;
-    const format = 'RTC_Format_BIN';
-    const hourFormat = String(p.hourFormat ?? '24') === '12' ? 'RTC_HourFormat_12' : 'RTC_HourFormat_24';
-    const alarmMask = [
-      p.alarmAMaskDateWeekDay ? 'RTC_AlarmMask_DateWeekDay' : '',
-      p.alarmAMaskHours ? 'RTC_AlarmMask_Hours' : '',
-      p.alarmAMaskMinutes ? 'RTC_AlarmMask_Minutes' : '',
-      p.alarmAMaskSeconds ? 'RTC_AlarmMask_Seconds' : '',
-    ].filter(Boolean).join(' | ') || 'RTC_AlarmMask_None';
-    const alarmCode = p.alarmAEnable
-      ? `    RTC_AlarmTypeDef alarm;
-    RTC_AlarmStructInit(&alarm);
-    alarm.RTC_AlarmTime.RTC_Hours = ${Math.max(0, Math.min(23, Number(p.alarmAHour ?? 0)))};
-    alarm.RTC_AlarmTime.RTC_Minutes = ${Math.max(0, Math.min(59, Number(p.alarmAMinute ?? 0)))};
-    alarm.RTC_AlarmTime.RTC_Seconds = ${Math.max(0, Math.min(59, Number(p.alarmASecond ?? 0)))};
-    alarm.RTC_AlarmTime.RTC_H12 = RTC_H12_AM;
-    alarm.RTC_AlarmMask = ${alarmMask};
-    alarm.RTC_AlarmDateWeekDaySel = ${String(p.alarmADateWeekDaySel ?? 'date') === 'weekday' ? 'RTC_AlarmDateWeekDaySel_WeekDay' : 'RTC_AlarmDateWeekDaySel_Date'};
-    alarm.RTC_AlarmDateWeekDay = ${Math.max(1, Math.min(31, Number(p.alarmADate ?? 1)))};
-    RTC_SetAlarm(${format}, RTC_Alarm_A, &alarm);
-    RTC_AlarmCmd(RTC_Alarm_A, ENABLE);
-${p.alarmAInterrupt ? '    RTC_ITConfig(RTC_IT_ALRA, ENABLE);\n' : ''}`
-      : '';
-    const wakeupAvailable = /STM32F0(71|72|78|91|98)/.test(r.device.id);
-    const wakeupCode = wakeupAvailable && p.wakeupEnable
-      ? `    RTC_WakeUpClockConfig(${String(p.wakeupClock ?? 'ck_spre_16bits').includes('17') ? 'RTC_WakeUpClock_CK_SPRE_17bits' : 'RTC_WakeUpClock_CK_SPRE_16bits'});
-    RTC_SetWakeUpCounter(${Math.max(0, Number(p.wakeupCounter ?? 0))}U);
-    RTC_WakeUpCmd(ENABLE);
-${p.wakeupInterrupt ? '    RTC_ITConfig(RTC_IT_WUT, ENABLE);\n' : ''}`
-      : '';
-    const source = `#include "stm32f0xx.h"
-#include "stm32f0xx_pwr.h"
+  if (rtc?.mode === 'Enabled') {
+    const code = rtcCode(rtc,r.device.id,r.file.clocks?.sources?.HSE?.freq);
+    add('stl_rtc', `#include "stm32f0xx.h"
 #include "stm32f0xx_rtc.h"
+#include "stm32f0xx_exti.h"
 #include "stl_rtc.h"
+
 void STL_RTC_Init(void)
 {
-    RTC_InitTypeDef RTC_InitStructure;
-    RTC_TimeTypeDef RTC_TimeStructure;
-    RTC_DateTypeDef RTC_DateStructure;
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
-    PWR_BackupAccessCmd(ENABLE);
-    RTC_WriteProtectionCmd(DISABLE);
-    RTC_StructInit(&RTC_InitStructure);
-    RTC_InitStructure.RTC_HourFormat = ${hourFormat};
-    RTC_InitStructure.RTC_AsynchPrediv = ${Math.max(0, Math.min(127, Number(p.asyncPrescaler ?? 127)))};
-    RTC_InitStructure.RTC_SynchPrediv = ${Math.max(0, Math.min(32767, Number(p.syncPrescaler ?? 255)))};
-    RTC_Init(&RTC_InitStructure);
-    RTC_TimeStructInit(&RTC_TimeStructure);
-    RTC_TimeStructure.RTC_Hours = ${Math.max(0, Math.min(23, Number(p.timeHour ?? 0)))};
-    RTC_TimeStructure.RTC_Minutes = ${Math.max(0, Math.min(59, Number(p.timeMinute ?? 0)))};
-    RTC_TimeStructure.RTC_Seconds = ${Math.max(0, Math.min(59, Number(p.timeSecond ?? 0)))};
-    RTC_TimeStructure.RTC_H12 = ${String(p.timeAmPm ?? 'am') === 'pm' ? 'RTC_H12_PM' : 'RTC_H12_AM'};
-    RTC_SetTime(${format}, &RTC_TimeStructure);
-    RTC_DateStructInit(&RTC_DateStructure);
-    RTC_DateStructure.RTC_Year = ${Math.max(0, Math.min(99, Number(p.dateYear ?? 0)))};
-    RTC_DateStructure.RTC_Month = ${Math.max(1, Math.min(12, Number(p.dateMonth ?? 1)))};
-    RTC_DateStructure.RTC_Date = ${Math.max(1, Math.min(31, Number(p.dateDay ?? 1)))};
-    RTC_DateStructure.RTC_WeekDay = ${Math.max(1, Math.min(7, Number(p.dateWeekDay ?? 1)))};
-    RTC_SetDate(${format}, &RTC_DateStructure);
-${alarmCode}${wakeupCode}    RTC_WriteProtectionCmd(ENABLE);
-    RTC_CalibOutputCmd(DISABLE);
-    RTC_OutputConfig(RTC_Output_${p.output === 'alarmA' ? 'AlarmA' : p.output === 'wakeup' ? 'WakeUp' : 'Disable'}, RTC_OutputPolarity_${p.outputPolarity === 'low' ? 'Low' : 'High'});
-    RTC_SmoothCalibConfig(RTC_SmoothCalibPeriod_32sec, RTC_SmoothCalibPlusPulses_${plus ? 'Set' : 'Reset'}, ${plus ? 512 - calibration : calibration}U);
-${p.calibrationOutput ? '    RTC_CalibOutputCmd(ENABLE);' : ''}
+${code.init}
 }
-`;
-    add('stl_rtc', source, 'stl_rtc.h', 'STL_RTC_Init');
+`, 'stl_rtc.h', 'STL_RTC_Init');
   }
   const iwdg = r.file.peripherals?.IWDG;
   if (iwdg?.mode === 'Enabled') {
@@ -1915,7 +1865,7 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = [], dacChannels: number[] = [], tim6Update = false): string {
+function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = [], dacChannels: number[] = [], tim6Update = false, rtcBody = ''): string {
   const handlers = irqs.filter(entry => !/^DMA[12]_/.test(entry.irq)).map((entry) => {
     const sharedTimer = entry.irq === 'TIM6_DAC_IRQn' && tim6Update
       ? '    if (TIM_GetITStatus(TIM6, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM6, TIM_IT_Update);\n    }\n' : '';
@@ -1923,6 +1873,7 @@ function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSourc
       `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
       : entry.irq === 'TIM6_DAC_IRQn' ? dacChannels.map(n =>
         `    if (DAC_GetITStatus(DAC_Channel_${n}, DAC_IT_DMAUDR) != RESET) {\n        DAC_ClearITPendingBit(DAC_Channel_${n}, DAC_IT_DMAUDR);\n    }\n`).join('')
+      : entry.irq === 'RTC_IRQn' ? rtcBody
       : entry.irq === 'WWDG_IRQn' ? '    WWDG_ClearFlag();\n' : usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
     return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
@@ -2051,6 +2002,8 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const structure = r.file.codegen?.structure ?? 'legacy';
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
+  const rtc = r.file.peripherals?.RTC;
+  const rtcBody = rtc?.mode==='Enabled' ? rtcCode(rtc,r.device.id).sharedHandler : '';
   const dac = r.file.peripherals?.DAC ?? r.file.peripherals?.DAC1;
   const tim6Update = r.file.peripherals?.TIM6?.irqs?.some(q =>
     q.enabled && q.irq === 'TIM6_DAC_IRQn' && (!q.source || q.source === 'TIM_IT_Update'));
@@ -2139,8 +2092,8 @@ void BSP_DelayMs(uint32_t ms);
       : []),
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: renderConfig(r) },
-    { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update) },
+    { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_rtc.h"\n#include "stm32f0xx_exti.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update, rtcBody) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },

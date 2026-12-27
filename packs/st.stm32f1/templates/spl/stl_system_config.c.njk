@@ -56,9 +56,19 @@ void STL_System_Init(void)
 {% set pllSource = 'RCC_PLLSource_HSE_Div1' %}
 {% endif %}
     RCC_PLLConfig({{ pllSource }}, RCC_PLLMul_{% if clock.pllN == 6.5 %}6_5{% else %}{{ clock.pllN }}{% endif %});
-{% if rcc.lse %}
+{% if rcc.lse or rtc %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
+{% endif %}
+{% if rtc %}
+    /* A change of RTCSEL resets the backup domain. Do this before starting LSE. */
+    if ((RCC->BDCR & RCC_BDCR_RTCSEL) != 0U &&
+        (RCC->BDCR & RCC_BDCR_RTCSEL) != RCC_RTCCLKSource_{% if rtc.params.clockSource == 'lsi' %}LSI{% elif rtc.params.clockSource == 'hse' %}HSE_Div128{% else %}LSE{% endif %}) {
+        RCC_BackupResetCmd(ENABLE);
+        RCC_BackupResetCmd(DISABLE);
+    }
+{% endif %}
+{% if rcc.lse %}
     if (RCC_GetFlagStatus(RCC_FLAG_LSERDY) == RESET ||
         (RCC->BDCR & RCC_BDCR_LSEBYP) != {% if rcc.lseMacro == 'RCC_LSE_Bypass' %}RCC_BDCR_LSEBYP{% else %}0U{% endif %}) {
         RCC_LSEConfig({{ rcc.lseMacro }});
