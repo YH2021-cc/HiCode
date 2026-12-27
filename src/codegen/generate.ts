@@ -1,3 +1,4 @@
+import { dacParams } from '../core/dac.js';
 import { i2cRegisters } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
 import { adcSettings } from './adc.js';
@@ -728,19 +729,21 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       const f100 = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100');
       const f100High = f100 && Number(r.device.memory.flash) / 1024 >= 256;
       const dacRemap = f100High && Boolean(cfg.params?.tim67DacDmaRemap);
-      const tim6Enabled = r.file.peripherals?.TIM6?.mode === 'Enabled';
+      const p = dacParams(r.device.id, r.device.peripherals.map(p => p.instance), cfg.params);
       const irqHandler = 'TIM6_DAC_IRQHandler';
-      const irqSources = (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name }));
+      const shared = (f100 || r.device.family === 'STM32F4') &&
+        cfg.irqs?.some(row => row.enabled && row.irq === 'TIM6_DAC_IRQn');
+      const legacy = cfg.params?.out1Underrun == null && cfg.params?.out2Underrun == null;
+      const underrun = (n: number) => Boolean(shared && (cfg.params?.['out'+n+'Underrun'] ?? legacy));
       return {
       instance,
-      params: cfg.params ?? {},
-      irqSources,
+      params: { ...p, tim67DacDmaRemap: dacRemap, out1Underrun: underrun(1), out2Underrun: underrun(2) },
       irqHandler,
-      emitHandler: (Boolean(irqHandler) && !(f100 && tim6Enabled)) || (irqSources.length > 0 && !tim6Enabled),
+      emitHandler: Boolean(shared),
       pins: r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin),
       gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith('DAC_OUT')).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
-        ? (cfg.dma as unknown[]).map((row) => {
+        ? (cfg.dma as unknown[]).filter(row => (row as {request:string}).request === 'DAC2' ? p.out2 : p.out1).map((row) => {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
@@ -760,10 +763,11 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
+              buffer: String(item.buffer || 'STL_' + item.request + '_DMA_BUFFER'),
+              buffer2: String(item.buffer2 || 'STL_' + item.request + '_DMA_BUFFER_2'),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
+              declareSecond: item.doubleBuffer && !item.buffer2,
             };
           })
         : [],
@@ -1333,14 +1337,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
             instance === 'TIM13' &&
             Boolean(r.file.peripherals?.TIM8))
         ),
-        clearDacUnderrun:
-          (r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
-          instance === 'TIM6' &&
-          r.file.peripherals?.DAC?.mode === 'Enabled' &&
-          Boolean(
-            r.file.peripherals.DAC.params?.out1Underrun ||
-              r.file.peripherals.DAC.params?.out2Underrun,
-          ),
+        clearDacUnderrun: false,
         dma: Array.isArray(cfg.dma)
           ? (cfg.dma as unknown[]).map((row) => {
               const item = row as Record<string, unknown>;
@@ -1389,6 +1386,16 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
       let sources=byHandler.get(handler);
       if(!sources){sources=[];byHandler.set(handler,sources);timer.handlers.push({handler,sources})}
       if(!sources.some(s=>s.instance===timer.instance&&s.source===src.source))sources.push({instance:timer.instance,source:src.source})
+    }
+  }
+  // A TIM6 timer and the DAC may share a single vector. Only merge if
+  // a timer handler will actually be emitted for this vector.
+  for (const dac of dacs) {
+    if (!dac.emitHandler || !dac.irqHandler || !byHandler.has(dac.irqHandler)) continue;
+    const timer = timers.find(t => t.instance === 'TIM6');
+    if (timer) {
+      timer.clearDacUnderrun = true;
+      dac.emitHandler = false;
     }
   }
   const peripheralIrqs = new Map<string, { irq: string; preempt: number; sub: number }>();
@@ -3233,7 +3240,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
       else if (/^SPI\d+$/.test(instance)) add(cfg, irq, ['SPI_I2S_IT_RXNE']);
       else if (/^I2C\d+$/.test(instance)) add(cfg, irq, irq.includes('_ER_') ? ['I2C_IT_ERR'] : ['I2C_IT_EVT', 'I2C_IT_BUF']);
       else if (/^ADC\d+$/.test(instance)) add(cfg, irq, ['ADC_IT_EOC']);
-      else if (instance === 'DAC') add(cfg, irq, ['DAC_IT_DMAUDR']);
+      else if (instance === 'DAC' && irq === 'TIM6_DAC_IRQn') add(cfg, irq, ['DAC_IT_DMAUDR']);
       else if (/^CAN\d*$/.test(instance)) add(cfg, irq, irq.includes('_TX_') ? ['CAN_IT_TME'] : irq.includes('_RX0_') ? ['CAN_IT_FMP0'] : irq.includes('_RX1_') ? ['CAN_IT_FMP1'] : ['CAN_IT_ERR']);
       else if (instance === 'SDIO') add(cfg, irq, ['SDIO_IT_CMDREND', 'SDIO_IT_DATAEND']);
       else if (/^TIM\d+$/.test(instance)) add(cfg, irq, !['TIM1','TIM8'].includes(instance)||irq.includes('_UP') ? ['TIM_IT_Update'] : irq.includes('_BRK') ? ['TIM_IT_Break'] : irq.includes('_TRG_COM') ? ['TIM_IT_Trigger', 'TIM_IT_COM'] : irq.includes('_CC_') ? ['TIM_IT_CC1', 'TIM_IT_CC2', 'TIM_IT_CC3', 'TIM_IT_CC4'] : ['TIM_IT_Update']);

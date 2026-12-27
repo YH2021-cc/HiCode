@@ -622,7 +622,7 @@ impl HiCode {
                         ("otype", "Output Type", json!(["pushpull", "opendrain"])),
                         ("speed", "GPIO Speed", json!(["low", "medium", "high"])),
                     ] {
-                        if let Some(fixed) = peripherals::i2c_fixed(
+                        if let Some(fixed) = peripherals::fixed_gpio(
                             p,
                             key,
                             self.state["project"]["family"] == "STM32F1",

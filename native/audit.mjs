@@ -22,6 +22,97 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditDac(state, full) {
+ const ports = state.peripherals.filter(p => /^DAC1?$/.test(p.instance))
+ let count = 0
+ for (const {instance,kind} of ports) {
+   assert.equal(kind,'dac')
+   const port = s => s.peripherals.find(p=>p.instance===instance)
+   const edit = (key,value) => call('dac-change',{instance,key,value})
+   const pins = s => s.pins.filter(p=>p.signal?.startsWith(instance+'_OUT')).map(p=>p.name).sort()
+   const preview = async () => {
+     const r = await call('preview-files')
+     assert.ok(r.ok,r.error)
+     return r.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+   }
+   const start = await call('set-peripheral',{instance,mode:'Enabled'})
+   const model = port(start).dac
+   const dual = state.pins.some(p=>p.candidates.includes(instance+'_OUT2'))
+   count += dual ? 2 : 1
+   assert.equal(!!model.out2.length,dual)
+   assert.deepEqual(pins(start),['PA4'])
+   const irq = port(start).irqs.some(q=>q.irq==='TIM6_DAC_IRQn')
+   assert.equal(model.out1.some(f=>f.key==='out1Underrun'),irq)
+   for(const field of Object.values(model).flat())assert.ok(field.label && field.hint && field.options.length)
+   const triggers = model.out1.find(f=>f.key==='out1Trigger').options.map(o=>o.value)
+   if (/STM32F10[13]/.test(state.project.deviceId)) assert.ok(!triggers.includes('t3trgo'))
+   const first = await preview()
+   assert.match(first,/DAC_Cmd\(DAC_Channel_1, ENABLE\)/)
+   assert.doesNotMatch(first,/DAC_Cmd\(DAC_Channel_2, ENABLE\)/)
+   if(dual) {
+     if(full) {
+       await call('assign',{pin:'PA5',signal:'GPIO_Output'})
+       await assert.rejects(edit('out2','Enabled'),/冲突/)
+       assert.deepEqual(pins(await call('refresh-state')),['PA4'])
+       await call('assign',{pin:'PA5',signal:null})
+     }
+     assert.deepEqual(pins(await edit('out2','Enabled')),['PA4','PA5'])
+     assert.deepEqual(pins(await edit('out1','Disabled')),['PA5'])
+   } else await assert.rejects(edit('out2','Enabled'))
+   const n = dual ? 2 : 1, k = 'out'+n
+   await edit(k+'Trigger','Software Trigger')
+   await edit(k+'Wave','Noise Wave')
+   await edit(k+'Amplitude','31')
+   const noise = await preview()
+   assert.match(noise,/DAC_LFSRUnmask_Bits4_0/)
+   assert.match(noise,/DAC_Trigger_Software/)
+   assert.doesNotMatch(noise,/dac_trigger_[12]\(/)
+   if(dual) assert.doesNotMatch(noise,/DAC_Cmd\(DAC_Channel_1, ENABLE\)/)
+   if(full) {
+     const ext = state.pins.filter(p=>p.candidates.includes(instance+'_EXTI9')).map(p=>p.name).sort()
+     await call('assign',{pin:ext[0],signal:'GPIO_Output'})
+     await assert.rejects(edit(k+'Trigger','EXTI Line 9'),/冲突/)
+     await call('assign',{pin:ext[0],signal:null})
+     await edit(k+'Trigger','EXTI Line 9')
+     await edit('extiPin',ext.at(-1))
+     await edit('extiEdge','Falling Edge')
+     await edit(k+'Wave','Triangle Wave')
+     if(irq) await edit(k+'Underrun','Enabled')
+     const reopened = await call('open-recent',{path:state.project.path})
+     assert.equal(reopened.pins.find(p=>p.label==='DAC_EXTI9')?.name,ext.at(-1))
+     assert.equal(port(reopened).params[k+'Amplitude'],'31')
+     const routes = db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]].routes
+     const request = Object.keys(routes).find(x=>x.startsWith('DAC') && x.endsWith(String(n)))
+     if(model.common.some(f=>f.key==='tim67DacDmaRemap')) await edit('tim67DacDmaRemap','DMA1 Channel 3 / 4')
+     const [stream,channel] = Object.entries(routes[request])[0]
+     const dma = [{request,stream,channel,direction:'m2p',mode:'normal',memInc:true,periphDataWidth:'halfword',memDataWidth:'halfword'}]
+     await call('set-peripheral-config',{instance,patch:{dma}})
+     await assert.rejects(edit(k,'Disabled'),/DMA/)
+     if(irq) {
+       const t = await call('set-peripheral',{instance:'TIM6',mode:'Enabled'})
+       const irqs = t.peripherals.find(p=>p.instance==='TIM6').irqs.map(q=>({...q,enabled:true}))
+       await call('set-peripheral-config',{instance:'TIM6',patch:{irqs}})
+     }
+     const code = await preview()
+     assert.match(code,/DAC_TriangleAmplitude_31/)
+     assert.match(code,/EXTI_Mode_Event/)
+     assert.match(code,/EXTI_Trigger_Falling/)
+     assert.ok(code.includes('DAC->DHR12R'+n))
+     assert.ok(code.indexOf('DMA_Cmd(')>=0 && code.indexOf('DMA_Cmd(')<code.indexOf('DAC_DMACmd(DAC_Channel_'+n))
+     assert.equal(code.includes('DAC_ITConfig(DAC_Channel_'+n),irq)
+     if(irq) {
+       assert.equal(code.match(/void TIM6_DAC_IRQHandler\(void\)\s*\{/g)?.length,1)
+       assert.match(code,/TIM_ClearITPendingBit\(TIM6, TIM_IT_Update\)/)
+       assert.ok(code.includes('DAC_ClearITPendingBit(DAC_Channel_'+n))
+       await call('set-peripheral',{instance:'TIM6',mode:null})
+     }
+   }
+   const stopped = await call('set-peripheral',{instance,mode:null})
+   assert.deepEqual(pins(stopped),[])
+   assert.ok(!stopped.pins.some(p=>p.label==='DAC_EXTI9'))
+ }
+ return count
+}
 async function auditI2c(state, full){
  const f0 = state.project.family === 'STM32F0', f1 = state.project.family === 'STM32F1'
  const ports = state.peripherals.filter(p => /^I2C\d+$/.test(p.instance))
@@ -480,7 +571,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
- let spiPorts=0,i2sPorts=0,i2cPorts=0
+ let dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -517,6 +608,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   dacChannels+=await auditDac(state,/STM32F(051K8Tx|072CBTx|091RCTx|100RBTx|100ZETx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
    i2cPorts+=await auditI2c(state,/STM32F(072CBTx|091RCTx|103C8Tx|103ZETx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    const buses=await auditSpi(state,/STM32F(072CBTx|103C8Tx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
    spiPorts+=buses.spi
@@ -693,7 +785,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels})
 }finally{
  child.stdin.end()
  await exited

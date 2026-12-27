@@ -3728,7 +3728,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     'mg:set-peripheral',
     async (
       _event,
-      payload: { instance: string; mode: string | null; resetSerial?: boolean; routeAdcChannels?: boolean; params?: Record<string, unknown> },
+      payload: { instance: string; mode: string | null; resetSerial?: boolean; routeDacChannels?: boolean; routeAdcChannels?: boolean; params?: Record<string, unknown> },
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
@@ -3791,7 +3791,16 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             current.irqs = dmaVectors(project, payload.instance, dma);
             current.dma = dma;
           }
-          if (payload.instance === 'DAC') {
+          if (payload.routeDacChannels && /^DAC1?$/.test(payload.instance)) {
+            const dac = project.peripherals[payload.instance]!;
+            if (payload.params?.out1Underrun || payload.params?.out2Underrun) {
+              const key = 'TIM6_DAC_IRQn';
+              const shared = snapshot.peripherals.find(p => p.instance === payload.instance)?.irqs.find(q => q.irq === key);
+              if (shared) {
+                dac.irqs = [...(dac.irqs ?? []).filter(q => q.irq !== key), { ...shared, enabled: true }];
+              }
+            }
+          } else if (payload.instance === 'DAC') {
             const dac = project.peripherals.DAC;
             if (dac) {
               const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');

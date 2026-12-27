@@ -1,8 +1,15 @@
 use super::*;
 
-// Only expose electrical properties that the I2C GPIO initializer can apply.
-pub fn i2c_fixed(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
+// Only expose electrical properties that the peripheral GPIO initializer can apply.
+pub fn fixed_gpio(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
     let signal = txt(&pin["signal"]);
+    if signal.starts_with("DAC") && signal.contains("_OUT") {
+        return Some(match key {
+            "pull" => "None",
+            "otype" => "Analog",
+            _ => "Not applicable",
+        });
+    }
     if !signal.starts_with("I2C") {
         return None;
     }

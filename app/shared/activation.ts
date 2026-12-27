@@ -5,7 +5,7 @@ import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
 import { autoRoute, requirements, match } from './pinRoutes';
 
-type Change = { routeAdcChannels?: boolean; routeTimerChannels?: boolean; instance: string; mode: string | null; params?: Record<string, unknown> };
+type Change = { routeDacChannels?: boolean; routeAdcChannels?: boolean; routeTimerChannels?: boolean; instance: string; mode: string | null; params?: Record<string, unknown> };
 const controller = /^F(S)?MC$/;
 const bank = /^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/;
 const bus = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
@@ -215,6 +215,28 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = [...wanted];
     for (const [name, pin] of Object.entries(pins)) {
       if (pin.signal?.startsWith(k + '_') && !wanted.has(pin.signal)) delete pins[name];
+    }
+  }
+  if (change.routeDacChannels && /^DAC1?$/.test(k)) {
+    const params = { ...current[k]?.params, ...change.params };
+    needed = enable ? [1,2].filter(n => n === 1 ? params.out1 !== false : params.out2)
+      .map(n => k + '_OUT' + n) : [];
+    for (const [name, pin] of Object.entries(pins)) {
+      if (pin.signal?.startsWith(k + '_OUT') && !needed.includes(pin.signal)) delete pins[name];
+    }
+    const old = String(current[k]?.params?.extiPin ?? 'PF9');
+    const prev = pins[old];
+    const owned = current[k]?.params?.externalTrigger && prev?.label === 'DAC_EXTI9' && prev.signal === 'GPIO_Input';
+    const target = enable && params.externalTrigger ? String(params.extiPin ?? old) : '';
+    if (owned && old !== target) delete pins[old];
+    if (target) {
+      if (!state.pins.some(pin => pin.name === target && pin.candidates.includes(k + '_EXTI9')))
+        throw message('当前封装不支持 ' + target + ' 作为 DAC 触发源。');
+      if (pins[target] && !(owned && old === target) || Object.entries(pins).some(([name,pin]) =>
+          name !== target && pin.extiMode && /^P[A-Z]9$/.test(name)))
+        throw message(target + ' 或 EXTI9 已被占用。');
+      pins[target] = { ...pins[target], signal: 'GPIO_Input', label: 'DAC_EXTI9', extiLine: 9,
+        extiMode: 'event', extiEdge: params.extiEdge === 'falling' || params.extiEdge === 'both' ? params.extiEdge : 'rising' };
     }
   }
   if (needed.length) {

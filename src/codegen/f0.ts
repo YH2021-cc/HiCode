@@ -1,3 +1,4 @@
+import { dacParams } from '../core/dac.js';
 import { i2cRegisters, f0I2cClock, i2cTiming } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
 import { adcEdge, adcInput } from './adc.js';
@@ -348,21 +349,6 @@ ${inits}${afterDma ? '\n' + afterDma : ''}
 `);
 }
 
-function dacTrigger(value: unknown): string {
-  const key = String(value ?? 'none').toLowerCase();
-  const map: Record<string, string> = {
-    t2trgo: 'DAC_Trigger_T2_TRGO',
-    t3trgo: 'DAC_Trigger_T3_TRGO',
-    t6trgo: 'DAC_Trigger_T6_TRGO',
-    t7trgo: 'DAC_Trigger_T7_TRGO',
-    t15trgo: 'DAC_Trigger_T15_TRGO',
-    exti9: 'DAC_Trigger_Ext_IT9',
-    software: 'DAC_Trigger_Software',
-    none: 'DAC_Trigger_None',
-  };
-  return map[key] ?? 'DAC_Trigger_None';
-}
-
 function dacWave(value: unknown): string {
   const key = String(value ?? 'none').toLowerCase();
   return key === 'noise'
@@ -370,23 +356,6 @@ function dacWave(value: unknown): string {
     : key === 'triangle'
       ? 'DAC_WaveGeneration_Triangle'
       : 'DAC_WaveGeneration_None';
-}
-
-function dacAmplitude(value: unknown, wave: string): string {
-  if (wave === 'DAC_WaveGeneration_None') return 'DAC_LFSRUnmask_Bit0';
-  const amount = Number(value) || 4095;
-  const levels = [1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047, 4095];
-  const index = Math.max(0, levels.findIndex((level) => level >= amount));
-  if (wave === 'DAC_WaveGeneration_Triangle') {
-    return `DAC_TriangleAmplitude_${levels[index] ?? 4095}`;
-  }
-  const masks = [
-    'DAC_LFSRUnmask_Bit0', 'DAC_LFSRUnmask_Bits1_0', 'DAC_LFSRUnmask_Bits2_0',
-    'DAC_LFSRUnmask_Bits3_0', 'DAC_LFSRUnmask_Bits4_0', 'DAC_LFSRUnmask_Bits5_0',
-    'DAC_LFSRUnmask_Bits6_0', 'DAC_LFSRUnmask_Bits7_0', 'DAC_LFSRUnmask_Bits8_0',
-    'DAC_LFSRUnmask_Bits9_0', 'DAC_LFSRUnmask_Bits10_0', 'DAC_LFSRUnmask_Bits11_0',
-  ];
-  return masks[index] ?? 'DAC_LFSRUnmask_Bit0';
 }
 
 function renderMain(r: ResolvedProject, calls: string[], includes: string[]): string {
@@ -1714,30 +1683,23 @@ ${gpioOut.lines}${gpioIn.lines}
 `;
       add(`stl_comp_${instance}`, f0DmaSource(r, instance, source), `stl_comp_${instance}.h`, `STL_${instance}_Init`);
     } else if (instance === 'DAC' || instance === 'DAC1') {
-      const p = cfg.params ?? {};
-      const dacPins = pinsOf(r, instance);
-      const has2 = dacPins.some((pin) => /OUT2/.test(pin.signal)) || Boolean(p.out2);
-      const out1Wave = dacWave(p.out1Wave);
-      const out2Wave = dacWave(p.out2Wave ?? p.out1Wave);
-      const gpio = gpioLines(dacPins, 'GPIO_Mode_AN');
-      const out1 = `    DAC_InitTypeDef dac1;
-    DAC_StructInit(&dac1);
-    dac1.DAC_Trigger = ${dacTrigger(p.out1Trigger ?? p.trigger)};
-    dac1.DAC_WaveGeneration = ${out1Wave};
-    dac1.DAC_LFSRUnmask_TriangleAmplitude = ${dacAmplitude(p.out1Amplitude, out1Wave)};
-    dac1.DAC_OutputBuffer = ${p.out1Buffer === false ? 'DAC_OutputBuffer_Disable' : 'DAC_OutputBuffer_Enable'};
-    DAC_Init(DAC_Channel_1, &dac1);
-    DAC_Cmd(DAC_Channel_1, ENABLE);`;
-      const out2 = has2
-        ? `\n    DAC_InitTypeDef dac2;
-    DAC_StructInit(&dac2);
-    dac2.DAC_Trigger = ${dacTrigger(p.out2Trigger ?? p.trigger)};
-    dac2.DAC_WaveGeneration = ${out2Wave};
-    dac2.DAC_LFSRUnmask_TriangleAmplitude = ${dacAmplitude(p.out2Amplitude ?? p.out1Amplitude, out2Wave)};
-    dac2.DAC_OutputBuffer = ${p.out2Buffer === false ? 'DAC_OutputBuffer_Disable' : 'DAC_OutputBuffer_Enable'};
-    DAC_Init(DAC_Channel_2, &dac2);
-    DAC_Cmd(DAC_Channel_2, ENABLE);`
-        : '';
+      const p: Record<string, unknown> = dacParams(r.device.id, r.device.peripherals.map(p => p.instance), cfg.params);
+      const channels = [1,2].filter(n => p['out'+n]);
+      const gpio = gpioLines(pinsOf(r, instance).filter(pin => channels.some(n => pin.signal === instance + '_OUT' + n)), 'GPIO_Mode_AN');
+      const outputs = channels.map(n => {
+        const key = 'out'+n;
+        const underrun = p[key+'Underrun'] && cfg.irqs?.some(q => q.enabled && q.irq === 'TIM6_DAC_IRQn');
+        return `    DAC_InitTypeDef dac${n};
+    DAC_StructInit(&dac${n});
+    dac${n}.DAC_Trigger = ${p[key+'Trigger']};
+    dac${n}.DAC_WaveGeneration = ${dacWave(p[key+'Wave'])};
+    dac${n}.DAC_LFSRUnmask_TriangleAmplitude = ${p[key+'Mask']};
+    dac${n}.DAC_OutputBuffer = ${p[key+'Buffer'] === false ? 'DAC_OutputBuffer_Disable' : 'DAC_OutputBuffer_Enable'};
+    DAC_Init(DAC_Channel_${n}, &dac${n});
+    DAC_Cmd(DAC_Channel_${n}, ENABLE);${underrun ? '\n    DAC_ITConfig(DAC_Channel_'+n+', DAC_IT_DMAUDR, ENABLE);' : ''}`;
+      }).join('\n');
+      const requests = channels.filter(n => cfg.dma?.some(row => row.request.endsWith(String(n))))
+        .map(n => '    DAC_DMACmd(DAC_Channel_'+n+', ENABLE);').join('\n');
       const source = `#include "stm32f0xx.h"
 #include "stl_dac.h"
 
@@ -1748,11 +1710,10 @@ ${gpio.clocks}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_DAC, ENABLE);
     GPIO_StructInit(&GPIO_InitStructure);
 ${gpio.lines}
-${out1}${out2}
-${Array.isArray(cfg.dma) && cfg.dma.length > 0 ? '    DAC_DMACmd(DAC_Channel_1, ENABLE);\n' : ''}${p.out1Underrun ? '    DAC_ITConfig(DAC_Channel_1, DAC_IT_DMAUDR, ENABLE);\n' : ''}${has2 && p.out2Underrun ? '    DAC_ITConfig(DAC_Channel_2, DAC_IT_DMAUDR, ENABLE);\n' : ''}
+${outputs}
 }
 `;
-      add('stl_dac', f0DmaSource(r, instance, source), 'stl_dac.h', 'STL_DAC_Init');
+      add('stl_dac', f0DmaSource(r, instance, source, requests), 'stl_dac.h', 'STL_DAC_Init');
     }
   }
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
@@ -1953,14 +1914,18 @@ ${body}
 `;
 }
 
-function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = []): string {
+function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSources: string[] = [], dacChannels: number[] = [], tim6Update = false): string {
   const handlers = irqs.filter(entry => !/^DMA[12]_/.test(entry.irq)).map((entry) => {
+    const sharedTimer = entry.irq === 'TIM6_DAC_IRQn' && tim6Update
+      ? '    if (TIM_GetITStatus(TIM6, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM6, TIM_IT_Update);\n    }\n' : '';
     const body = /^ADC/.test(entry.irq) ? adcSources.map(it =>
       `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
+      : entry.irq === 'TIM6_DAC_IRQn' ? dacChannels.map(n =>
+        `    if (DAC_GetITStatus(DAC_Channel_${n}, DAC_IT_DMAUDR) != RESET) {\n        DAC_ClearITPendingBit(DAC_Channel_${n}, DAC_IT_DMAUDR);\n    }\n`).join('')
       : usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
     return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
-${body}}
+${sharedTimer}${body}}
 `;
   }).join('\n');
   return `#include "stm32f0xx.h"
@@ -2085,6 +2050,11 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const structure = r.file.codegen?.structure ?? 'legacy';
   const peripheral = f0Peripherals(r);
   const irqs = f0Irqs(r);
+  const dac = r.file.peripherals?.DAC ?? r.file.peripherals?.DAC1;
+  const tim6Update = r.file.peripherals?.TIM6?.irqs?.some(q =>
+    q.enabled && q.irq === 'TIM6_DAC_IRQn' && (!q.source || q.source === 'TIM_IT_Update'));
+  const dacChannels = [1,2].filter(n => dac?.params?.['out'+n+'Underrun'] &&
+    (n === 1 ? dac.params.out1 !== false : dac.params.out2));
   const order=r.file.nvic?.order??[];
   const rank=(irq:string)=>order.indexOf(irq);
   const initIrqs=irqs.filter(x=>r.file.nvic?.initEnabled?.[x.irq]!==false).sort((a,b)=>rank(a.irq)-rank(b.irq));
@@ -2168,7 +2138,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/main.c', ownership: 'managed', content: renderMain(r, calls, includes) },
     { path: 'Core/Src/stl_system_config.c', ownership: 'generated', content: renderConfig(r) },
     { path: 'Core/Inc/stm32f0xx_conf.h', ownership: 'generated', content: '#ifndef STM32F0XX_CONF_H\n#define STM32F0XX_CONF_H\n#define assert_param(expr) ((void)0)\n#include "stm32f0xx_rcc.h"\n#include "stm32f0xx_gpio.h"\n#include "stm32f0xx_usart.h"\n#include "stm32f0xx_spi.h"\n#include "stm32f0xx_i2c.h"\n#include "stm32f0xx_tim.h"\n#include "stm32f0xx_adc.h"\n#include "stm32f0xx_dac.h"\n#include "stm32f0xx_dma.h"\n#include "stm32f0xx_misc.h"\n#include "stm32f0xx_flash.h"\n#endif\n' },
-    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r)) },
+    { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },

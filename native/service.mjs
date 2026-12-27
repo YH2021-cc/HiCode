@@ -1,3 +1,4 @@
+import {dacModel,dacChange} from './dac.mjs'
 import {i2cModel,i2cChange} from './i2c.mjs'
 import {busDma} from '../src/core/spi.ts'
 import {spiModel,spiChange} from './spi.mjs'
@@ -121,6 +122,10 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
+      if(action==='dac-change'){
+        payload=dacChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='i2c-change'){
         payload=i2cChange(await handlers.get('mg:refresh-state')({}),payload)
         action='set-peripheral'
@@ -181,6 +186,7 @@ async function serve(){
       }
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
+      if(action==='set-peripheral' && /^DAC1?$/.test(payload.instance))payload.routeDacChannels=true
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
       let result=await fn({sender:{send(){}}},payload)
       const fr=payload?.middleware?.freertos
@@ -190,6 +196,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.kind==='dac'&&p.active)p.dac=dacModel(result,p)
         for(const p of result.peripherals)if(p.kind==='i2c'&&p.active)p.i2c=i2cModel(result,p)
         for(const p of result.peripherals)if(['spi','i2s'].includes(p.kind)&&p.active){
           p.spi=spiModel(result,p)

@@ -248,12 +248,13 @@ impl HiCode {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
+        let dac = p["kind"] == "dac";
         let adc = p["kind"] == "adc";
         let i2c = p["kind"] == "i2c";
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if serial || adc || timer || spi || i2c || p["kind"] == "can" || self.id == "NVIC" {
+        if serial || adc || dac || timer || spi || i2c || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -276,6 +277,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if dac {
+                    "Digital-to-Analog Converter".into()
                 } else if i2c {
                     "Inter-Integrated Circuit".into()
                 } else if spi {
@@ -325,17 +328,17 @@ impl HiCode {
         }
         let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
         let mut sections = vec![(0, "Parameter Settings")];
-        if serial || adc || p["kind"] == "i2s" {
+        if serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
         sections.push((1, "NVIC Settings"));
-        if !serial && !adc && !timer && !spi && !i2c {
+        if !serial && !adc && !dac && !timer && !spi && !i2c {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc || timer || spi || i2c {
+        if serial || adc || dac || timer || spi || i2c {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -410,6 +413,45 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if dac && p["dac"].is_object() {
+            if pane == 0 {
+                let m = &p["dac"];
+                let mut list = scroll(format!("dac-{}", self.id)).gap_4();
+                let group = |key: &str, title, cx: &mut Cx| {
+                    (!arr(&m[key]).is_empty())
+                        .then(|| self.parameter_group(title, &m[key], "dac-change", cx))
+                };
+                let first = group("out1", "Channel 1 · PA4", cx);
+                let second = group("out2", "Channel 2 · PA5", cx);
+                let mut common = group("common", "Trigger & Routing", cx);
+                if available > 690. {
+                    // Keep the channel positions stable, using the shorter
+                    // column for routing when only one output is active.
+                    let mut left = col().flex_1().min_w_0().gap_4().children(first);
+                    let mut right = col().flex_1().min_w_0().gap_4().children(second);
+                    if arr(&m["out2"]).len() <= 1 {
+                        right = right.children(common.take());
+                    } else if arr(&m["out1"]).len() <= 1 {
+                        left = left.children(common.take());
+                    }
+                    list = list.child(
+                        div()
+                            .flex()
+                            .gap_4()
+                            .flex_shrink_0()
+                            .child(left)
+                            .child(right),
+                    );
+                } else {
+                    list = list.children(first).children(second);
+                }
+                list = list.children(common);
+                return body.child(col().flex_1().min_h_0().child(list));
+            }
+            if pane == 4 {
+                return body.child(self.constants(p, cx));
+            }
         }
         if i2c && p["i2c"].is_object() && pane == 0 {
             return body.child(self.communication_parameters(
@@ -592,6 +634,7 @@ impl HiCode {
             for pin in arr(&self.state["pins"]).iter().filter(|v| {
                 !v["signal"].is_null()
                     && (self.id == "GPIO"
+                        || (dac && v["label"] == "DAC_EXTI9")
                         || txt(&v["signal"]).starts_with(&format!("{}_", self.id)))
             }) {
                 let name = txt(&pin["name"]);
@@ -601,7 +644,7 @@ impl HiCode {
                     ("otype", json!(["pushpull", "opendrain"])),
                     ("speed", json!(["low", "medium", "high"])),
                 ] {
-                    if let Some(fixed) = peripherals::i2c_fixed(
+                    if let Some(fixed) = peripherals::fixed_gpio(
                         pin,
                         key,
                         self.state["project"]["family"] == "STM32F1",

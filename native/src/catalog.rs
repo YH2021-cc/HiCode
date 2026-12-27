@@ -82,7 +82,7 @@ pub fn routes(chip: &str, instance: &str) -> Vec<V> {
     let key = instance.replacen("I2S", "SPI", 1);
     let mut result = vec![];
     for (req, slots) in &profile.routes {
-        let owner = if req.starts_with("DAC") {
+        let owner = if matches!(req.as_str(), "DAC1" | "DAC2") {
             "DAC"
         } else {
             req.split('_').next().unwrap_or("")
@@ -157,7 +157,7 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
             } else {
                 "_TX"
             })
-        } else if id == "DAC" {
+        } else if matches!(id, "DAC" | "DAC1") {
             if req.ends_with('2') {
                 params["out2"] == true
             } else {
@@ -189,6 +189,19 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
 #[cfg(test)]
 mod tests {
     use super::{arr, db, load, routes, txt};
+    #[test]
+    fn dac_routes_follow_channels() {
+        let single = routes("STM32F051K8Tx", "DAC1");
+        assert_eq!(single[0]["request"], "DAC1_CH1");
+        for chip in ["STM32F072CBTx", "STM32F103ZETx", "STM32F407ZGTx"] {
+            let p = super::json!({"instance":"DAC","params":{"out1":false,"out2":true}});
+            let rows = super::available(&super::V::Null, &p, routes(chip, "DAC"));
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|d| txt(&d["request"]).ends_with('2')
+                && d["direction"] == "m2p"
+                && d["periphDataWidth"] == "halfword"));
+        }
+    }
     #[test]
     fn filter_routes() {
         let chip = "STM32F103C8Tx";
