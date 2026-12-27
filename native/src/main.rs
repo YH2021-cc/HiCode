@@ -12,7 +12,6 @@ mod interrupts;
 mod packages;
 mod peripherals;
 mod properties;
-mod rtc;
 mod serial;
 mod settings;
 mod timer;

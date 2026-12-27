@@ -1,3 +1,4 @@
+import { crcSettings } from '../core/crc.js';
 import { rtcCode } from './rtc.js';
 import { dacParams } from '../core/dac.js';
 import { i2cRegisters, f0I2cClock, i2cTiming } from '../core/i2c.js';
@@ -1801,20 +1802,19 @@ ${p.ewi ? '    WWDG_ClearFlag();\n    WWDG_EnableIT();\n' : ''}    WWDG_Enable($
 `, 'stl_wwdg.h', 'STL_WWDG_Init');
   }
   const crc = r.file.peripherals?.CRC;
-  if (crc?.mode) {
-    const p = crc.params ?? {};
-    const width = [7, 8, 16, 32].includes(Number(p.width)) ? Number(p.width) : 32;
-    const reverse = ['8bits', '16bits', '32bits'].find(v => v === p.reverseIn) ?? 'No';
-    const polynomial = /STM32F0(42|72)/.test(r.device.id)
+  if (crc?.mode === 'Enabled') {
+    const p = crcSettings(r.device.id,crc.params);
+    const {width,reverseIn:reverse} = p;
+    const polynomial = p.programmable
       ? `    CRC_PolynomialSizeSelect(CRC_PolSize_${width});
-    CRC_SetPolynomial(${Number(p.polynomial ?? 0x04c11db7) >>> 0}U);\n` : '';
+    CRC_SetPolynomial(${p.polynomial}U);\n` : '';
     add('stl_crc', `#include "stm32f0xx.h"
 #include "stm32f0xx_crc.h"
 #include "stl_crc.h"
 void STL_CRC_Init(void)
 {
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_CRC, ENABLE);
-${polynomial}    CRC_SetInitRegister(${Number(p.initial ?? 0xffffffff) >>> 0}U);
+${polynomial}    CRC_SetInitRegister(${p.initial}U);
     CRC_ReverseInputDataSelect(CRC_ReverseInputData_${reverse});
     CRC_ReverseOutputDataCmd(${p.reverseOut === 'on' ? 'ENABLE' : 'DISABLE'});
     CRC_ResetDR();

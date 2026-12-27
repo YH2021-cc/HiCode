@@ -245,6 +245,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let crc = self.id == "CRC";
         let rtc = self.id == "RTC";
         let watchdog = matches!(self.id.as_str(), "IWDG" | "WWDG");
         let serial = p["kind"] == "serial";
@@ -254,7 +255,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if rtc
+        if crc
+            || rtc
             || watchdog
             || serial
             || adc
@@ -287,6 +289,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if crc {
+                    "Cyclic Redundancy Check".into()
                 } else if rtc {
                     "Real-Time Clock".into()
                 } else if self.id == "IWDG" {
@@ -354,10 +358,10 @@ impl HiCode {
         if serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
-        if self.id != "IWDG" {
+        if !crc && self.id != "IWDG" {
             sections.push((1, "NVIC Settings"));
         }
-        if !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
+        if !crc && !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
@@ -439,9 +443,19 @@ impl HiCode {
         } else {
             body = body.child(row().child(tabs))
         }
+        if crc && p["crc"].is_array() {
+            return body.child(self.parameter_columns(
+                &p["crc"],
+                "crc-change",
+                pane,
+                available > 690.,
+                cx,
+            ));
+        }
         if rtc && pane != 1 && p["rtc"].is_object() {
-            return body.child(self.rtc_parameters(
+            return body.child(self.parameter_columns(
                 &p["rtc"][pane.to_string()],
+                "rtc-change",
                 pane,
                 available > 690.,
                 cx,

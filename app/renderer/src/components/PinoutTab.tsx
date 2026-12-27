@@ -1,3 +1,4 @@
+import {hasCrcPolynomial} from '../../../../src/core/crc';
 import { exitMotion } from '../transitions';
 import PropertyPanel from './PropertyPanel';
 import {requests} from '../../../../src/core/routes';
@@ -1714,7 +1715,7 @@ function genericFields(id: string, state: GuiState, params: Record<string, unkno
     return [en('envelope', 'Envelope Source', sources.map(name => [name, name]), 'TIM16')];
   }
   if (id === 'CRC' && chip.includes('STM32F0')) return [
-    ...(/STM32F0(42|72)/.test(chip) ? [
+    ...(hasCrcPolynomial(chip) ? [
       en('width','Polynomial Size',[['32','32-bit'],['16','16-bit'],['8','8-bit'],['7','7-bit']], '32'),
       num('polynomial','Generating Polynomial', 0x04c11db7, 1, 0xffffffff),
     ] : []),

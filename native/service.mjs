@@ -1,3 +1,4 @@
+import {crcChange,crcModel} from './crc.mjs'
 import {rtcActivation,rtcChange,rtcModel} from './rtc.mjs'
 import {watchdogModel,watchdogChange} from './watchdog.mjs'
 import {dacModel,dacChange} from './dac.mjs'
@@ -146,6 +147,10 @@ async function serve(){
         payload=activateAdc(state,payload)
         action='set-peripheral'
       }
+      if(action==='crc-change'){
+        payload=crcChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='watchdog-change'){
         const state=await handlers.get('mg:refresh-state')({})
         ;({action,payload}=watchdogChange(state,payload))
@@ -199,6 +204,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.instance==='CRC'&&p.active)p.crc=crcModel(result,p)
         for(const p of result.peripherals)if(p.instance==='RTC'&&p.active)p.rtc=rtcModel(result,p)
         for(const p of result.peripherals)if(['IWDG','WWDG'].includes(p.instance)&&p.active)p.watchdog=watchdogModel(result,p)
         for(const p of result.peripherals)if(p.kind==='dac'&&p.active)p.dac=dacModel(result,p)

@@ -22,6 +22,47 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditCrc(state){
+ const id=state.project.deviceId
+ const f0=id.includes('STM32F0'),custom=/STM32F0(71|72|78|91|98)/.test(id)
+ const fields=s=>s.peripherals.find(p=>p.instance==='CRC').crc[0].fields
+ const edit=(key,value)=>call('crc-change',{instance:'CRC',key,value})
+ const initial=await call('set-peripheral',{instance:'CRC',mode:'Enabled'})
+ assert.equal(fields(initial).some(f=>f.key==='polynomial'),custom)
+ assert.equal(fields(initial).some(f=>f.key==='initial'),f0)
+ if(custom){
+   await edit('width','16-bit')
+   await edit('polynomial',32773)
+   await assert.rejects(edit('polynomial',65537))
+   await assert.rejects(edit('polynomial',16))
+ }else if(id.includes('STM32F042'))await assert.rejects(edit('width','8-bit'))
+ if(f0){
+   await edit('initial',42)
+   await edit('reverseIn','Byte')
+   await edit('reverseOut','Enabled')
+ }
+ const preview=await call('preview-files')
+ assert.ok(preview.ok,preview.error)
+ const crc=preview.files.find(f=>f.path.endsWith('stl_crc.c')).content
+ assert.ok(crc.includes('CRC_ResetDR();'))
+ assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content.includes('STL_CRC_Init();')))
+ assert.equal(crc.includes('CRC_SetPolynomial('),custom)
+ assert.equal(crc.includes('CRC_PolynomialSizeSelect('),custom)
+ if(custom)assert.ok(crc.includes('CRC_PolSize_16')&&crc.includes('CRC_SetPolynomial(32773U)'))
+ assert.equal(crc.includes('CRC_SetInitRegister(42U)'),f0)
+ assert.equal(crc.includes('CRC_ReverseInputData_8bits'),f0)
+ assert.equal(crc.includes('CRC_ReverseOutputDataCmd(ENABLE)'),f0)
+ if(id.includes('STM32F072CBTx')){
+   const saved=await call('open-recent',{path:state.project.path})
+   assert.equal(fields(saved).find(f=>f.key==='polynomial').value,32773)
+   for(const n of [7,8,16,32]){
+     const r=await edit('width',n+'-bit')
+     assert.equal(fields(r).find(f=>f.key==='initial').value,2**n-1)
+   }
+ }
+ await call('set-peripheral',{instance:'CRC',mode:null})
+ return Number(custom)
+}
 async function auditRtc(state,full) {
  const {deviceId:id,family}=state.project
  const f1=family==='STM32F1', f4=family==='STM32F4'
@@ -737,7 +778,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
- let rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -774,6 +815,8 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   crcProgrammable+=await auditCrc(state)
+   crcDevices++
    await auditRtc(state,/STM32F(030F4Px|030CCTx|070CBTx|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    rtcDevices++
    watchdogs+=await auditWatchdogs(state,/STM32F(030F4Px|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
@@ -954,7 +997,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable})
 }finally{
  child.stdin.end()
  await exited
