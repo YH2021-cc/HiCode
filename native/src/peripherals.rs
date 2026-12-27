@@ -3,6 +3,13 @@ use super::*;
 // Only expose electrical properties that the peripheral GPIO initializer can apply.
 pub fn fixed_gpio(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
     let signal = txt(&pin["signal"]);
+    if signal.starts_with("SDIO_") {
+        return match key {
+            "otype" => Some("Push Pull"),
+            "pull" if f1 => Some("None"),
+            _ => None,
+        };
+    }
     if signal.starts_with("TSC_G") {
         return match key {
             "otype" if pin["otype"] == "opendrain" => Some("Open Drain"),
@@ -140,7 +147,6 @@ pub fn bounds(state: &V, id: &str, p: &V, key: &str) -> Option<(u64, u64)> {
     }
     let range = match key {
         "prescaler" if id.starts_with("TIM") => (0, 65535),
-        "clockDiv" if id == "SDIO" => (0, 255),
         "phyAddress" => (0, 31),
         "ownAddress" if id.contains("CEC") => (0, 15),
         "ctph" | "ctpl" if id == "TSC" => (2, 16),

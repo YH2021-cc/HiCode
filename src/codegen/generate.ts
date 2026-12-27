@@ -1,3 +1,4 @@
+import { sdioClocks, sdioSettings } from '../core/sdio.js';
 import { tscIrq } from '../core/tsc.js';
 import { syncAuxIrq } from '../core/f0aux.js';
 import { rtcCode } from './rtc.js';
@@ -1005,14 +1006,19 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       };
     });
 
+  const sdioInput = r.device.family.startsWith('STM32F1') ? r.clock.hclk : r.clock.vcoOutHz/r.clock.pll.q;
   const sdios: SdioModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => instance === 'SDIO' && Boolean(cfg.mode) && cfg.mode !== 'Disabled')
     .map(([instance, cfg]) => ({
       instance,
-      params: cfg.params ?? {},
-      irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
-      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && !String(irq.irq).startsWith('DMA')).map((irq) => ({ source: irq.source!, name: irq.name })),
-      pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin),
+      params: {...sdioSettings(cfg), initDiv:sdioClocks(sdioInput,sdioSettings(cfg)).initDiv},
+      irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && irq.irq==='SDIO_IRQn')),
+      irqSources: (cfg.irqs ?? []).filter((irq) => irq.enabled && irq.source && irq.irq==='SDIO_IRQn').map((irq) => ({ source: irq.source!, name: irq.name })),
+      pins: r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(pin=>({
+        ...toGpioPin(pin),
+        speedMacro:(r.device.family.startsWith('STM32F1')?F1_SPEED_MACROS:SPEED_MACROS)[pin.speed??'high'],
+        pullMacro:PULL_MACROS[pin.pull??'none']
+      })),
       gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith('SDIO_')).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
@@ -1021,7 +1027,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? 'DMA2 Stream3'),
-              direction: String(item.direction ?? 'p2m').toLowerCase(),
+              direction: item.request==='SDIO_TX'?'m2p':item.request==='SDIO_RX'?'p2m':String(item.direction??'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
               periphInc: Boolean(item.periphInc),
@@ -1035,10 +1041,6 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
-              bufferSize: Number(item.bufferSize) || undefined,
-              doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
         : [],

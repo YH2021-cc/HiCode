@@ -94,8 +94,8 @@ function autoElectrical(signal: string, family: string, peripherals: ProjectFile
   if (/^USB_/.test(signal)) {
     return output('none', 'pushpull');
   }
-  if (/^SDIO_.*(CMD|D[0-9])/.test(signal)) {
-    return output('up', 'pushpull');
+  if (signal.startsWith('SDIO_')) {
+    return output(isF1 || signal==='SDIO_CK' ? 'none':'up', 'pushpull');
   }
   if (/^DCMI_.*(HSYNC|VSYNC|PIXCLK|D\d)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
@@ -406,9 +406,9 @@ export async function resolveProject(
             : auto.mode,
       af: mux.af,
       label: cfg.label,
-      pull: /^(COMP[12]_IN|TSC_G)/.test(cfg.signal) ? 'none' : cfg.pull ?? auto.pull,
+      pull: (/^(COMP[12]_IN|TSC_G)/.test(cfg.signal) || (cfg.signal.startsWith('SDIO_')&&device.family.startsWith('STM32F1'))) ? 'none' : cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: /^(I2C\d+_|CEC$|TSC_G)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
+      otype: /^(I2C\d+_|CEC$|TSC_G|SDIO_)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,

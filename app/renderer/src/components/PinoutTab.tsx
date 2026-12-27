@@ -1187,13 +1187,9 @@ export default function PinoutTab({
                 ) : selectedPeripheral.kind === 'sdio' ? (
                   <SdioPanel
                     peripheral={selectedPeripheral}
-                    config={state.objectConfigs[selectedPeripheral.instance]}
-                    pins={state.pins}
-                    family={family}
+                    state={state}
                     busy={busy}
                     onPeripheral={onPeripheral}
-                    onConfig={onConfig}
-                    onAssignMany={onAssignMany}
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}
                   />

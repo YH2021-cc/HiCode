@@ -74,6 +74,10 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     if (used.has(row.request) && instance !== 'MEMTOMEM') throw new Error('DMA 请求冲突：' + row.request);
     occupied.set(row.stream, row.request);
     used.add(row.request);
+    if(instance==='SDIO'){
+      const direction=row.request==='SDIO_TX'?'m2p':row.request==='SDIO_RX'?'p2m':row.direction;
+      return {...row,channel,direction,periphDataWidth:'word',memDataWidth:'word',periphInc:false};
+    }
     if (/^(SPI|I2S)\d+$/.test(instance)) {
       const { suffix, width } = busDma(instance, project.peripherals?.[instance]?.params);
       if (!alias.endsWith(suffix)) throw new Error('DMA 请求冲突：当前传输方向不支持 ' + alias);

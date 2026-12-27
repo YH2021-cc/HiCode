@@ -100,7 +100,7 @@ pub fn routes(chip: &str, instance: &str) -> Vec<V> {
                 } else {
                     "m2p"
                 };
-            let width = if req.starts_with("DCMI") {
+            let width = if req.starts_with("DCMI") || req.starts_with("SDIO_") {
                 "word"
             } else if ["ADC", "DAC", "SAI"].iter().any(|k| req.starts_with(k)) {
                 "halfword"

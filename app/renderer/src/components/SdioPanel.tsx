@@ -1,8 +1,8 @@
 import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
-import BooleanField from './BooleanField';
-import { useEffect, useState } from 'react';
-import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
+import { Fragment, useState } from 'react';
+import type { GuiPeripheral, GuiState } from '../../../shared/types';
+import { sdioChange, sdioModel } from '../../../shared/sdio';
 
 import Dropdown from './Dropdown';
 
@@ -10,13 +10,9 @@ import GpioSettingsTable from './GpioSettingsTable';
 
 interface Props {
   peripheral: GuiPeripheral;
-  config?: { mode?: string; params?: Record<string, unknown> };
-  pins: GuiPin[];
-  family?: string;
+  state: GuiState;
   busy: boolean;
   onPeripheral: (instance: string, mode: string | null, params?: Record<string, unknown>) => void;
-  onConfig: (instance: string, patch: { irqs?: NvicEntry[]; dma?: DmaRow[] }) => void | Promise<void>;
-  onAssignMany: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
   onPinConfig: (
     pin: string,
     patch: {
@@ -29,94 +25,14 @@ interface Props {
   onLabel: (pin: string, label: string) => void;
 }
 
-const DEFAULTS: Record<string, unknown> = {
-  clockEdge: 'rising',
-  clockBypass: false,
-  clockPowerSave: false,
-  busWidth: '4',
-  flowControl: false,
-  clockDiv: 0,
-};
-
-const SD_MODES = ['SD 1 bit', 'SD 4 bits Wide bus', 'MMC 1 bit', 'MMC 4 bits Wide bus', 'MMC 8 bits Wide bus'];
-
-export default function SdioPanel({
-  peripheral,
-  config,
-  pins,
-  family,
-  busy,
-  onPeripheral,
-  onConfig,
-  onAssignMany,
-  onPinConfig,
-  onLabel,
-}: Props) {
+export default function SdioPanel({ peripheral, state, busy, onPeripheral, onPinConfig, onLabel }: Props) {
   const [tab, setTab] = useState('params');
-
-  const configuredMode = config?.mode ?? 'Disabled';
-  const mode = configuredMode === 'Enabled' ? 'SD 4 bits Wide bus' : configuredMode;
-  const enabled = Boolean(mode && mode !== 'Disabled');
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
-  const busWidth = mode.includes('8') ? '8' : mode.includes('4') ? '4' : '1';
-  const requiredSignals = ['SDIO_CK', 'SDIO_CMD', 'SDIO_D0'];
-  if (busWidth !== '1') requiredSignals.push('SDIO_D1', 'SDIO_D2', 'SDIO_D3');
-  if (busWidth === '8') requiredSignals.push('SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7');
-  const preferredPins: Record<string, string> = {
-    SDIO_CK: 'PC12',
-    SDIO_CMD: 'PD2',
-    SDIO_D0: 'PC8',
-    SDIO_D1: 'PC9',
-    SDIO_D2: 'PC10',
-    SDIO_D3: 'PC11',
-  };
-  useEffect(() => {
-    const current = pins.filter((pin) => pin.signal?.startsWith('SDIO_'));
-    if (!enabled) {
-      if (current.length > 0) void onAssignMany(current.map((pin) => ({ pin: pin.name, signal: null })));
-      return;
-    }
-    const entries: { pin: string; signal: string | null }[] = [];
-    for (const pin of current) {
-      if (!requiredSignals.includes(pin.signal ?? '')) entries.push({ pin: pin.name, signal: null });
-    }
-    for (const signal of requiredSignals) {
-      if (pins.some((pin) => pin.signal === signal)) continue;
-      const preferred = preferredPins[signal];
-      const candidate =
-        pins.find(
-          (pin) =>
-            pin.name === preferred &&
-            (!pin.signal || pin.signal.startsWith('SDIO_')) &&
-            pin.candidates.includes(signal),
-        ) ??
-        pins.find((pin) => (!pin.signal || pin.signal.startsWith('SDIO_')) && pin.candidates.includes(signal));
-      if (candidate) entries.push({ pin: candidate.name, signal });
-    }
-    if (entries.length > 0) void onAssignMany(entries);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, busWidth, pins]);
-
-  const setValue = (key: string, value: unknown) =>
-    onPeripheral(peripheral.instance, mode === 'Disabled' ? 'SD 4 bits Wide bus' : mode, { [key]: value });
-  const setMode = (next: string) =>
-    onPeripheral(peripheral.instance, next === 'Disabled' ? null : next, {
-      ...params,
-      busWidth: next.includes('8') ? '8' : next.includes('4') ? '4' : '1',
-    });
-  const setNumber = (key: string, value: string, min: number, max: number) => {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) return;
-    setValue(key, Math.min(max, Math.max(min, Math.trunc(parsed))));
-  };
-  const sdioPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
-  const availableSdioSignals = new Set(
-    pins.flatMap((pin) => [...(pin.signal ? [pin.signal] : []), ...pin.candidates]),
-  );
-  const supports8Bit = ['SDIO_D4', 'SDIO_D5', 'SDIO_D6', 'SDIO_D7'].every((signal) =>
-    availableSdioSignals.has(signal),
-  );
-
+  const sdioPins = state.pins.filter(pin=>pin.signal?.startsWith('SDIO_'));
+  const family = state.project.family;
+  function change(key:string,value:string|number) {
+    const next = sdioChange(state,{key,value});
+    onPeripheral(next.instance,next.mode,next.params);
+  }
   return (
     <PropertyPanel className="adc-config">
       <div className="uart-tabs">
@@ -134,84 +50,28 @@ export default function SdioPanel({
         </button>
       </div>
 
-      <div className="uart-mode-row">
-        <label className="uart-label">Mode</label>
-        <Dropdown
-          value={mode}
-          disabled={busy}
-          options={[
-            { value: 'SD 1 bit', label: 'SD 1 bit', description: 'SD 卡 1 位总线模式' },
-            { value: 'SD 4 bits Wide bus', label: 'SD 4 bits Wide bus', description: 'SD 卡 4 位宽总线模式' },
-            { value: 'MMC 1 bit', label: 'MMC 1 bit', description: 'MMC 1 位总线模式' },
-            { value: 'MMC 4 bits Wide bus', label: 'MMC 4 bits Wide bus', description: 'MMC 4 位宽总线模式' },
-            { value: 'MMC 8 bits Wide bus', label: 'MMC 8 bits Wide bus', description: 'MMC 8 位宽总线模式' },
-          ]}
-          onChange={setMode}
-        />
-      </div>
-
-      {tab === 'params' && (
-        <>
-          <div className="adc-group-title">SDIO Clock</div>
-          <div className="watchdog-row">
-            <span className="uart-label">Clock transition on which the bit capture is made</span>
-            <Dropdown
-              value={String(params.clockEdge)}
-              options={[
-                { value: 'rising', label: 'Rising Edge' },
-                { value: 'falling', label: 'Falling Edge' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('clockEdge', value)}
-            />
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">SDIO Clock divider bypass</span>
-            <div className="uart-control">
-              <BooleanField
-                checked={Boolean(params.clockBypass)}
-                disabled={!enabled}
-                onChange={(nextChecked) => setValue('clockBypass', nextChecked)}
-              />
+      {tab === 'params' && sdioModel(state,peripheral).map(group=>(
+        <Fragment key={group.title}>
+          <div className="adc-group-title">{group.title}</div>
+          {group.fields.map(f=>(
+            <div className="watchdog-row" key={f.label}>
+              <span className="uart-label" title={f.hint}>{f.label}</span>
+              <div className="uart-control">
+                {!f.key ? <span className="hint">{f.value}</span> : f.options?.length ? (
+                  <Dropdown value={String(f.value)} options={f.options.map(o=>({label:o.text,value:o.text}))}
+                    disabled={busy||!peripheral.active} onChange={value=>change(f.key!,value)} />
+                ) : (
+                  <input type="number" key={f.value} min={f.min} max={f.max} disabled={busy||!peripheral.active}
+                    defaultValue={f.value} onBlur={e=>{
+                      if(e.currentTarget.validity.valid && e.currentTarget.value!=='')change(f.key!,e.currentTarget.valueAsNumber);
+                      else e.currentTarget.value=String(f.value);
+                    }} />
+                )}
+              </div>
             </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">SDIO Clock output enable when the bus is idle</span>
-            <div className="uart-control">
-              <BooleanField
-                checked={Boolean(params.clockPowerSave)}
-                disabled={!enabled}
-                onChange={(nextChecked) => setValue('clockPowerSave', nextChecked)}
-              />
-            </div>
-          </div>
-          <div className="watchdog-row">
-            <span className="uart-label">SDIOCLK clock divide factor</span>
-            <div className="uart-control">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={Number(params.clockDiv)}
-                disabled={!enabled || Boolean(params.clockBypass)}
-                onChange={(event) => setNumber('clockDiv', event.target.value, 0, 255)}
-              />
-            </div>
-          </div>
-          <div className="adc-group-title">SDIO Bus</div>
-          <div className="watchdog-row">
-            <span className="uart-label">SDIO hardware flow control</span>
-            <Dropdown
-              value={params.flowControl ? 'enabled' : 'disabled'}
-              options={[
-                { value: 'disabled', label: 'Disabled' },
-                { value: 'enabled', label: 'Enabled' },
-              ]}
-              disabled={!enabled}
-              onChange={(value) => setValue('flowControl', value === 'enabled')}
-            />
-          </div>
-        </>
-      )}
+          ))}
+        </Fragment>
+      ))}
 
       {tab === 'nvic' && <RouteTab type="nvic" />}
 

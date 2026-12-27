@@ -1,3 +1,4 @@
+import { checkSdioEdit, sdioSettings } from '../../src/core/sdio.js';
 import { checkTscPinEdit, tscPort, tscIrq } from '../../src/core/tsc.js';
 import { auxiliary, comparator, syncAuxIrq, validateAuxPins } from '../../src/core/f0aux.js';
 import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.js';
@@ -142,6 +143,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ checkSdioEdit(project,before)
  checkTscPinEdit(project,before)
  validateAuxPins(project,before)
  const now=project.pins??{}
@@ -3509,6 +3511,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           delete candidate.pins[entry.pin];
         }
       }
+      checkSdioEdit(candidate,project.pins);
       checkTscPinEdit(candidate,project.pins);
       validateAuxPins(candidate,project.pins);
       try {
@@ -3759,6 +3762,14 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.instance==='SDIO') {
+            const cfg=project.peripherals.SDIO!;
+            const {mode,...params}=sdioSettings(cfg);
+            cfg.mode=mode;
+            Object.assign(cfg.params??={},params);
+            if(!cfg.irqs?.some(q=>q.irq==='SDIO_IRQn'))
+              (cfg.irqs??=[]).unshift({irq:'SDIO_IRQn',name:'SDIO global interrupt',enabled:false,preempt:0,sub:0});
+          }
           if (tscPort.test(payload.instance)) {
             const cfg=project.peripherals[payload.instance]!;
             delete cfg.params!.tscRoute;

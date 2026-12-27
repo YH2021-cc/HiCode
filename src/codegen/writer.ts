@@ -206,7 +206,7 @@ function reorderInitBodies(text: string): string {
     }
     // Keep calibration and conversion in order for ADC. For SPI/I2S/I2C/DAC, arm DMA
     // before enabling its request and starting the peripheral clock.
-    const orderedInit = /^void\s+STL_(?:ADC|SPI|I2S|I2C|DAC|HDMI_CEC|RTC|[IW]?WDG)\d*_Init\s*\(/.test(header);
+    const orderedInit = /^void\s+STL_(?:ADC|SPI|I2S|I2C|DAC|SDIO|HDMI_CEC|RTC|[IW]?WDG)\d*_Init\s*\(/.test(header);
     result.push(...(orderedInit ? body : reorderBody(body)));
     if (j < lines.length) result.push(lines[j]!);
     i = j;
@@ -290,24 +290,6 @@ export function annotateInterruptClears(text: string): string {
   );
 }
 
-function pruneDisabledDmaClears(text: string): string {
-  const enabled = {
-    TC: /DMA_ITConfig\([^;]*DMA_IT_TC,\s*ENABLE\)/.test(text),
-    HT: /DMA_ITConfig\([^;]*DMA_IT_HT,\s*ENABLE\)/.test(text),
-    TE: /DMA_ITConfig\([^;]*DMA_IT_TE,\s*ENABLE\)/.test(text),
-  };
-  const pruned = text.replace(
-    /[ \t]*if \(DMA_GetITStatus\(([^)]+)\) != RESET\) \{\s*DMA_ClearITPendingBit\(\1\);\s*\}\n?/g,
-    (whole, flag: string) => {
-      if (!enabled.TC && /_TC/.test(flag)) return '';
-      if (!enabled.HT && /_HT/.test(flag)) return '';
-      if (!enabled.TE && /_TE/.test(flag)) return '';
-      return whole;
-    },
-  );
-  return pruned.replace(/void\s+DMA\w+_IRQHandler\(void\)\s*\{\s*\}/g, '');
-}
-
 function stripBlankLines(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -346,7 +328,8 @@ export async function writeFiles(
       continue;
     }
 
-    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(annotateInterruptClears(pruneDisabledDmaClears(file.content))) : file.content;
+    // DMA sources and handlers live in separate files. dmaInterrupts already filters disabled events.
+    let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(annotateInterruptClears(file.content)) : file.content;
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
     if (previous !== null && opts.keepUser !== false && /^Core\//.test(rel) && /\.(c|h)$/.test(rel)) {

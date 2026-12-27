@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeFiles } from '../src/codegen/writer.js';
 import { expect, it } from 'vitest';
 import { f0TimerVector } from "../src/codegen/f0.js";
 import { splVector, dmaVectors, routing, vectorNames } from '../src/core/routes.js';
@@ -49,7 +53,17 @@ it.each([
   p.pins={PA9:{signal:'USART1_TX'},PA10:{signal:'USART1_RX'}};
   p.nvic={forceDma:false};
   p.peripherals={USART1:{mode:'Asynchronous',dma:[rx(a),tx(b)],irqs:names.map(vector)}};
-  const render=async()=>renderProject(await resolveProject(p)).filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n');
+  const render=async()=>{
+    const files=renderProject(await resolveProject(p)).filter(f=>f.path.startsWith('Core/Src/')&&f.path.endsWith('.c'));
+    const root=await mkdtemp(join(tmpdir(),'hicode-dma-'));
+    try {
+      await writeFiles(root,files);
+      const sources=await Promise.all(files.map(f=>readFile(join(root,f.path),'utf8')));
+      return sources.join('\n');
+    } finally {
+      await rm(root,{recursive:true,force:true});
+    }
+  };
   const source=await render();
   for(const irq of names) expect(source.split('void '+irq.replace('_IRQn','_IRQHandler')+'(void)').length).toBe(2);
   for(const flag of [flagA,flagB])expect(source).toContain('DMA_ClearITPendingBit('+flag+');');

@@ -8,7 +8,16 @@
 extern "C" {
 #endif
 
+/* Initialize the host at identification speed, then negotiate with the card. */
 void STL_SDIO_Init(void);
+void STL_SDIO_ApplyTransferSettings(void);
+#define STL_SDIO_INVALID_TRANSFER 0x80000000U
+/* Zero indicates host success. Otherwise returns error flags or invalid transfer. */
+uint32_t STL_SDIO_LastStatus(void);
+{% for s in sdios %}{% for row in s.dma %}
+/* DMA buffer must remain valid until completion. Start the SDIO data path separately. */
+uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}DMA(uint32_t *buffer, uint16_t words);
+{% endfor %}{% endfor %}
 void STL_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait);
 void STL_SDIO_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words);
 void STL_SDIO_WriteBlock(uint32_t address, const uint32_t *buffer, uint32_t words);

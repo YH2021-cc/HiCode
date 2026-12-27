@@ -22,6 +22,102 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditSdio(state){
+ const id=state.project.deviceId
+ const profile=db.profiles[db.devices[id.split('/').at(-1)]]
+ const port=s=>s.peripherals.find(p=>p.instance==='SDIO')
+ const signals=s=>s.pins.filter(p=>p.signal?.startsWith('SDIO_')).map(p=>p.signal).sort()
+ const toggle=mode=>call('set-peripheral',{instance:'SDIO',mode})
+ const edit=(key,value)=>call('sdio-change',{instance:'SDIO',key,value})
+ const config=dma=>call('set-peripheral-config',{instance:'SDIO',patch:{dma}})
+ const pin=(pin,signal)=>call('assign',{pin,signal})
+ assert.equal(!!port(state),state.pins.some(p=>p.candidates.includes('SDIO_CK')))
+ if(!port(state))return 0
+ const f1=id.includes('STM32F1')
+ const full=/STM32F(103ZETx|103RCTx|401RBTx|407ZGTx|429ZITx)$/.test(id)
+ if(full){
+   await pin('PC8','GPIO_Output')
+   await assert.rejects(toggle('Enabled'),/PC8/)
+   assert.deepEqual(signals(await call('refresh-state')),[])
+   await pin('PC8',null)
+ }
+ const start=await toggle('Enabled')
+ assert.equal(port(start).mode,'SD 4 bits Wide bus')
+ const groups=port(start).sdio
+ assert.ok(groups.length===2&&groups.flatMap(g=>g.fields).every(f=>f.hint&&f.value!=null))
+ const modes=groups[0].fields[0].options.map(o=>o.text)
+ assert.deepEqual(modes,['SD 1 bit','SD 4 bits Wide bus','MMC 1 bit','MMC 4 bits Wide bus','MMC 8 bits Wide bus'])
+ if(full){
+   await assert.rejects(pin('PC8',null),/SDIO_D0/)
+   await pin('PB8','GPIO_Output')
+   await assert.rejects(edit('mode',modes[4]),/PB8/)
+   const unchanged=await call('refresh-state')
+   assert.deepEqual(signals(unchanged),signals(start))
+   assert.equal(port(unchanged).mode,port(start).mode)
+   await pin('PB8',null)
+ }
+ const preview=async()=>{
+   const r=await call('preview-files')
+   assert.ok(r.ok,r.error)
+   return r.files.find(f=>f.path==='Core/Src/stl_sdio.c').content
+ }
+ for(const mode of modes){
+   const width=Number(mode.match(/\d/)[0])
+   const a=await edit('mode',mode)
+   assert.equal(port(a).mode,mode)
+   assert.equal(port(a).params.busWidth,String(width))
+   assert.deepEqual(signals(a),['SDIO_CK','SDIO_CMD',...Array.from({length:width},(_,i)=>'SDIO_D'+i)])
+   if(full||width===8){
+     const code=await preview()
+     assert.ok(code.includes('sdio.SDIO_BusWide = SDIO_BusWide_'+width+'b;'))
+     assert.equal(code.match(/GPIO_Init\(GPIO/g)?.length,width+2)
+     assert.match(code,/SDIO_ClockCmd\(ENABLE\)/)
+     const input=f1?a.clock.hclk:a.clock.inputHz*a.clock.pllN/a.clock.pllM/a.clock.pllQ
+     const div=Number(code.match(/SDIO_ClockDiv = (\d+)U;/)[1])
+     assert.ok(input/(div+2)<400000&&input/(div+2)>0)
+     assert.doesNotMatch(code,/HAL_|0x20000000|STL_SDIO_DMA_BUFFER/)
+   }
+ }
+ if(full){
+   await assert.rejects(edit('clockDiv',256))
+   await edit('clockDiv',4)
+   await edit('clockBypass','Enabled')
+   await assert.rejects(edit('clockDiv',3))
+   await edit('clockBypass','Disabled')
+   await edit('clockEdge','Falling Edge')
+   await edit('clockPowerSave','Enabled')
+   await edit('flowControl','Enabled')
+   const rx={request:'SDIO_RX',stream:f1?'DMA2 Channel4':'DMA2 Stream3',priority:'high',direction:'m2p',memDataWidth:'byte'}
+   const tx={...rx,request:'SDIO_TX',stream:f1?rx.stream:'DMA2 Stream6'}
+   if(f1)await assert.rejects(config([rx,tx]),/DMA/)
+   const withDma=await config(f1?[rx]:[rx,tx])
+   const p=port(withDma)
+   assert.ok(p.dma.every(r=>r.periphDataWidth==='word'&&r.memDataWidth==='word'&&!r.periphInc))
+   assert.equal(p.dma[0].direction,'p2m')
+   for(const dma of p.dma)assert.ok(p.irqs.some(i=>i.irq===profile.slots[dma.stream]))
+   for(const r of p.irqs)await call('nvic-change',{irq:r.irq,key:'enabled',value:true})
+   const saved=await call('open-recent',{path:state.project.path})
+   assert.equal(port(saved).params.clockDiv,4)
+   const code=await preview()
+   for(const text of ['SDIO_ClockDiv = 4U','SDIO_ClockEdge_Falling','SDIO_ClockPowerSave_Enable',
+     'SDIO_HardwareFlowControl_Enable','STL_SDIO_PrepareRxDMA','SDIO_IRQHandler(void)','DMA_MemoryDataSize_Word'])
+     assert.ok(code.includes(text),text)
+   if(!f1)assert.match(code,/STL_SDIO_PrepareTxDMA/)
+   const gen=await call('generate')
+   assert.ok(gen.ok,gen.error)
+   const handlers=await readFile(join(gen.outDir,'Core','Src',f1?'stm32f10x_it.c':'stm32f4xx_it.c'),'utf8')
+   for(const row of p.dma){
+     const name=profile.slots[row.stream].replace(/_IRQn$/,'_IRQHandler')
+     assert.ok(handlers.includes('void '+name+'(void)'),id+' missing '+name+' on disk')
+   }
+   assert.doesNotMatch(code,/0x20000000|STL_SDIO_DMA_BUFFER/)
+   await config([])
+ }
+ const end=await toggle(null)
+ assert.deepEqual(signals(end),[])
+ return 1
+}
+
 async function auditTouch(state){
  const port=s=>s.peripherals.find(p=>p.kind==='tsc')
  const id=state.project.deviceId
@@ -1023,7 +1119,7 @@ try {
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
  const auxCounts={}
- let touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let sdioDevices=0,touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -1060,6 +1156,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   sdioDevices+=await auditSdio(state)
    touchDevices+=await auditTouch(state)
    await auditAuxiliary(state,auxCounts)
    crcProgrammable+=await auditCrc(state)
@@ -1244,7 +1341,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,touchDevices,auxCounts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()
  await exited

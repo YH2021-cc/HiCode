@@ -1,3 +1,4 @@
+import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
 import { checkTscGroups, tscGroups, tscPad, tscPort } from '../../src/core/tsc.js';
 import { i2cSignals } from '../../src/core/i2c';
 import { busSignals } from '../../src/core/spi';
@@ -177,6 +178,13 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       if (current.RTC?.mode && (current.RTC.params?.clockSource ?? 'lse') === 'lse' &&
           !project.rcc?.lse && project.rcc?.mco !== 'lse' && /^RCC_OSC32_(IN|OUT)$/.test(pin.signal)) delete pins[name];
     }
+  }
+  if (enable && k==='SDIO') {
+    const params={...current[k]?.params,...change.params};
+    const bus=sdioSettings({mode:change.mode!,params});
+    needed=sdioSignals(bus.busWidth);
+    for(const [name,pin] of Object.entries(pins))
+      if(pin.signal?.startsWith('SDIO_')&&!needed.includes(pin.signal))delete pins[name];
   }
   if (enable && tscPort.test(k)) {
     const params={...current[k]?.params,...change.params};

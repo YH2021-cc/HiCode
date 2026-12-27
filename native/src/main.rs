@@ -370,12 +370,13 @@ impl HiCode {
                                     if let Some(id) = self.pending_selection.take() {
                                         self.switching = Some((id.clone(), Instant::now()));
                                         self.act(Action::Select(id));
-                                    } else if matches!(op, "aux-change" | "tsc-change")
-                                        && !arr(&self.state["pins"]).iter().any(|p| {
-                                            txt(&p["name"]) == self.pin
-                                                && owns_signal(&self.id, txt(&p["signal"]))
-                                        })
-                                    {
+                                    } else if matches!(
+                                        op,
+                                        "aux-change" | "tsc-change" | "sdio-change"
+                                    ) && !arr(&self.state["pins"]).iter().any(|p| {
+                                        txt(&p["name"]) == self.pin
+                                            && owns_signal(&self.id, txt(&p["signal"]))
+                                    }) {
                                         self.pin = self.first_signal_pin();
                                     } else if op == "assign" {
                                         self.act(Action::Pin(self.pin.clone()));

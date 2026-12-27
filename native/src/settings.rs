@@ -4,9 +4,6 @@ fn choices(v: V) -> Vec<V> {
 }
 fn field_defaults(id: &str) -> V {
     match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
-        "SDIO" => {
-            json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
-        }
         "ETH" => {
             json!({"phyAddress":1,"autoNegotiation":true,"speed":["100","10"],"duplex":["full","half"],"macAddress":"00:00:00:00:00:00","receiveAll":false,"promiscuous":false,"broadcast":true})
         }
@@ -238,6 +235,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let sdio = p["sdio"].is_array();
         let touch = p["touch"].is_object();
         let aux = p["auxiliary"].is_array();
         let crc = self.id == "CRC";
@@ -250,7 +248,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if touch
+        if sdio
+            || touch
             || aux
             || crc
             || rtc
@@ -286,6 +285,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if sdio {
+                    "SD / MMC Interface".into()
                 } else if touch {
                     "Touch Sensing Controller".into()
                 } else if aux {
@@ -370,13 +371,13 @@ impl HiCode {
         if !crc && self.id != "IWDG" && self.id != "IRTIM" {
             sections.push((1, "NVIC Settings"));
         }
-        if !crc && !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
+        if !crc && !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c && !sdio {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc || dac || timer || spi || i2c {
+        if serial || adc || dac || timer || spi || i2c || sdio {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -457,6 +458,15 @@ impl HiCode {
             return body.child(self.parameter_columns(
                 &p["touch"][page],
                 "tsc-change",
+                pane,
+                available > 690.,
+                cx,
+            ));
+        }
+        if sdio && pane == 0 {
+            return body.child(self.parameter_columns(
+                &p["sdio"],
+                "sdio-change",
                 pane,
                 available > 690.,
                 cx,
@@ -762,7 +772,13 @@ impl HiCode {
                     ("memInc", json!([true, false])),
                     ("periphInc", json!([false, true])),
                 ];
-                if !req.starts_with("DCMI") {
+                if sdio {
+                    fields.retain(|(key, _)| *key != "periphInc");
+                    if txt(&d["stream"]).contains("Stream") {
+                        fields[1].1 = json!(["normal", "circular", "peripheral"]);
+                    }
+                    content = content.child(note("Peripheral / Memory · Word (32-bit)"));
+                } else if !req.starts_with("DCMI") {
                     for name in ["memDataWidth", "periphDataWidth"] {
                         fields.push((name, json!(["byte", "halfword", "word"])));
                     }
