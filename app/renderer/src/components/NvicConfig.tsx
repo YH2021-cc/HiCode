@@ -18,7 +18,6 @@ interface Props {
     forceDma?: boolean;
     core?: NvicEntry[];
   }) => void | Promise<void>;
-  onWwdg: (patch: { ewi?: boolean; ewiPreempt?: number; ewiSub?: number }) => void | Promise<void>;
   onRtc: (patch: {
     alarmInterrupt?: boolean;
     alarmPreempt?: number;
@@ -63,7 +62,6 @@ export default function NvicConfig({
   busy,
   onConfig,
   onNvic,
-  onWwdg,
   onRtc,
   onTimer,
   onPinConfig,
@@ -116,14 +114,6 @@ export default function NvicConfig({
 
   const updatePeripheral = async (row: Row, patch: Partial<NvicEntry>) => {
     for (const owner of row.owners) {
-      if (owner === '__wwdg') {
-        const wwdgPatch: { ewi?: boolean; ewiPreempt?: number; ewiSub?: number } = {};
-        if (patch.enabled !== undefined) wwdgPatch.ewi = patch.enabled;
-        if (patch.preempt !== undefined) wwdgPatch.ewiPreempt = patch.preempt;
-        if (patch.sub !== undefined) wwdgPatch.ewiSub = patch.sub;
-        await onWwdg(wwdgPatch);
-        continue;
-      }
       if (owner === '__systick') {
         await onSys({
           systick: {

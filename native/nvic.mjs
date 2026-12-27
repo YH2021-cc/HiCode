@@ -63,10 +63,7 @@ export function vectorChange(state,{irq,key,value}){
   if(core)return nvic({core:n.core.map(r=>r.irq===irq?{...r,[key]:value}:r)})
   const edits=[]
   for(const owner of owners){
-    if(owner==='__wwdg'){
-      const field={enabled:'ewi',preempt:'ewiPreempt',sub:'ewiSub'}[key]
-      edits.push({action:'set-peripheral',payload:{instance:'WWDG',mode:'Enabled',params:{[field]:value}}})
-    }else if(owner==='__systick'){
+    if(owner==='__systick'){
       edits.push({action:'set-sys',payload:{systick:{...state.sys.systick,[key==='enabled'?'interrupt':key]:value}}})
     }else if(owner.startsWith('__exti:')){
       const field={enabled:'extiMode',preempt:'extiPreempt',sub:'extiSub'}[key]

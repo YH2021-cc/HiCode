@@ -138,8 +138,6 @@ pub fn bounds(state: &V, id: &str, p: &V, key: &str) -> Option<(u64, u64)> {
             (0, if wide { u32::MAX as u64 } else { 65535 })
         }
         "repetitionCounter" => (0, 255),
-        "reload" if id == "IWDG" => (0, 4095),
-        "counter" | "window" if id == "WWDG" => (64, 127),
         _ if key.ends_with("InputFilter") => (0, 15),
         _ => return None,
     };
@@ -150,21 +148,7 @@ pub fn metrics(s: &V, id: &str, p: &V) -> Option<Div> {
     let clk = &s["clock"];
     let apb = clk["pclk1"].as_f64()?;
     let mut stats = vec![];
-    if id == "IWDG" {
-        let hz = if s["project"]["family"] == "STM32F4" {
-            32000.
-        } else {
-            40000.
-        };
-        stats.push(("LSI", format!("{} kHz", hz / 1000.)));
-        stats.push((
-            "Timeout",
-            format!(
-                "{:.2} ms",
-                (n("reload", 4095.) + 1.) * n("prescaler", 4.) * 1000. / hz
-            ),
-        ));
-    } else if id.starts_with("TIM") && s["clockOverrides"]["timpre"] != true {
+    if id.starts_with("TIM") && s["clockOverrides"]["timpre"] != true {
         let bus2 = matches!(
             id,
             "TIM1" | "TIM8" | "TIM9" | "TIM10" | "TIM11" | "TIM15" | "TIM16" | "TIM17"

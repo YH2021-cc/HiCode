@@ -15,7 +15,10 @@ void STL_WDG_Init(void)
     }
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
     IWDG_SetPrescaler(IWDG_Prescaler_{{ wdg.iwdg.prescaler or 4 }});
-    IWDG_SetReload({{ wdg.iwdg.reload or 4095 }}U);
+    IWDG_SetReload({{ wdg.iwdg.reload }}U);
+    while (IWDG_GetFlagStatus(IWDG_FLAG_PVU) != RESET ||
+           IWDG_GetFlagStatus(IWDG_FLAG_RVU) != RESET) {
+    }
     IWDG_ReloadCounter();
     IWDG_Enable();
 {% endif %}
@@ -23,10 +26,11 @@ void STL_WDG_Init(void)
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
     WWDG_SetPrescaler(WWDG_Prescaler_{{ wdg.wwdg.prescaler or 1 }});
     WWDG_SetWindowValue({{ wdg.wwdg.window or 80 }}U);
-    WWDG_Enable({{ wdg.wwdg.counter or 127 }}U);
 {% if wdg.wwdg.ewi %}
+    WWDG_ClearFlag();
     WWDG_EnableIT();
 {% endif %}
+    WWDG_Enable({{ wdg.wwdg.counter }}U);
 {% endif %}
 }
 {% if wdg.wwdg and wdg.wwdg.ewi %}

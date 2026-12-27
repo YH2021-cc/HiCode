@@ -22,6 +22,81 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditWatchdogs(state,full) {
+ const f0 = state.project.family === 'STM32F0'
+ const enable = (instance,on) => call('set-peripheral',{instance,mode:on?'Enabled':null})
+ const edit = (instance,key,value) => call('watchdog-change',{instance,key,value})
+ const vector = (key,value) => call('nvic-change',{irq:'WWDG_IRQn',key,value})
+ const port = (s,id) => s.peripherals.find(p=>p.instance===id)
+ const irq = s => s.nativeVectors.find(q=>q.irq==='WWDG_IRQn')
+ const code = async () => {
+   const r = await call('preview-files')
+   assert.ok(r.ok,r.error)
+   return r.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+ }
+ const independent = port(await enable('IWDG',true),'IWDG').watchdog
+ assert.equal(independent.basic.some(f=>f.key==='window'),f0)
+ assert.equal(independent.timeout,state.project.family==='STM32F4'?'512 ms':'409.6 ms')
+ const start = await enable('WWDG',true)
+ assert.deepEqual(irq(start).owners,['WWDG'])
+ assert.equal(irq(start).enabled,false)
+ assert.equal(port(start,'WWDG').watchdog.fraction,47/64)
+ const ready = await edit('WWDG','ewi','Enabled')
+ assert.equal(irq(ready).enabled,true)
+ assert.ok(port(ready,'WWDG').watchdog.basic.some(f=>f.key==='ewiPreempt'))
+ assert.equal(port(ready,'WWDG').watchdog.basic.some(f=>f.key==='ewiSub'),!f0)
+ for(const id of ['IWDG','WWDG']){
+   const m=port(ready,id).watchdog
+   for(const field of [...m.basic,...m.timing]) assert.ok(field.label && field.hint && field.value!=null)
+ }
+ const enabled=await code()
+ assert.match(enabled,/IWDG_SetReload\(4095U\)/)
+ assert.match(enabled,/WWDG_EnableIT\(\)/)
+ assert.equal(enabled.match(/NVIC_IRQChannel = WWDG_IRQn/g)?.length,1)
+ assert.equal(enabled.match(/void WWDG_IRQHandler\(void\)\s*\{[^}]*WWDG_ClearFlag\(\)/g)?.length,1)
+ if(full){
+   await edit('IWDG','prescaler','16')
+   await edit('IWDG','reload',2047)
+   await assert.rejects(edit('IWDG','reload',4096))
+   await assert.rejects(edit('IWDG','prescaler','3'))
+   if(f0) await edit('IWDG','window',1023)
+   else await assert.rejects(edit('IWDG','window',1023))
+   await edit('WWDG','prescaler','8')
+   await edit('WWDG','counter',112)
+   await edit('WWDG','window',96)
+   await assert.rejects(edit('WWDG','counter',63))
+   await assert.rejects(edit('WWDG','window',128))
+   assert.equal(irq(await edit('WWDG','ewiPreempt',2)).preempt,2)
+   await vector('preempt',1)
+   const saved=await call('open-recent',{path:state.project.path})
+   const windowed=port(saved,'WWDG').watchdog
+   assert.equal(windowed.basic.find(f=>f.key==='ewiPreempt').value,1)
+   assert.equal(windowed.fraction,16/49)
+   assert.equal(port(saved,'IWDG').watchdog.fraction,f0?0.5:0)
+   const custom = await code()
+   assert.match(custom,/WWDG_SetPrescaler\(WWDG_Prescaler_8\)/)
+   assert.match(custom,/WWDG_SetWindowValue\(96U\)/)
+   assert.match(custom,/WWDG_Enable\(112U\)/)
+   assert.match(custom,/IWDG_SetReload\(2047U\)/)
+   assert.match(custom,/IWDG_FLAG_RVU/)
+   if(f0) {
+     assert.match(custom,/IWDG_SetWindowValue\(1023U\)/)
+     assert.doesNotMatch(custom,/IWDG_ReloadCounter\(\)/)
+     assert.ok(custom.indexOf('IWDG_Enable();')<custom.indexOf('IWDG_WriteAccessCmd('))
+   }
+   await vector('initEnabled',false)
+   assert.doesNotMatch(await code(),/NVIC_IRQChannel = WWDG_IRQn/)
+   await vector('initEnabled',true)
+   const off=await vector('enabled',false)
+   assert.equal(port(off,'WWDG').watchdog.basic.find(f=>f.key==='ewi').value,'Disabled')
+   assert.doesNotMatch(await code(),/WWDG_EnableIT\(|void WWDG_IRQHandler\(/)
+   assert.equal(port(await vector('enabled',true),'WWDG').params.ewi,true)
+ }
+ await enable('IWDG',false)
+ const stopped=await enable('WWDG',false)
+ assert.ok(!irq(stopped)?.owners.length)
+ return 2
+}
 async function auditDac(state, full) {
  const ports = state.peripherals.filter(p => /^DAC1?$/.test(p.instance))
  let count = 0
@@ -571,7 +646,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
- let dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -608,6 +683,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   watchdogs+=await auditWatchdogs(state,/STM32F(030F4Px|072CBTx|091RCTx|100RBTx|103C8Tx|107VCTx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    dacChannels+=await auditDac(state,/STM32F(051K8Tx|072CBTx|091RCTx|100RBTx|100ZETx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
    i2cPorts+=await auditI2c(state,/STM32F(072CBTx|091RCTx|103C8Tx|103ZETx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    const buses=await auditSpi(state,/STM32F(072CBTx|103C8Tx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
@@ -785,7 +861,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs})
 }finally{
  child.stdin.end()
  await exited

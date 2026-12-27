@@ -1,3 +1,4 @@
+import {watchdogModel,watchdogChange} from './watchdog.mjs'
 import {dacModel,dacChange} from './dac.mjs'
 import {i2cModel,i2cChange} from './i2c.mjs'
 import {busDma} from '../src/core/spi.ts'
@@ -144,6 +145,10 @@ async function serve(){
         payload=activateAdc(state,payload)
         action='set-peripheral'
       }
+      if(action==='watchdog-change'){
+        const state=await handlers.get('mg:refresh-state')({})
+        ;({action,payload}=watchdogChange(state,payload))
+      }
       if(action==='nvic-change'){
         const state=await handlers.get('mg:refresh-state')({})
         const edits=vectorChange(state,payload)
@@ -196,6 +201,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(['IWDG','WWDG'].includes(p.instance)&&p.active)p.watchdog=watchdogModel(result,p)
         for(const p of result.peripherals)if(p.kind==='dac'&&p.active)p.dac=dacModel(result,p)
         for(const p of result.peripherals)if(p.kind==='i2c'&&p.active)p.i2c=i2cModel(result,p)
         for(const p of result.peripherals)if(['spi','i2s'].includes(p.kind)&&p.active){

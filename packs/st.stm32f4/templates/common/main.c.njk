@@ -144,9 +144,6 @@ int main(void)
 {%- for f in fsmcs %}
     STL_{{ f.id }}_Init();
 {%- endfor %}
-{%- if wdg %}
-    STL_WDG_Init();
-{%- endif %}
 {%- if crc %}
     STL_CRC_Init();
 {%- endif %}
@@ -165,7 +162,9 @@ int main(void)
     NVIC_EnableIRQ({{ line.irq }});
 {% endfor %}
 {% for mod in extras %}    STL_{{ mod.id }}_Init();
-{% endfor %}    /* USER CODE BEGIN 2 */
+{% endfor %}{% if wdg %}
+    STL_WDG_Init();
+{% endif %}    /* USER CODE BEGIN 2 */
     /* USER CODE END 2 */
 
 {% if middleware.freertos %}

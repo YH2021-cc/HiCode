@@ -1,3 +1,4 @@
+import { watchdogIrq, watchdogSettings } from '../core/watchdog.js';
 import { dacParams } from '../core/dac.js';
 import { i2cRegisters } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
@@ -3250,6 +3251,16 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
+ const independent = file.peripherals?.IWDG;
+ if (independent?.mode === 'Enabled') independent.params = watchdogSettings('IWDG', independent.params);
+ const windowed = file.peripherals?.WWDG;
+ if (windowed?.mode === 'Enabled') {
+   const irq = watchdogIrq(windowed, file.device.id, file.nvic?.priorityGroup);
+   windowed.irqs = [irq];
+   delete windowed.nvic;
+   windowed.params = { ...watchdogSettings('WWDG', windowed.params),
+     ewi:irq.enabled, ewiPreempt:irq.preempt, ewiSub:irq.sub };
+ }
  const vector = (irq: string) => splVector(input.device.id,irq);
  for(const cfg of Object.values(file.peripherals ?? {})) {
    for(const entry of cfg.irqs ?? []) entry.irq = vector(entry.irq);

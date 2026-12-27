@@ -1816,36 +1816,37 @@ ${p.calibrationOutput ? '    RTC_CalibOutputCmd(ENABLE);' : ''}
     add('stl_rtc', source, 'stl_rtc.h', 'STL_RTC_Init');
   }
   const iwdg = r.file.peripherals?.IWDG;
-  if (iwdg?.mode) {
+  if (iwdg?.mode === 'Enabled') {
     const p = iwdg.params ?? {};
-    const prescaler = [4, 8, 16, 32, 64, 128, 256].includes(Number(p.prescaler)) ? Number(p.prescaler) : 4;
+    const windowed = Number(p.window) < 4095;
     add('stl_iwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_iwdg.h"
 #include "stl_iwdg.h"
 void STL_IWDG_Init(void)
 {
+${windowed ? '    IWDG_Enable();' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {\n    }'}
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
-    IWDG_SetPrescaler(IWDG_Prescaler_${prescaler});
-    IWDG_SetReload(${Math.max(0, Math.min(4095, Number(p.reload ?? 4095)))}U);
-    IWDG_SetWindowValue(${Math.max(0, Math.min(4095, Number(p.window ?? 4095)))}U);
-    IWDG_ReloadCounter();
-    IWDG_Enable();
+    IWDG_SetPrescaler(IWDG_Prescaler_${p.prescaler});
+    IWDG_SetReload(${p.reload}U);
+    while (IWDG_GetFlagStatus(IWDG_FLAG_PVU) != RESET ||
+           IWDG_GetFlagStatus(IWDG_FLAG_RVU) != RESET) {
+    }
+${windowed ? '    /* Writing WINR reloads the counter. Do not refresh again here. */\n    IWDG_SetWindowValue('+p.window+'U);' : '    IWDG_ReloadCounter();\n    IWDG_Enable();'}
 }
 `, 'stl_iwdg.h', 'STL_IWDG_Init');
   }
   const wwdg = r.file.peripherals?.WWDG;
-  if (wwdg?.mode) {
+  if (wwdg?.mode === 'Enabled') {
     const p = wwdg.params ?? {};
-    const prescaler = [1, 2, 4, 8].includes(Number(p.prescaler)) ? Number(p.prescaler) : 1;
     add('stl_wwdg', `#include "stm32f0xx.h"
 #include "stm32f0xx_wwdg.h"
 #include "stl_wwdg.h"
 void STL_WWDG_Init(void)
 {
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
-    WWDG_SetPrescaler(WWDG_Prescaler_${prescaler});
-    WWDG_SetWindowValue(${Math.max(64, Math.min(127, Number(p.window ?? 80)))}U);
-${p.ewi ? '    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${Math.max(64, Math.min(127, Number(p.counter ?? 127)))}U);
+    WWDG_SetPrescaler(WWDG_Prescaler_${p.prescaler});
+    WWDG_SetWindowValue(${p.window}U);
+${p.ewi ? '    WWDG_ClearFlag();\n    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${p.counter}U);
 }
 `, 'stl_wwdg.h', 'STL_WWDG_Init');
   }
@@ -1922,14 +1923,14 @@ function renderInterrupts(irqs: F0Irq[], freertos = false, usb = false, adcSourc
       `    if (ADC_GetITStatus(ADC1, ${it}) != RESET) {\n        ADC_ClearITPendingBit(ADC1, ${it});\n    }\n`).join('')
       : entry.irq === 'TIM6_DAC_IRQn' ? dacChannels.map(n =>
         `    if (DAC_GetITStatus(DAC_Channel_${n}, DAC_IT_DMAUDR) != RESET) {\n        DAC_ClearITPendingBit(DAC_Channel_${n}, DAC_IT_DMAUDR);\n    }\n`).join('')
-      : usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
+      : entry.irq === 'WWDG_IRQn' ? '    WWDG_ClearFlag();\n' : usb && entry.irq === 'USB_IRQn' ? '    USB_Istr();\n' : '';
     return `void ${entry.irq.replace(/_IRQn$/, '_IRQHandler')}(void)
 {
 ${sharedTimer}${body}}
 `;
   }).join('\n');
   return `#include "stm32f0xx.h"
-${usb ? '#include "usb_dcd_int.h"\n' : ''}
+${irqs.some(q=>q.irq==='WWDG_IRQn') ? '#include "stm32f0xx_wwdg.h"\n' : ''}${usb ? '#include "usb_dcd_int.h"\n' : ''}
 void NMI_Handler(void) {}
 void HardFault_Handler(void) { while (1) {} }
 ${freertos ? '' : `void SVC_Handler(void) {}
@@ -2061,8 +2062,9 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const calls = [
     ...(gpio.length > 0 ? ['STL_GPIO_Init'] : []),
     ...r.uarts.map((u) => `STL_${u.instance}_Init`),
-    ...peripheral.calls,
+    ...peripheral.calls.filter(name => !/^STL_[IW]WDG_Init$/.test(name)),
     'STL_NVIC_Init',
+    ...peripheral.calls.filter(name => /^STL_[IW]WDG_Init$/.test(name)),
     ...(freertos ? ['FREERTOS_Init', 'vTaskStartScheduler'] : []),
   ];
   const includes = [

@@ -1022,7 +1022,7 @@ export default function PinoutTab({
               }}
             >
               <RouteContext.Provider value={{scope:selectedPeripheral?.instance??selection.id,state,busy,onConfig,onNvic,onSys,onPinConfig,
-                onTimer:(id,patch)=>onPeripheral(id,'Enabled',patch),onRtc:patch=>onPeripheral('RTC','Enabled',patch),onWwdg:patch=>onPeripheral('WWDG','Enabled',patch)}}>
+                onTimer:(id,patch)=>onPeripheral(id,'Enabled',patch),onRtc:patch=>onPeripheral('RTC','Enabled',patch)}}>
               {usbController && (selection.id==='USB_DEVICE'||selection.id==='USB_HOST') ? (
                 <F1UsbSettings key={selection.id+usbController.instance} hz={state.clock.usbHz} f4={family.startsWith('STM32F4')} id={usbController.instance} page={selection.id} pins={state.pins} busy={busy}
                   params={usbParams} save={patch=>onPeripheral(usbController.instance,'Enabled',{...usbParams,...patch})}/>
@@ -1517,7 +1517,7 @@ function SystemPanel({
     return (
       <WatchdogConfig
         kind={id}
-        config={state.objectConfigs[id]}
+        config={state.peripherals.find(p => p.instance === id) ?? state.objectConfigs[id]}
         family={family}
         pclk1={state.clock.pclk1}
         onPeripheral={onPeripheral}
@@ -1584,7 +1584,6 @@ function SystemPanel({
           busy={busy}
           onConfig={onConfig}
           onNvic={onNvic}
-          onWwdg={(patch) => onPeripheral('WWDG', 'Enabled', patch)}
           onRtc={(patch) => onPeripheral('RTC', 'Enabled', patch)}
           onTimer={(instance, patch) => onPeripheral(instance, 'Enabled', patch)}
           onPinConfig={onPinConfig}

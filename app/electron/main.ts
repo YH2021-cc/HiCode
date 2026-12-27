@@ -1,3 +1,4 @@
+import { watchdogIrq } from '../../src/core/watchdog.js';
 import { busDma, i2sParams } from '../../src/core/spi.js';
 import { availableMiddleware } from '../shared/middleware.js';
 import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
@@ -1530,7 +1531,12 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       const update=rows.find(x=>!x.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(p.instance)||x.irq.includes('_UP')));
       if(update)Object.assign(update,{enabled:true,preempt:Number(params.updatePreempt)||0,sub:Number(params.updateSub)||0});
     }
-    p.irqs=rows;
+    const watchdog = project.peripherals?.WWDG;
+    if (p.instance === 'WWDG' && watchdog) {
+      const irq = watchdogIrq(watchdog, project.device.id, project.nvic?.priorityGroup);
+      p.irqs = [irq];
+      p.params = { ...params, ewi: irq.enabled, ewiPreempt: irq.preempt, ewiSub: irq.sub };
+    } else p.irqs=rows;
   }
   const pllNode = resolved.clockSpec.nodes.find((n) => n.type === 'pll');
   const range = (min = 0, max = 0) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
@@ -3753,6 +3759,10 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.instance === 'WWDG') {
+            const cfg = project.peripherals.WWDG!;
+            cfg.irqs = [watchdogIrq(cfg, project.device.id, project.nvic?.priorityGroup)];
+          }
           if (payload.routeAdcChannels && /^ADC\d*$/.test(payload.instance)) {
             const shared = payload.params ?? {};
             if (project.device.id.includes('STM32F1') && shared.clockPrescaler) {
@@ -3891,6 +3901,9 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           for(const row of patch.irqs){
             row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
             row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+            if (instance === 'WWDG' && row.irq === 'WWDG_IRQn') {
+              Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });
+            }
             if(instance==='RTC'&&!('source' in row&&row.source)){
               const params=(cfg.params??={});
               const key=row.irq==='RTC_WKUP_IRQn'?'wakeup':row.irq==='TAMP_STAMP_IRQn'?'timestamp':

@@ -4,8 +4,6 @@ fn choices(v: V) -> Vec<V> {
 }
 fn field_defaults(id: &str) -> V {
     match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
-        "IWDG" => json!({"prescaler":[4,8,16,32,64,128,256],"reload":4095}),
-        "WWDG" => json!({"prescaler":[1,2,4,8],"window":80,"counter":127,"ewi":false}),
         "SDIO" => {
             json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
         }
@@ -247,6 +245,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let watchdog = matches!(self.id.as_str(), "IWDG" | "WWDG");
         let serial = p["kind"] == "serial";
         let dac = p["kind"] == "dac";
         let adc = p["kind"] == "adc";
@@ -254,7 +253,16 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if serial || adc || dac || timer || spi || i2c || p["kind"] == "can" || self.id == "NVIC" {
+        if watchdog
+            || serial
+            || adc
+            || dac
+            || timer
+            || spi
+            || i2c
+            || p["kind"] == "can"
+            || self.id == "NVIC"
+        {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -277,6 +285,10 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if self.id == "IWDG" {
+                    "Independent Watchdog".into()
+                } else if self.id == "WWDG" {
+                    "Window Watchdog".into()
                 } else if dac {
                     "Digital-to-Analog Converter".into()
                 } else if i2c {
@@ -331,8 +343,10 @@ impl HiCode {
         if serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
-        sections.push((1, "NVIC Settings"));
-        if !serial && !adc && !dac && !timer && !spi && !i2c {
+        if self.id != "IWDG" {
+            sections.push((1, "NVIC Settings"));
+        }
+        if !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
@@ -413,6 +427,9 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if watchdog && pane == 0 && p["watchdog"].is_object() {
+            return body.child(self.watchdog_parameters(&p["watchdog"], available > 690., cx));
         }
         if dac && p["dac"].is_object() {
             if pane == 0 {

@@ -40,20 +40,6 @@ export function nvicRows(state: GuiState): Row[] {
   }));
 
   const map = new Map<string, Row>();
-  const wwdg = state.objectConfigs.WWDG;
-  if (wwdg?.mode === 'Enabled' && wwdg.params?.ewi) {
-    result.push({
-      key: 'irq:WWDG_IRQn',
-      name: 'WWDG global interrupt',
-      irq: 'WWDG_IRQn',
-      enabled: true,
-      preempt: Number(wwdg.params.ewiPreempt) || 0,
-      sub: Number(wwdg.params.ewiSub) || 0,
-      owners: ['__wwdg'],
-      core: false,
-      fixed: false,
-    });
-  }
   if (state.sys.systick?.enabled) {
     result.push({
       key: 'irq:SysTick_IRQn',

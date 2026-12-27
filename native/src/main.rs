@@ -17,6 +17,7 @@ mod settings;
 mod timer;
 mod tree;
 mod views;
+mod watchdog;
 use engine::{Worker, workspace};
 use gpui::*;
 use serde_json::{Value as V, json};
@@ -161,6 +162,7 @@ struct HiCode {
     zoom_start: Instant,
     section: (usize, f32, Instant),
     can_motion: can::Motion,
+    watchdog_meter: art::Rail,
     irq_view: interrupts::View,
     tab_start: Instant,
     tab_from: f32,
@@ -213,6 +215,7 @@ impl HiCode {
             zoom_start: Instant::now(),
             section: (0, 0., Instant::now()),
             can_motion: Default::default(),
+            watchdog_meter: Default::default(),
             irq_view: Default::default(),
             tab_start: Instant::now(),
             tab_from: 0.,
@@ -392,6 +395,7 @@ impl HiCode {
             || self.tree.start.elapsed().as_millis() < 310
             || self.zoom_start.elapsed().as_millis() < 310
             || self.can_motion.moving()
+            || self.watchdog_meter.moving()
             || self.irq_view.moving()
             || self.section.2.elapsed().as_millis() < 310
             || self.tab_start.elapsed().as_millis() < 310
@@ -431,6 +435,7 @@ impl HiCode {
         self.query.clear();
         self.section = (0, 0., Instant::now());
         self.can_motion = Default::default();
+        self.watchdog_meter = Default::default();
         self.irq_view = Default::default();
         self.tab = 0;
         self.tab_from = 0.;
