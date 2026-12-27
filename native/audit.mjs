@@ -22,6 +22,96 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditI2c(state, full){
+ const f0 = state.project.family === 'STM32F0', f1 = state.project.family === 'STM32F1'
+ const ports = state.peripherals.filter(p => /^I2C\d+$/.test(p.instance))
+ for (const {instance, kind} of ports) {
+   assert.equal(kind, 'i2c')
+   const port = s => s.peripherals.find(p => p.instance === instance)
+   const pins = s => s.pins.filter(p => p.signal?.startsWith(instance+'_')).map(p => p.signal.split('_')[1]).sort()
+   const edit = (key,value) => call('i2c-change',{instance,key,value})
+   const code = async () => {
+     const result = await call('preview-files')
+     assert.ok(result.ok, instance+' '+result.error)
+     return result.files.find(f => /stl_i2c.*\.c$/i.test(f.path))?.content
+   }
+   const live = await call('set-peripheral',{instance,mode:'Enabled'})
+   assert.deepEqual(pins(live),['SCL','SDA'],instance)
+   for (const pin of live.pins.filter(p=>p.signal?.startsWith(instance+'_'))) assert.equal(pin.otype,'opendrain')
+   const model = port(live).i2c
+   for(const field of Object.values(model).flat()) assert.ok(field.hint && field.label && field.value != null)
+   assert.equal(model.advanced.some(x=>x.key==='digitalFilter'),!f1)
+   assert.equal(model.mode.some(x=>x.key==='dutyCycle'),!f0)
+   const alertPin = state.pins.find(p => p.candidates.includes(instance+'_SMBA'))
+   assert.equal(model.mode[0].options.length, f0 ? 1 : alertPin ? 3 : 2)
+   const source = await code()
+   assert.match(source, /I2C_Mode_I2C/)
+   if(f0)assert.ok(source.includes('I2C_Timing = '+model.mode.at(-1).value))
+   if (full && instance==='I2C1') {
+     await edit('ownAddress1',69)
+     await assert.rejects(edit('ownAddress1',128))
+     await edit('dualAddress','Enabled')
+     await edit('ownAddress2',34)
+     await edit('generalCall','Enabled')
+     if(!f1)await edit('digitalFilter',1)
+     if(!f0)await edit('dutyCycle','16 / 9')
+     const routes = db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]].routes
+     const dma = ['I2C1_RX','I2C1_TX'].map(request => ({
+       request,stream:Object.keys(routes[request])[0],direction:request.endsWith('RX')?'p2m':'m2p',
+       priority:'low',mode:'normal',memInc:true
+     }))
+     const config = dma => call('set-peripheral-config',{instance,patch:{dma}})
+     await config(dma)
+     const bytes = await code()
+     assert.match(bytes,/I2C_OwnAddress1 = 138U/)
+     assert.match(bytes,/I2C_OwnAddress2Config\(I2C1, 68U/)
+     assert.match(bytes,/I2C_GeneralCallCmd\(I2C1, ENABLE\)/)
+     assert.ok(!bytes.includes('0x20000000'))
+     assert.equal(new Set(bytes.match(/STL_I2C1_DMA_BUFFER(?:_\d+)?/g)).size,2)
+     assert.ok(bytes.lastIndexOf('DMA_Cmd(')>0 && bytes.lastIndexOf('DMA_Cmd(')<bytes.indexOf('I2C_DMACmd('))
+     if(!f0)assert.match(bytes,/I2C_DutyCycle_16_9/)
+     await config([])
+     await edit('addressingMode','10-bit')
+     await edit('ownAddress1',771)
+     await assert.rejects(edit('addressingMode','7-bit'))
+     assert.match(await code(),/I2C_OwnAddress1 = 771U/)
+     await edit('ownAddress1',69)
+     await edit('addressingMode','7-bit')
+     await edit('speedMode','Standard Mode')
+     await assert.rejects(edit('clockSpeed',100001))
+     const reopened = port(await call('open-recent',{path:state.project.path}))
+     assert.equal(reopened.params.clockSpeed,100000)
+     assert.equal(reopened.params.ownAddress1,69)
+     if(!f0 && alertPin){
+       await call('assign',{pin:alertPin.name,signal:'GPIO_Output'})
+       await assert.rejects(edit('mode','SMBus-Alert-mode'),/冲突/)
+       assert.deepEqual(pins(await call('refresh-state')),['SCL','SDA'])
+       await call('assign',{pin:alertPin.name,signal:null})
+       assert.deepEqual(pins(await edit('mode','SMBus-Alert-mode')),['SCL','SDA','SMBA'])
+       assert.match(await code(),/I2C_Mode_SMBusHost/)
+       assert.deepEqual(pins(await edit('mode','SMBus-two-wire-Interface')),['SCL','SDA'])
+       await edit('packetErrorCheck','Enabled')
+       const device = await code()
+       assert.match(device,/I2C_Mode_SMBusDevice/)
+       assert.match(device,/I2C_CalculatePEC/)
+       assert.doesNotMatch(device,/I2C_SMBusAlertConfig|I2C_TransmitPEC/)
+     }
+   }
+   assert.deepEqual(pins(await call('set-peripheral',{instance,mode:null})),[])
+   const pin = f1 && instance==='I2C1' ? 'PB9' : instance==='I2C2' ? 'PB3' : instance==='I2C3' ? 'PB4' : ''
+   const signal = instance+'_SDA'
+   if (pin && state.pins.some(p=>p.name===pin && p.candidates.includes(signal))) {
+     await call('assign',{pin,signal})
+     const mapped = await call('set-peripheral',{instance,mode:'Enabled'})
+     if (f1) {
+       assert.ok(mapped.pins.some(p=>p.name==='PB8' && p.signal==='I2C1_SCL'))
+       assert.match(await code(),/GPIO_Remap_I2C1/)
+     } else if (!f0) assert.ok((await code()).includes('GPIO_AF9_'+instance))
+     await call('set-peripheral',{instance,mode:null})
+   }
+ }
+ return ports.length
+}
 async function auditSpi(state,full){
  const counts={spi:0,i2s:0}
  for(const {instance,kind} of state.peripherals.filter(p=>/^(SPI|I2S)\d+$/.test(p.instance))){
@@ -390,7 +480,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
- let spiPorts=0,i2sPorts=0
+ let spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -427,6 +517,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   i2cPorts+=await auditI2c(state,/STM32F(072CBTx|091RCTx|103C8Tx|103ZETx|401RETx|407ZGTx|429ZITx)$/.test(d.id))
    const buses=await auditSpi(state,/STM32F(072CBTx|103C8Tx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
    spiPorts+=buses.spi
    i2sPorts+=buses.i2s
@@ -602,7 +693,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts})
 }finally{
  child.stdin.end()
  await exited

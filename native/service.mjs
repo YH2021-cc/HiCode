@@ -1,3 +1,4 @@
+import {i2cModel,i2cChange} from './i2c.mjs'
 import {busDma} from '../src/core/spi.ts'
 import {spiModel,spiChange} from './spi.mjs'
 import {timerModel,timerChange} from './timer.mjs'
@@ -120,6 +121,10 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
+      if(action==='i2c-change'){
+        payload=i2cChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='spi-change'){
         payload=spiChange(await handlers.get('mg:refresh-state')({}),payload)
         action='set-peripheral'
@@ -185,6 +190,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(p.kind==='i2c'&&p.active)p.i2c=i2cModel(result,p)
         for(const p of result.peripherals)if(['spi','i2s'].includes(p.kind)&&p.active){
           p.spi=spiModel(result,p)
           p.busDma=busDma(p.instance,p.params)

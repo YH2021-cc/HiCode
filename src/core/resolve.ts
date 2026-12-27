@@ -53,6 +53,7 @@ function autoElectrical(signal: string, family: string, peripherals: ProjectFile
   if (/^(ADC|DAC)/.test(signal)) {
     return { mode: 'analog', speed: 'high' };
   }
+  if (isF1 && /^I2C\d+_SMBA$/.test(signal)) return { mode: 'gpio-in', pull: 'none' };
   if (/^I2C/.test(signal)) {
     return { mode: 'af', otype: 'opendrain', pull: 'up', speed: 'high' };
   }
@@ -397,7 +398,7 @@ export async function resolveProject(
       label: cfg.label,
       pull: cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: cfg.otype ?? auto.otype,
+      otype: /^I2C\d+_/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,

@@ -128,7 +128,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
     });
     const source = files.get('Core/Src/stl_i2c.c') ?? '';
     expect(source).toContain('I2C_DualAddressCmd(I2C1, ENABLE)');
-    expect(source).toContain('I2C_OwnAddress2Config(I2C1, 34U)');
+    expect(source).toContain('I2C_OwnAddress2Config(I2C1, 68U)');
   });
 
   it('F1 I2C SMBus 与时钟延展生成', async () => {
@@ -151,8 +151,8 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
     });
     const source = files.get('Core/Src/stl_i2c.c') ?? '';
     expect(source).toContain('I2C_Mode_SMBusDevice');
-    expect(source).toContain('I2C_SMBusAlertConfig(I2C1, I2C_SMBusAlert_Low)');
-    expect(source).toContain('I2C_TransmitPEC(I2C1, ENABLE)');
+    expect(source).not.toContain('I2C_SMBusAlertConfig(');
+    expect(source).not.toContain('I2C_TransmitPEC(I2C1, ENABLE)');
     expect(source).toContain('I2C_CalculatePEC(I2C1, ENABLE)');
     expect(source).toContain('I2C_PECPositionConfig(I2C1, I2C_PECPosition_Next)');
     expect(source).not.toContain('I2C_StretchClockCmd(I2C1');

@@ -35,7 +35,16 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Div {
         let mode = self.parameter_group("Mode", &model["mode"], op, cx);
-        let basic = self.parameter_group("Basic Parameters", &model["basic"], op, cx);
+        let basic = self.parameter_group(
+            if op == "i2c-change" {
+                "Address Settings"
+            } else {
+                "Basic Parameters"
+            },
+            &model["basic"],
+            op,
+            cx,
+        );
         let advanced = self.parameter_group("Advanced Parameters", &model["advanced"], op, cx);
         let mut panel = scroll(format!("serial-{}", self.id)).gap_4();
         if wide {

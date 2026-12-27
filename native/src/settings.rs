@@ -6,9 +6,6 @@ fn field_defaults(id: &str) -> V {
     match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
         "IWDG" => json!({"prescaler":[4,8,16,32,64,128,256],"reload":4095}),
         "WWDG" => json!({"prescaler":[1,2,4,8],"window":80,"counter":127,"ewi":false}),
-        "I2C" => {
-            json!({"clockSpeed":400000,"ownAddress1":0,"ack":true,"dualAddress":false,"generalCall":false,"noStretch":false,"addressingMode":["7","10"]})
-        }
         "SDIO" => {
             json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
         }
@@ -252,10 +249,11 @@ impl HiCode {
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
         let adc = p["kind"] == "adc";
+        let i2c = p["kind"] == "i2c";
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if serial || adc || timer || spi || p["kind"] == "can" || self.id == "NVIC" {
+        if serial || adc || timer || spi || i2c || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -278,6 +276,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if i2c {
+                    "Inter-Integrated Circuit".into()
                 } else if spi {
                     "Serial Peripheral Interface".into()
                 } else if timer && p["timer"].is_object() {
@@ -329,13 +329,13 @@ impl HiCode {
             sections.push((4, "User Constants"))
         }
         sections.push((1, "NVIC Settings"));
-        if !serial && !adc && !timer && !spi {
+        if !serial && !adc && !timer && !spi && !i2c {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc || timer || spi {
+        if serial || adc || timer || spi || i2c {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -410,6 +410,14 @@ impl HiCode {
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if i2c && p["i2c"].is_object() && pane == 0 {
+            return body.child(self.communication_parameters(
+                &p["i2c"],
+                "i2c-change",
+                available > 690.,
+                cx,
+            ));
         }
         if spi && p["spi"].is_object() {
             if pane == 0 {
@@ -593,6 +601,21 @@ impl HiCode {
                     ("otype", json!(["pushpull", "opendrain"])),
                     ("speed", json!(["low", "medium", "high"])),
                 ] {
+                    if let Some(fixed) = peripherals::i2c_fixed(
+                        pin,
+                        key,
+                        self.state["project"]["family"] == "STM32F1",
+                    ) {
+                        content = content.child(
+                            row()
+                                .px_2()
+                                .h(px(46.))
+                                .child(peripherals::label(key))
+                                .child(gap())
+                                .child(note(fixed)),
+                        );
+                        continue;
+                    }
                     let val = pin[key].clone();
                     content = content.child(self.field(
                         &format!("{name} · {key}"),

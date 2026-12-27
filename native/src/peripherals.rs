@@ -1,5 +1,19 @@
 use super::*;
 
+// Only expose electrical properties that the I2C GPIO initializer can apply.
+pub fn i2c_fixed(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
+    let signal = txt(&pin["signal"]);
+    if !signal.starts_with("I2C") {
+        return None;
+    }
+    match key {
+        "otype" if f1 && signal.ends_with("_SMBA") => Some("Input"),
+        "otype" => Some("Open Drain"),
+        "pull" if f1 => Some("None"),
+        _ => None,
+    }
+}
+
 // Restrict channel editors to signals that actually appear on this package.
 pub fn timer_fields(state: &V, id: &str, params: &V) -> V {
     let mut fields = json!({"prescaler":0,"counterPeriod":0,"autoReloadPreload":false});

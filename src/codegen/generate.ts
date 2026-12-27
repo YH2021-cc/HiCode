@@ -1,3 +1,4 @@
+import { i2cRegisters } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
 import { adcSettings } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
@@ -915,7 +916,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     .filter(([instance, cfg]) => /^I2C\d+$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => ({
       instance,
-      params: cfg.params ?? {},
+      params: i2cRegisters(cfg.params, r.clock.pclk1),
       remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name)),
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${instance}_`))
@@ -925,16 +926,17 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
           index: pin.index,
           pinMacro: `GPIO_Pin_${pin.index}`,
           sourceMacro: `GPIO_PinSource${pin.index}`,
-          afMacro: `GPIO_AF_${instance}`,
+          afMacro: (pin.name === 'PB3' && pin.signal === 'I2C2_SDA') ||
+            (pin.name === 'PB4' && pin.signal === 'I2C3_SDA') ? 'GPIO_AF9_' + instance : 'GPIO_AF_' + instance,
           af: pin.af,
           signal: pin.signal,
           otypeMacro: 'GPIO_OType_OD',
-          speedMacro: 'GPIO_Speed_100MHz',
-          pullMacro: 'GPIO_PuPd_UP',
+          speedMacro: (r.device.family === 'STM32F1' ? F1_SPEED_MACROS : SPEED_MACROS)[pin.speed ?? 'high'],
+          pullMacro: PULL_MACROS[pin.pull ?? 'up'],
         })),
       gpioGroups: gpioGroups(r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map(toGpioPin)),
       dma: Array.isArray(cfg.dma)
-        ? (cfg.dma as unknown[]).map((row) => {
+        ? (cfg.dma as unknown[]).map((row, index, rows) => {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
@@ -954,8 +956,10 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
+              declare: !item.buffer,
+              buffer: String(item.buffer || 'STL_' + instance + '_DMA_BUFFER' + (index ? '_' + index : '')),
+              declareSecond: item.doubleBuffer && !item.buffer2,
+              buffer2: String(item.buffer2 || 'STL_' + instance + '_DMA_BUFFER_' + (rows.length + index)),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };

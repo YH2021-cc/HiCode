@@ -83,7 +83,7 @@ describe('STM32F4 SPI/I2C/USART 字段生成', () => {
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);
     const text = source(renderProject(resolved), 'Core/Src/stl_i2c.c');
     expect(text).toContain('I2C_DualAddressCmd(I2C1, ENABLE)');
-    expect(text).toContain('I2C_OwnAddress2Config(I2C1, 34U)');
+    expect(text).toContain('I2C_OwnAddress2Config(I2C1, 68U)');
     expect(text).toContain('I2C_GeneralCallCmd(I2C1, ENABLE)');
     expect(text).toContain('I2C_AnalogFilterCmd(I2C1, ENABLE)');
     expect(text).toContain('I2C_DigitalFilterConfig(I2C1, 5U)');

@@ -1,3 +1,4 @@
+import { i2cRegisters, f0I2cClock, i2cTiming } from '../core/i2c.js';
 import { spiParams, i2sParams } from '../core/spi.js';
 import { adcEdge, adcInput } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
@@ -166,34 +167,6 @@ function adcTrigger(value: unknown): { edge: string; source: string } {
 }
 
 // F0 TIMINGR. Work in ns and include synchronization and filter delays once per edge.
-function i2cTiming(pclkHz: number, speedHz: number, p: Record<string, unknown>): string {
-  const period = 1e9 / Math.max(10000, Math.min(400000, speedHz));
-  const fast = speedHz > 100000;
-  const rise = Number(p.riseNs ?? 100), fall = Number(p.fallNs ?? 10);
-  const clk = 1e9 / pclkHz;
-  const filter = p.analogFilter === false ? 0 : 50;
-  const digital = Math.max(0, Math.min(15, Number(p.digitalFilter ?? 0)));
-  const sync = filter + (digital + 2) * clk;
-  const lowMin = (fast ? 1300 : 4700) - sync;
-  const highMin = (fast ? 600 : 4000) - sync;
-  let best: { timing: number; error: number } | undefined;
-  for (let presc = 0; presc < 16; presc++) {
-    const tick = (presc + 1) * clk;
-    const scldel = Math.ceil((rise + (fast ? 100 : 250)) / tick) - 1;
-    const sdadel = Math.max(0, Math.ceil((fall - filter - (digital + 3) * clk) / tick));
-    const total = Math.ceil((period - rise - fall - 2 * sync) / tick);
-    const low = Math.max(1, Math.ceil(lowMin / tick), Math.ceil(total / 2));
-    const high = Math.max(1, Math.ceil(highMin / tick), total - low);
-    if (low > 256 || high > 256 || scldel > 15 || sdadel > 15) continue;
-    const error = (low + high) * tick + rise + fall + 2 * sync - period;
-    if (!best || error < best.error) {
-      best = { timing: (presc << 28) | (scldel << 20) | (sdadel << 16) | ((high - 1) << 8) | (low - 1), error };
-    }
-  }
-  if (!best) throw new GenerateError('I2C 时钟与时序参数无法匹配，请检查上升和下降时间');
-  return '0x' + (best.timing >>> 0).toString(16).toUpperCase().padStart(8, '0');
-}
-
 function timCounterMode(value: unknown): string {
   const key = String(value ?? 'up');
   const map: Record<string, string> = {
@@ -1293,19 +1266,19 @@ ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
-      const p = cfg.params ?? {};
+      const p = i2cRegisters(cfg.params);
       const mode = String(p.mode ?? 'i2c');
       const smbus = mode.startsWith('smbus');
       const i2cMode = smbus
-        ? mode.includes('host')
+        ? mode === 'smbus-alert'
           ? 'I2C_Mode_SMBusHost'
           : 'I2C_Mode_SMBusDevice'
         : 'I2C_Mode_I2C';
-      const speed = Number(p.clockSpeed ?? (String(p.speedMode ?? 'fast') === 'standard' ? 100_000 : 400_000));
-      const timing = i2cTiming(instance === 'I2C1' ? (r.file.clocks?.overrides?.i2c1Source==='sysclk'?r.clock.sysclk:8e6) : r.clock.pclk1, speed, p);
+      const sourceHz = f0I2cClock(instance, r.file.clocks?.overrides?.i2c1Source, r.clock.sysclk, r.clock.pclk1);
+      const timing = i2cTiming(sourceHz, p.clockSpeed, p);
       const analog = p.analogFilter === false ? 'I2C_AnalogFilter_Disable' : 'I2C_AnalogFilter_Enable';
       const digital = Math.max(0, Math.min(15, Number(p.digitalFilter ?? 0)));
-      const ownAddress = Math.max(0, Math.min(0x3ff, Number(p.ownAddress1 ?? 0)));
+      const ownAddress = p.ownAddress1;
       const ack = p.ack === false ? 'I2C_Ack_Disable' : 'I2C_Ack_Enable';
       const addressMode = String(p.addressingMode ?? '7') === '10'
         ? 'I2C_AcknowledgedAddress_10bit'
@@ -1316,9 +1289,8 @@ ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_
       const dmaMask = [dmaTx ? 'I2C_DMAReq_Tx' : '', dmaRx ? 'I2C_DMAReq_Rx' : ''].filter(Boolean).join(' | ');
       const extra = [
         String(p.noStretch) === 'true' ? `    I2C_StretchClockCmd(${instance}, DISABLE);` : '',
-        p.dualAddress ? `    I2C_DualAddressCmd(${instance}, ENABLE);\n    I2C_OwnAddress2Config(${instance}, ${Math.max(0, Math.min(0x7f, Number(p.ownAddress2 ?? 0)))}U, I2C_OA2_NoMask);` : '',
+        p.dualAddress ? `    I2C_OwnAddress2Config(${instance}, ${p.ownAddress2}U, I2C_OA2_NoMask);\n    I2C_DualAddressCmd(${instance}, ENABLE);` : '',
         p.generalCall ? `    I2C_GeneralCallCmd(${instance}, ENABLE);` : '',
-        dmaMask ? `    I2C_DMACmd(${instance}, ${dmaMask}, ENABLE);` : '',
         smbus && p.packetErrorCheck ? `    I2C_CalculatePEC(${instance}, ENABLE);` : '',
       ].filter(Boolean).join('\n');
       const source = `#include "stm32f0xx.h"
@@ -1341,10 +1313,12 @@ ${gpio.lines}
     I2C_InitStructure.I2C_AcknowledgedAddress = ${addressMode};
     I2C_InitStructure.I2C_Timing = ${timing};
     I2C_Init(${instance}, &I2C_InitStructure);
-${extra ? `${extra}\n` : ''}    I2C_Cmd(${instance}, ENABLE);
+${extra ? `${extra}\n` : ''}
 }
 `;
-      add(`stl_i2c_${instance}`, f0DmaSource(r, instance, source), `stl_i2c_${instance}.h`, `STL_${instance}_Init`);
+      const start = (dmaMask ? `    I2C_DMACmd(${instance}, ${dmaMask}, ENABLE);\n` : '') +
+        `    I2C_Cmd(${instance}, ENABLE);`;
+      add(`stl_i2c_${instance}`, f0DmaSource(r, instance, source, start), `stl_i2c_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^TIM\d+$/.test(instance)) {
       const p = cfg.params ?? {};
       const pins = pinsOf(r, instance);

@@ -1,3 +1,4 @@
+import { i2cSignals } from '../../src/core/i2c';
 import { busSignals } from '../../src/core/spi';
 import { f4Signals, otgSignals, usbConflict } from '../../src/core/f1Usb';
 import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
@@ -157,6 +158,12 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     for (const [name,cfg] of Object.entries(pins))
       if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
   }
+  if (enable && /^I2C\d+$/.test(k)) {
+    needed = i2cSignals({ ...current[k]?.params, ...change.params }).map(signal => k + '_' + signal);
+    for (const [name, pin] of Object.entries(pins)) {
+      if (pin.signal === k + '_SMBA' && !needed.includes(pin.signal)) delete pins[name];
+    }
+  }
   const serialBus = /^(SPI|I2S)\d+$/.test(k);
   if (enable && serialBus) {
     const params = { ...current[k]?.params, ...change.params };
@@ -226,10 +233,12 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       ? timerRoutePins(k, needed, defaults) : defaults;
     // F1 has a single AFIO selection per bus. Never mix the two pin groups,
     // including when only SCK and one data line are required.
-    if (project.device.id.includes('STM32F1') && ['SPI1', 'SPI3', 'I2S3'].includes(k)) {
-      const groups = k === 'SPI1'
-        ? [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']]
-        : [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']];
+    if (project.device.id.includes('STM32F1') && ['SPI1', 'SPI3', 'I2S3', 'I2C1'].includes(k)) {
+      const groups = k === 'I2C1'
+        ? [['PB6','PB7','PB5'], ['PB8','PB9','PB5']]
+        : k === 'SPI1'
+          ? [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']]
+          : [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']];
       const group = groups.find(names => needed.every(signal => {
         const existing = defaults.find(p => p.signal === signal);
         return existing ? names.includes(existing.name)

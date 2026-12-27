@@ -1,3 +1,4 @@
+import { i2cParams, I2C_MODES } from '../../../../src/core/i2c';
 import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
@@ -33,26 +34,6 @@ interface Props {
   onLabel: (pin: string, label: string) => void;
 }
 
-const DEFAULTS: Record<string, unknown> = {
-  speedMode: 'fast',
-  mode: 'i2c',
-  clockSpeed: 400000,
-  dutyCycle: '2',
-  ownAddress1: 0,
-  addressingMode: '7',
-  ack: true,
-  dualAddress: false,
-  ownAddress2: 0,
-  generalCall: false,
-  noStretch: false,
-  analogFilter: true,
-  digitalFilter: 0,
-  smbusAlert: false,
-  smbusDeviceAddress: 0x61,
-  smbusAlertAddress: 0x0c,
-  packetErrorCheck: false,
-};
-
 const PREFERRED_PINS: Record<string, Record<string, string>> = {
   I2C1: { SCL: 'PB6', SDA: 'PB7' },
   I2C2: { SCL: 'PF1', SDA: 'PF0' },
@@ -78,16 +59,11 @@ export default function I2cPanel({
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const params: Record<string, unknown> = i2cParams(config?.params);
   const isF1 = Boolean(family?.startsWith('STM32F1'));
   const isF0 = Boolean(family?.startsWith('STM32F0'));
 
-  const modeValue = String(params.mode ?? 'i2c') === 'smbus-device'
-    ? 'smbus-two-wire'
-    : String(params.mode ?? 'i2c') === 'smbus-host'
-      ? 'smbus-alert'
-      : String(params.mode ?? 'i2c');
-  const displayedMode = isF0 ? (modeValue === 'disable' ? 'disable' : 'i2c') : modeValue;
+  const displayedMode = isF0 ? 'i2c' : String(params.mode);
 
   const setValue = (key: string, value: unknown) =>
     onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
@@ -193,19 +169,7 @@ export default function I2cPanel({
             <span className="uart-label" title="选择 I2C 或 SMBus 工作模式；Disable 会关闭并删除该外设配置">I2C Mode</span>
             <Dropdown
               value={displayedMode}
-              options={
-                isF0
-                  ? [
-                      { value: 'disable', label: 'Disable' },
-                      { value: 'i2c', label: 'I2C' },
-                    ]
-                  : [
-                      { value: 'disable', label: 'Disable' },
-                      { value: 'i2c', label: 'I2C' },
-                      { value: 'smbus-alert', label: 'SMBus-Alert-mode' },
-                      { value: 'smbus-two-wire', label: 'SMBus-two-wire-Interface' },
-                    ]
-              }
+              options={[{ value: 'disable', label: 'Disable' }, ...(isF0 ? I2C_MODES.slice(0, 1) : I2C_MODES)]}
               disabled={busy || !enabled}
               onChange={(value) => {
                 if (value === 'disable') {
@@ -269,11 +233,11 @@ export default function I2cPanel({
               ))}
               {!isF0 && params.speedMode === 'fast' && (
                 <div className="watchdog-row">
-                  <span className="uart-label" title="Fast 模式下 SCL 高/低电平占空比；2/16 或 16/9">Fast Mode Duty Cycle</span>
+                  <span className="uart-label" title="Fast 模式下 SCL 高/低电平占空比；2 或 16/9">Fast Mode Duty Cycle</span>
                   <Dropdown
                     value={String(params.dutyCycle)}
                     options={[
-                      { value: '2', label: '2 / 16' },
+                      { value: '2', label: '2' },
                       { value: '16', label: '16 / 9' },
                     ]}
                     disabled={!enabled}
@@ -409,7 +373,7 @@ export default function I2cPanel({
             !isF0 && <>
               <div className="adc-group-title">SMBus Slave Features</div>
               <div className="watchdog-row">
-                <span className="uart-label" title="SMBus 设备主地址，写入 I2C_OAR1；SMBALERT 与 PEC 将自动生成">Primary slave address</span>
+                <span className="uart-label" title="SMBus 设备主地址，写入 I2C_OAR1；7 位地址无需左移">Primary slave address</span>
                 <div className="uart-control">
                   <input
                     type="text"

@@ -622,6 +622,21 @@ impl HiCode {
                         ("otype", "Output Type", json!(["pushpull", "opendrain"])),
                         ("speed", "GPIO Speed", json!(["low", "medium", "high"])),
                     ] {
+                        if let Some(fixed) = peripherals::i2c_fixed(
+                            p,
+                            key,
+                            self.state["project"]["family"] == "STM32F1",
+                        ) {
+                            props = props.child(note(label)).child(
+                                row()
+                                    .px_2()
+                                    .h(px(32.))
+                                    .rounded_md()
+                                    .bg(rgb(BG))
+                                    .child(fixed),
+                            );
+                            continue;
+                        }
                         let value = if p[key].is_null() {
                             opts[0].clone()
                         } else {

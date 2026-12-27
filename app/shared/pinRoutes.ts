@@ -1,3 +1,4 @@
+import { i2cSignals } from '../../src/core/i2c';
 import { busSignals } from '../../src/core/spi';
 import type { GuiState, GuiPin } from './types';
 export function match(k: string | null | undefined, x?: string | null) {
@@ -29,7 +30,8 @@ export function requirements(s: GuiState, k: string) {
       'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'B3', 'B4', 'B5', 'B6', 'B7'];
   }
   if (/^(SPI|I2S)\d+$/.test(k)) suffix = busSignals(k, p);
-  if (/^(I2C|FMPI2C)\d/.test(k)) suffix = ['SCL', 'SDA'];
+  if (/^I2C\d/.test(k)) suffix = i2cSignals(p);
+  if (/^FMPI2C\d/.test(k)) suffix = ['SCL', 'SDA'];
   if (/^CAN\d*$/.test(k)) suffix = ['RX', 'TX'];
   if (k === 'USB_DEVICE' || k === 'USB_HOST') return [];
   if (/^USB/.test(k)) suffix = ['DM', 'DP'];
