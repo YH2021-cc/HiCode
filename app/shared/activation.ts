@@ -1,3 +1,4 @@
+import { ethGroup, ethSettings, ethSignals } from '../../src/core/eth.js';
 import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
 import { checkTscGroups, tscGroups, tscPad, tscPort } from '../../src/core/tsc.js';
 import { i2cSignals } from '../../src/core/i2c';
@@ -177,6 +178,41 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       if (/^RTC_(OUT|OUT_CALIB|OUT_ALARM|TS|AF1)$/.test(pin.signal)) delete pins[name];
       if (current.RTC?.mode && (current.RTC.params?.clockSource ?? 'lse') === 'lse' &&
           !project.rcc?.lse && project.rcc?.mco !== 'lse' && /^RCC_OSC32_(IN|OUT)$/.test(pin.signal)) delete pins[name];
+    }
+  }
+  if (k==='ETH') {
+    const previous=current.ETH?.params;
+    const p=ethSettings(enable?{...previous,...change.params}:{});
+    const old=String(previous?.phyResetPin??'none');
+    const target=enable&&p.phyReset?p.phyResetPin:'none';
+    if(previous?.phyReset&&old!==target&&pins[old]?.label==='ETH_PHY_RESET'&&pins[old]?.signal==='GPIO_Output')delete pins[old];
+    if(target!=='none'){
+      const existing=pins[target];
+      if(!state.pins.some(pin=>pin.name===target&&pin.candidates.includes('GPIO_Output')))
+        throw message(target+' 不是有效的复位引脚');
+      if(existing&&!(old===target&&previous?.phyReset&&existing.label==='ETH_PHY_RESET'&&existing.signal==='GPIO_Output'))
+        throw message(target+' 已被 '+existing.signal+' 占用');
+      pins[target]={...existing,signal:'GPIO_Output',init:'high',label:'ETH_PHY_RESET'};
+    }
+    if(enable){
+      needed=ethSignals(p.interface);
+      const remap=p.remap??(pins.PD9?.signal==='ETH_RXD0');
+      const f1=state.project.family==='STM32F1';
+      const removed=new Map<string,typeof pins[string]>();
+      for(const [name,pin] of Object.entries(pins)){
+        if(!pin.signal?.startsWith('ETH_')||pin.signal==='ETH_PPS_OUT')continue;
+        if(!needed.includes(pin.signal)||(f1&&ethGroup[pin.signal]&&ethGroup[pin.signal]![Number(remap)]!==name)){
+          removed.set(pin.signal,pin);
+          delete pins[name];
+        }
+      }
+      if(f1)for(const signal of needed){
+        const target=ethGroup[signal]?.[Number(remap)];
+        if(!target||pins[target]?.signal===signal)continue;
+        if(!state.pins.some(pin=>pin.name===target&&pin.candidates.includes(signal)))throw message('当前封装不支持 '+target+' 的 '+signal);
+        if(pins[target])throw message(target+' 已被 '+pins[target]!.signal+' 占用');
+        pins[target]={...removed.get(signal),signal};
+      }
     }
   }
   if (enable && k==='SDIO') {

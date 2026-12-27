@@ -1,3 +1,4 @@
+import { renderEth } from './eth.js';
 import { sdioClocks, sdioSettings } from '../core/sdio.js';
 import { tscIrq } from '../core/tsc.js';
 import { syncAuxIrq } from '../core/f0aux.js';
@@ -1490,7 +1491,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   if (crc) coreSources.push('Core/Src/stl_crc.c');
   if (fsmcs.length > 0) coreSources.push('Core/Src/stl_fsmc.c');
   coreSources.push(isF1Device ? 'Core/Src/stm32f10x_it.c' : isF0Device ? 'Core/Src/stm32f0xx_it.c' : 'Core/Src/stm32f4xx_it.c');
-  if (r.file.peripherals?.ETH?.mode) coreSources.push('Core/Src/stl_eth.c', 'Core/Src/stl_eth_irq.c');
+  if (r.file.peripherals?.ETH?.mode && r.file.peripherals.ETH.mode!=='Disabled') coreSources.push('Core/Src/stl_eth.c', 'Core/Src/stl_eth_irq.c');
   if (r.file.peripherals?.DCMI?.mode) coreSources.push('Core/Src/stl_dcmi.c');
   if (r.file.peripherals?.DMA2D?.mode) coreSources.push('Core/Src/stl_dma2d.c');
   if (r.file.peripherals?.SAI1?.mode) coreSources.push('Core/Src/stl_sai.c');
@@ -1539,7 +1540,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
   }
 
   if (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode && !splSources.includes('stm32f10x_pwr.c')) splSources.push('stm32f10x_pwr.c');
-  if (exti.length > 0 || rtc?.exti || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
+  if (exti.length > 0 || r.file.peripherals?.ETH?.irqs?.some(i=>i.enabled&&i.irq==='ETH_WKUP_IRQn') || rtc?.exti || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
   if (timers.length > 0) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
@@ -1801,7 +1802,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     fsmcs,
     useFmc,
     dcmi: Boolean(r.file.peripherals?.DCMI?.mode),
-    eth: r.file.peripherals?.ETH?.mode ? { params: r.file.peripherals.ETH.params ?? {} } : undefined,
+    eth: r.file.peripherals?.ETH?.mode && r.file.peripherals.ETH.mode!=='Disabled' ? { params: r.file.peripherals.ETH.params ?? {} } : undefined,
     usb: (() => {
       if (!usbInstance) return undefined;
       const config = r.file.peripherals![usbInstance]!;
@@ -2816,79 +2817,6 @@ void DCMI_IRQHandler(void)
 }
 ${dmaIrq}
 `;
-}
-
-function renderF4Eth(r: ResolvedProject): { source: string; irq: string } {
-  const params = r.file.peripherals?.ETH?.params ?? {};
-  const phy = Number(params.phyAddress ?? 1);
-  const pins = r.pins.filter((pin) => pin.signal.startsWith('ETH_'));
-  const byPort = new Map<string, number[]>();
-  for (const pin of pins) {
-    const match = /^P([A-Z])(\d+)$/.exec(pin.name);
-    if (!match) continue;
-    const list = byPort.get(match[1]!) ?? [];
-    list.push(Number(match[2]));
-    byPort.set(match[1]!, list);
-  }
-  const portName = (port: string) => `GPIO${port}`;
-  const clock = [...byPort.keys()].map((port) => `RCC_AHB1Periph_GPIO${port}`).join(' | ') || 'RCC_AHB1Periph_GPIOA';
-  const af = [...byPort.entries()]
-    .flatMap(([port, numbers]) => numbers.map((number) => `    GPIO_PinAFConfig(${portName(port)}, GPIO_PinSource${number}, GPIO_AF_ETH);`))
-    .join('\n');
-  const init = [...byPort.entries()]
-    .map(([port, numbers]) => `    GPIO_InitStructure.GPIO_Pin = ${numbers.map((number) => `GPIO_Pin_${number}`).join(' | ')};\n    GPIO_Init(${portName(port)}, &GPIO_InitStructure);`)
-    .join('\n');
-  const resetPin = String(params.phyResetPin ?? 'none');
-  const resetMatch = /^P([A-Z])(\d+)$/.exec(resetPin);
-  const reset = params.phyReset && resetMatch
-    ? `\n    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO${resetMatch[1]}, ENABLE);\n    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${resetMatch[2]};\n    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_OUT;\n    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;\n    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;\n    GPIO_Init(GPIO${resetMatch[1]}, &GPIO_InitStructure);\n    GPIO_ResetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});\n    for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}\n    GPIO_SetBits(GPIO${resetMatch[1]}, GPIO_Pin_${resetMatch[2]});`
-    : '';
-  const source = `/* HiCode generated STM32F4 Ethernet initialization */
-#include "stm32f4xx.h"
-#include "stm32f4x7_eth.h"
-#include "stl_eth.h"
-
-void STL_ETH_Init(void)
-{
-    GPIO_InitTypeDef GPIO_InitStructure;
-    ETH_InitTypeDef ETH_InitStructure;
-
-    RCC_AHB1PeriphClockCmd(${clock}, ENABLE);
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_ETH_MAC | RCC_AHB1Periph_ETH_MAC_Tx | RCC_AHB1Periph_ETH_MAC_Rx, ENABLE);
-
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
-${af}
-${init}
-${reset}
-
-    ETH_DeInit();
-    ETH_SoftwareReset();
-    while (ETH_GetSoftwareResetStatus() == SET) {}
-
-    ETH_StructInit(&ETH_InitStructure);
-    ETH_InitStructure.ETH_AutoNegotiation = ${params.autoNegotiation === false ? 'ETH_AutoNegotiation_Disable' : 'ETH_AutoNegotiation_Enable'};
-    ETH_InitStructure.ETH_Speed = ${String(params.speed ?? '100') === '10' ? 'ETH_Speed_10M' : 'ETH_Speed_100M'};
-    ETH_InitStructure.ETH_Mode = ${String(params.duplex ?? 'full') === 'half' ? 'ETH_Mode_HalfDuplex' : 'ETH_Mode_FullDuplex'};
-    ETH_InitStructure.ETH_ReceiveAll = ${params.receiveAll ? 'ETH_ReceiveAll_Enable' : 'ETH_ReceiveAll_Disable'};
-    ETH_InitStructure.ETH_PromiscuousMode = ${params.promiscuous ? 'ETH_PromiscuousMode_Enable' : 'ETH_PromiscuousMode_Disable'};
-    ETH_Init(&ETH_InitStructure, ${phy});
-}
-`;
-  return {
-    source,
-    irq: `/* HiCode generated STM32F4 Ethernet interrupt handler */
-#include "stm32f4xx.h"
-#include "stm32f4x7_eth.h"
-
-void ETH_IRQHandler(void)
-{
-    ETH_DMAClearITPendingBit(ETH_DMA_IT_R | ETH_DMA_IT_T);
-}
-`,
-  };
 }
 
 function deviceHeaderFor(model: CodegenModel): string {
@@ -4088,88 +4016,12 @@ void OTG_FS_WKUP_IRQHandler(void)
     );
   }
 
-  if (model.eth && !r.device.family.startsWith('STM32F1')) {
-    const eth = renderF4Eth(r);
+  if (model.eth) {
+    const eth = renderEth(r,model.nvicByInstance.ETH??[]);
     files.push(
-      { path: 'Core/Inc/stl_eth.h', ownership: 'generated', content: '/* HiCode generated Ethernet header */\n#ifndef STL_ETH_H\n#define STL_ETH_H\n\nvoid STL_ETH_Init(void);\n\n#endif\n' },
-      { path: 'Core/Src/stl_eth.c', ownership: 'generated', content: eth.source },
-      { path: 'Core/Src/stl_eth_irq.c', ownership: 'generated', content: eth.irq },
-    );
-  } else if (model.eth) {
-    const p = model.eth.params;
-    const mac = String(p.macAddress ?? '00:00:00:00:00:00').split(':').map((part) => Number.parseInt(part, 16) & 0xff);
-    const auto = p.autoNegotiation !== false;
-    const speed = String(p.speed ?? '100') === '10' ? 'ETH_Speed_10M' : 'ETH_Speed_100M';
-    const duplex = String(p.duplex ?? 'full') === 'half' ? 'ETH_Mode_HalfDuplex' : 'ETH_Mode_FullDuplex';
-    const phyAddress = Number(p.phyAddress ?? 1);
-    const resetPin = String(p.phyResetPin ?? 'none');
-    const resetMatch = /^P([A-G])(\d+)$/.exec(resetPin);
-    const resetPort = resetMatch ? `GPIO${resetMatch[1]}` : 'GPIOA';
-    const resetPinNumber = resetMatch ? Number(resetMatch[2]) : 0;
-    const resetCode = !resetMatch ? '' : `    /* PHY reset: ${resetPin} */
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_${resetPort}, ENABLE);
-    gpio.GPIO_Pin = GPIO_Pin_${resetPinNumber};
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
-    GPIO_Init(${resetPort}, &gpio);
-    GPIO_ResetBits(${resetPort}, GPIO_Pin_${resetPinNumber});
-    for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}
-    GPIO_SetBits(${resetPort}, GPIO_Pin_${resetPinNumber});
-    for (volatile uint32_t delay = 0; delay < 500000U; ++delay) {}
-`;
-    const source = `/* HiCode generated Ethernet initialization */
-#include "stm32f10x.h"
-#include "stm32_eth.h"
-#include "stl_eth.h"
-
-void STL_ETH_Init(void)
-{
-    GPIO_InitTypeDef gpio;
-    ETH_InitTypeDef eth;
-    NVIC_InitTypeDef nvic;
-
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOC, ENABLE);
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_ETH_MAC | RCC_AHBPeriph_ETH_MAC_Tx | RCC_AHBPeriph_ETH_MAC_Rx, ENABLE);
-
-    gpio.GPIO_Pin = GPIO_Pin_1 | GPIO_Pin_7;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
-    GPIO_Init(GPIOA, &gpio);
-    gpio.GPIO_Pin = GPIO_Pin_2;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOA, &gpio);
-
-    gpio.GPIO_Pin = GPIO_Pin_1;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOC, &gpio);
-    gpio.GPIO_Pin = GPIO_Pin_4 | GPIO_Pin_5;
-    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
-    GPIO_Init(GPIOC, &gpio);
-
-    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12 | GPIO_Pin_13;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOB, &gpio);
-${resetCode}
-    ETH_StructInit(&eth);
-    eth.ETH_AutoNegotiation = ${auto ? 'ETH_AutoNegotiation_Enable' : 'ETH_AutoNegotiation_Disable'};
-    eth.ETH_Speed = ${speed};
-    eth.ETH_Mode = ${duplex};
-    eth.ETH_ChecksumOffload = ETH_ChecksumOffload_Enable;
-    ETH_Init(&eth, ${phyAddress});
-    ETH_MACAddressConfig(ETH_MAC_Address0, (uint8_t[]){${mac.join(', ')}});
-    ETH_Start();
-
-    nvic.NVIC_IRQChannel = ETH_IRQn;
-    nvic.NVIC_IRQChannelPreemptionPriority = 1;
-    nvic.NVIC_IRQChannelSubPriority = 0;
-    nvic.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&nvic);
-}
-`;
-    files.push(
-      { path: 'Core/Inc/stl_eth.h', ownership: 'generated', content: '/* HiCode generated Ethernet header */\n#ifndef STL_ETH_H\n#define STL_ETH_H\nvoid STL_ETH_Init(void);\n#endif\n' },
-      { path: 'Core/Src/stl_eth.c', ownership: 'generated', content: source },
-      { path: 'Core/Src/stl_eth_irq.c', ownership: 'generated', content: '/* HiCode generated Ethernet interrupt handler */\n#include "stm32f10x.h"\n#include "stm32_eth.h"\n\nvoid ETH_IRQHandler(void)\n{\n    ETH_DMAClearITPendingBit(ETH_DMA_IT_R | ETH_DMA_IT_T);\n}\n' },
+      { path:'Core/Inc/stl_eth.h', ownership:'generated', content:eth.header },
+      { path:'Core/Src/stl_eth.c', ownership:'generated', content:eth.source },
+      { path:'Core/Src/stl_eth_irq.c', ownership:'generated', content:eth.handlers },
     );
   }
 

@@ -2,15 +2,6 @@ use super::*;
 fn choices(v: V) -> Vec<V> {
     arr(&v).to_vec()
 }
-fn field_defaults(id: &str) -> V {
-    match id.trim_end_matches(|c: char| c.is_ascii_digit()) {
-        "ETH" => {
-            json!({"phyAddress":1,"autoNegotiation":true,"speed":["100","10"],"duplex":["full","half"],"macAddress":"00:00:00:00:00:00","receiveAll":false,"promiscuous":false,"broadcast":true})
-        }
-
-        _ => json!({}),
-    }
-}
 impl HiCode {
     pub fn field(
         &self,
@@ -235,6 +226,7 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let eth = p["eth"].is_array();
         let sdio = p["sdio"].is_array();
         let touch = p["touch"].is_object();
         let aux = p["auxiliary"].is_array();
@@ -248,7 +240,8 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if sdio
+        if eth
+            || sdio
             || touch
             || aux
             || crc
@@ -285,6 +278,8 @@ impl HiCode {
                     "Serial Communication".into()
                 } else if p["kind"] == "i2s" {
                     "Inter-IC Sound".into()
+                } else if eth {
+                    "Ethernet MAC".into()
                 } else if sdio {
                     "SD / MMC Interface".into()
                 } else if touch {
@@ -463,6 +458,15 @@ impl HiCode {
                 cx,
             ));
         }
+        if eth && pane == 0 {
+            return body.child(self.parameter_columns(
+                &p["eth"],
+                "eth-change",
+                pane,
+                available > 690.,
+                cx,
+            ));
+        }
         if sdio && pane == 0 {
             return body.child(self.parameter_columns(
                 &p["sdio"],
@@ -624,7 +628,7 @@ impl HiCode {
             let mut defaults = if self.id.starts_with("TIM") {
                 peripherals::timer_fields(&self.state, &self.id, params)
             } else {
-                field_defaults(&self.id)
+                json!({})
             };
             if let Some(specs) = p["paramSpecs"].as_object() {
                 for (k, s) in specs {

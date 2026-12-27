@@ -3,6 +3,18 @@ use super::*;
 // Only expose electrical properties that the peripheral GPIO initializer can apply.
 pub fn fixed_gpio(pin: &V, key: &str, f1: bool) -> Option<&'static str> {
     let signal = txt(&pin["signal"]);
+    if signal.starts_with("ETH_") {
+        let input = f1 && (signal.starts_with("ETH_RX")
+            || signal.starts_with("ETH_CRS")
+            || matches!(signal, "ETH_REF_CLK" | "ETH_TX_CLK" | "ETH_COL"));
+        return match key {
+            "otype" if input => Some("Input"),
+            "otype" => Some("Push Pull"),
+            "speed" if input => Some("Not applicable"),
+            "pull" if f1 && !input => Some("None"),
+            _ => None,
+        };
+    }
     if signal.starts_with("SDIO_") {
         return match key {
             "otype" => Some("Push Pull"),

@@ -1,3 +1,4 @@
+import { ethDriverConfig } from './eth.js';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
@@ -39,14 +40,29 @@ export async function planSdkFiles(
   const backend = adapter ? getCodegenBackend(adapter.codegenBackend) : undefined;
   if (backend) return backend.vendorFiles(r);
   const mode = r.file.sdk.mode ?? 'copy';
-  if (mode === 'reference') return [];
+  const files: VendorFile[] = [];
+  // The optional SPL Ethernet driver is separate from the referenced MCU SDK.
+  if (r.file.peripherals?.ETH?.mode && r.file.peripherals.ETH.mode!=='Disabled') {
+    const f1=r.device.family==='STM32F1';
+    const driver=f1?'STM32_ETH_Driver':'STM32F4x7_ETH_Driver';
+    const base=(f1?process.env.MGCODE_ETH_PACKAGE:process.env.MGCODE_ETH_F4_PACKAGE)??
+      join(process.cwd(),f1?'packages/st.eth.f107':'packages/st.eth.f4','Libraries',driver);
+    const config=f1?'stm32_eth.h':'stm32f4x7_eth_conf.h';
+    for(const dir of ['inc','src']){
+      for(const name of (await readdir(join(base,dir))).sort()){
+        const from=join(base,dir,name);
+        files.push({path:'Drivers/'+driver+'/'+dir+'/'+name,from,
+          content:name===config?ethDriverConfig(r,await readFile(from,'utf8')):undefined});
+      }
+    }
+  }
+  if (mode === 'reference') return files;
 
   const sdk = expandEnv(r.file.sdk.path ?? process.env.MGCODE_SDK_F4 ?? '').replaceAll('\\', '/');
   if (!sdk) {
     throw new Error('SDK copy 模式需要 sdk.path 或环境变量 MGCODE_SDK_F4');
   }
 
-  const files: VendorFile[] = [];
   const pushStartup = async (targetPath: string, from: string) => {
     if (r.file.toolchain.id === 'mdk') {
       const content = patchStartup(await readFile(from, 'utf8'), r.file.toolchain.heapSize, r.file.toolchain.stackSize);
@@ -111,11 +127,6 @@ export async function planSdkFiles(
       'Drivers/STM32F10x_StdPeriph_Driver/src',
       necessary ? (name) => neededSources!.has(name) : undefined,
     );
-    if (r.file.peripherals?.ETH?.mode) {
-      const ethPackage = process.env.MGCODE_ETH_PACKAGE ?? join(process.cwd(), 'packages/st.eth.f107/Libraries/STM32_ETH_Driver');
-      await addDir(join(ethPackage, 'inc'), 'Drivers/STM32_ETH_Driver/inc');
-      await addDir(join(ethPackage, 'src'), 'Drivers/STM32_ETH_Driver/src');
-    }
     if (r.file.peripherals?.USB?.mode) {
       const usbPackage =
         process.env.MGCODE_USB_PACKAGE ??
@@ -193,11 +204,7 @@ export async function planSdkFiles(
     await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Inc'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Inc');
     await addDir(join(otgPackage, 'STM32_USB_HOST_Library/Class/HID/Src'), 'Drivers/STM32_USB_HOST_Library/Class/HID/Src');
   }
-  if (r.file.peripherals?.ETH?.mode) {
-    const ethPackage = process.env.MGCODE_ETH_F4_PACKAGE ?? join(process.cwd(), 'packages/st.eth.f4/Libraries/STM32F4x7_ETH_Driver');
-    await addDir(join(ethPackage, 'inc'), 'Drivers/STM32F4x7_ETH_Driver/inc');
-    await addDir(join(ethPackage, 'src'), 'Drivers/STM32F4x7_ETH_Driver/src');
-  }
+
 
   for (const license of ['Package_license.md', 'Package_license.html']) {
     const from = join(sdk, license);

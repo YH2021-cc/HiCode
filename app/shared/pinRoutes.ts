@@ -1,3 +1,5 @@
+import { ethSignals } from '../../src/core/eth.js';
+import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
 import { i2cSignals } from '../../src/core/i2c';
 import { busSignals } from '../../src/core/spi';
 import type { GuiState, GuiPin } from './types';
@@ -36,9 +38,9 @@ export function requirements(s: GuiState, k: string) {
   if (k === 'USB_DEVICE' || k === 'USB_HOST') return [];
   if (/^USB/.test(k)) suffix = ['DM', 'DP'];
   if (k === 'HDMI_CEC' || k === 'CEC') return [s.pins.some((q) => q.candidates.includes('CEC')) ? 'CEC' : k];
-  if (k === 'SDIO') suffix = ['CK', 'CMD', 'D0', 'D1', 'D2', 'D3'];
+  if (k === 'SDIO') return sdioSignals(sdioSettings({mode:s.objectConfigs[k]?.mode??'Enabled',params:p}).busWidth);
   if (/^DAC\d*$/.test(k)) suffix = [...(p.out1 === false ? [] : ['OUT1']), ...(p.out2 ? ['OUT2'] : [])];
-  if (k === 'ETH') suffix = ['REF_CLK', 'MDIO', 'MDC', 'CRS_DV', 'RXD0', 'RXD1', 'TX_EN', 'TXD0', 'TXD1'];
+  if (k === 'ETH') return ethSignals(String(p.interface??'rmii'));
   if (k === 'DCMI')
     suffix = [
       'PIXCLK',

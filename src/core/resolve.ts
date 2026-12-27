@@ -82,11 +82,9 @@ function autoElectrical(signal: string, family: string, peripherals: ProjectFile
   if (/^CAN\d*_RX$/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^ETH_.*(REF_CLK|RXD|CRS|COL|RX_ER)/.test(signal)) {
-    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
-  }
-  if (/^ETH_.*(MDIO|MDC|TX|REF_CLK)/.test(signal)) {
-    return output();
+  if (signal.startsWith('ETH_')) {
+    const input=/^ETH_(REF_CLK|RX.*|TX_CLK|CRS.*|COL)$/.test(signal);
+    return input ? { mode:inputMode, otype:'pushpull', pull:'none', speed:'high' } : output('none','pushpull');
   }
   if (/^USB_.*(ID|VBUS|SOF)/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
@@ -408,7 +406,7 @@ export async function resolveProject(
       label: cfg.label,
       pull: (/^(COMP[12]_IN|TSC_G)/.test(cfg.signal) || (cfg.signal.startsWith('SDIO_')&&device.family.startsWith('STM32F1'))) ? 'none' : cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: /^(I2C\d+_|CEC$|TSC_G|SDIO_)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
+      otype: /^(I2C\d+_|CEC$|TSC_G|SDIO_|ETH_)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,

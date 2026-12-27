@@ -206,7 +206,7 @@ function reorderInitBodies(text: string): string {
     }
     // Keep calibration and conversion in order for ADC. For SPI/I2S/I2C/DAC, arm DMA
     // before enabling its request and starting the peripheral clock.
-    const orderedInit = /^void\s+STL_(?:ADC|SPI|I2S|I2C|DAC|SDIO|HDMI_CEC|RTC|[IW]?WDG)\d*_Init\s*\(/.test(header);
+    const orderedInit = /^void\s+STL_(?:ADC|SPI|I2S|I2C|DAC|SDIO|ETH|HDMI_CEC|RTC|[IW]?WDG)\d*_Init\s*\(/.test(header);
     result.push(...(orderedInit ? body : reorderBody(body)));
     if (j < lines.length) result.push(lines[j]!);
     i = j;

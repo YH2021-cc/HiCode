@@ -1,3 +1,4 @@
+import { checkEthEdit } from '../../src/core/eth.js';
 import { checkSdioEdit, sdioSettings } from '../../src/core/sdio.js';
 import { checkTscPinEdit, tscPort, tscIrq } from '../../src/core/tsc.js';
 import { auxiliary, comparator, syncAuxIrq, validateAuxPins } from '../../src/core/f0aux.js';
@@ -143,6 +144,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ checkEthEdit(project,before)
  checkSdioEdit(project,before)
  checkTscPinEdit(project,before)
  validateAuxPins(project,before)
@@ -3511,6 +3513,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           delete candidate.pins[entry.pin];
         }
       }
+      checkEthEdit(candidate,project.pins);
       checkSdioEdit(candidate,project.pins);
       checkTscPinEdit(candidate,project.pins);
       validateAuxPins(candidate,project.pins);

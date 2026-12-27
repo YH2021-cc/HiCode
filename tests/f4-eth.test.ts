@@ -29,7 +29,7 @@ describe('STM32F4 Ethernet 代码生成', () => {
       PB13: { signal: 'ETH_TXD1' },
     };
     project.peripherals = {
-      ETH: { mode: 'Enabled', params: { interface: 'rmii', phyAddress: 1, phyReset: true, phyResetPin: 'PA0' } },
+      ETH: { mode: 'Enabled', irqs:[{name:'Ethernet',irq:'ETH_IRQn',enabled:true,preempt:1,sub:0}], params: { interface: 'rmii', phyAddress: 1, phyReset: true, phyResetPin: 'PA0' } },
     };
     const resolved = await resolveProject(project);
     expect(resolved.diagnostics.filter((item) => item.severity === 'error')).toEqual([]);

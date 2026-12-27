@@ -70,7 +70,7 @@ impl HiCode {
                 op,
                 payload: json!({"instance":self.id,"key":key,"value":f["value"],"index":index}),
                 path: "/value".into(),
-                is_num: !dropdown,
+                is_num: !dropdown && f["textInput"] != true,
                 bounds: f["min"].as_u64().zip(f["max"].as_u64()),
             };
             let mut control = self

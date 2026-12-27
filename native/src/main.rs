@@ -372,7 +372,7 @@ impl HiCode {
                                         self.act(Action::Select(id));
                                     } else if matches!(
                                         op,
-                                        "aux-change" | "tsc-change" | "sdio-change"
+                                        "aux-change" | "tsc-change" | "sdio-change" | "eth-change"
                                     ) && !arr(&self.state["pins"]).iter().any(|p| {
                                         txt(&p["name"]) == self.pin
                                             && owns_signal(&self.id, txt(&p["signal"]))

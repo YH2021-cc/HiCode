@@ -22,6 +22,86 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditEthernet(state){
+ const id=state.project.deviceId
+ const profile=db.profiles[db.devices[id.split('/').at(-1)]]
+ const port=s=>s.peripherals.find(p=>p.instance==='ETH')
+ const signals=s=>s.pins.filter(p=>p.signal?.startsWith('ETH_')).map(p=>p.signal).sort()
+ const toggle=mode=>call('set-peripheral',{instance:'ETH',mode})
+ const edit=(key,value)=>call('eth-change',{instance:'ETH',key,value})
+ const assign=(pin,signal)=>call('assign',{pin,signal})
+ const preview=async()=>{
+   const gen=await call('preview-files')
+   assert.ok(gen.ok,gen.error)
+   return gen.files.filter(f=>f.path.includes('/stl_eth')).map(f=>f.content).join('\n')
+ }
+ assert.equal(!!port(state),'ETH_IRQn' in profile.vectors,id)
+ if(!port(state))return 0
+ const f1=id.includes('STM32F1')
+ const full=/STM32F(107VCTx|107RCTx|407ZGTx|429ZITx)$/.test(id)
+ if(full){
+   await assign('PA1','GPIO_Output')
+   await assert.rejects(toggle('Enabled'),/PA1/)
+   await assign('PA1',null)
+ }
+ const start=await toggle('Enabled')
+ assert.equal(signals(start).length,9)
+ assert.ok(port(start).eth.length===6&&port(start).eth.every(g=>g.fields.every(f=>f.hint&&f.value!=null)))
+ assert.ok(port(start).irqs.some(q=>q.irq==='ETH_WKUP_IRQn'))
+ const first=await preview()
+ assert.match(first,/MediaInterface_RMII/)
+ assert.doesNotMatch(first,/void ETH_IRQHandler|HAL_|while \(ETH_GetSoftwareResetStatus\(\) == SET\) \{\}/)
+ if(full){
+   await assign('PA0','GPIO_Output')
+   await assert.rejects(edit('interface','MII'),/PA0/)
+   assert.deepEqual(signals(await call('refresh-state')),signals(start))
+   await assign('PA0',null)
+   await assert.rejects(assign('PA1',null),/ETH_/)
+   await assert.rejects(edit('macAddress','01:02:03:04:05:06'))
+   await assert.rejects(edit('phyAddress',32))
+   await edit('phyType','LAN8720')
+   await assert.rejects(edit('interface','MII'),/LAN8720/)
+   await edit('phyType','DP83848')
+ }
+ const wide=await edit('interface','MII')
+ assert.equal(signals(wide).length,17)
+ assert.ok(!signals(wide).includes('ETH_REF_CLK')&&signals(wide).includes('ETH_RX_CLK'))
+ if(full){
+   await edit('macAddress','02:12:34:56:78:90')
+   await edit('autoNegotiation','Disabled')
+   await edit('speed','10 Mbps')
+   await edit('duplex','Half Duplex')
+   await edit('vlanTag','Enabled')
+   await edit('vlanId',111)
+   await edit('rxDMABurst','16')
+   await edit('phyResetPin','PB2')
+   if(f1&&state.pins.some(p=>p.name==='PD9')){
+     await assign('PD9','GPIO_Output')
+     await assert.rejects(edit('remap','Remap · Port D'),/PD9/)
+     await assign('PD9',null)
+     const remapped=await edit('remap','Remap · Port D')
+     assert.ok(remapped.pins.some(p=>p.name==='PD9'&&p.signal==='ETH_RXD0'))
+   }
+ }
+ for(const q of port(wide).irqs)await call('nvic-change',{irq:q.irq,key:'enabled',value:true})
+ const code=await preview()
+ for(const token of ['MediaInterface_MII','ETH_DMARxDescChainInit','ETH_DMATxDescChainInit','void ETH_IRQHandler','void ETH_WKUP_IRQHandler','ETH_Start();'])
+   assert.ok(code.includes(token),id+' missing '+token)
+ assert.ok(code.indexOf('ETH_DMARxDescChainInit')<code.indexOf('ETH_Start();'))
+ if(full){
+   for(const text of ['ETH_Speed_10M','ETH_Mode_HalfDuplex','ETH_VLANTagIdentifier = 111U','ETH_RxDMABurstLength_16Beat','0x02, 0x12, 0x34, 0x56, 0x78, 0x90','GPIO_ResetBits(GPIOB, GPIO_Pin_2)'])
+     assert.ok(code.includes(text),id+' missing '+text)
+   const again=await call('open-recent',{path:state.project.path})
+   assert.equal(again.objectConfigs.ETH.params.vlanId,111)
+ }
+ const back=await edit('interface','RMII')
+ assert.equal(signals(back).length,9)
+ const end=await toggle(null)
+ assert.deepEqual(signals(end),[])
+ assert.ok(!end.pins.some(p=>p.label==='ETH_PHY_RESET'))
+ return 1
+}
+
 async function auditSdio(state){
  const id=state.project.deviceId
  const profile=db.profiles[db.devices[id.split('/').at(-1)]]
@@ -1119,7 +1199,7 @@ try {
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
  const auxCounts={}
- let sdioDevices=0,touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
+ let ethDevices=0,sdioDevices=0,touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -1156,6 +1236,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   ethDevices+=await auditEthernet(state)
    sdioDevices+=await auditSdio(state)
    touchDevices+=await auditTouch(state)
    await auditAuxiliary(state,auxCounts)
@@ -1341,7 +1422,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,sdioDevices,touchDevices,auxCounts})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()
  await exited

@@ -1175,12 +1175,9 @@ export default function PinoutTab({
                 ) : selectedPeripheral.kind === 'eth' ? (
                   <EthPanel
                     peripheral={selectedPeripheral}
-                    config={state.objectConfigs[selectedPeripheral.instance]}
-                    pins={state.pins}
+                    state={state}
                     busy={busy}
                     onPeripheral={onPeripheral}
-                    onConfig={onConfig}
-                    onAssignMany={onAssignMany}
                     onPinConfig={onPinConfig}
                     onLabel={onLabel}
                   />
