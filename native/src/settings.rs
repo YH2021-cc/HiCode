@@ -9,12 +9,6 @@ fn field_defaults(id: &str) -> V {
         "I2C" => {
             json!({"clockSpeed":400000,"ownAddress1":0,"ack":true,"dualAddress":false,"generalCall":false,"noStretch":false,"addressingMode":["7","10"]})
         }
-        "SPI" => {
-            json!({"dataSize":["8","16"],"cpol":["low","high"],"cpha":["1edge","2edge"],"baudRatePrescaler":["2","4","8","16","32","64","128","256"],"firstBit":["msb","lsb"],"crc":false,"crcPolynomial":7})
-        }
-        "I2S" => {
-            json!({"audioFreq":[8000,11025,16000,22050,32000,44100,48000,96000,192000],"standard":["philips","msb","lsb","pcm-short","pcm-long"],"dataFormat":["16-16","16-32","24-32","32-32"],"mclk":false,"cpol":["low","high"]})
-        }
         "SDIO" => {
             json!({"clockEdge":["rising","falling"],"clockBypass":false,"clockPowerSave":false,"flowControl":false,"clockDiv":0})
         }
@@ -258,9 +252,10 @@ impl HiCode {
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let serial = p["kind"] == "serial";
         let adc = p["kind"] == "adc";
+        let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if serial || adc || timer || p["kind"] == "can" || self.id == "NVIC" {
+        if serial || adc || timer || spi || p["kind"] == "can" || self.id == "NVIC" {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
@@ -281,6 +276,10 @@ impl HiCode {
             .child(
                 note(if serial {
                     "Serial Communication".into()
+                } else if p["kind"] == "i2s" {
+                    "Inter-IC Sound".into()
+                } else if spi {
+                    "Serial Peripheral Interface".into()
                 } else if timer && p["timer"].is_object() {
                     match txt(&p["timer"]["kind"]) {
                         "advanced" => "Advanced Timer",
@@ -326,17 +325,17 @@ impl HiCode {
         }
         let dma = !routes.is_empty() || !arr(&p["dma"]).is_empty();
         let mut sections = vec![(0, "Parameter Settings")];
-        if serial || adc {
+        if serial || adc || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
         sections.push((1, "NVIC Settings"));
-        if !serial && !adc && !timer {
+        if !serial && !adc && !timer && !spi {
             sections.push((2, "GPIO Settings"))
         }
         if dma {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc || timer {
+        if serial || adc || timer || spi {
             sections.push((2, "GPIO Settings"))
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
@@ -399,13 +398,31 @@ impl HiCode {
                 body.child(row().child(tabs).child(reset))
             };
             if pane == 0 {
-                return body.child(self.serial_parameters(&p["serial"], available > 690., cx));
+                return body.child(self.communication_parameters(
+                    &p["serial"],
+                    "serial-change",
+                    available > 690.,
+                    cx,
+                ));
             }
             if pane == 4 {
                 return body.child(self.constants(p, cx));
             }
         } else {
             body = body.child(row().child(tabs))
+        }
+        if spi && p["spi"].is_object() {
+            if pane == 0 {
+                return body.child(self.communication_parameters(
+                    &p["spi"],
+                    "spi-change",
+                    available > 690.,
+                    cx,
+                ));
+            }
+            if pane == 4 {
+                return body.child(self.constants(p, cx));
+            }
         }
         if timer && p["timer"].is_object() && pane == 0 {
             return body.child(self.timer_parameters(p, available, cx));

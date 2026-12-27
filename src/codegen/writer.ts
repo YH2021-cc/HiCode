@@ -204,10 +204,10 @@ function reorderInitBodies(text: string): string {
       body.push(line);
       depth += opens - closes;
     }
-    // ADC enable, calibration, DMA and conversion start are order-dependent.
-    // Sorting ADC_Cmd into the last group would move it past its first use.
-    const adcInit = /^void\s+STL_ADC\d*_Init\s*\(/.test(header);
-    result.push(...(adcInit ? body : reorderBody(body)));
+    // Keep calibration and conversion in order for ADC. For SPI/I2S, arm DMA
+    // before enabling its request and starting the peripheral clock.
+    const orderedInit = /^void\s+STL_(?:ADC|SPI|I2S)\d*_Init\s*\(/.test(header);
+    result.push(...(orderedInit ? body : reorderBody(body)));
     if (j < lines.length) result.push(lines[j]!);
     i = j;
   }

@@ -1,3 +1,4 @@
+import { spiParams, i2sParams } from '../core/spi.js';
 import { adcEdge, adcInput } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
@@ -1128,8 +1129,9 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
   const files: GeneratedFile[] = [];
   const calls: string[] = [];
   const includes: string[] = [];
-  const add = (name: string, source: string, header: string, call: string) => {
-    files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\nvoid ${call}(void);\n#endif\n` });
+  const add = (name: string, source: string, header: string, call: string, constants: { name: string; value: string }[] = []) => {
+    const defines = constants.filter(c => /^[a-zA-Z_]\w*$/.test(c.name)).map(c => '#define ' + c.name + ' ' + c.value + '\n').join('');
+    files.push({ path: `Core/Inc/${header}`, ownership: 'generated', content: `#ifndef ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n#define ${header.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}\n${defines}void ${call}(void);\n#endif\n` });
     files.push({ path: `Core/Src/${name}.c`, ownership: 'generated', content: source.replace(/#include "stl_[^"]+\.h"/, `#include "${header}"`) });
     includes.push(header);
     calls.push(call);
@@ -1141,8 +1143,8 @@ function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: str
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
       const spi = instance === 'I2S2' ? 'SPI2' : 'SPI1';
       const bus = spi === 'SPI1' ? 'APB2' : 'APB1';
-      const p = cfg.params ?? {};
-      const i2sMode = String(p.i2sMode ?? 'half-tx-master');
+      const p = i2sParams(cfg.params);
+      const i2sMode = p.i2sMode;
       const master = !i2sMode.includes('-slave');
       const receive = i2sMode.includes('-rx-');
       const modeMacro = master
@@ -1180,10 +1182,12 @@ ${gpio.lines}
     I2S_InitStructure.I2S_AudioFreq = ${Math.max(8000, Math.min(192000, Number(p.audioFreq ?? 8000)))}U;
     I2S_InitStructure.I2S_CPOL = ${String(p.cpol ?? 'low') === 'high' ? 'I2S_CPOL_High' : 'I2S_CPOL_Low'};
     I2S_Init(${spi}, &I2S_InitStructure);
-    I2S_Cmd(${spi}, ENABLE);
 }
 `;
-      add(`stl_i2s_${instance}`, f0DmaSource(r, instance, source), `stl_i2s_${instance}.h`, `STL_${instance}_Init`);
+      const request = receive ? 'SPI_I2S_DMAReq_Rx' : 'SPI_I2S_DMAReq_Tx';
+      const dma = cfg.dma?.length ? '    SPI_I2S_DMACmd(' + spi + ', ' + request + ', ENABLE);\n' : '';
+      const start = dma + '    I2S_Cmd(' + spi + ', ENABLE);';
+      add(`stl_i2s_${instance}`, f0DmaSource(r, instance, source, start), `stl_i2s_${instance}.h`, `STL_${instance}_Init`, cfg.constants);
     } else if (/^CAN\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');
@@ -1240,25 +1244,15 @@ ${filterCode}
       const pins = pinsOf(r, instance);
       const spi = gpioLines(pins, 'GPIO_Mode_AF');
       const bus = instance === 'SPI1' ? 'APB2' : 'APB1';
-      const p = cfg.params ?? {};
-      const spiMode = String(p.spiMode ?? 'full-master');
-      const direction =
-        spiMode === 'half-master' || spiMode === 'half-slave'
-          ? 'SPI_Direction_1Line_Tx'
-          : spiMode === 'rx-master' || spiMode === 'rx-slave'
-            ? 'SPI_Direction_2Lines_RxOnly'
-            : spiMode === 'tx-master' || spiMode === 'tx-slave'
-              ? 'SPI_Direction_1Line_Tx'
-              : 'SPI_Direction_2Lines_FullDuplex';
-      const slave = spiMode.endsWith('-slave');
+      const p = spiParams(cfg.params);
+      const direction = 'SPI_Direction_' + p.direction;
+      const slave = p.slave;
       const bits = Math.max(4, Math.min(16, Math.trunc(Number(p.dataSize)) || 8));
       const dataSize = 'SPI_DataSize_' + bits + 'b';
       const cpol = String(p.cpol ?? 'low') === 'high' ? 'SPI_CPOL_High' : 'SPI_CPOL_Low';
       const cpha = String(p.cpha ?? '1edge') === '2edge' ? 'SPI_CPHA_2Edge' : 'SPI_CPHA_1Edge';
       const nss = String(p.nss ?? 'soft') === 'hard' ? 'SPI_NSS_Hard' : 'SPI_NSS_Soft';
-      const prescaler = ['2', '4', '8', '16', '32', '64', '128', '256'].includes(String(p.baudRatePrescaler))
-        ? String(p.baudRatePrescaler)
-        : '2';
+      const prescaler = p.baudRatePrescaler;
       const firstBit = String(p.firstBit ?? 'msb') === 'lsb' ? 'SPI_FirstBit_LSB' : 'SPI_FirstBit_MSB';
       const crc = Boolean(p.crc);
       const tiMode = Boolean(p.tiMode);
@@ -1291,10 +1285,11 @@ ${spi.lines}
     SPI_InitStructure.SPI_CRCPolynomial = ${Number(p.crcPolynomial ?? 7)}U;
     SPI_Init(${instance}, &SPI_InitStructure);
     SPI_RxFIFOThresholdConfig(${instance}, SPI_RxFIFOThreshold_${bits <= 8 ? 'QF' : 'HF'});
-${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}${dmaCode}    SPI_Cmd(${instance}, ENABLE);
+${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_TIModeCmd(${instance}, ENABLE);\n` : ''}${ssOutput && nss === 'SPI_NSS_Hard' ? `    SPI_SSOutputCmd(${instance}, ENABLE);\n` : ''}
 }
 `;
-      add(`stl_spi_${instance}`, f0DmaSource(r, instance, source), `stl_spi_${instance}.h`, `STL_${instance}_Init`);
+      add(`stl_spi_${instance}`, f0DmaSource(r, instance, source,
+        dmaCode + '    SPI_Cmd(' + instance + ', ENABLE);'), `stl_spi_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^I2C\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const gpio = gpioLines(pins, 'GPIO_Mode_AF');

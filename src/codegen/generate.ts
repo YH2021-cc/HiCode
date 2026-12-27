@@ -1,3 +1,4 @@
+import { spiParams, i2sParams } from '../core/spi.js';
 import { adcSettings } from './adc.js';
 import { canFilters, canParams } from '../core/can.js';
 import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
@@ -75,6 +76,7 @@ export interface ExtiGroupModel {
 }
 
 export interface UartPinModel {
+  f1Mode?: string;
   port: string;
   portName: string;
   index: number;
@@ -128,7 +130,7 @@ interface SpiModel {
   ports: string[];
   pins: UartPinModel[];
   irqSources?: { source: string; name: string }[];
-  dma: { request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
+  dma: { buffer?: string; buffer2?: string; doubleBuffer?: boolean; request: string; stream: string; direction: string; priority: string; mode?: string; periphInc?: boolean; memInc?: boolean; periphDataWidth?: string; memDataWidth?: string }[];
   irqEnabled: boolean;
   dmaIrqEnabled?: boolean;
   dmaIrqHandler?: string;
@@ -566,8 +568,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     if (has('PD8') && has('PD9')) return 'GPIO_FullRemap_USART3';
     if (has('PC10') && has('PC11')) return 'GPIO_PartialRemap_USART3';
   }
-  if (instance === 'SPI1' && has('PB3') && has('PB4') && has('PB5')) return 'GPIO_Remap_SPI1';
-  if (instance === 'SPI3' && has('PC10') && has('PC11') && has('PC12')) return 'GPIO_Remap_SPI3';
+  if (instance === 'SPI1' && has('PB3')) return 'GPIO_Remap_SPI1';
+  if (instance === 'SPI3' && has('PC10')) return 'GPIO_Remap_SPI3';
   if (instance === 'I2C1' && has('PB8') && has('PB9')) return 'GPIO_Remap_I2C1';
   if (instance === 'CAN2' && has('PB5') && has('PB6')) return 'GPIO_Remap_CAN2';
   if (instance === 'CAN' || instance === 'CAN1') {
@@ -767,31 +769,39 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       };
     });
 
-const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
-  String(params.spiMode ?? '').startsWith('i2s') ? `I2S${instance.slice(-1)}` : instance;
+  const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
+    String(params.spiMode ?? '').startsWith('i2s') ? instance.replace('SPI', 'I2S') : instance;
+
+  const busPin = (instance: string, pin: ResolvedPin): UartPinModel => {
+    const input = pin.pull === 'up' ? 'GPIO_Mode_IPU' : pin.pull === 'down' ? 'GPIO_Mode_IPD' : 'GPIO_Mode_IN_FLOATING';
+    const output = pin.otype === 'opendrain' ? 'GPIO_Mode_AF_OD' : 'GPIO_Mode_AF_PP';
+    return {
+      port: pin.port,
+      portName: 'GPIO' + pin.port,
+      index: pin.index,
+      pinMacro: 'GPIO_Pin_' + pin.index,
+      sourceMacro: 'GPIO_PinSource' + pin.index,
+      // On the supported F401/F42x/F43x packages PD6 routes SPI3_MOSI/I2S3_SD through AF5.
+      afMacro: instance === 'SPI3' && pin.name === 'PD6' ? 'GPIO_AF5_SPI3' : 'GPIO_AF_' + instance,
+      af: pin.af,
+      signal: pin.signal,
+      f1Mode: pin.mode === 'gpio-in' ? input : output,
+      otypeMacro: OTYPE_MACROS[pin.otype ?? 'pushpull'],
+      speedMacro: (r.device.family.startsWith('STM32F1') ? F1_SPEED_MACROS : SPEED_MACROS)[pin.speed ?? 'high'],
+      pullMacro: PULL_MACROS[pin.pull ?? 'none'],
+    };
+  };
 
   const spis: SpiModel[] = Object.entries(r.file.peripherals ?? {})
     .filter(([instance, cfg]) => /^SPI\d+$/.test(instance) && cfg.mode === 'Enabled')
     .map(([instance, cfg]) => ({
       instance,
-      params: cfg.params ?? {},
+      params: spiParams(cfg.params),
       remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${spiSignalPrefix(instance, cfg.params ?? {})}_`)).map((pin) => pin.name)),
       ports: [...new Set(r.pins.filter((pin) => pin.signal.startsWith(`${spiSignalPrefix(instance, cfg.params ?? {})}_`)).map((pin) => pin.port))],
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${spiSignalPrefix(instance, cfg.params ?? {})}_`))
-        .map((pin) => ({
-          port: pin.port,
-          portName: `GPIO${pin.port}`,
-          index: pin.index,
-          pinMacro: `GPIO_Pin_${pin.index}`,
-          sourceMacro: `GPIO_PinSource${pin.index}`,
-          afMacro: `GPIO_AF_${instance}`,
-          af: pin.af,
-          signal: pin.signal,
-          otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
-          speedMacro: 'GPIO_Speed_100MHz',
-          pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
-        })),
+        .map((pin) => busPin(instance, pin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[]).map((row) => {
             const item = row as Record<string, unknown>;
@@ -813,8 +823,8 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
+              buffer: String(item.buffer ?? ''),
+              buffer2: String(item.buffer2 ?? ''),
               bufferSize: Number(item.bufferSize) || undefined,
               doubleBuffer: Boolean(item.doubleBuffer),
             };
@@ -827,10 +837,11 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
   for (const [i2s, cfg] of Object.entries(r.file.peripherals ?? {})) {
     if (!/^I2S[23]$/.test(i2s) || cfg.mode !== 'Enabled') continue;
     const instance = `SPI${i2s.slice(-1)}`;
-    const mode = String(cfg.params?.i2sMode ?? 'master-tx');
+    const audio = i2sParams(cfg.params);
+    const mode = audio.i2sMode;
     const params = {
       ...cfg.params,
-      spiMode: mode.startsWith('master') ? 'i2s-master' : 'i2s-slave',
+      spiMode: audio.slave ? 'i2s-slave' : 'i2s-master',
       i2sMode: mode,
       i2sStandard: cfg.params?.standard ?? 'philips',
       i2sDataFormat:
@@ -841,7 +852,7 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
             : String(cfg.params?.dataFormat ?? '16-16').startsWith('32')
               ? '32'
               : '16',
-      i2sMclk: Boolean(cfg.params?.mclk),
+      i2sMclk: audio.mclk,
       i2sAudioFreq: Number(cfg.params?.audioFreq) || 8000,
       i2sCpol: cfg.params?.cpol ?? 'low',
     };
@@ -852,24 +863,12 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
       instance,
       name: i2s,
       params,
-      constants: cfg.constants ?? [],
+      constants: cfg.constants?.filter(c => /^[a-zA-Z_]\w*$/.test(c.name)) ?? [],
       remap: f1RemapFor(instance, r.pins.filter((pin) => pin.signal.startsWith(`${prefix}_`)).map((pin) => pin.name)),
       ports: [...new Set(r.pins.filter((pin) => pin.signal.startsWith(`${prefix}_`)).map((pin) => pin.port))],
       pins: r.pins
         .filter((pin) => pin.signal.startsWith(`${prefix}_`))
-        .map((pin) => ({
-          port: pin.port,
-          portName: `GPIO${pin.port}`,
-          index: pin.index,
-          pinMacro: `GPIO_Pin_${pin.index}`,
-          sourceMacro: `GPIO_PinSource${pin.index}`,
-          afMacro: `GPIO_AF_${instance}`,
-          af: pin.af,
-          signal: pin.signal,
-          otypeMacro: pin.otype === 'opendrain' ? 'GPIO_OType_OD' : 'GPIO_OType_PP',
-          speedMacro: 'GPIO_Speed_100MHz',
-          pullMacro: pin.pull === 'up' ? 'GPIO_PuPd_UP' : 'GPIO_PuPd_NOPULL',
-        })),
+        .map((pin) => busPin(instance, pin)),
       dma: Array.isArray(cfg.dma)
         ? (cfg.dma as unknown[])
             .filter((row) =>
@@ -896,6 +895,19 @@ const spiSignalPrefix = (instance: string, params: Record<string, unknown>) =>
         : [],
       irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
       irqSources: [],
+    });
+  }
+
+  // Use caller-supplied memory when specified. Keep the original single-buffer
+  // symbol, but never alias the opposite direction or the second DMA target.
+  for (const bus of spis) {
+    const name = r.device.family.startsWith('STM32F1') ? bus.name ?? bus.instance : bus.instance;
+    const base = 'STL_' + name + '_DMA_BUFFER';
+    bus.dma = bus.dma.map((row, index) => {
+      const first = index ? base + '_' + index : base;
+      const second = base + '_' + (bus.dma.length + index);
+      return { ...row, buffer: row.buffer || first, buffer2: row.buffer2 || second,
+        declare: !row.buffer, declareSecond: row.doubleBuffer && !row.buffer2 };
     });
   }
 

@@ -7,8 +7,10 @@
 
 
 {% for s in spis %}
-{% if s.dma.length %}extern uint8_t STL_{{ s.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}
+{% for row in s.dma %}
+{% if row.declare %}extern uint8_t {{ row.buffer }}[]; /* user-defined DMA buffer */
+{% endif %}{% if row.declareSecond %}extern uint8_t {{ row.buffer2 }}[]; /* second DMA target */
+{% endif %}{% endfor %}
 void STL_{{ s.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[s.instance]) }}
@@ -68,13 +70,13 @@ void STL_{{ s.instance }}_Init(void)
     I2S_Init({{ s.instance }}, &i2s);
 {% else %}
     SPI_StructInit(&spi);
-    spi.SPI_Direction = {% if s.params.direction == 'rx' %}SPI_Direction_1Line_RX{% elif s.params.direction == 'tx' %}SPI_Direction_1Line_TX{% else %}SPI_Direction_2Lines_FullDuplex{% endif %};
-    spi.SPI_Mode = {% if s.params.mode == 'slave' %}SPI_Mode_Slave{% else %}SPI_Mode_Master{% endif %};
+    spi.SPI_Direction = SPI_Direction_{{ s.params.direction }};
+    spi.SPI_Mode = {% if s.params.slave %}SPI_Mode_Slave{% else %}SPI_Mode_Master{% endif %};
     spi.SPI_DataSize = {% if s.params.dataSize == '16' %}SPI_DataSize_16b{% else %}SPI_DataSize_8b{% endif %};
     spi.SPI_CPOL = {% if s.params.cpol == 'high' %}SPI_CPOL_High{% else %}SPI_CPOL_Low{% endif %};
     spi.SPI_CPHA = {% if s.params.cpha == '2edge' %}SPI_CPHA_2Edge{% else %}SPI_CPHA_1Edge{% endif %};
-    spi.SPI_NSS = {% if s.params.nss == 'hardware' %}SPI_NSS_Hard{% else %}SPI_NSS_Soft{% endif %};
-    spi.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_{{ s.params.prescaler or 2 }};
+    spi.SPI_NSS = {% if s.params.nss == 'hard' %}SPI_NSS_Hard{% else %}SPI_NSS_Soft{% endif %};
+    spi.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_{{ s.params.baudRatePrescaler }};
     spi.SPI_FirstBit = {% if s.params.firstBit == 'lsb' %}SPI_FirstBit_LSB{% else %}SPI_FirstBit_MSB{% endif %};
     spi.SPI_CRCPolynomial = {{ s.params.crcPolynomial or 7 }}U;
     SPI_Init({{ s.instance }}, &spi);
@@ -92,11 +94,6 @@ void STL_{{ s.instance }}_Init(void)
 {% for src in s.irqSources %}
     SPI_I2S_ITConfig({{ s.instance }}, {{ src.source }}, ENABLE);
 {% endfor %}
-{% endif %}
-{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
-    I2S_Cmd({{ s.instance }}, ENABLE);
-{% else %}
-    SPI_Cmd({{ s.instance }}, ENABLE);
 {% endif %}
 {% if s.dma.length %}
 {% for row in s.dma %}
@@ -134,6 +131,11 @@ void STL_{{ s.instance }}_Init(void)
     DMA_Cmd({{ row.stream|replace(' ', '_') }}, ENABLE);
     SPI_I2S_DMACmd({{ s.instance }}, {% if row.direction == 'm2p' %}SPI_I2S_DMAReq_Tx{% else %}SPI_I2S_DMAReq_Rx{% endif %}, ENABLE);
 {% endfor %}
+{% endif %}
+{% if s.params.spiMode == 'i2s-master' or s.params.spiMode == 'i2s-slave' %}
+    I2S_Cmd({{ s.instance }}, ENABLE);
+{% else %}
+    SPI_Cmd({{ s.instance }}, ENABLE);
 {% endif %}
 }
 {% if s.irqEnabled %}

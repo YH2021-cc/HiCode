@@ -9,6 +9,9 @@ extern "C" {
 #endif
 
 {%- for s in spis %}
+{%- for c in s.constants %}
+#define {{ c.name }} {{ c.value }}
+{%- endfor %}
 void STL_{{ s.instance }}_Init(void);
 {%- endfor %}
 

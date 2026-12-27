@@ -1,3 +1,4 @@
+import { busDma } from './spi.js';
 import db from './cube-routes.json' with { type: 'json' };
 import type { DmaConfig, ProjectFile } from './types.js';
 
@@ -73,6 +74,13 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     if (used.has(row.request) && instance !== 'MEMTOMEM') throw new Error('DMA 请求冲突：' + row.request);
     occupied.set(row.stream, row.request);
     used.add(row.request);
+    if (/^(SPI|I2S)\d+$/.test(instance)) {
+      const { suffix, width } = busDma(instance, project.peripherals?.[instance]?.params);
+      if (!alias.endsWith(suffix)) throw new Error('DMA 请求冲突：当前传输方向不支持 ' + alias);
+      const direction = alias.endsWith('_RX') ? 'p2m' : 'm2p';
+      return { ...row, request: alias, channel, direction,
+        periphDataWidth: row.periphDataWidth ?? width, memDataWidth: row.memDataWidth ?? width };
+    }
     return { ...row, channel };
   });
 }

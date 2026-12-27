@@ -1,3 +1,4 @@
+import { SPI_MODES, spiParams, busSignals } from '../../../../src/core/spi';
 import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import BooleanField from './BooleanField';
@@ -37,43 +38,6 @@ interface Props {
   onLabel: (pin: string, label: string) => void;
 }
 
-const DEFAULTS: Record<string, unknown> = {
-  spiMode: 'full-master',
-  dataSize: '8',
-  cpol: 'low',
-  cpha: '1edge',
-  nss: 'soft',
-  baudRatePrescaler: '2',
-  firstBit: 'msb',
-  crc: false,
-  crcPolynomial: 7,
-  tiMode: false,
-  ssOutput: false,
-  i2sStandard: 'philips',
-  i2sDataFormat: '16',
-  i2sMclk: false,
-  i2sAudioFreq: 8000,
-  i2sCpol: 'low',
-};
-
-const spiDirection = (mode: string) => {
-  if (mode.startsWith('full')) return 'full';
-  if (mode.startsWith('rx')) return 'rx';
-  if (mode.startsWith('tx') || mode.startsWith('half')) return 'tx';
-  return 'full';
-};
-
-const wantedSignals = (mode: string, nss: string, i2sMclk = false) => {
-  if (mode.startsWith('i2s')) return ['WS', 'CK', 'SD', ...(i2sMclk ? ['MCK'] : [])];
-  const signals = ['SCK'];
-  const direction = spiDirection(mode);
-  if (direction === 'full') signals.push('MISO', 'MOSI');
-  else if (direction === 'rx') signals.push('MISO');
-  else signals.push('MOSI');
-  if (nss === 'hard') signals.push('NSS');
-  return signals;
-};
-
 const PREFERRED_PINS: Record<string, Record<string, string>> = {
   SPI1: { SCK: 'PB3', MISO: 'PA6', MOSI: 'PA7', NSS: 'PA15' },
   SPI2: { SCK: 'PB10', MISO: 'PC2', MOSI: 'PC3', NSS: 'PB12' },
@@ -103,7 +67,7 @@ export default function SpiPanel({
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
   const isF0 = Boolean(family?.startsWith('STM32F0'));
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const params: Record<string, unknown> = spiParams(config?.params);
   const isI2s = String(params.spiMode).startsWith('i2s');
   const i2sPrefix = `I2S${peripheral.instance.slice(-1)}`;
   const signalPrefix = isI2s ? i2sPrefix : peripheral.instance;
@@ -141,7 +105,7 @@ export default function SpiPanel({
       return;
     }
     const wanted = new Set(
-      wantedSignals(String(params.spiMode), String(params.nss), Boolean(params.i2sMclk)).map(
+      busSignals(peripheral.instance, params).map(
         (signal) => `${signalPrefix}_${signal}`,
       ),
     );
@@ -226,16 +190,7 @@ export default function SpiPanel({
             <span className="uart-label">Mode</span>
             <Dropdown
               value={String(params.spiMode)}
-              options={[
-                { value: 'full-master', label: 'Full-Duplex Master' },
-                { value: 'full-slave', label: 'Full-Duplex Slave' },
-                { value: 'half-master', label: 'Half-Duplex Master' },
-                { value: 'half-slave', label: 'Half-Duplex Slave' },
-                { value: 'rx-master', label: 'Receive Only Master' },
-                { value: 'rx-slave', label: 'Receive Only Slave' },
-                { value: 'tx-master', label: 'Transmit Only Master' },
-                { value: 'tx-slave', label: 'Transmit Only Slave' },
-              ]}
+              options={SPI_MODES}
               disabled={!enabled}
               onChange={(value) => setValue('spiMode', value)}
             />
@@ -374,7 +329,7 @@ export default function SpiPanel({
               {String(params.spiMode).includes('slave') ? (
                 <span className="derived-note">从机模式：SCK 由主机提供</span>
               ) : (() => {
-                const bus = peripheral.instance === 'SPI1' ? 'APB2' : 'APB1';
+                const bus = /^SPI[1456]$/.test(peripheral.instance) ? 'APB2' : 'APB1';
                 const busHz = bus === 'APB2' ? clock?.pclk2 : clock?.pclk1;
                 const div = Number(params.baudRatePrescaler) || 2;
                 if (!busHz) return <span className="derived-note">时钟未计算</span>;

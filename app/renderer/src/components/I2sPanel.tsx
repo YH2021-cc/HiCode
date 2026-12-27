@@ -1,3 +1,4 @@
+import { i2sParams, AUDIO_FREQS, DATA_FORMATS, STANDARD_LABELS, MODE_LABELS, realAudioFreq } from '../../../../src/core/spi';
 import PropertyPanel from './PropertyPanel';
 import {RouteTab} from './RouteTab';
 import { useEffect, useRef, useState } from 'react';
@@ -31,54 +32,6 @@ interface Props {
   onLabel: (pin: string, label: string) => void;
 }
 
-const DEFAULTS: Record<string, unknown> = {
-  i2sMode: 'half-tx-master',
-  standard: 'philips',
-  dataFormat: '16-16',
-  mclk: false,
-  audioFreq: 8000,
-  audioCustom: false,
-  cpol: 'low',
-};
-
-const AUDIO_FREQS = [192000, 96000, 48000, 44100, 32000, 22050, 16000, 11025, 8000];
-
-const DATA_FORMATS: Record<string, { label: string; macro: string; frameBits: number }> = {
-  '16-16': { label: '16 Bits Data on 16 Bits Frame', macro: 'I2S_DataFormat_16b', frameBits: 16 },
-  '16-32': { label: '16 Bits Data on 32 Bits Frame', macro: 'I2S_DataFormat_16bextended', frameBits: 32 },
-  '24-32': { label: '24 Bits Data on 32 Bits Frame', macro: 'I2S_DataFormat_24b', frameBits: 32 },
-  '32-32': { label: '32 Bits Data on 32 Bits Frame', macro: 'I2S_DataFormat_32b', frameBits: 32 },
-};
-
-const STANDARD_LABELS: Record<string, string> = {
-  philips: 'I2S Philips',
-  msb: 'MSB First (Left Justified)',
-  lsb: 'LSB First (Right Justified)',
-  'pcm-short': 'PCM with Short Synchro Frame',
-  'pcm-long': 'PCM with Long Synchro Frame',
-};
-
-const MODE_LABELS: Record<string, string> = {
-  'half-tx-master': 'Half-Duplex Transmit Only Master',
-  'half-rx-master': 'Half-Duplex Receive Only Master',
-  'half-tx-slave': 'Half-Duplex Transmit Only Slave',
-  'half-rx-slave': 'Half-Duplex Receive Only Slave',
-};
-
-const realAudioFreq = (sysclk: number, params: Record<string, unknown>) => {
-  const target = Math.max(1, Number(params.audioFreq) || 8000);
-  const frame = DATA_FORMATS[String(params.dataFormat)]?.frameBits ?? 16;
-  const packetlength = frame === 16 ? 1 : 2;
-  const mclk = Boolean(params.mclk);
-  const source = sysclk || 72000000;
-  let tmp = Math.floor((mclk ? source / 256 : source / (32 * packetlength)) * 10 / target + 5) / 10;
-  let i2sdiv = Math.floor(tmp / 2);
-  let i2sodd = tmp & 1;
-  if (i2sdiv < 2 || i2sdiv > 0xff) { i2sdiv = 2; i2sodd = 0; }
-  const mclkDiv = mclk ? (frame === 16 ? 8 : 4) : 1;
-  return source / (frame * 2 * (2 * i2sdiv + i2sodd) * mclkDiv);
-};
-
 const PREFERRED: Record<string, Record<string, string>> = {
   I2S2: { WS: 'PB12', CK: 'PB13', SD: 'PB15', MCK: 'PC6' },
   I2S3: { WS: 'PA15', CK: 'PB3', SD: 'PB5', MCK: 'PC7' },
@@ -110,7 +63,7 @@ export default function I2sPanel({
   const syncRunning = useRef(false);
   const syncQueued = useRef<{ pin: string; signal: string | null }[] | null>(null);
   const enabled = config?.mode === 'Enabled';
-  const params: Record<string, unknown> = { ...DEFAULTS, ...(config?.params ?? {}) };
+  const params: Record<string, unknown> = i2sParams(config?.params);
   const realFreq = realAudioFreq(i2sClockHz, params);
   const freqError = ((realFreq - (Number(params.audioFreq) || 8000)) / (Number(params.audioFreq) || 8000)) * 100;
   const setValue = (key: string, value: unknown) =>
@@ -178,7 +131,6 @@ export default function I2sPanel({
   const i2sPins = pins.filter((pin) => pin.signal?.startsWith(`${peripheral.instance}_`));
   const irqs = peripheral.irqs ?? [];
 
-  const isReceive = String(params.i2sMode).includes('-rx-');
   const isMaster = !String(params.i2sMode).includes('-slave');
 
   return (
@@ -234,16 +186,12 @@ export default function I2sPanel({
                   onPeripheral(peripheral.instance, null, params);
                   return;
                 }
-                const nextReceive = value.includes('-rx-');
                 const nextMaster = !value.includes('-slave');
                 onPeripheral(peripheral.instance, 'Enabled', {
                   ...params,
                   i2sMode: value,
                   mclk: nextMaster ? Boolean(params.mclk) : false,
                 });
-                if (enabled && nextReceive !== isReceive) {
-                  void onConfig(peripheral.instance, { dma: [] });
-                }
               }}
             />
           </div>
@@ -412,7 +360,7 @@ export default function I2sPanel({
               Add
             </button>
           </div>
-          <p className="hint">User Constants 会生成到 mg_spi.h，例如：I2S_BUFFER_SIZE 64。</p>
+          <p className="hint">User Constants 会写入外设头文件，例如 I2S_BUFFER_SIZE 64。</p>
         </PropertyPanel>
       )}
 

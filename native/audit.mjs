@@ -22,6 +22,102 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditSpi(state,full){
+ const counts={spi:0,i2s:0}
+ for(const {instance,kind} of state.peripherals.filter(p=>/^(SPI|I2S)\d+$/.test(p.instance))){
+   const audio=instance.startsWith('I2S')
+   assert.equal(kind,audio?'i2s':'spi')
+   const port=s=>s.peripherals.find(p=>p.instance===instance)
+   const edit=(key,value)=>call('spi-change',{instance,key,value})
+   const pins=s=>s.pins.map(p=>p.signal).filter(x=>x?.startsWith(instance+'_')).map(x=>x.split('_')[1]).sort()
+   const live=await call('set-peripheral',{instance,mode:'Enabled'})
+   const model=port(live).spi
+   assert.deepEqual(pins(live),audio?['CK','SD','WS']:['MISO','MOSI','SCK'],instance)
+   assert.equal(model.mode[0].options.length,audio?4:8)
+   for(const f of Object.values(model).flat())assert.ok(f.hint&&f.label&&f.value!=null&&!String(f.value).includes('NaN'))
+   if(!audio)assert.equal(model.basic[0].options.length,state.project.family==='STM32F0'?13:2)
+   const code=async()=>{
+     const result=await call('preview-files')
+     assert.ok(result.ok,instance+' '+result.error)
+     return result.files.find(f=>/stl_(spi|i2s).*\.c$/i.test(f.path))?.content
+   }
+   const dma=direction=>{
+     const request=instance.replace('I2S','SPI')+'_'+direction
+     const routes=db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]].routes
+     const stream=Object.keys(routes[request])[0]
+     return call('set-peripheral-config',{instance,patch:{dma:[{request,stream,
+       direction:direction==='TX'?'m2p':'p2m',priority:'low',mode:'normal',memInc:true}]}})
+   }
+   const checkOrder=async()=>{
+     const source=await code()
+     const setup=source.indexOf('DMA_Cmd('),arm=source.indexOf('SPI_I2S_DMACmd(')
+     assert.ok(setup>=0&&setup<arm&&arm<source.indexOf(audio?'I2S_Cmd(':'SPI_Cmd('),instance)
+     assert.ok(!source.includes('0x20000000'))
+     assert.match(source,/extern uint8_t STL_.*_DMA_BUFFER/)
+   }
+   if(full&&instance==='SPI1'){
+     await edit('baudRatePrescaler','/16')
+     await assert.rejects(edit('baudRatePrescaler','/3'))
+     const slave=await edit('spiMode','Receive Only Slave')
+     assert.deepEqual(pins(slave),['MOSI','SCK'])
+     await assert.rejects(edit('baudRatePrescaler','/8'))
+     assert.deepEqual(pins(await edit('nss','Hardware')),['MOSI','NSS','SCK'])
+     const clockPin=live.pins.find(p=>p.signal==='SPI1_SCK')
+     await call('set-pin-attrs',{pin:clockPin.name,patch:{pull:'down',speed:'low'}})
+     const text=await code()
+     if(state.project.family==='STM32F1')assert.match(text,/GPIO_Mode_IPD/)
+     if(state.project.family==='STM32F4')assert.match(text,/GPIO_PuPd_DOWN/)
+     if(state.project.family!=='STM32F0')assert.match(text,/GPIO_Speed_2MHz/)
+     for(const word of ['SPI_Mode_Slave','SPI_Direction_2Lines_RxOnly','SPI_NSS_Hard','SPI_BaudRatePrescaler_16'])
+       assert.ok(text.includes(word),instance+' '+word)
+     await assert.rejects(dma('TX'),/冲突/)
+     await dma('RX')
+     await checkOrder()
+     const miso=live.pins.find(p=>p.signal==='SPI1_MISO').name
+     await call('assign',{pin:miso,signal:'GPIO_Output'})
+     await assert.rejects(edit('spiMode','Full-Duplex Master'),/冲突/)
+     assert.deepEqual(pins(await call('refresh-state')),['MOSI','NSS','SCK'])
+     await call('assign',{pin:miso,signal:null})
+     assert.deepEqual(pins(await edit('spiMode','Half-Duplex Master')),['MOSI','NSS','SCK'])
+     assert.equal(port(await call('refresh-state')).dma.length,0)
+     await edit('oneWireRx','Receive')
+     await edit('ssOutput','Enabled')
+     const half=await code()
+     assert.match(half,/SPI_Direction_1Line_Rx/)
+     assert.match(half,/SPI_SSOutputCmd/)
+   }else if(full&&audio){
+     await assert.rejects(call('set-peripheral',{instance:instance.replace('I2S','SPI'),mode:'Enabled'}),/同一硬件/)
+     await edit('frequency','Custom Frequency')
+     await assert.rejects(edit('audioFreq',7999))
+     await edit('audioFreq',44100)
+     if(model.advanced.some(f=>f.key==='mclk'))assert.ok(pins(await edit('mclk','Enabled')).includes('MCK'))
+     await call('set-peripheral-config',{instance,patch:{constants:[{name:'AUDIO_FRAMES',value:'64'}]}})
+     assert.ok((await call('preview-files')).files.some(f=>f.path.endsWith('.h')&&f.content.includes('#define AUDIO_FRAMES 64')))
+     const configured=await dma('TX')
+     assert.equal(port(configured).dma[0].periphDataWidth,'halfword')
+     await checkOrder()
+     const slave=await edit('i2sMode','Half-Duplex Receive Only Slave')
+     assert.deepEqual(pins(slave),['CK','SD','WS'])
+     assert.equal(port(slave).dma.length,0)
+     assert.match(await code(),/I2S_Mode_SlaveRx/)
+     const reopened=await call('open-recent',{path:state.project.path})
+     assert.equal(port(reopened).params.audioFreq,44100)
+     assert.equal(port(reopened).params.i2sMode,'half-rx-slave')
+   }else{
+     assert.match(await code(),audio?/I2S_Mode_MasterTx/:/SPI_Direction_2Lines_FullDuplex/)
+   }
+   assert.deepEqual(pins(await call('set-peripheral',{instance,mode:null})),[])
+   const signal=audio?'I2S3_SD':'SPI3_MOSI'
+   if(instance.endsWith('3')&&state.pins.some(p=>p.name==='PD6'&&p.candidates.includes(signal))){
+     await call('assign',{pin:'PD6',signal})
+     await call('set-peripheral',{instance,mode:'Enabled'})
+     assert.match(await code(),/GPIO_PinAFConfig\(GPIOD, GPIO_PinSource6, GPIO_AF5_SPI3\)/)
+     await call('set-peripheral',{instance,mode:null})
+   }
+   counts[kind]++
+ }
+ return counts
+}
 async function auditTimer(state,timerModel,full){
   const timers=state.peripherals.filter(p=>/^TIM\d+$/.test(p.instance))
   const signals=new Set(state.pins.flatMap(pin=>pin.candidates))
@@ -294,6 +390,7 @@ try {
  const timerPath=join(temp,'timer.cjs')
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
+ let spiPorts=0,i2sPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
  const {devices}=await call('info')
@@ -330,6 +427,9 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   const buses=await auditSpi(state,/STM32F(072CBTx|103C8Tx|103ZETx|107VCTx|407ZGTx|429ZITx)$/.test(d.id))
+   spiPorts+=buses.spi
+   i2sPorts+=buses.i2s
    const [timers,channels]=await auditTimer(state,timerModel,/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))
    timerPorts+=timers
    timerChannels+=channels
@@ -502,7 +602,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels})
+ console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts})
 }finally{
  child.stdin.end()
  await exited

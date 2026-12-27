@@ -1,3 +1,4 @@
+import { busSignals } from '../../src/core/spi';
 import { f4Signals, otgSignals, usbConflict } from '../../src/core/f1Usb';
 import type { ProjectFile, PeripheralConfig } from '../../src/core/types';
 import type { GuiState } from './types';
@@ -125,7 +126,7 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = [...selected];
   } else if (enable && (!current[k]?.mode || current[k]?.mode === 'Disabled')) {
     const other = k.replace(/^(SPI|I2S)(\d+)$/, (_, kind, n) => (kind === 'SPI' ? 'I2S' : 'SPI') + n);
-    if (other !== k && current[other]?.mode)
+    if (other !== k && current[other]?.mode && current[other]?.mode !== 'Disabled')
       throw message(other + ' 已使用同一硬件接口，请先停用 ' + other + '。');
     needed = requirements(state, k);
     if (
@@ -155,6 +156,15 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = f4Signals(k, {phy, ...current[k]?.params, ...change.params});
     for (const [name,cfg] of Object.entries(pins))
       if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
+  }
+  const serialBus = /^(SPI|I2S)\d+$/.test(k);
+  if (enable && serialBus) {
+    const params = { ...current[k]?.params, ...change.params };
+    const owner = String(params.spiMode).startsWith('i2s') ? k.replace('SPI', 'I2S') : k;
+    needed = busSignals(k, params).map(signal => owner + '_' + signal);
+    for (const [name, pin] of Object.entries(pins)) {
+      if (pin.signal?.startsWith(owner + '_') && !needed.includes(pin.signal)) delete pins[name];
+    }
   }
   // Native editors have no React pin-sync effect. Validate channel changes
   // together with activation so a failed route never saves a partial edit.
@@ -212,8 +222,22 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     const defaults = live.map((p) =>
       p.signal && needed.includes(p.signal) ? p : { ...p, signal: null, label: undefined, extiMode: undefined },
     );
-    const routed = change.routeTimerChannels && state.project.family === 'STM32F1'
+    let routed = change.routeTimerChannels && state.project.family === 'STM32F1'
       ? timerRoutePins(k, needed, defaults) : defaults;
+    // F1 has a single AFIO selection per bus. Never mix the two pin groups,
+    // including when only SCK and one data line are required.
+    if (project.device.id.includes('STM32F1') && ['SPI1', 'SPI3', 'I2S3'].includes(k)) {
+      const groups = k === 'SPI1'
+        ? [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']]
+        : [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']];
+      const group = groups.find(names => needed.every(signal => {
+        const existing = defaults.find(p => p.signal === signal);
+        return existing ? names.includes(existing.name)
+          : defaults.some(p => names.includes(p.name) && p.candidates.includes(signal));
+      }));
+      if (!group) throw message('所选信号不属于同一组 AFIO 映射，请检查时钟、数据与片选引脚。');
+      routed = defaults.filter(p => group.includes(p.name));
+    }
     const planned = autoRoute({ ...state, pins: routed }, k, needed);
     const conflicts: string[] = [];
     for (const [pin, signal] of planned) {

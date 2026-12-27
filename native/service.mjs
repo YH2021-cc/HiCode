@@ -1,3 +1,5 @@
+import {busDma} from '../src/core/spi.ts'
+import {spiModel,spiChange} from './spi.mjs'
 import {timerModel,timerChange} from './timer.mjs'
 import {activateAdc,adcChange,adcModel} from './adc.mjs'
 import {vectors,vectorChange} from './nvic.mjs'
@@ -118,6 +120,10 @@ async function serve(){
         payload={middleware}
         action='update-project'
       }
+      if(action==='spi-change'){
+        payload=spiChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='timer-change'){
         payload=timerChange(await handlers.get('mg:refresh-state')({}),payload)
         action='set-peripheral'
@@ -179,6 +185,10 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)if(['spi','i2s'].includes(p.kind)&&p.active){
+          p.spi=spiModel(result,p)
+          p.busDma=busDma(p.instance,p.params)
+        }
         for(const p of result.peripherals)if(p.kind==='tim'&&p.active)p.timer=timerModel(result,p)
         for(const p of result.peripherals)if(p.kind==='adc'&&p.active)p.adc=adcModel(result,p)
         for(const p of result.peripherals)if(p.kind==='serial'&&p.active)p.serial=serialModel(result,p)

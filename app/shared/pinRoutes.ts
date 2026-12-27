@@ -1,3 +1,4 @@
+import { busSignals } from '../../src/core/spi';
 import type { GuiState, GuiPin } from './types';
 export function match(k: string | null | undefined, x?: string | null) {
   if (!k || !x) return false;
@@ -27,8 +28,7 @@ export function requirements(s: GuiState, k: string) {
     suffix = ['CLK', 'HSYNC', 'VSYNC', 'DE', 'R3', 'R4', 'R5', 'R6', 'R7',
       'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'B3', 'B4', 'B5', 'B6', 'B7'];
   }
-  if (/^SPI\d/.test(k)) suffix = ['SCK', 'MISO', 'MOSI'];
-  if (/^I2S\d/.test(k)) suffix = ['CK', 'WS', 'SD'];
+  if (/^(SPI|I2S)\d+$/.test(k)) suffix = busSignals(k, p);
   if (/^(I2C|FMPI2C)\d/.test(k)) suffix = ['SCL', 'SDA'];
   if (/^CAN\d*$/.test(k)) suffix = ['RX', 'TX'];
   if (k === 'USB_DEVICE' || k === 'USB_HOST') return [];

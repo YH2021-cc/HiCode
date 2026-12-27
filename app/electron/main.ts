@@ -1,3 +1,4 @@
+import { busDma, i2sParams } from '../../src/core/spi.js';
 import { availableMiddleware } from '../shared/middleware.js';
 import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
@@ -1217,7 +1218,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
           ? ['DMA1', 'DMA2']
           : ['DMA1'];
       const irq = `${spi}_IRQn`;
-      const i2sMode = String(cfg?.params?.i2sMode ?? 'half-tx-master');
+      const { i2sMode } = i2sParams(cfg?.params);
       const isReceive = i2sMode.includes('-rx-');
       const dmaRequest = `${spi}_${isReceive ? 'RX' : 'TX'}`;
       const dmaRows = (cfg?.dma ?? []).filter((row) => row.request === dmaRequest);
@@ -3780,14 +3781,15 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           if (payload.instance === 'SAI1' && payload.params?.direction) {
             for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
           }
-          if (payload.instance.startsWith('I2S')) {
-            const previousMode = String(existing?.params?.i2sMode ?? '');
-            const nextMode = String(payload.params?.i2sMode ?? '');
-            const current = project.peripherals[payload.instance];
-            if (previousMode && nextMode && previousMode.includes('-rx-') !== nextMode.includes('-rx-') && current) {
-              current.dma = [];
-              current.irqs = (current.irqs ?? []).filter((entry) => !String(entry.irq).startsWith('DMA'));
-            }
+          if (/^(SPI|I2S)\d+$/.test(payload.instance) && existing?.dma?.length) {
+            const current = project.peripherals[payload.instance]!;
+            const { suffix, width } = busDma(payload.instance, current.params);
+            const before = busDma(payload.instance, existing.params).width;
+            const dma = existing.dma.filter(row => row.request.endsWith(suffix)).map(row =>
+              before !== width ? { ...row, periphDataWidth: width,
+                memDataWidth: row.memDataWidth === before ? width : row.memDataWidth } : row);
+            current.irqs = dmaVectors(project, payload.instance, dma);
+            current.dma = dma;
           }
           if (payload.instance === 'DAC') {
             const dac = project.peripherals.DAC;

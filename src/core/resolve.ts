@@ -1,3 +1,4 @@
+import { spiParams, i2sParams } from './spi.js';
 import { f4Signals, usbConflict } from './f1Usb.js';
 import { join } from 'node:path';
 import { readValidated } from './json.js';
@@ -31,7 +32,7 @@ const GPIO_SIGNALS: Record<string, PinMode> = {
  * - I2C 固定复用开漏 + 上拉。
  * - ADC/DAC 固定模拟输入。
  */
-function autoElectrical(signal: string, family = 'STM32F4'): {
+function autoElectrical(signal: string, family: string, peripherals: ProjectFile['peripherals']): {
   mode: PinMode;
   otype?: 'pushpull' | 'opendrain';
   pull?: 'none' | 'up' | 'down';
@@ -58,8 +59,22 @@ function autoElectrical(signal: string, family = 'STM32F4'): {
   if (/^(USART|UART)\d*_(RX|CTS)$/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
-  if (/^SPI\d*_MISO$/.test(signal)) {
-    return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
+  const bus = /^(SPI\d+|I2S\d+)_(SCK|MISO|MOSI|NSS|SD|CK|WS|MCK)$/.exec(signal);
+  if (bus) {
+    const id = bus[1]!, role = bus[2];
+    let input: boolean;
+    if (id.startsWith('I2S')) {
+      const legacy = peripherals?.[id.replace('I2S', 'SPI')]?.params;
+      const audio = i2sParams(peripherals?.[id]?.params ?? legacy);
+      const slave = audio.slave || legacy?.spiMode === 'i2s-slave';
+      input = role === 'SD' ? audio.i2sMode.includes('-rx-') : role !== 'MCK' && slave;
+    } else {
+      const p = spiParams(peripherals?.[id]?.params);
+      input = role === 'NSS' ? !p.ssOutput : role === 'MISO' ? !p.slave : p.slave;
+    }
+    return input
+      ? { mode: inputMode, otype: 'pushpull', pull: role === 'MISO' && !isF1 ? 'up' : 'none', speed: 'high' }
+      : output();
   }
   if (/^CAN\d*_RX$/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
@@ -366,7 +381,7 @@ export async function resolveProject(
       timerMatch !== null &&
       timerConfig?.params?.[`ch${timerMatch[2]}Mode`] === 'input' &&
       (timerConfig?.params?.[`ch${timerMatch[2]}InputSelection`] ?? 'direct') === 'direct';
-    const auto = autoElectrical(cfg.signal, device.family);
+    const auto = autoElectrical(cfg.signal, device.family, project.peripherals);
     resolved.set(pinName, {
       name: pinName,
       port: pin.port,
@@ -526,7 +541,7 @@ export async function resolveProject(
           if (fixed.has(signal)) continue;
           const pin = pinByName.get(pinName)!;
           const mux = pin.mux?.find((m) => m.signal === signal);
-          const auto = autoElectrical(signal, device.family);
+          const auto = autoElectrical(signal, device.family, project.peripherals);
           resolved.set(pinName, {
             name: pinName,
             port: pin.port!,
@@ -574,7 +589,7 @@ export async function resolveProject(
       );
       const mux = candidate?.mux?.find((m) => m.signal === signal);
       if (candidate && mux) {
-        const auto = autoElectrical(signal, device.family);
+        const auto = autoElectrical(signal, device.family, project.peripherals);
         ck = {
           name: candidate.name,
           port: candidate.port!,

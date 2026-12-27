@@ -27,15 +27,16 @@ pub(super) fn hint(key: &str) -> &'static str {
 }
 
 impl HiCode {
-    pub fn serial_parameters(&self, model: &V, wide: bool, cx: &mut Cx) -> Div {
-        let mode = self.parameter_group("Mode", &model["mode"], "serial-change", cx);
-        let basic = self.parameter_group("Basic Parameters", &model["basic"], "serial-change", cx);
-        let advanced = self.parameter_group(
-            "Advanced Parameters",
-            &model["advanced"],
-            "serial-change",
-            cx,
-        );
+    pub fn communication_parameters(
+        &self,
+        model: &V,
+        op: &'static str,
+        wide: bool,
+        cx: &mut Cx,
+    ) -> Div {
+        let mode = self.parameter_group("Mode", &model["mode"], op, cx);
+        let basic = self.parameter_group("Basic Parameters", &model["basic"], op, cx);
+        let advanced = self.parameter_group("Advanced Parameters", &model["advanced"], op, cx);
         let mut panel = scroll(format!("serial-{}", self.id)).gap_4();
         if wide {
             let left = col()
@@ -57,12 +58,7 @@ impl HiCode {
             panel = panel.child(mode).child(basic).child(advanced)
         }
         if !arr(&model["specific"]).is_empty() {
-            panel = panel.child(self.parameter_group(
-                "Mode Parameters",
-                &model["specific"],
-                "serial-change",
-                cx,
-            ))
+            panel = panel.child(self.parameter_group("Mode Parameters", &model["specific"], op, cx))
         }
         col().flex_1().min_h_0().child(panel)
     }

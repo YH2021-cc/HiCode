@@ -149,6 +149,8 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
                 txt(&params[format!("ch{n}Mode")]),
                 "" | "disable" | "disabled"
             )
+        } else if let Some(suffix) = p["busDma"]["suffix"].as_str() {
+            req.ends_with(suffix)
         } else if id.starts_with("I2S") {
             req.ends_with(if txt(&params["i2sMode"]).contains("-rx-") {
                 "_RX"
@@ -175,6 +177,10 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
             if id == "SAI1" && params["direction"] == "rx" {
                 row["direction"] = json!("p2m")
             }
+            if let Some(width) = p["busDma"]["width"].as_str() {
+                row["periphDataWidth"] = json!(width);
+                row["memDataWidth"] = json!(width);
+            }
             available.push(row)
         }
     }
@@ -195,6 +201,11 @@ mod tests {
             super::json!([{"active":true,"dma":[{"request":"OTHER","stream":rx[0]["stream"]}]}]);
         assert!(super::available(&s, &p, routes(chip, "USART1")).is_empty());
         assert_eq!(routes(chip, "ADC1")[0]["memDataWidth"], "halfword");
+        let bus = super::json!({"instance":"SPI1","busDma":{"width":"halfword","suffix":"_RX"}});
+        let rows = super::available(&super::V::Null, &bus, routes(chip, "SPI1"));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["request"], "SPI1_RX");
+        assert_eq!(rows[0]["memDataWidth"], "halfword");
         let t = super::json!({"instance":"TIM3","params":{"ch1Mode":"pwm"}});
         let channels = super::available(&super::V::Null, &t, routes(chip, "TIM3"));
         assert!(channels.iter().any(|d| d["request"] == "TIM3_CH1/TRIG"));
