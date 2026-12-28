@@ -81,6 +81,6 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 已安装两套中间件时，可运行 `node native/audit.mjs --quick --middleware` 验证中间件回读及生成。
 
-构建后运行 `node native/audit-tools.mjs`，逐型号检查 HCLK 锁定与回滚、时钟及引脚撤销、中文工程目录保存与重开、CMake 和 MDK 文件预览。加 `--quick` 可只测三个代表型号。
+构建后运行 `node native/audit-tools.mjs`，逐型号检查 HCLK 锁定与回滚、时钟及引脚撤销、ADC 候选引脚占用保护与通道同步、中文工程目录保存与重开、CMake 和 MDK 文件预览。加 `--quick` 可只测三个代表型号。
 
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。

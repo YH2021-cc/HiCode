@@ -1,5 +1,17 @@
 use super::*;
 use std::{borrow::Cow, sync::Arc};
+pub enum PackageImage {}
+impl Asset for PackageImage {
+    type Source = Arc<Image>;
+    type Output = Option<Arc<RenderImage>>;
+    fn load(
+        source: Self::Source,
+        cx: &mut App,
+    ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
+        let renderer = cx.svg_renderer();
+        async move { source.to_image_data(renderer).ok() }
+    }
+}
 pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
@@ -166,7 +178,9 @@ impl HiCode {
                 .hover(|s| s.bg(rgba(0x265fff25)))
                 .active(|s| s.bg(rgba(0x265fff50)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
+                    if this.busy.is_none() {
+                        crate::sounds::play(crate::sounds::Cue::Option);
+                    }
                     this.act(Action::Pin(name.clone()));
                     cx.notify()
                 }));

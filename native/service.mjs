@@ -1,3 +1,4 @@
+import {routes,match as matchesPin} from '../app/shared/pinRoutes.ts'
 import {initialPins,systemPages,systemChange} from './system.mjs'
 import {attachMemory,memoryChange} from './memory.mjs'
 import {ethChange,ethModel} from '../app/shared/eth.ts'
@@ -100,6 +101,24 @@ console.log = console.error
 const input=createInterface({input:process.stdin,crlfDelay:Infinity})
 let diagram,usb,lockedHz=0
 let history=[]
+function attachRoutes(state){
+  return state.peripherals.map(port=>{
+    const id=port.instance
+    if(!port.active){
+      const linked=state.pins.filter(p=>matchesPin(id,p.signal)).map(p=>p.name)
+      return {...port,route:{linked,missing:[],options:[]}}
+    }
+    const {linked,missing,options}=routes(state,id)
+    const route={linked:linked.map(p=>p.name),missing,options:[]}
+    if(!linked.length || missing.length || /^(ADC|DAC|TIM|TSC|COMP|FMC|FSMC|RTC)/.test(id)){
+      for(const {p,x} of options){
+        const busy=p.signal||(p.extiMode?'EXTI':'')
+        route.options.push({pin:p.name,signal:x,busy})
+      }
+    }
+    return {...port,route}
+  })
+}
 const directoryCache=new Map()
 async function serve(){
   for await (const line of input){
@@ -115,6 +134,17 @@ async function serve(){
       if(!clockEdit&&!['clock-layout','refresh-state','info','preview-files','check-updates'].includes(action)){
         lockedHz=0
         history=[]
+      }
+      if(action==='assign-route'){
+        const {instance,pin,signal}=payload
+        // Revalidate on the live project before invoking the manual pin assignment handler.
+        const state=await handlers.get('mg:refresh-state')({})
+        const port=state.peripherals.find(p=>p.instance===instance)
+        const valid=port?.active && routes(state,instance).options.some(({p,x})=>
+          p.name===pin && x===signal && !p.signal && !p.extiMode)
+        if(!valid)throw Error('候选引脚不可用或已占用，请重新选择')
+        payload={pin,signal}
+        action='assign'
       }
       if(action==='packages'||action==='package-change'){
         const progress=value=>process.stdout.write(JSON.stringify({progress:value})+'\n')
@@ -283,6 +313,7 @@ async function serve(){
         usb=usbPages(result)
         result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
         result={...result,peripherals:systemPages(result)}
+        result.peripherals=attachRoutes(result)
         diagram=null
       }
       if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')

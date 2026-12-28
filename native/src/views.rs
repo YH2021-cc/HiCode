@@ -613,7 +613,7 @@ impl HiCode {
             .border_color(rgb(LINE))
             .p_3()
             .child(title("引脚配置"));
-        let mut props = scroll("pin-props");
+        let mut props = scroll("pin-props").track_scroll(&self.props_scroll);
         if let Some(p) = arr(&self.state["pins"])
             .iter()
             .find(|p| p["name"] == self.pin)
@@ -875,23 +875,120 @@ impl HiCode {
             }
         }
         if !self.id.is_empty() {
-            let mut links = row().flex_wrap().flex_shrink_0();
-            let mut connected = false;
-            for p in arr(&self.state["pins"])
-                .iter()
-                .filter(|p| owns_signal(&self.id, txt(&p["signal"])))
-            {
-                connected = true;
-                links = links.child(self.button(
-                    format!("link{}", p["name"]),
-                    show(&p["name"]),
-                    self.pin == p["name"],
-                    Action::Pin(show(&p["name"])),
-                    cx,
-                ))
+            let port = self.current();
+            let enabled = self.system_gate(&self.id).unwrap_or(port["active"] == true);
+            let route = &port["route"];
+            let linked = arr(&route["linked"]);
+            let missing = arr(&route["missing"]);
+            let options = arr(&route["options"]);
+            let name = if self.id == "Debug" { "SYS" } else { &self.id };
+            if self.pin.is_empty() {
+                props = props
+                    .child(row().child(icon("pin", 20.)).child(title(name.to_string())))
+                    .child(note(if !enabled {
+                        format!("打开左侧 {name} 开关后，可在这里配置引脚。")
+                    } else if !options.is_empty() {
+                        "选择空闲引脚分配信号。".into()
+                    } else if self.id == "EXTI" {
+                        "请在下方配置中选择中断线与 GPIO 引脚。".into()
+                    } else if missing.is_empty() {
+                        "当前配置无需分配外部引脚。".into()
+                    } else {
+                        "请检查引脚占用和封装支持情况。".into()
+                    }));
             }
-            if connected {
-                props = props.child(note("关联引脚").mt_3()).child(links)
+            if !linked.is_empty() {
+                let mut links = row().flex_wrap().flex_shrink_0();
+                for pin in linked {
+                    links = links.child(self.button(
+                        format!("link{pin}"),
+                        show(pin),
+                        self.pin == *pin,
+                        Action::Pin(show(pin)),
+                        cx,
+                    ))
+                }
+                props = props.child(note("关联引脚").mt_3()).child(links);
+            }
+            if enabled && self.pin_tab == 0 && (!missing.is_empty() || !options.is_empty()) {
+                let open = linked.is_empty() || (!missing.is_empty() ^ self.routes_toggled);
+                if !linked.is_empty() {
+                    props = props.child(
+                        self.button(
+                            "more-pins",
+                            if missing.is_empty() {
+                                "添加关联引脚"
+                            } else {
+                                "待分配信号"
+                            },
+                            false,
+                            Action::ToggleRoutes,
+                            cx,
+                        )
+                        .justify_start()
+                        .flex_shrink_0()
+                        .bg(rgb(TINT))
+                        .child(gap())
+                        .child(if open { "−" } else { "+" }),
+                    );
+                }
+                if open {
+                    let mut choices = col().flex_shrink_0().gap_1();
+                    if !missing.is_empty() {
+                        choices = choices.child(
+                            note(format!(
+                                "待分配 · {}",
+                                missing.iter().map(txt).collect::<Vec<_>>().join("、")
+                            ))
+                            .text_color(rgb(BLUE)),
+                        );
+                    }
+                    if options.is_empty() {
+                        choices = choices.child(note("当前封装没有匹配的空闲引脚。"));
+                    } else {
+                        choices = choices.child(note("候选引脚").mt_2());
+                    }
+                    for option in options {
+                        let pin = txt(&option["pin"]);
+                        let signal = txt(&option["signal"]);
+                        let busy = txt(&option["busy"]);
+                        if busy.is_empty() {
+                            choices = choices.child(
+                                self.button(
+                                    format!("route-{pin}-{signal}"),
+                                    pin.to_string(),
+                                    false,
+                                    Action::Request(
+                                        "assign-route",
+                                        json!({"instance":self.id,"pin":pin,"signal":signal}),
+                                    ),
+                                    cx,
+                                )
+                                .justify_start()
+                                .px_2()
+                                .child(note(signal.to_string()))
+                                .child(gap())
+                                .child(icon("plus", 14.)),
+                            );
+                        } else {
+                            choices = choices.child(
+                                row()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(BG))
+                                    .child(note(pin.to_string()))
+                                    .child(
+                                        col()
+                                            .gap_0()
+                                            .child(note(signal.to_string()))
+                                            .child(note(format!("已占用 · {busy}"))),
+                                    ),
+                            );
+                        }
+                    }
+                    props = props.child(self.memory_view.arrive(choices));
+                }
             }
         } else if self.pin.is_empty() {
             props = props.child(note("选择左侧外设或点击芯片引脚"))

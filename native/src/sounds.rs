@@ -35,6 +35,7 @@ pub fn button(key: &str, action: &Action) -> Cue {
         | Action::Section(_)
         | Action::Family(_)
         | Action::Group(_)
+        | Action::ToggleRoutes
         | Action::Fold(_) => Cue::Tab,
         Action::MemoryPin(_)
         | Action::Pin(_)

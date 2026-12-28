@@ -45,7 +45,10 @@ fn owns_signal(id: &str, signal: &str) -> bool {
             || (id == "Debug"
                 && (signal.starts_with("SYS_JT")
                     || signal.starts_with("SYS_SW")
+                    || signal.starts_with("SYS_TRACE")
                     || signal == "SYS_NJTRST"))
+            || (matches!(id, "FMC" | "FSMC")
+                && (signal.starts_with("FMC_") || signal.starts_with("FSMC_")))
             || matches!((id, signal), ("HDMI_CEC", "CEC") | ("IRTIM", "IR_OUT"))
             || signal
                 .strip_prefix(id)
@@ -116,6 +119,7 @@ enum Action {
     Gate(String, bool),
     MemoryPin(String),
     PinTab(usize),
+    ToggleRoutes,
     Fold(String),
     Group(String),
     Choose(usize),
@@ -150,12 +154,16 @@ struct Edit {
 }
 struct HiCode {
     engine: Worker,
+    pending_route: Option<String>,
+    routes_toggled: bool,
     pending_selection: Option<String>,
     switching: Option<(String, Instant)>,
     busy: Option<&'static str>,
     focus: FocusHandle,
     info: V,
-    drawing: Option<std::sync::Arc<Image>>,
+    drawing: Option<std::sync::Arc<RenderImage>>,
+    pending_picture: Option<std::sync::Arc<Image>>,
+    props_scroll: ScrollHandle,
     rail: art::Rail,
     preview: usize,
     dropdown: art::Rail,
@@ -213,11 +221,15 @@ impl HiCode {
         let mut s = Self {
             engine: Worker::new(),
             busy: None,
+            pending_route: None,
+            routes_toggled: false,
             pending_selection: None,
             switching: None,
             focus,
             info: V::Null,
             drawing: None,
+            pending_picture: None,
+            props_scroll: ScrollHandle::new(),
             rail: Default::default(),
             expanded: Default::default(),
             preview: 0,
@@ -286,6 +298,7 @@ impl HiCode {
         } else if let Some(name) = v["stack"].as_str() {
             self.switching = Some((name.into(), Instant::now()));
         }
+        self.pending_route = (op == "assign-route").then(|| show(&v["pin"]));
         self.pending_selection = if (op == "set-peripheral" && v.get("params").is_none())
             || (op == "system-change" && v["sidebar"] == true)
         {
@@ -414,7 +427,13 @@ impl HiCode {
                                         .map(|v| show(&v["message"]))
                                         .unwrap_or_else(|| "工程已保存".into());
                                     if let Some(bytes) = data["packageArt"].take().as_str() {
-                                        self.drawing = Some(art::picture(bytes.as_bytes().to_vec()))
+                                        if data["project"]["deviceId"]
+                                            != self.state["project"]["deviceId"]
+                                        {
+                                            self.drawing = None;
+                                        }
+                                        self.pending_picture =
+                                            Some(art::picture(bytes.as_bytes().to_vec()))
                                     }
                                     if op == "can-change" {
                                         self.update_can(&data);
@@ -456,7 +475,22 @@ impl HiCode {
                                     if self.page == Page::Clock {
                                         self.send("clock-layout", V::Null);
                                     }
-                                    if let Some(id) = self.pending_selection.take() {
+                                    if let Some(pin) = self.pending_route.take() {
+                                        self.pin = pin;
+                                        self.pin_tab = 0;
+                                        self.pin_from = 0.;
+                                        self.props_scroll = ScrollHandle::new();
+                                        self.routes_toggled = false;
+                                        self.memory_view.arrival = Instant::now();
+                                    } else if op == "undo-pin"
+                                        && !self.id.is_empty()
+                                        && !arr(&self.current()["route"]["linked"])
+                                            .contains(&json!(self.pin))
+                                    {
+                                        self.pin = self.first_signal_pin();
+                                        self.props_scroll = ScrollHandle::new();
+                                        self.routes_toggled = false;
+                                    } else if let Some(id) = self.pending_selection.take() {
                                         self.switching = Some((id.clone(), Instant::now()));
                                         self.act(Action::Select(id));
                                     } else if matches!(
@@ -545,11 +579,7 @@ impl HiCode {
         Self::tween(self.started, self.last_tab, self.nav())
     }
     fn first_signal_pin(&self) -> String {
-        arr(&self.state["pins"])
-            .iter()
-            .find(|p| owns_signal(&self.id, txt(&p["signal"])))
-            .map(|p| show(&p["name"]))
-            .unwrap_or_default()
+        txt(&self.current()["route"]["linked"][0]).to_owned()
     }
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
@@ -650,6 +680,17 @@ impl HiCode {
                     self.apply(e, value)
                 }
             }
+            Action::ToggleRoutes => {
+                let opening =
+                    arr(&self.current()["route"]["missing"]).is_empty() != self.routes_toggled;
+                if opening {
+                    self.props_scroll.scroll_to_top_of_item(
+                        self.props_scroll.children_count().saturating_sub(1),
+                    );
+                }
+                self.routes_toggled = !self.routes_toggled;
+                self.memory_view.arrival = Instant::now();
+            }
             Action::Fold(name) => {
                 if !self.folded.remove(&name) {
                     self.folded.insert(name);
@@ -675,6 +716,8 @@ impl HiCode {
                 self.tab_from = self.tab as f32;
             }
             Action::Select(id) => {
+                self.props_scroll = ScrollHandle::new();
+                self.routes_toggled = false;
                 self.pin_focus = false;
                 self.pin_query.clear();
                 self.pin_tab = 0;
@@ -686,6 +729,8 @@ impl HiCode {
                 }
             }
             Action::Pin(pin) => {
+                self.props_scroll = ScrollHandle::new();
+                self.routes_toggled = false;
                 self.pin_query.clear();
                 self.pin_focus = false;
                 self.pin = pin;
@@ -693,11 +738,13 @@ impl HiCode {
                     .iter()
                     .find(|p| p["name"] == self.pin)
                     .map(|p| {
-                        let signal = txt(&p["signal"]);
+                        if p["extiMode"].is_string() {
+                            return "EXTI".to_owned();
+                        }
                         arr(&self.state["peripherals"])
                             .iter()
+                            .filter(|port| arr(&port["route"]["linked"]).contains(&p["name"]))
                             .map(|p| txt(&p["instance"]))
-                            .filter(|id| owns_signal(id, signal))
                             .max_by_key(|id| id.len())
                             .unwrap_or_default()
                             .to_owned()
@@ -1137,6 +1184,13 @@ impl HiCode {
 impl Render for HiCode {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.poll(w);
+        // Only swap the displayed package once the next SVG has rasterized.
+        if let Some(source) = &self.pending_picture
+            && let Some(image) = w.use_asset::<art::PackageImage>(source, cx)
+        {
+            self.drawing = image;
+            self.pending_picture = None;
+        }
         let active = !matches!(self.page, Page::Home | Page::Devices);
         let mut header = row()
             .h(px(65.))

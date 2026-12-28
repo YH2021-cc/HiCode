@@ -53,6 +53,26 @@ async function check(index){
         assert.ok((await call('clock-undo')).canUndoPin)
         const restored=await call('undo-pin')
         assert.ok(!restored.pins.find(p=>p.name===free.name).signal)
+        // Test the same candidate selection used by the native pin inspector.
+        const instance=state.peripherals.find(p=>/^ADC\d*$/.test(p.instance)).instance
+        const adc=s=>s.peripherals.find(p=>p.instance===instance)
+        const active=await call('set-peripheral',{instance,mode:'Enabled'})
+        const route=adc(active).route
+        assert.equal(route.linked.length,1)
+        const {pin,signal}=route.options.find(o=>!o.busy&&/_IN\d+$/.test(o.signal))
+        const select=()=>call('assign-route',{instance,pin,signal})
+        const occupied=await call('assign',{pin,signal:'GPIO_Output'})
+        assert.ok(adc(occupied).route.options.some(o=>o.pin===pin&&o.signal===signal&&o.busy==='GPIO_Output'))
+        const protectedState=await readFile(path)
+        await assert.rejects(select(),/占用/)
+        assert.deepEqual(await readFile(path),protectedState)
+        await call('undo-pin')
+        const assignedAdc=adc(await select())
+        assert.ok(assignedAdc.route.linked.includes(pin))
+        assert.equal(assignedAdc.adc.ranks.length,2)
+        await assert.rejects(select(),/占用/)
+        assert.equal(adc(await call('undo-pin')).adc.ranks.length,1)
+        await call('set-peripheral',{instance,mode:null})
         const dir=join(root,'工程位置',d.id.split('/').at(-1))
         const changed=await call('update-project',{projectDir:dir,structure:'current',generateUnderRoot:true,toolchain:'cmake-gcc',sdkMode:'copy',sdkCopyAll:false})
         assert.ok(changed.project.path.startsWith(dir))
@@ -81,4 +101,4 @@ for(const result of await Promise.all([0,1,2].map(check))){
   for(const [family,n] of Object.entries(result))counts[family]=(counts[family]??0)+n
 }
 assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
-console.log('Clock locking, undo, project location, CMake / MDK preview passed',counts)
+console.log('Clock locking, undo, pin routing, project location, CMake / MDK preview passed',counts)
