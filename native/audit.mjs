@@ -1,4 +1,5 @@
 // Integration check in a disposable workspace. Never write to a user's projects.
+import {auditSystem} from './audit-system.mjs'
 import {auditMemory} from './audit-memory.mjs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
@@ -1200,7 +1201,7 @@ try {
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
  const auxCounts={}
- const cameraMemory={}
+ const cameraMemory={},systemCounts={}
  let ethDevices=0,sdioDevices=0,touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
@@ -1210,6 +1211,11 @@ try {
  for(const d of devices){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--system-only')){
+     await auditSystem(call,await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true}),systemCounts)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    const state=await call('open-device',{deviceId:d.id,packId:d.packId})
    assert.equal(state.project.deviceId,d.id)
    assert.equal(JSON.parse(await readFile(state.project.path,'utf8')).device.id,d.id)
@@ -1419,13 +1425,14 @@ try {
     }
     console.log(d.name,'HCLK, RTC, USART1, DMA/NVIC, TIM3, conflicts and generation OK')
    }
+   await auditSystem(call,await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true}),systemCounts)
    counts[d.family]=(counts[d.family]??0)+1
   }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message)}
  }
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
+ console.log({systemCounts,cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()
  await exited

@@ -7,8 +7,12 @@ type Props = { state: GuiState; onRcc: (patch: Partial<RccConfig>) => Promise<vo
 const modes = { off: 'Disabled', bypass: 'BYPASS Clock Source', on: 'Crystal/Ceramic Resonator' };
 const tabs = ['Parameter Settings', 'NVIC Settings', 'GPIO Settings'];
 
-export function F1Rcc({ state, onRcc }: Props) {
+export function F1Rcc(props: Props) {
   const [tab, setTab] = useState(0);
+  return f1RccView(props,tab,setTab);
+}
+
+export function f1RccView({ state, onRcc }: Props,tab:number,setTab:(value:number)=>void) {
   const { rcc: r, clock, nvic, pins, project, objectConfigs } = state;
   const { value, cl } = f1Profile(project.deviceName);
   const rtc = objectConfigs.RTC;

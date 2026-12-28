@@ -160,37 +160,63 @@ impl HiCode {
     }
 
     pub fn memory_gpio(&self, cx: &mut Cx) -> Div {
-        let pins = arr(&self.state["pins"])
-            .iter()
-            .filter(|p| owns_signal(&self.id, txt(&p["signal"])))
-            .collect::<Vec<_>>();
         let group = self.memory_view.group;
         let f1 = self.state["project"]["family"] == "STM32F1";
-        let mut list = scroll("external-memory-pins").gap_0();
-        if group != 2 {
-            let open = group == 1 || !self.memory_view.folded;
-            list = list.child(
-                self.button(
-                    "memory-peripheral",
-                    format!(
-                        "{}  {}    {}",
-                        if open { "⌄" } else { "›" },
-                        self.id,
-                        pins.len()
-                    ),
-                    false,
-                    Action::MemoryFold,
-                    cx,
-                )
-                .justify_start()
-                .bg(rgb(BG))
-                .w_full(),
-            );
+        let mut groups: Vec<(&str, Vec<&V>)> = Vec::new();
+        let mut count = 0;
+        for pin in arr(&self.state["pins"]) {
+            let signal = txt(&pin["signal"]);
+            if signal.is_empty() || (self.id != "GPIO" && !owns_signal(&self.id, signal)) {
+                continue;
+            }
+            let name = if group == 2 {
+                ""
+            } else {
+                signal.split('_').next().unwrap_or(signal)
+            };
+            if let Some((_, items)) = groups.iter_mut().find(|(k, _)| *k == name) {
+                items.push(pin);
+            } else {
+                groups.push((name, vec![pin]));
+            }
+            count += 1;
         }
-        if group != 0 || !self.memory_view.folded {
-            for p in &pins {
-                let name = show(&p["name"]);
+        let mut list = scroll("external-memory-pins").gap_0();
+        for (name, pins) in groups {
+            let key = format!("gpio:{}:{name}", self.id);
+            let (open, t) = if group == 0 {
+                self.group_state(&key)
+            } else {
+                (true, 1.)
+            };
+            if group != 2 {
                 list = list.child(
+                    self.button(
+                        key.clone(),
+                        format!(
+                            "{}  {}    {}",
+                            if open { "⌄" } else { "›" },
+                            name,
+                            pins.len()
+                        ),
+                        false,
+                        Action::Group(key),
+                        cx,
+                    )
+                    .justify_start()
+                    .bg(rgb(BG))
+                    .w_full()
+                    .flex_shrink_0(),
+                );
+            }
+            let mut rows = col()
+                .gap_0()
+                .h(px(t * 36. * pins.len() as f32))
+                .overflow_hidden()
+                .flex_shrink_0();
+            for p in pins {
+                let name = show(&p["name"]);
+                rows = rows.child(
                     self.button(
                         format!("memory-pin-{name}"),
                         "",
@@ -200,12 +226,14 @@ impl HiCode {
                     )
                     .px_0()
                     .w_full()
+                    .h(px(36.))
+                    .flex_shrink_0()
                     .text_size(px(12.))
                     .child(cells(&[
                         name,
                         show(&p["signal"]),
-                        "n/a".into(),
-                        describe("otype", p, f1),
+                        describe("init", p, f1),
+                        describe(mode_key(p), p, f1),
                         describe("pull", p, f1),
                         describe("speed", p, f1),
                         txt(&p["label"]).into(),
@@ -213,6 +241,7 @@ impl HiCode {
                     ])),
                 );
             }
+            list = list.child(rows);
         }
         card()
             .min_h_0()
@@ -228,7 +257,7 @@ impl HiCode {
                         "",
                         cx,
                     )))
-                    .child(note(format!("{} pins", pins.len()))),
+                    .child(note(format!("{} pins", count))),
             )
             .child(
                 cells(
@@ -257,32 +286,22 @@ impl HiCode {
             .iter()
             .find(|p| p["name"] == view.pin)?;
         let f1 = self.state["project"]["family"] == "STM32F1";
-        let mut edits = card()
-            .shadow_lg()
-            .w(px(560.))
-            .gap_2()
-            .child(
-                row()
-                    .child(title(view.pin.clone()))
-                    .child(note(show(&p["signal"])))
-                    .child(gap())
-                    .child(self.button(
-                        "memory-close",
-                        "×",
-                        false,
-                        Action::MemoryPin(String::new()),
-                        cx,
-                    )),
-            )
-            .child(
-                row()
-                    .px_2()
-                    .h(px(36.))
-                    .child(div().w(px(210.)).child("GPIO output level"))
-                    .child(note("n/a")),
-            );
+        let mut edits = card().shadow_lg().w(px(560.)).gap_2().child(
+            row()
+                .child(title(view.pin.clone()))
+                .child(note(show(&p["signal"])))
+                .child(gap())
+                .child(self.button(
+                    "memory-close",
+                    "×",
+                    false,
+                    Action::MemoryPin(String::new()),
+                    cx,
+                )),
+        );
         for (key, label) in [
-            ("otype", "GPIO mode"),
+            ("init", "GPIO output level"),
+            (mode_key(p), "GPIO mode"),
             ("pull", "GPIO Pull-up/Pull-down"),
             ("speed", "Maximum output speed"),
         ] {
@@ -298,6 +317,22 @@ impl HiCode {
                             _ => "Unknown",
                         })),
                 );
+            }
+            if p["mode"] == "analog" && matches!(key, "pull" | "speed") {
+                continue;
+            }
+            if peripherals::fixed_gpio(p, key, f1).is_some()
+                || key == "mode"
+                || (key == "init" && p["mode"] != "gpio-out")
+            {
+                edits = edits.child(
+                    row()
+                        .px_2()
+                        .h(px(36.))
+                        .child(div().w(px(210.)).child(label))
+                        .child(note(describe(key, p, f1))),
+                );
+                continue;
             }
             let choices = options(key, f1);
             edits = edits.child(self.field(
@@ -341,7 +376,6 @@ pub const GROUPS: [&str; 3] = ["Group By Peripherals", "Expand Peripherals", "Sh
 pub struct View {
     pub pin: String,
     pub group: usize,
-    pub folded: bool,
     pub arrival: Instant,
     pub start: Instant,
     pub closing: bool,
@@ -351,7 +385,6 @@ impl Default for View {
         Self {
             pin: String::new(),
             group: 0,
-            folded: false,
             arrival: Instant::now(),
             start: Instant::now(),
             closing: false,
@@ -395,6 +428,37 @@ impl View {
 }
 pub fn options(key: &str, f1: bool) -> &'static [(&'static str, &'static str)] {
     match key {
+        "init" => &[("low", "Low"), ("high", "High")],
+        "output" => &[
+            ("pushpull", "Output Push Pull"),
+            ("opendrain", "Output Open Drain"),
+        ],
+        "exti" => &[
+            (
+                "interrupt:rising",
+                "External Interrupt Mode with Rising edge trigger detection",
+            ),
+            (
+                "interrupt:falling",
+                "External Interrupt Mode with Falling edge trigger detection",
+            ),
+            (
+                "interrupt:both",
+                "External Interrupt Mode with Rising/Falling edge trigger detection",
+            ),
+            (
+                "event:rising",
+                "External Event Mode with Rising edge trigger detection",
+            ),
+            (
+                "event:falling",
+                "External Event Mode with Falling edge trigger detection",
+            ),
+            (
+                "event:both",
+                "External Event Mode with Rising/Falling edge trigger detection",
+            ),
+        ],
         "otype" => &[
             ("pushpull", "Alternate Function Push Pull"),
             ("opendrain", "Alternate Function Open Drain"),
@@ -417,10 +481,43 @@ pub fn options(key: &str, f1: bool) -> &'static [(&'static str, &'static str)] {
         ],
     }
 }
+fn mode_key(p: &V) -> &'static str {
+    if p["extiMode"].is_string() {
+        return "exti";
+    }
+    match txt(&p["mode"]) {
+        "af" => "otype",
+        "gpio-out" => "output",
+        _ => "mode",
+    }
+}
 fn describe(key: &str, p: &V, f1: bool) -> String {
+    if let Some(fixed) = peripherals::fixed_gpio(p, key, f1) {
+        return fixed.into();
+    }
+    let value = match key {
+        "mode" => {
+            return match txt(&p["mode"]) {
+                "analog" => "Analog",
+                "gpio-in" => "Input",
+                _ => "Reset_State",
+            }
+            .into();
+        }
+        "init" if p["mode"] != "gpio-out" => return "n/a".into(),
+        "pull" | "speed" if p["mode"] == "analog" => return "n/a".into(),
+        "init" => p["init"].as_str().unwrap_or("high").into(),
+        "exti" => format!(
+            "{}:{}",
+            txt(&p["extiMode"]),
+            p["extiEdge"].as_str().unwrap_or("rising")
+        ),
+        "output" | "otype" => p["otype"].as_str().unwrap_or("pushpull").into(),
+        _ => show(&p[key]),
+    };
     options(key, f1)
         .iter()
-        .find(|(v, _)| p[key] == *v)
+        .find(|(v, _)| *v == value)
         .map(|(_, label)| label.to_string())
-        .unwrap_or_else(|| show(&p[key]))
+        .unwrap_or(value)
 }

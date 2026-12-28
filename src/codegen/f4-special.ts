@@ -186,6 +186,12 @@ export function renderF4Ltdc(r: ResolvedProject): string {
   const vsync = Number(p.vsync ?? 3);
   const vbp = Number(p.vbp ?? 32);
   const vfp = Number(p.vfp ?? 13);
+  // CFBLR stores the byte pitch and the active line length including a 3-byte offset.
+  const pitch = width * 2;
+  const pitch2 = width * (p.layer2Format === 'argb8888' ? 4 : p.layer2Format === 'rgb888' ? 3 : 2);
+  if (pitch + 3 > 0x1fff || (p.layer2Enable && pitch2 + 3 > 0x1fff)) {
+    throw new Error('LTDC 行长度超出 13 位寄存器范围，请减小宽度或调整图层格式');
+  }
   const gpio = gpioSetup(r, 'LTDC_', 'GPIO_AF_LTDC');
   return `/* HiCode generated STM32F4 LTDC initialization */
 #include "stm32f4xx.h"
@@ -225,8 +231,8 @@ ${gpio.setup}
     LTDC_Layer_InitStructure.LTDC_BlendingFactor_1 = ${String(p.blendFactor1 ?? 'ca') === 'paxca' ? 'LTDC_BlendingFactor1_PAxCA' : 'LTDC_BlendingFactor1_CA'};
     LTDC_Layer_InitStructure.LTDC_BlendingFactor_2 = ${String(p.blendFactor2 ?? 'ca') === 'paxca' ? 'LTDC_BlendingFactor2_PAxCA' : 'LTDC_BlendingFactor2_CA'};
     LTDC_Layer_InitStructure.LTDC_CFBStartAdress = 0x20000000U;
-    LTDC_Layer_InitStructure.LTDC_CFBLineLength = ${width * 2 - 1}U;
-    LTDC_Layer_InitStructure.LTDC_CFBPitch = ${width * 2}U;
+    LTDC_Layer_InitStructure.LTDC_CFBLineLength = ${pitch + 3}U;
+    LTDC_Layer_InitStructure.LTDC_CFBPitch = ${pitch}U;
     LTDC_Layer_InitStructure.LTDC_CFBLineNumber = ${height}U;
     LTDC_LayerInit(LTDC_Layer1, &LTDC_Layer_InitStructure);
     LTDC_LayerCmd(LTDC_Layer1, ENABLE);
@@ -257,8 +263,8 @@ ${gpio.setup}
         LTDC_Layer_InitStructure.LTDC_PixelFormat = ${String(p.layer2Format ?? 'rgb565') === 'argb8888' ? 'LTDC_Pixelformat_ARGB8888' : String(p.layer2Format) === 'rgb888' ? 'LTDC_Pixelformat_RGB888' : 'LTDC_Pixelformat_RGB565'};
         LTDC_Layer_InitStructure.LTDC_ConstantAlpha = ${Number(p.layer2Alpha ?? 255)}U;
         LTDC_Layer_InitStructure.LTDC_CFBStartAdress = ${Number(p.layer2Address ?? 0x20000000)}U;
-        LTDC_Layer_InitStructure.LTDC_CFBLineLength = ${width * 2 - 1}U;
-        LTDC_Layer_InitStructure.LTDC_CFBPitch = ${width * 2}U;
+        LTDC_Layer_InitStructure.LTDC_CFBLineLength = ${pitch2 + 3}U;
+        LTDC_Layer_InitStructure.LTDC_CFBPitch = ${pitch2}U;
         LTDC_Layer_InitStructure.LTDC_CFBLineNumber = ${height}U;
         LTDC_LayerInit(LTDC_Layer2, &LTDC_Layer_InitStructure);
         LTDC_LayerCmd(LTDC_Layer2, ENABLE);

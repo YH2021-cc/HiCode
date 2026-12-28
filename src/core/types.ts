@@ -168,6 +168,7 @@ export interface PinConfig {
   pull?: 'none' | 'up' | 'down';
   speed?: 'low' | 'medium' | 'high' | 'veryhigh';
   otype?: 'pushpull' | 'opendrain';
+  extiAutoInput?: boolean;
   extiLine?: number;
   extiMode?: 'interrupt' | 'event';
   extiEdge?: 'rising' | 'falling' | 'both';

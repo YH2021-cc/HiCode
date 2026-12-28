@@ -227,6 +227,20 @@ impl HiCode {
             .child(panel.relative().top(px(6. * (1. - enter))).opacity(enter))
     }
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
+        let content = self.parameter_page(w, cx);
+        if self.system_gate(&self.id) == Some(false) {
+            return content.relative().child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .top(px(80.))
+                    .occlude()
+                    .bg(rgba(0xf3f7ff55)),
+            );
+        }
+        content
+    }
+    fn parameter_page(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
         let camera = p["camera"].is_object();
@@ -246,7 +260,10 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if camera
+        if p["special"].is_array()
+            || p["system"].is_array()
+            || matches!(self.id.as_str(), "GPIO" | "DMA")
+            || camera
             || memory
             || eth
             || sdio
@@ -330,8 +347,16 @@ impl HiCode {
                 .border_1()
                 .border_color(rgb(LINE)),
             )
-            .child(gap())
-            .child(self.primary("done", "Done", Action::Go(Page::Chip), cx));
+            .child(gap());
+        if self.system_gate(&self.id) == Some(false)
+            || ((p["special"].is_array() || p["system"].is_array())
+                && self.id != "RCC"
+                && self.id != "EXTI"
+                && p["active"] != true)
+        {
+            header = header.child(note("Disabled · Enable in the sidebar"));
+        }
+        header = header.child(self.primary("done", "Done", Action::Go(Page::Chip), cx));
         let mut body = col()
             .flex_1()
             .min_w_0()
@@ -349,6 +374,12 @@ impl HiCode {
                 return body.child(note("正在读取配置…"));
             }
             return body.child(self.property_view(pages, "middleware-edit", cx));
+        }
+        if self.id == "GPIO" {
+            return body.child(self.memory_view.arrive(self.memory_gpio(cx)));
+        }
+        if p["system"].is_array() && (self.id != "RCC" || arr(&p["system"]).len() == 1) {
+            return body.child(self.memory_view.arrive(self.system_settings(p, None, cx)));
         }
         if self.id == "NVIC" {
             return body.child(self.vectors(None, cx));
@@ -399,6 +430,15 @@ impl HiCode {
                 body.child(self.memory_strip(banks, f32::from(w.viewport_size().width) - 270., cx));
             sections = vec![(0, "Parameter Settings"), (2, "GPIO Settings")];
         }
+        if p["special"].is_array() {
+            sections = vec![(0, "Parameter Settings")];
+            if !arr(&p["irqs"]).is_empty() {
+                sections.push((1, "NVIC Settings"));
+            }
+            if dma {
+                sections.push((3, "DMA Settings"));
+            }
+        }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let available = f32::from(w.viewport_size().width) - 270.;
         let reset_below = serial && available < sections.len() as f32 * 134. + 178.;
@@ -441,6 +481,9 @@ impl HiCode {
                 .bg(transparent_black()),
             )
         }
+        if self.id == "RCC" && p["system"].is_array() {
+            return body.child(self.system_settings(p, Some(row().child(tabs)), cx));
+        }
         if serial && p["active"] == true {
             let reset = self
                 .button(
@@ -474,6 +517,9 @@ impl HiCode {
             {
                 body = body.child(row().child(tabs))
             }
+        }
+        if p["special"].is_array() && pane == 0 {
+            return body.child(self.memory_view.arrive(self.extra_parameters(p, cx)));
         }
         if memory {
             let bank = &banks[self.section.0.min(banks.len() - 1)];

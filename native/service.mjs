@@ -1,3 +1,4 @@
+import {initialPins,systemPages,systemChange} from './system.mjs'
 import {attachMemory,memoryChange} from './memory.mjs'
 import {ethChange,ethModel} from '../app/shared/eth.ts'
 import {sdioChange,sdioModel} from '../app/shared/sdio.ts'
@@ -90,7 +91,7 @@ function targetPlan(state,hz) {
 const handlers = new Map()
 const allowed=new Set([
   'info','open-device','open-recent','refresh-state','remove-recent','assign','assign-many','undo-pin',
-  'set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
+  'set-exti-line','set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
   'set-clock','set-hse-frequency','update-project','preview-files','generate','get-firmware-catalog',
   'get-installed-middleware','get-pack-catalog','check-updates'
 ])
@@ -130,6 +131,10 @@ async function serve(){
         middlewareId=id
         payload={middleware}
         action='update-project'
+      }
+      if(action==='system-change'){
+        const state=await handlers.get('mg:refresh-state')({})
+        ;[action,payload]=systemChange(state,payload)
       }
       if(action==='dac-change'){
         payload=dacChange(await handlers.get('mg:refresh-state')({}),payload)
@@ -223,6 +228,10 @@ async function serve(){
       if(action==='set-peripheral' && /^DAC1?$/.test(payload.instance))payload.routeDacChannels=true
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
       let result=await fn({sender:{send(){}}},payload)
+      if(action==='open-device'&&payload.initializePins){
+        const entries=initialPins(result)
+        if(entries.length)result=await handlers.get('mg:assign-many')({},{entries})
+      }
       const fr=payload?.middleware?.freertos
       if(middlewareId==='FreeRTOS'&&fr.enabled&&fr.tickSource==='systick'&&result.sys?.systick?.enabled){
         result=await handlers.get('mg:set-sys')({}, {systick:{...result.sys.systick,enabled:false,delay:false,interrupt:false}})
@@ -250,6 +259,7 @@ async function serve(){
         for(const p of result.peripherals)if(p.kind==='can'&&p.active)p.can=canModel(result,p)
         usb=usbPages(result)
         result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
+        result={...result,peripherals:systemPages(result)}
         diagram=null
       }
       if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')

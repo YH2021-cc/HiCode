@@ -1,3 +1,4 @@
+import { oscillatorRoute, setDebugPins, setExtiLine, type LineChange } from '../shared/systemPins';
 import { cameraMode } from '../../src/core/camera.js';
 import { checkEthEdit } from '../../src/core/eth.js';
 import { checkSdioEdit, sdioSettings } from '../../src/core/sdio.js';
@@ -3555,6 +3556,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       }
       const next = { ...candidate.pins[payload.pin], signal: payload.signal };
       if (next.signal !== project.pins?.[payload.pin]?.signal) {
+        delete next.extiAutoInput;
         delete next.extiLine;
         delete next.extiMode;
         delete next.extiEdge;
@@ -3646,6 +3648,13 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
 
   ipcMain.handle('mg:set-rcc', async (_event, patch: Partial<RccConfig>) => {
     const { project } = requireContext();
+    project.pins ??= {};
+    const oscillators = patch.hse!==undefined||patch.lse!==undefined||patch.mco!==undefined
+      ? oscillatorRoute(await getState(),{...DEFAULT_RCC,...project.rcc,...patch}) : [];
+    for(const {pin,signal} of oscillators){
+      const used=project.pins[pin]?.signal;
+      if(signal&&used&&used!==signal)throw new Error('引脚冲突：'+pin+' 已用于 '+used);
+    }
     if (project.device.id.startsWith('st.stm32f4/')) {
       const pins = {...project.pins};
       for (const [pin,signal,source] of [['PA8','RCC_MCO_1',patch.mco],['PC9','RCC_MCO_2',patch.mco2]] as const) {
@@ -3688,13 +3697,29 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         prediv1Source: 'HSE', i2s2Source: 'sysclk', i2s3Source: 'sysclk',
       } };
     }
+    for(const {pin,signal} of oscillators){
+      if(signal)project.pins[pin]={signal};
+      else delete project.pins[pin];
+    }
     project.rcc = { ...DEFAULT_RCC, ...(project.rcc ?? {}), ...patch };
+    await saveProject();
+    return getState();
+  });
+
+  ipcMain.handle('mg:set-exti-line', async (_event, change: LineChange) => {
+    const { project } = requireContext();
+    const candidate = {...project};
+    setExtiLine(candidate,await getState(),change);
+    syncPinChannels(candidate,project.pins);
+    await resolveProject(candidate,{packsRoot});
+    project.pins=candidate.pins;
     await saveProject();
     return getState();
   });
 
   ipcMain.handle('mg:set-sys', async (_event, patch: Partial<SysConfig>) => {
     const { project } = requireContext();
+    if(patch.debug!==undefined)setDebugPins(project,await getState(),patch.debug);
     project.sys = { ...DEFAULT_SYS, ...(project.sys ?? {}), ...patch };
     await saveProject();
     return getState();

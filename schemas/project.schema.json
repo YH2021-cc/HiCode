@@ -60,6 +60,7 @@
           "pull": { "enum": ["none", "up", "down"] },
           "speed": { "enum": ["low", "medium", "high", "veryhigh"] },
           "otype": { "enum": ["pushpull", "opendrain"] },
+          "extiAutoInput": { "type": "boolean" },
           "extiLine": { "type": "integer" },
           "extiMode": { "enum": ["interrupt", "event"] },
           "extiEdge": { "enum": ["rising", "falling", "both"] }

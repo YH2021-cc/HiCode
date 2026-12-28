@@ -40,6 +40,13 @@ async function loadPackUncached(dir: string): Promise<LoadedPack> {
       const device = await readValidated<DeviceDescriptor>('device', file);
       const chip = device.id.split('/').pop()!;
       const f0 = chip.startsWith('STM32F0');
+      // Some F0 packs preserve the oscillator/boot suffix in the pin name.
+      // Keep the project key intact, but expose the real GPIO and EXTI index everywhere.
+      if (f0) for (const pkg of device.packages) for (const pin of pkg.pins) {
+        if (pin.type !== 'io' || !/^(PF11BOOT0|PC14OSC32_IN|PC15OSC32_OUT)$/.test(pin.name)) continue;
+        pin.port ??= pin.name.charAt(1);
+        pin.index ??= Number(pin.name.slice(2, 4));
+      }
       const hasSignal = (name: string) => device.packages.some(pkg =>
         pkg.pins.some(pin => pin.mux?.some(m => m.signal === name)));
       if (chip.startsWith('STM32F100') && hasSignal('CEC') &&

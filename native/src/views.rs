@@ -10,7 +10,7 @@ impl HiCode {
         } else {
             Action::Request(
                 "open-device",
-                json!({"packId":d["packId"],"deviceId":d["id"]}),
+                json!({"packId":d["packId"],"deviceId":d["id"],"initializePins":true}),
             )
         }
     }
@@ -284,7 +284,7 @@ impl HiCode {
         {
             let id = txt(&p["instance"]);
             let group = if p["middleware"] == true || p["controller"].is_string() {
-                (9, "中间件", "layers")
+                (6, "中间件", "layers")
             } else if ["TIM", "RTC", "LPTIM"].iter().any(|s| id.starts_with(s)) {
                 (3, "定时器", "clock")
             } else if ["ADC", "DAC", "COMP", "TSC", "TOUCH"]
@@ -315,6 +315,7 @@ impl HiCode {
                 (0, "内核与系统", "cpu")
             };
             if id.to_uppercase().contains(&self.query.to_uppercase())
+                || (id == "Debug" && "SYS".contains(&self.query.to_uppercase()))
                 || group.1.contains(&self.query)
             {
                 groups.entry(group).or_default().push(p)
@@ -324,7 +325,7 @@ impl HiCode {
         let mut marker = None;
         let mut items = Vec::new();
         for ((_, g, symbol), mut ps) in groups {
-            let order = ["DMA", "GPIO", "IWDG", "NVIC", "RCC", "SYS", "WWDG"];
+            let order = ["RCC", "DMA", "GPIO", "IWDG", "NVIC", "Debug", "WWDG"];
             ps.sort_by_key(|p| {
                 order
                     .iter()
@@ -357,7 +358,7 @@ impl HiCode {
                 .h(px(height * t));
             for (i, p) in ps.into_iter().enumerate() {
                 let id = txt(&p["instance"]);
-                let on = p["active"] == true;
+                let on = self.system_gate(id).unwrap_or(p["active"] == true);
                 let t = self
                     .switching
                     .as_ref()
@@ -376,7 +377,11 @@ impl HiCode {
                 let mut item = row().gap_0().flex_shrink_0().rounded_md().child(
                     self.button(
                         format!("per{id}"),
-                        id.to_string(),
+                        if id == "Debug" {
+                            "SYS".to_owned()
+                        } else {
+                            id.to_string()
+                        },
                         self.id == id,
                         if p["middleware"] == true {
                             Action::Middleware(id.into())
@@ -393,8 +398,20 @@ impl HiCode {
                     .flex_1()
                     .truncate(),
                 );
-                if !matches!(id, "RCC" | "GPIO" | "DMA" | "NVIC") {
-                    let action = if p["middleware"] == true {
+                {
+                    let action = if self.system_gate(id).is_some() {
+                        Action::Gate(id.to_owned(), !on)
+                    } else if id == "Debug" || id == "SysTick" {
+                        let (key, value) = if id == "Debug" {
+                            ("debug", json!(if on { "No Debug" } else { "Serial Wire" }))
+                        } else {
+                            ("enabled", json!(!on))
+                        };
+                        Action::Request(
+                            "system-change",
+                            json!({"instance":id,"key":key,"value":value,"sidebar":true,"on":!on}),
+                        )
+                    } else if p["middleware"] == true {
                         Action::Request(
                             "middleware-toggle",
                             json!({"id":id,"value":!on,"stack":id}),
@@ -620,8 +637,20 @@ impl HiCode {
                     for (key, label, opts) in [
                         ("pull", "Pull-up / Pull-down", json!(["none", "up", "down"])),
                         ("otype", "Output Type", json!(["pushpull", "opendrain"])),
-                        ("speed", "GPIO Speed", json!(["low", "medium", "high"])),
+                        (
+                            "speed",
+                            "GPIO Speed",
+                            if self.state["project"]["family"] == "STM32F4" {
+                                json!(["low", "medium", "high", "veryhigh"])
+                            } else {
+                                json!(["low", "medium", "high"])
+                            },
+                        ),
+                        ("init", "初始电平", json!(["low", "high"])),
                     ] {
+                        if key == "init" && p["signal"] != "GPIO_Output" {
+                            continue;
+                        }
                         if let Some(fixed) = peripherals::fixed_gpio(
                             p,
                             key,
@@ -642,8 +671,10 @@ impl HiCode {
                         } else {
                             p[key].clone()
                         };
+                        let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
+                        let capture = anchor.clone();
                         let edit = Edit {
-                            anchor: Default::default(),
+                            anchor,
                             label: label.into(),
                             input: show(&value),
                             values: arr(&opts).to_vec(),
@@ -654,20 +685,89 @@ impl HiCode {
                             bounds: None,
                         };
                         props = props.child(note(label)).child(
-                            self.button(
-                                format!("pin-{key}"),
-                                show(&value),
-                                false,
-                                Action::Edit(edit),
-                                cx,
-                            )
-                            .border_1()
-                            .border_color(rgb(LINE))
-                            .justify_start()
-                            .child(gap())
-                            .child(icon("down", 14.)),
+                            div()
+                                .w_full()
+                                .on_children_prepainted(move |bounds, _, _| {
+                                    capture.set(bounds.last().copied())
+                                })
+                                .child(
+                                    self.button(
+                                        format!("pin-{key}"),
+                                        show(&value),
+                                        false,
+                                        Action::Edit(edit),
+                                        cx,
+                                    )
+                                    .border_1()
+                                    .border_color(rgb(LINE))
+                                    .justify_start()
+                                    .child(gap())
+                                    .w_full()
+                                    .child(icon("down", 14.)),
+                                ),
                         )
                     }
+                }
+                let exti = arr(&self.state["pins"]).iter().find(|candidate| {
+                    candidate["index"] == p["index"] && candidate["extiMode"].is_string()
+                });
+                let label = format!("EXTI {}", show(&p["index"]));
+                props = props.child(note(label.clone()));
+                if let Some(used) = exti.filter(|q| q["name"] != p["name"]) {
+                    props = props.child(note(format!(
+                        "{} 已占用，前往 EXTI 切换引脚。",
+                        show(&used["name"])
+                    )));
+                } else if p["signal"].is_null()
+                    || (p["signal"] == "GPIO_Input" && p["label"] != "DAC_EXTI9")
+                {
+                    let input = match txt(&p["extiMode"]) {
+                        "interrupt" => "中断",
+                        "event" => "事件",
+                        _ => "禁用",
+                    };
+                    let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
+                    let capture = anchor.clone();
+                    let edit = Edit {
+                        anchor,
+                        label,
+                        input: input.into(),
+                        values: vec![json!("禁用"), json!("中断"), json!("事件")],
+                        op: "pin-exti",
+                        payload: json!({"pin":self.pin,"line":p["index"],"edge":p["extiEdge"].as_str().unwrap_or("rising"),"fromPin":true}),
+                        path: String::new(),
+                        is_num: false,
+                        bounds: None,
+                    };
+                    props = props.child(
+                        div()
+                            .w_full()
+                            .on_children_prepainted(move |bounds, _, _| {
+                                capture.set(bounds.last().copied())
+                            })
+                            .child(
+                                self.button("pin-exti", input, false, Action::Edit(edit), cx)
+                                    .w_full()
+                                    .border_1()
+                                    .border_color(rgb(LINE))
+                                    .justify_start()
+                                    .child(gap())
+                                    .child(icon("down", 14.)),
+                            ),
+                    );
+                } else {
+                    props = props.child(note("引脚已占用"));
+                }
+                if p["signal"].is_string() {
+                    props = props.child(self.field(
+                        "用户标签",
+                        json!(txt(&p["label"])),
+                        vec![],
+                        "set-label",
+                        json!({"pin":self.pin,"label":""}),
+                        "/label",
+                        cx,
+                    ));
                 }
             } else {
                 props = props.child(note("引脚功能").mt_2());
@@ -750,7 +850,7 @@ impl HiCode {
             right = right.child(
                 self.primary(
                     "configure",
-                    format!("配置 {}", self.id),
+                    format!("配置 {}", if self.id == "Debug" { "SYS" } else { &self.id }),
                     Action::Go(Page::Params),
                     cx,
                 )

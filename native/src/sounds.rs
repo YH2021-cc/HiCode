@@ -15,8 +15,12 @@ pub fn button(key: &str, action: &Action) -> Cue {
         return Cue::Primary;
     }
     if key.starts_with("toggle") {
+        if let Action::Gate(_, on) = action {
+            return if *on { Cue::On } else { Cue::Off };
+        }
         if let Action::Request(op, data) = action {
             let on = match *op {
+                "system-change" => data["on"] == true || data["value"] == "Enabled",
                 "middleware-toggle" => data["value"] == true,
                 "usb-edit" => data["value"] == "Enabled",
                 _ => data["mode"].is_string(),

@@ -16,6 +16,7 @@ mod properties;
 mod serial;
 mod settings;
 mod sounds;
+mod system;
 mod timer;
 mod tree;
 mod views;
@@ -38,6 +39,10 @@ fn arr(v: &V) -> &[V] {
 fn owns_signal(id: &str, signal: &str) -> bool {
     !id.is_empty()
         && (id == signal
+            || (id == "Debug"
+                && (signal.starts_with("SYS_JT")
+                    || signal.starts_with("SYS_SW")
+                    || signal == "SYS_NJTRST"))
             || matches!((id, signal), ("HDMI_CEC", "CEC") | ("IRTIM", "IR_OUT"))
             || signal
                 .strip_prefix(id)
@@ -104,7 +109,8 @@ enum Action {
     Request(&'static str, V),
     Forget(usize),
     Dismiss,
-    MemoryFold,
+    ConfirmDebug(bool),
+    Gate(String, bool),
     MemoryPin(String),
     PinTab(usize),
     Fold(String),
@@ -153,6 +159,8 @@ struct HiCode {
     menu_scroll: ScrollHandle,
     expanded: HashMap<String, (bool, Instant, f32)>,
     signals: art::Rail,
+    system_gates: HashMap<String, bool>,
+    debug_confirm: Option<(V, Instant)>,
     memory_view: memory::View,
     pin_tab: usize,
     pin_tab_start: Instant,
@@ -207,6 +215,8 @@ impl HiCode {
             edit_start: Instant::now(),
             menu_scroll: ScrollHandle::new(),
             signals: Default::default(),
+            system_gates: Default::default(),
+            debug_confirm: None,
             memory_view: Default::default(),
             pin_tab: 0,
             pin_tab_start: Instant::now(),
@@ -253,10 +263,16 @@ impl HiCode {
         if self.busy.is_some() {
             return;
         }
-        if let Some(name) = v["stack"].as_str() {
+        if op == "system-change" {
+            self.switching = v["stack"]
+                .as_str()
+                .map(|name| (name.to_owned(), Instant::now()));
+        } else if let Some(name) = v["stack"].as_str() {
             self.switching = Some((name.into(), Instant::now()));
         }
-        self.pending_selection = if op == "set-peripheral" && v.get("params").is_none() {
+        self.pending_selection = if (op == "set-peripheral" && v.get("params").is_none())
+            || (op == "system-change" && v["sidebar"] == true)
+        {
             Some(show(&v["instance"]))
         } else {
             None
@@ -342,6 +358,7 @@ impl HiCode {
                                 if data["project"].is_object() {
                                     self.files.clear();
                                     if matches!(op, "open-device" | "open-recent" | "classic") {
+                                        self.system_gates.clear();
                                         self.pin.clear();
                                         self.id.clear();
                                         self.tree = Default::default();
@@ -384,6 +401,11 @@ impl HiCode {
                                             }
                                         }
                                     }
+                                    if op == "system-change" && self.pending_selection.is_none() {
+                                        if let Some((_, time)) = &mut self.switching {
+                                            *time = Instant::now();
+                                        }
+                                    }
                                     self.state = data.take();
                                     if self.page == Page::Params
                                         && matches!(self.id.as_str(), "FreeRTOS" | "LVGL")
@@ -403,6 +425,7 @@ impl HiCode {
                                             | "sdio-change"
                                             | "eth-change"
                                             | "memory-change"
+                                            | "system-change"
                                     ) && !arr(&self.state["pins"]).iter().any(|p| {
                                         txt(&p["name"]) == self.pin
                                             && owns_signal(&self.id, txt(&p["signal"]))
@@ -424,6 +447,10 @@ impl HiCode {
             }
         }
         if self.busy.is_some()
+            || self
+                .debug_confirm
+                .as_ref()
+                .is_some_and(|(_, t)| t.elapsed().as_millis() < 180)
             || self.memory_view.moving()
             || self.library.moving()
             || self.rail.moving()
@@ -529,14 +556,29 @@ impl HiCode {
             }
             Action::Request(op, v) => {
                 self.edit = None;
-                self.send(op, v)
+                if op == "system-change" {
+                    self.system_request(v)
+                } else {
+                    self.send(op, v)
+                }
+            }
+            Action::Gate(id, on) => {
+                self.system_gates.insert(id.clone(), on);
+                self.switching = Some((id.clone(), Instant::now()));
+                self.act(Action::Select(id));
+            }
+            Action::ConfirmDebug(accept) => {
+                if let Some((payload, _)) = self.debug_confirm.take() {
+                    if accept {
+                        self.send("system-change", payload);
+                    }
+                }
             }
             Action::Dismiss => {
                 self.error = None;
                 self.notice = None
             }
             Action::MemoryPin(pin) => self.memory_view.select(pin),
-            Action::MemoryFold => self.memory_view.folded = !self.memory_view.folded,
             Action::PinTab(i) => {
                 self.pin_from = Self::tween(self.pin_tab_start, self.pin_from, self.pin_tab as f32);
                 self.pin_tab = i;
@@ -580,8 +622,16 @@ impl HiCode {
             Action::Dma(id) => {
                 self.id = id;
                 self.go(Page::Params);
-                self.tab = 3;
-                self.tab_from = 3.;
+                self.tab = if self.current()["special"].is_array() {
+                    if arr(&self.current()["irqs"]).is_empty() {
+                        1
+                    } else {
+                        2
+                    }
+                } else {
+                    3
+                };
+                self.tab_from = self.tab as f32;
             }
             Action::Select(id) => {
                 self.pin_tab = 0;
@@ -699,6 +749,16 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "pin-exti" {
+            e.payload["mode"] = json!(match txt(&val) {
+                "中断" => "interrupt",
+                "事件" => "event",
+                _ => "disable",
+            });
+            self.edit = None;
+            self.send("set-exti-line", e.payload);
+            return;
+        }
         if e.op == "memory-group" {
             self.memory_view.group = memory::GROUPS.iter().position(|v| val == *v).unwrap_or(0);
             self.edit = None;
@@ -711,9 +771,17 @@ impl HiCode {
                 .iter()
                 .find(|(_, name)| val == *name)
             {
+                let patch = match key {
+                    "output" => json!({"otype":raw}),
+                    "exti" => {
+                        let (mode, edge) = raw.split_once(':').unwrap();
+                        json!({"extiMode":mode,"extiEdge":edge})
+                    }
+                    _ => json!({(key):raw}),
+                };
                 self.send(
                     "set-pin-attrs",
-                    json!({"pin":e.payload["pin"],"patch":{(key):raw}}),
+                    json!({"pin":e.payload["pin"],"patch":patch}),
                 );
             }
             self.edit = None;
@@ -732,13 +800,24 @@ impl HiCode {
         if let Some(dest) = e.payload.pointer_mut(&e.path) {
             *dest = val;
             self.edit = None;
-            self.send(e.op, e.payload)
+            if e.op == "system-change" {
+                self.system_request(e.payload)
+            } else {
+                self.send(e.op, e.payload)
+            }
         } else {
             self.status = "字段不存在".into()
         }
     }
     fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
+        if self.debug_confirm.is_some() {
+            if matches!(k.key.as_str(), "enter" | "escape") {
+                self.act(Action::ConfirmDebug(k.key == "enter"));
+                cx.notify();
+            }
+            return;
+        }
         if !self.library.open && self.page == Page::Home && k.modifiers.control && k.key == "k" {
             self.act(Action::Go(Page::Devices));
             cx.notify();
@@ -837,14 +916,20 @@ impl HiCode {
         cx.notify()
     }
     fn group_state(&self, name: &str) -> (bool, f32) {
-        if !self.query.is_empty() && !name.starts_with("timer:") {
+        if !self.query.is_empty()
+            && !name.starts_with("timer:")
+            && !name.starts_with("rcc:")
+            && !name.starts_with("gpio:")
+        {
             return (true, 1.);
         }
         if let Some(&(open, start, from)) = self.expanded.get(name) {
             let t = art::ease(start.elapsed().as_secs_f32() / 0.23, 0.25, 0.1, 0.25, 1.);
             let to = if open { 1. } else { 0. };
             (open, from + (to - from) * t)
-        } else if matches!(name, "内核与系统" | "通信接口")
+        } else if name.starts_with("rcc:")
+            || name.starts_with("gpio:")
+            || matches!(name, "内核与系统" | "通信接口")
             || (name.starts_with("timer:")
                 && (name.ends_with(":base") || name.ends_with(":channels")))
         {
@@ -1182,6 +1267,9 @@ impl Render for HiCode {
                         txt(&self.state["project"]["packageName"])
                     ))),
             );
+        if let Some((_, start)) = &self.debug_confirm {
+            root = root.child(self.debug_dialog(*start, cx));
+        }
         if !self.memory_view.pin.is_empty() {
             if let Some(dialog) = self.memory_dialog(cx) {
                 root = root.child(dialog);

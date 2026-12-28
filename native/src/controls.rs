@@ -9,6 +9,19 @@ impl Render for Tip {
 
 use super::serial::hint;
 
+pub fn system_label(field: &V) -> Stateful<Div> {
+    let hint = show(&field["hint"]);
+    row()
+        .gap_1()
+        .child(show(&field["label"]))
+        .child(note("ⓘ").text_color(rgb(BLUE)))
+        .id(SharedString::from(format!(
+            "system-help-{}",
+            show(&field["label"])
+        )))
+        .tooltip(move |_, cx| cx.new(|_| Tip(hint.clone())).into())
+}
+
 pub fn parameter_card(name: impl Into<SharedString>, detail: &str) -> Div {
     card().gap_3().min_w_0().flex_shrink_0().child(
         row()
@@ -32,17 +45,21 @@ impl HiCode {
         let key = txt(&f["key"]);
         let help_id = f["helpId"].as_str().unwrap_or(key);
         let label = show(&f["label"]);
-        let mut entry = col().gap_1().child(
-            row()
-                .gap_1()
-                .child(label.clone())
-                .child(note("ⓘ").text_color(rgb(BLUE)))
-                .id(SharedString::from(format!("help-{op}-{help_id}-{label}")))
-                .tooltip({
-                    let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
-                    move |_, cx| cx.new(|_| Tip(tip.clone())).into()
-                }),
-        );
+        let mut entry = if op == "system-change" {
+            col()
+        } else {
+            col().gap_1().child(
+                row()
+                    .gap_1()
+                    .child(label.clone())
+                    .child(note("ⓘ").text_color(rgb(BLUE)))
+                    .id(SharedString::from(format!("help-{op}-{help_id}-{label}")))
+                    .tooltip({
+                        let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
+                        move |_, cx| cx.new(|_| Tip(tip.clone())).into()
+                    }),
+            )
+        };
         if key.is_empty() {
             entry = entry.child(
                 row()

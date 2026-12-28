@@ -24,6 +24,9 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 ## 当前范围
 
 - 首页、芯片检索、最近工程、封装与引脚列表、外设启用、引脚分配、标注与撤销。封装图复用原版 SVG，支持 BGA 球位和引脚列表。
+- RCC、SYS、SysTick、EXTI 与全局 GPIO 使用原生属性页。SYS 根据封装列出调试接口。EXTI 按 0 到 15 号线选择引脚、模式和边沿。在右侧电气参数中也可以配置空闲脚或 GPIO 输入脚的 EXTI。释放时保留用户预先配置的 GPIO 输入。
+- RCC、GPIO、EXTI、DMA 和 NVIC 的侧栏开关控制编辑权限，关闭时保留已有配置。SYS 和 SysTick 开关会修改工程。
+- F4 按芯片提供 SAI1、DMA2D、LTDC、RNG、HASH、CRYP。SAI1 的 DMA 只支持 A 块，实际音频采样率需在硬件上核对。LTDC 双层输出需要自行配置可用的帧缓冲内存。生成器检查每行的字节数能否写入硬件寄存器。
 - 通用参数及部分专用配置、定时器通道、DMA 请求、外设与全局 NVIC。点击外设后从右侧进入配置。DMA 中断在 NVIC 修改。
 - 时钟树复用原版 F0、F1、F4 的几何布局和连线，GPUI 绘制并处理选源、分频和缩放。时钟参数页可输入目标 HCLK（Hz）求解，并编辑主 PLL、总线、SysTick、RTC 和 MCO。F0 按型号显示串口等时钟源，F105/F107 提供 PLL2 和 PLL3，F4 按启用状态提供音频与显示时钟。先在芯片配置启用所需外设。
 - DCMI、FSMC 和 FMC 在 GPUI 窗口内直接配置。DCMI 模式按封装过滤，切换同步方式和位宽会重新分配引脚。DMA 传输中断在 NVIC 页设置。未指定 DMA 缓冲区时，生成器分配静态缓冲区，默认只接收一个字，完整帧采集需要按传感器输出配置缓冲区和传输长度。
@@ -58,6 +61,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 ## 验证边界
 
+- `node native/engine.mjs` 后运行 `node native/audit.mjs --system-only`，可在临时工程内逐芯片检查系统配置、调试引脚冲突、EXTI、GPIO、F4 专用参数与代码预览。该检查验证配置数据和工程回读，不包含窗口逐帧对比或实板验证。
 - -Verify 包括 Rust 单元测试、通过 Rust 子进程接口保存并回读三个系列的样例工程，以及 native/audit.mjs 的 340 型号建项、时钟图生成和 main.c 预览检查。另由 Rust 检查 340 个型号的默认时钟字段及输出频率有效性。
 - 每款芯片均验证两个看门狗的启停、参数模型、WWDG 提前唤醒和中断代码。代表型号另测参数边界、优先级回读、NVIC 联动与 F0 窗口初始化顺序。
 - 按芯片检查比较器、红外调制和 HDMI_CEC 的参数、引脚、启停及代码预览。代表型号额外测试引脚冲突回滚、F072 共享向量的独立开关、F100 中断初始化顺序和自定义入口。

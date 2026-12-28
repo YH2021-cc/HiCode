@@ -9,7 +9,7 @@ await build({
   entryPoints:['native/service.mjs'], outfile:'native/target/engine.cjs',
   loader:{'.css':'empty'},
   plugins:[{name:'native-clock-canvas',setup(b){
-    b.onResolve({filter:/^\.\/(PropertyPanel|Dropdown|GpioSettingsTable|RouteTab)$/},args=>/(F1UsbSettings|FsmcSection|SdramSection|DcmiPanel)\.tsx$/.test(args.importer)?{path:args.path,namespace:'usb-element'}:undefined)
+    b.onResolve({filter:/^\.\/(PropertyPanel|Dropdown|GpioSettingsTable|RouteTab)$/},args=>/(F1UsbSettings|FsmcSection|SdramSection|DcmiPanel|SysTickConfig)\.tsx$/.test(args.importer)?{path:args.path,namespace:'usb-element'}:undefined)
     b.onLoad({filter:/.*/,namespace:'usb-element'},args=>({contents:args.path==='./RouteTab'?'export const RouteTab="RouteTab"':'export default '+JSON.stringify(args.path.slice(2))}))
     b.onResolve({filter:/^\.\/F4ClockView$/},()=>({path:path.join(root,'native/scene.mjs')}))
   }}],
