@@ -952,7 +952,8 @@ impl HiCode {
                         let pin = txt(&option["pin"]);
                         let signal = txt(&option["signal"]);
                         let busy = txt(&option["busy"]);
-                        if busy.is_empty() {
+                        let reason = txt(&option["reason"]);
+                        if busy.is_empty() && reason.is_empty() {
                             choices = choices.child(
                                 self.button(
                                     format!("route-{pin}-{signal}"),
@@ -980,9 +981,15 @@ impl HiCode {
                                     .child(note(pin.to_string()))
                                     .child(
                                         col()
+                                            .flex_1()
+                                            .min_w_0()
                                             .gap_0()
                                             .child(note(signal.to_string()))
-                                            .child(note(format!("已占用 · {busy}"))),
+                                            .child(note(if reason.is_empty() {
+                                                format!("已占用 · {busy}")
+                                            } else {
+                                                reason.to_owned()
+                                            })),
                                     ),
                             );
                         }

@@ -1,3 +1,4 @@
+import {syncTimerPins} from '../app/shared/activation.ts'
 import {routes,match as matchesPin} from '../app/shared/pinRoutes.ts'
 import {initialPins,systemPages,systemChange} from './system.mjs'
 import {attachMemory,memoryChange} from './memory.mjs'
@@ -110,10 +111,17 @@ function attachRoutes(state){
     }
     const {linked,missing,options}=routes(state,id)
     const route={linked:linked.map(p=>p.name),missing,options:[]}
+    const timer=/^TIM\d+$/.test(id)?new Map(linked.map(p=>[p.signal,p.name])):null
     if(!linked.length || missing.length || /^(ADC|DAC|TIM|TSC|COMP|FMC|FSMC|RTC)/.test(id)){
       for(const {p,x} of options){
         const busy=p.signal||(p.extiMode?'EXTI':'')
-        route.options.push({pin:p.name,signal:x,busy})
+        let reason=''
+        if(timer&&!busy){
+          try{
+            syncTimerPins(id,{...port.params},state.project.family==='STM32F1',timer,new Map(timer).set(x,p.name))
+          }catch(error){reason=error.message}
+        }
+        route.options.push({pin:p.name,signal:x,busy,reason})
       }
     }
     return {...port,route}

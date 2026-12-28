@@ -83,4 +83,6 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 构建后运行 `node native/audit-tools.mjs`，逐型号检查 HCLK 锁定与回滚、时钟及引脚撤销、ADC 候选引脚占用保护与通道同步、中文工程目录保存与重开、CMake 和 MDK 文件预览。加 `--quick` 可只测三个代表型号。
 
+运行 `node native/audit-tools.mjs --timers` 检查各型号定时器的通道、互补输出、刹车和外部时钟候选引脚。每款芯片选一个带 CH1 的定时器，通过工程服务验证引脚分配、标准库预览和输入捕获撤销。
+
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。

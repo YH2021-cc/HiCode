@@ -11,7 +11,7 @@ import { availableMiddleware } from '../shared/middleware.js';
 import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
-import { checkBusEdit, planActivation } from '../shared/activation';
+import { checkBusEdit, planActivation, syncTimerPins } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -144,7 +144,8 @@ interface ProjectContext {
 let ctx: ProjectContext | null = null;
 let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
-const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
+type TimerDelta = {id:string;key:string;previous:unknown;next:unknown};
+const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string; timers:TimerDelta[] }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
  checkBusEdit(project,before)
  checkEthEdit(project,before)
@@ -187,20 +188,26 @@ function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
    const params=cfg.params??={}
    for(let n of [1,2])params['out'+n]=signals.has(id+'_OUT'+n)
   }
-  const m=x.match(/^TIM\d+_CH(\d)N?$/)
-  if(m){
-   const params=cfg.params??={},field='ch'+m[1],main=id+'_CH'+m[1]
-   params[field+'Complementary']=signals.has(main+'N')
-   if(!signals.has(main)&&!signals.has(main+'N'))params[field+'Mode']='disable'
-   else if(!params[field+'Mode']||params[field+'Mode']==='disable')params[field+'Mode']='pwm'
-  }
  }
+ const timers:TimerDelta[]=[];
+ for(const id of new Set([...changed].map(x=>x.split('_')[0]!).filter(x=>/^TIM\d+$/.test(x)))){
+  const cfg=project.peripherals?.[id];
+  if(!cfg?.mode)continue;
+  const pins=(values:ProjectFile['pins'])=>new Map(Object.entries(values??{}).flatMap(([name,p])=>
+    p.signal?.startsWith(id+'_')?[[p.signal,name] as const]:[]));
+  const params=cfg.params??={},previous={...params};
+  syncTimerPins(id,params,project.device.id.includes('STM32F1'),pins(before),pins(now));
+  for(const [key,next] of Object.entries(params))if(next!==previous[key])
+    timers.push({id,key,previous:previous[key],next});
+ }
+ return timers;
 }
 
 
 function lastPinEdit(project:ProjectFile){
  const last=pinHistory.at(-1);
- return last?.project===project && last.after===JSON.stringify(project.pins)?last:undefined;
+ return last?.project===project && last.after===JSON.stringify(project.pins)
+  && last.timers.every(t=>project.peripherals?.[t.id]?.params?.[t.key]===t.next)?last:undefined;
 }
 let mainWindow: BrowserWindow | null = null;
 let startupProjectPath: string | null = (() => {
@@ -3567,6 +3574,11 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const last=lastPinEdit(project);
     if(!last)throw new Error('引脚已更改，无法撤销');
     const restored=structuredClone({...project,pins:last.before});syncPinChannels(restored,project.pins);
+    // Restore only parameters changed by the pin edit. Preserve unrelated timer settings.
+    for(const {id,key,previous} of last.timers){
+      const params=restored.peripherals![id]!.params!;
+      if(previous===undefined)delete params[key];else params[key]=previous;
+    }
     await resolveProject(restored,{packsRoot});project.peripherals=restored.peripherals;
     syncF1Mco(project,last.before);
     project.pins=last.before;
@@ -3594,14 +3606,14 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     } else {
       delete candidate.pins[payload.pin];
     }
-    syncPinChannels(candidate,project.pins);
+    const timers=syncPinChannels(candidate,project.pins);
     try {
       await resolveProject(candidate, { packsRoot });
     } catch (error) {
       throw new Error(`引脚/功能冲突，修改已取消：${error instanceof Error ? error.message : String(error)}`);
     }
     if(!lastPinEdit(project))pinHistory.length=0;
-    pinHistory.push({project,before:structuredClone(project.pins),after:JSON.stringify(candidate.pins)});
+    pinHistory.push({project,timers,before:structuredClone(project.pins),after:JSON.stringify(candidate.pins)});
     if(pinHistory.length>20)pinHistory.shift();
     syncF1Mco(project, candidate.pins);
     project.pins = candidate.pins;

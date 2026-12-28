@@ -31,15 +31,91 @@ const timerRoutes: Record<string, string[][]> = {
   TIM4: [['PB6','PB7','PB8','PB9'], ['PD12','PD13','PD14','PD15']],
 };
 
-function timerRoutePins(id: string, signals: string[], pins: GuiState['pins']) {
-  const routes = timerRoutes[id];
-  if (!routes) return pins;
+function timerSlot(id: string) {
   const slot = (signal: string) => {
     const key = signal.slice(id.length + 1);
     if (key === 'ETR' && id === 'TIM2') return 0;
     if (key === 'ETR' && id !== 'TIM1') return -1;
     return ['CH1','CH2','CH3','CH4','CH1N','CH2N','CH3N','BKIN','ETR'].indexOf(key);
   };
+  return slot;
+}
+
+function timerSignals(k: string, params: Record<string,unknown>) {
+    const wanted = new Set<string>();
+    const channel = (n: number) => k + '_CH' + n;
+    const trigger = params.triggerSource;
+    if (params.encoderMode && params.encoderMode !== 'disable') {
+      wanted.add(channel(1));
+      wanted.add(channel(2));
+    }
+    if (params.clockSource === 'etr' || trigger === 'etrf') wanted.add(k + '_ETR');
+    if (trigger === 'ti1fp1' || trigger === 'ti1f_ed') wanted.add(channel(1));
+    if (trigger === 'ti2fp2') wanted.add(channel(2));
+    if (params.breakEnable) wanted.add(k + '_BKIN');
+    for (let ch = 1; ch <= 4; ch++) {
+      const field = 'ch' + ch;
+      const mode = params[field + 'Mode'];
+      if (!mode || mode === 'disable') continue;
+      if (mode === 'input') {
+        const selection = params[field + 'InputSelection'];
+        if (selection === 'trc') continue;
+        wanted.add(channel(selection === 'indirect' ? (ch % 2 ? ch + 1 : ch - 1) : ch));
+      } else {
+        wanted.add(channel(ch));
+        if (mode !== 'pwmi' && params[field + 'Complementary']) wanted.add(channel(ch) + 'N');
+      }
+    }
+    return wanted;
+}
+
+// The inspector and the project writer must agree about channel ownership.
+export function syncTimerPins(id: string, params: Record<string,unknown>, f1: boolean,
+    before: Map<string,string>, after: Map<string,string>) {
+  const groups = f1 && timerRoutes[id];
+  const slot = timerSlot(id);
+  if (groups && !groups.some(group => [...after].every(([x,pin]) => slot(x)<0 || group[slot(x)]===pin)))
+    throw new Error(id+' 需要使用同一组 AFIO 重映射');
+  const changed = (s:string) => before.has(id+'_'+s)!==after.has(id+'_'+s);
+  const has = (s:string) => after.has(id+'_'+s);
+  if (changed('BKIN')) {
+    if (!/^TIM(1|8|15|16|17)$/.test(id)) throw new Error(id+' 不支持刹车输入');
+    params.breakEnable=has('BKIN');
+  }
+  if (changed('ETR')) {
+    if (params.triggerSource==='etrf') throw new Error('请先更换 ETR 触发源');
+    if (has('ETR') && (!/^TIM[123458]$/.test(id) || params.clockSource==='itr'
+      || (params.encoderMode && params.encoderMode!=='disable') || params.ch1Mode==='pwmi' || params.ch2Mode==='pwmi'))
+      throw new Error('当前模式不支持外部时钟');
+    params.clockSource=has('ETR')?'etr':'internal';
+  }
+  for(let n=1;n<=4;n++){
+    const ch='CH'+n, field='ch'+n;
+    if(!changed(ch)&&!changed(ch+'N'))continue;
+    const mode=params[field+'Mode'];
+    if (has(ch+'N') && (!has(ch) || !['pwm','output'].includes(String(mode))))
+      throw new Error('请先配置 '+ch+' 为 PWM 或输出比较');
+    if (changed(ch+'N'))params[field+'Complementary']=has(ch+'N');
+    if(!changed(ch))continue;
+    if(n<=2 && params.encoderMode && params.encoderMode!=='disable')throw new Error('请先关闭编码器模式');
+    if(n<=2 && (params.ch1Mode==='pwmi'||params.ch2Mode==='pwmi'))throw new Error('请先关闭 PWM 输入');
+    if(has(ch)){
+      if(!mode || mode==='disable')params[field+'Mode']='pwm';
+      else if(mode==='input' && params[field+'InputSelection'] && params[field+'InputSelection']!=='direct')
+        throw new Error('请先切换为直接输入');
+    }else if(mode!=='input'||!params[field+'InputSelection']||params[field+'InputSelection']==='direct'){
+      params[field+'Mode']='disable';
+    }
+  }
+  const needed=timerSignals(id,params);
+  for(const x of before.keys())if(!after.has(x)&&needed.has(x))throw new Error(x+' 正被触发源或其他通道使用');
+  for(const x of after.keys())if(!before.has(x)&&!needed.has(x))throw new Error('请在定时器参数页配置 '+x);
+}
+
+function timerRoutePins(id: string, signals: string[], pins: GuiState['pins']) {
+  const routes = timerRoutes[id];
+  if (!routes) return pins;
+  const slot = timerSlot(id);
   const route = routes.find(group => signals.every(signal => {
     const index = slot(signal);
     if (index < 0) return true;
@@ -373,30 +449,7 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
   }
   if (enable && change.routeTimerChannels && /^TIM\d+$/.test(k)) {
     const params = { ...current[k]?.params, ...change.params };
-    const wanted = new Set<string>();
-    const channel = (n: number) => k + '_CH' + n;
-    const trigger = params.triggerSource;
-    if (params.encoderMode && params.encoderMode !== 'disable') {
-      wanted.add(channel(1));
-      wanted.add(channel(2));
-    }
-    if (params.clockSource === 'etr' || trigger === 'etrf') wanted.add(k + '_ETR');
-    if (trigger === 'ti1fp1' || trigger === 'ti1f_ed') wanted.add(channel(1));
-    if (trigger === 'ti2fp2') wanted.add(channel(2));
-    if (params.breakEnable) wanted.add(k + '_BKIN');
-    for (let ch = 1; ch <= 4; ch++) {
-      const field = 'ch' + ch;
-      const mode = params[field + 'Mode'];
-      if (!mode || mode === 'disable') continue;
-      if (mode === 'input') {
-        const selection = params[field + 'InputSelection'];
-        if (selection === 'trc') continue;
-        wanted.add(channel(selection === 'indirect' ? (ch % 2 ? ch + 1 : ch - 1) : ch));
-      } else {
-        wanted.add(channel(ch));
-        if (mode !== 'pwmi' && params[field + 'Complementary']) wanted.add(channel(ch) + 'N');
-      }
-    }
+    const wanted = timerSignals(k, params);
     needed = [...wanted];
     for (const [name, pin] of Object.entries(pins)) {
       if (pin.signal?.startsWith(k + '_') && !wanted.has(pin.signal)) delete pins[name];

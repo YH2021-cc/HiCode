@@ -1,4 +1,5 @@
 // Check only disposable projects under a private workspace.
+import {build} from 'esbuild'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createInterface} from 'node:readline'
@@ -6,6 +7,100 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
+
+const timersOnly=process.argv.includes('--timers')
+let helpers
+if(timersOnly){
+  const bundle=await build({stdin:{contents:`export {syncTimerPins} from './app/shared/activation.ts'
+    export {timerModel} from './native/timer.mjs'`,resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm'})
+  helpers=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+}
+let timerCount=0,pads=0
+const runCounts={}
+function verifyTimerPads(state){
+  for(const port of state.peripherals.filter(p=>/^TIM\d+$/.test(p.instance))){
+    timerCount++
+    const id=port.instance,model=helpers.timerModel(state,port)
+    for(const pin of state.pins)for(const signal of pin.candidates){
+      if(!signal.startsWith(id+'_'))continue
+      const suffix=signal.slice(id.length+1)
+      const ch=/^CH([1-4])(N?)$/.exec(suffix)
+      if(!ch&&!['ETR','BKIN'].includes(suffix))continue
+      const params={},before=new Map(),after=new Map([[signal,pin.name]])
+      if(ch?.[2]){
+        const main=signal.slice(0,-1)
+        const candidates=state.pins.filter(p=>p.candidates.includes(main))
+        if(!candidates.length)continue
+        const partner=candidates.find(p=>state.project.family!=='STM32F1'||id!=='TIM1'||p.name===(pin.name.startsWith('PE')?'PE'+(7+2*Number(ch[1])):'PA'+(7+Number(ch[1]))))
+        if(!partner)continue
+        before.set(main,partner.name)
+        after.set(main,partner.name)
+        params['ch'+ch[1]+'Mode']='pwm'
+      }
+      helpers.syncTimerPins(id,params,state.project.family==='STM32F1',before,after)
+      const label=signal+' '+pin.name
+      if(ch){
+        assert.ok(model.channels.some(c=>c.n===Number(ch[1])),label)
+        assert.equal(params['ch'+ch[1]+'Mode'],'pwm',label)
+        if(ch[2])assert.equal(params['ch'+ch[1]+'Complementary'],true,label)
+      }else if(suffix==='BKIN'){
+        assert.ok(model.extra.some(f=>f.key==='breakEnable'),label)
+        assert.equal(params.breakEnable,true,label)
+      }else{
+        assert.ok(model.base.find(f=>f.key==='clockSource').options.some(o=>o.value==='etr'),label)
+        assert.equal(params.clockSource,'etr',label)
+      }
+      pads++
+    }
+  }
+}
+async function timerPins(call,state){
+  verifyTimerPads(state)
+  const ids=state.peripherals.map(p=>p.instance)
+  const instance=['TIM1','TIM3','TIM2','TIM4','TIM8','TIM14'].find(id=>ids.includes(id)&&state.pins.some(p=>p.candidates.includes(id+'_CH1')&&!p.signal&&!p.extiMode))
+  assert.ok(instance,'no available timer with CH1')
+  runCounts[instance]=(runCounts[instance]??0)+1
+  const port=s=>s.peripherals.find(p=>p.instance===instance)
+  const edit=(key,value)=>call('timer-change',{instance,key,value})
+  const option=(s,key)=>port(s).route.options.find(o=>o.signal===instance+'_'+key&&!o.busy&&!o.reason)
+  const select=o=>call('assign-route',{instance,pin:o.pin,signal:o.signal})
+  const start=await call('set-peripheral',{instance,mode:'Enabled'})
+  const first=option(start,'CH1')
+  assert.ok(first)
+  const premature=port(start).route.options.find(o=>o.signal===instance+'_CH1N'&&!o.busy)
+  if(premature){
+    assert.ok(premature.reason)
+    await assert.rejects(select(premature),/请先配置/)
+  }
+  let live=await select(first)
+  assert.equal(port(live).params.ch1Mode,'pwm')
+  const checks=[['CH1N','ch1Complementary',true,'TIM_OutputNState_Enable'],
+    ['BKIN','breakEnable',true,'TIM_Break_Enable'],['ETR','clockSource','etr','TIM_ETRClockMode2Config('+instance+',']]
+  const tokens=['TIM_OC1Init('+instance+',']
+  for(const [signal,key,value,token] of checks){
+    const next=option(live,signal)
+    if(!next){
+      assert.ok(!port(live).route.options.some(o=>o.signal===instance+'_'+signal&&!o.busy),signal+' missing')
+      continue
+    }
+    live=await select(next)
+    assert.equal(port(live).params[key],value)
+    tokens.push(token)
+  }
+  const result=await call('preview-files')
+  assert.ok(result.ok,result.error)
+  const text=result.files.filter(f=>/stl_tim(?:_TIM\d+)?\.c$/i.test(f.path)).map(f=>f.content).join('\n')
+  for(const token of tokens)assert.ok(text.includes(token),token)
+  for(let n=0;n<tokens.length;n++)live=await call('undo-pin')
+  assert.deepEqual(port(live).route.linked,[])
+  const capture=await edit('ch1Mode','Input Capture')
+  const pin=capture.pins.find(p=>p.signal===instance+'_CH1').name
+  await call('assign',{pin,signal:null})
+  const restored=await call('undo-pin')
+  assert.equal(port(restored).params.ch1Mode,'input')
+  assert.ok(port(restored).route.linked.includes(pin))
+  await call('set-peripheral',{instance,mode:null})
+}
 
 async function check(index){
   const root=await mkdtemp(join(tmpdir(),'hicode-project-'))
@@ -28,6 +123,11 @@ async function check(index){
     for(const d of chips.filter((_,i)=>i%3===index)){
       try{
         const state=await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true})
+        if(process.argv.includes('--timers')){
+          await timerPins(call,state)
+          counts[d.family]=(counts[d.family]??0)+1
+          continue
+        }
         const path=state.project.path
         const initial=await readFile(path)
         const locked=await call('clock-lock',{enabled:true})
@@ -101,4 +201,5 @@ for(const result of await Promise.all([0,1,2].map(check))){
   for(const [family,n] of Object.entries(result))counts[family]=(counts[family]??0)+n
 }
 assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
-console.log('Clock locking, undo, pin routing, project location, CMake / MDK preview passed',counts)
+if(timersOnly)console.log({timerCount,pads,runCounts})
+console.log(timersOnly?'Timer pin assignment, SPL preview and undo passed':'Clock locking, undo, pin routing, project location, CMake / MDK preview passed',counts)

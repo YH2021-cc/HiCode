@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { repoRoot } from '../src/core/paths.js';
 import { loadPack } from '../src/core/pack.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
-import { planActivation } from '../app/shared/activation';
+import { planActivation, syncTimerPins } from '../app/shared/activation';
 import type { GuiState } from '../app/shared/types';
 
 it('enables and releases NOR1 on every listed FSMC/FMC package without overwriting occupied pins', async () => {
@@ -81,4 +81,27 @@ it('rejects occupied default pins even if a different route exists and preserves
       mode: 'Enabled',
     }),
   ).toThrow(/冲突.*SPI2/);
+});
+
+it('rejects mixed AFIO groups but accepts consistent partial and full timer remaps', () => {
+  const pins = new Map([['TIM1_CH1','PA8']]);
+  const add = (pin:string) => syncTimerPins('TIM1',{ch1Mode:'pwm'},true,pins,new Map(pins).set('TIM1_CH1N',pin));
+  expect(()=>add('PE8')).toThrow(/AFIO/);
+  expect(()=>add('PA7')).not.toThrow();
+  expect(()=>add('PB13')).not.toThrow();
+  const full = new Map([['TIM1_CH1','PE9']]);
+  expect(()=>syncTimerPins('TIM1',{ch1Mode:'pwm'},true,full,new Map(full).set('TIM1_CH1N','PE8'))).not.toThrow();
+});
+
+it('protects timer pins used by paired inputs, triggers and complementary outputs', () => {
+  const first = new Map([['TIM1_CH1','PA8']]);
+  for (const params of [
+    {encoderMode:'ti12'}, {ch1Mode:'pwmi'}, {triggerSource:'ti1fp1'},
+    {ch2Mode:'input',ch2InputSelection:'indirect'}
+  ]) expect(()=>syncTimerPins('TIM1',params,true,first,new Map())).toThrow();
+  const both=new Map(first).set('TIM1_CH1N','PB13');
+  expect(()=>syncTimerPins('TIM1',{ch1Mode:'pwm',ch1Complementary:true},true,both,
+    new Map([['TIM1_CH1N','PB13']]))).toThrow();
+  expect(()=>syncTimerPins('TIM1',{ch1Mode:'input'},true,first,both)).toThrow();
+  expect(()=>syncTimerPins('TIM1',{triggerSource:'etrf'},true,new Map([['TIM1_ETR','PA12']]),new Map())).toThrow();
 });
