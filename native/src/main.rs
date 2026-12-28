@@ -9,11 +9,13 @@ mod clock;
 mod controls;
 mod engine;
 mod interrupts;
+mod memory;
 mod packages;
 mod peripherals;
 mod properties;
 mod serial;
 mod settings;
+mod sounds;
 mod timer;
 mod tree;
 mod views;
@@ -102,6 +104,8 @@ enum Action {
     Request(&'static str, V),
     Forget(usize),
     Dismiss,
+    MemoryFold,
+    MemoryPin(String),
     PinTab(usize),
     Fold(String),
     Group(String),
@@ -149,6 +153,7 @@ struct HiCode {
     menu_scroll: ScrollHandle,
     expanded: HashMap<String, (bool, Instant, f32)>,
     signals: art::Rail,
+    memory_view: memory::View,
     pin_tab: usize,
     pin_tab_start: Instant,
     pin_from: f32,
@@ -202,6 +207,7 @@ impl HiCode {
             edit_start: Instant::now(),
             menu_scroll: ScrollHandle::new(),
             signals: Default::default(),
+            memory_view: Default::default(),
             pin_tab: 0,
             pin_tab_start: Instant::now(),
             pin_from: 0.,
@@ -358,6 +364,26 @@ impl HiCode {
                                     if op == "can-change" {
                                         self.update_can(&data);
                                     }
+                                    if op == "memory-change" {
+                                        let prev = self.current();
+                                        if let Some(next) = arr(&data["peripherals"])
+                                            .iter()
+                                            .find(|p| p["instance"] == self.id)
+                                        {
+                                            let index = self.section.0;
+                                            if prev["camera"]["signals"]
+                                                != next["camera"]["signals"]
+                                                || prev["memory"][index]["groups"]
+                                                    .as_array()
+                                                    .map(Vec::len)
+                                                    != next["memory"][index]["groups"]
+                                                        .as_array()
+                                                        .map(Vec::len)
+                                            {
+                                                self.memory_view.arrival = Instant::now();
+                                            }
+                                        }
+                                    }
                                     self.state = data.take();
                                     if self.page == Page::Params
                                         && matches!(self.id.as_str(), "FreeRTOS" | "LVGL")
@@ -372,7 +398,11 @@ impl HiCode {
                                         self.act(Action::Select(id));
                                     } else if matches!(
                                         op,
-                                        "aux-change" | "tsc-change" | "sdio-change" | "eth-change"
+                                        "aux-change"
+                                            | "tsc-change"
+                                            | "sdio-change"
+                                            | "eth-change"
+                                            | "memory-change"
                                     ) && !arr(&self.state["pins"]).iter().any(|p| {
                                         txt(&p["name"]) == self.pin
                                             && owns_signal(&self.id, txt(&p["signal"]))
@@ -394,6 +424,7 @@ impl HiCode {
             }
         }
         if self.busy.is_some()
+            || self.memory_view.moving()
             || self.library.moving()
             || self.rail.moving()
             || self.dropdown.moving()
@@ -456,7 +487,12 @@ impl HiCode {
         self.page = p;
         self.started = Instant::now();
         self.query.clear();
-        self.section = (0, 0., Instant::now());
+        let bank = arr(&self.current()["memory"])
+            .iter()
+            .position(|b| b["enabled"] == true)
+            .unwrap_or(0);
+        self.section = (bank, bank as f32, Instant::now());
+        self.memory_view = Default::default();
         self.can_motion = Default::default();
         self.watchdog_meter = Default::default();
         self.irq_view = Default::default();
@@ -499,6 +535,8 @@ impl HiCode {
                 self.error = None;
                 self.notice = None
             }
+            Action::MemoryPin(pin) => self.memory_view.select(pin),
+            Action::MemoryFold => self.memory_view.folded = !self.memory_view.folded,
             Action::PinTab(i) => {
                 self.pin_from = Self::tween(self.pin_tab_start, self.pin_from, self.pin_tab as f32);
                 self.pin_tab = i;
@@ -573,6 +611,7 @@ impl HiCode {
             }
             Action::Tab(i) => {
                 self.tab_from = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
+                self.memory_view.arrival = Instant::now();
                 self.tab_start = Instant::now();
                 self.tab = i;
                 if self.page == Page::Code && i == 1 {
@@ -601,6 +640,11 @@ impl HiCode {
                 self.act(Action::Section(idx))
             }
             Action::Section(i) => {
+                if self.current()["memory"].is_array() {
+                    self.memory_view.arrival = Instant::now();
+                    self.tab = 0;
+                    self.tab_from = 0.;
+                }
                 self.section = (
                     i,
                     Self::tween(self.section.2, self.section.1, self.section.0 as f32),
@@ -633,6 +677,7 @@ impl HiCode {
             Action::Commit => {
                 if let Some(e) = self.edit.clone() {
                     if !e.values.is_empty() {
+                        sounds::play(sounds::Cue::Option);
                         self.act(Action::Choose(self.preview));
                         return;
                     }
@@ -654,6 +699,26 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "memory-group" {
+            self.memory_view.group = memory::GROUPS.iter().position(|v| val == *v).unwrap_or(0);
+            self.edit = None;
+            return;
+        }
+        if e.op == "memory-attr" {
+            let key = txt(&e.payload["key"]);
+            let f1 = self.state["project"]["family"] == "STM32F1";
+            if let Some((raw, _)) = memory::options(key, f1)
+                .iter()
+                .find(|(_, name)| val == *name)
+            {
+                self.send(
+                    "set-pin-attrs",
+                    json!({"pin":e.payload["pin"],"patch":{(key):raw}}),
+                );
+            }
+            self.edit = None;
+            return;
+        }
         if e.op == "vector-filter" {
             self.irq_view.filter = show(&val);
             self.edit = None;
@@ -709,7 +774,9 @@ impl HiCode {
             return;
         }
         if k.key == "escape" {
-            if nvic && self.irq_view.focus {
+            if !self.memory_view.pin.is_empty() && self.edit.is_none() {
+                self.memory_view.select(String::new());
+            } else if nvic && self.irq_view.focus {
                 self.irq_view.focus = false;
                 self.irq_view.search.clear()
             } else if self.edit.is_some() {
@@ -733,6 +800,8 @@ impl HiCode {
             self.menu_scroll.scroll_to_item(self.preview);
         } else if k.key == "enter" && self.edit.is_some() {
             self.act(Action::Commit)
+        } else if !self.memory_view.pin.is_empty() && self.edit.is_none() {
+            return;
         } else if self.edit.is_some()
             || self.library.open
             || matches!(self.page, Page::Devices | Page::Chip | Page::Params)
@@ -803,6 +872,7 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Stateful<Div> {
         let key = key.into();
+        let sound = sounds::button(&key, &a);
         let progress = self.hover_progress(&key);
         let primary = key.starts_with("primary:");
         let glyph = match key.as_str() {
@@ -867,6 +937,9 @@ impl HiCode {
                 cx.notify()
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
+                if this.busy.is_none() {
+                    sounds::play(sound);
+                }
                 if let Action::Library(event) = &a {
                     this.library_event(event.clone(), cx)
                 } else {
@@ -1047,10 +1120,13 @@ impl Render for HiCode {
                             d.bg(rgb(TINT))
                         }
                     })
-                    .on_click(move |_, window, _| match id {
-                        "min" => window.minimize_window(),
-                        "max" => window.zoom_window(),
-                        _ => window.remove_window(),
+                    .on_click(move |_, window, _| {
+                        sounds::play(sounds::Cue::Press);
+                        match id {
+                            "min" => window.minimize_window(),
+                            "max" => window.zoom_window(),
+                            _ => window.remove_window(),
+                        }
                     })
                     .child(label),
             )
@@ -1106,6 +1182,11 @@ impl Render for HiCode {
                         txt(&self.state["project"]["packageName"])
                     ))),
             );
+        if !self.memory_view.pin.is_empty() {
+            if let Some(dialog) = self.memory_dialog(cx) {
+                root = root.child(dialog);
+            }
+        }
         if self.library.open {
             root = root.child(self.packages(w, cx))
         }

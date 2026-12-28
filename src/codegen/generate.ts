@@ -197,7 +197,7 @@ interface CrcModel {
 
 interface FsmcModel {
   id: string;
-  kind: 'nor' | 'nand' | 'pccard';
+  kind: 'nor' | 'nand' | 'pccard' | 'sdram';
   bank: number;
   bankMacro: string;
   params: Record<string, unknown>;
@@ -1053,12 +1053,23 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     : undefined;
 
   const useFmc = r.device.peripherals.some(p => p.instance === 'FMC');
-  const fsmcPins = r.pins.filter((pin) => /^(FSMC|FMC)_/.test(pin.signal)).map(toGpioPin);
+  const fsmcPins = r.pins.filter((pin) => /^(FSMC|FMC)_/.test(pin.signal)).map(pin => ({
+    ...toGpioPin(pin),
+    otype: pin.otype ?? 'pushpull',
+    otypeMacro: OTYPE_MACROS[pin.otype ?? 'pushpull'],
+    speedMacro: (r.device.family.startsWith('STM32F1') ? F1_SPEED_MACROS : SPEED_MACROS)[pin.speed ?? 'high'],
+    pullMacro: PULL_MACROS[pin.pull ?? 'none'],
+  }));
   const fsmcGpioGroups = [...new Set(fsmcPins.map((pin) => pin.port))].map((port) => ({ port, pins: fsmcPins.filter((pin) => pin.port === port) }));
   const fsmcs: FsmcModel[] = Object.entries(r.file.peripherals ?? {})
-    .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF)$/.test(id) && cfg.mode === 'Enabled')
+    .filter(([id, cfg]) => /^FSMC_(NOR[1-4]|NAND[1-4]|CF|SDRAM[12])$/.test(id) && cfg.mode === 'Enabled')
     .map(([id, cfg]) => {
-      const isF1 = r.device.family.startsWith('STM32F1');
+      if (id.startsWith('FSMC_SDRAM')) {
+        if (!useFmc) throw new Error('当前芯片不支持 SDRAM');
+        const bank = Number(cfg.params?.bank ?? Number(id.slice(-1))-1)+1;
+        return {id, kind:'sdram' as const, bank, bankMacro:'FMC_Bank'+bank+'_SDRAM',
+          params:cfg.params??{},pins:fsmcPins,gpioGroups:fsmcGpioGroups};
+      }
       if (id === 'FSMC_CF') {
         return {
           id,
@@ -1076,17 +1087,13 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
           id,
           kind: 'nand' as const,
           bank: n,
-          bankMacro: isF1
-            ? `FSMC_Bank${n}_NAND`
-            : n === 1
-              ? 'FSMC_Bank2_NAND'
-              : 'FSMC_Bank3_NAND',
+          bankMacro: n===3 ? 'FSMC_Bank3_NAND' : 'FSMC_Bank2_NAND',
           params: cfg.params ?? {},
           pins: fsmcPins,
           gpioGroups: fsmcGpioGroups,
         };
       }
-      const n = Number(id.slice(-1));
+      const n = Number(cfg.params?.bank ?? id.slice(-1));
       return {
         id,
         kind: 'nor' as const,
@@ -2711,6 +2718,13 @@ function renderF4Dcmi(r: ResolvedProject): string {
   const fifoThresholdMacro = dcmiDma?.fifoThreshold === 'quarter' ? 'DMA_FIFOThreshold_1QuarterFull' : dcmiDma?.fifoThreshold === 'half' ? 'DMA_FIFOThreshold_HalfFull' : dcmiDma?.fifoThreshold === 'threeQuarter' ? 'DMA_FIFOThreshold_3QuartersFull' : 'DMA_FIFOThreshold_Full';
   const memBurstMacro = dcmiDma?.memBurst === 'inc4' ? 'DMA_MemoryBurst_INC4' : dcmiDma?.memBurst === 'inc8' ? 'DMA_MemoryBurst_INC8' : dcmiDma?.memBurst === 'inc16' ? 'DMA_MemoryBurst_INC16' : 'DMA_MemoryBurst_Single';
   const periphBurstMacro = dcmiDma?.periphBurst === 'inc4' ? 'DMA_PeripheralBurst_INC4' : dcmiDma?.periphBurst === 'inc8' ? 'DMA_PeripheralBurst_INC8' : dcmiDma?.periphBurst === 'inc16' ? 'DMA_PeripheralBurst_INC16' : 'DMA_PeripheralBurst_Single';
+  const irq = r.file.peripherals?.DCMI?.irqs?.find(row=>row.irq==='DCMI_IRQn');
+  const interrupt = irq?.enabled ?? Boolean(p.interrupt);
+  const words = Number(dcmiDma?.bufferSize ?? p.pixels ?? 1);
+  const base = Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0);
+  const second = Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0);
+  const address = base ? base+'U' : '(uint32_t)dcmiBuffer';
+  const address2 = second ? second+'U' : '(uint32_t)dcmiBuffer2';
   const dmaIrqName = `DMA2_Stream${streamNo}_IRQn`;
   const dmaIrqConfig = (r.file.peripherals?.DCMI?.irqs ?? []).find((entry) => entry.irq === dmaIrqName);
   const dmaIrqEnabled = dmaIrqConfig?.enabled ?? (!dcmiDma && dbl);
@@ -2720,9 +2734,9 @@ void DMA2_Stream${streamNo}_IRQHandler(void)
 {
     if (DMA_GetITStatus(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo}) != RESET) {
         ${dbl ? `if (DMA_GetCurrentMemoryTarget(DMA2_Stream${streamNo}) == DMA_Memory_0) {
-            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_1);
+            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${address2}, DMA_Memory_1);
         } else {
-            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0x20000000)}U, DMA_Memory_0);
+            DMA_MemoryTargetConfig(DMA2_Stream${streamNo}, ${address}, DMA_Memory_0);
         }` : ''}
         DMA_ClearITPendingBit(DMA2_Stream${streamNo}, DMA_IT_TCIF${streamNo});
     }
@@ -2734,6 +2748,8 @@ void DMA2_Stream${streamNo}_IRQHandler(void)
 #include "stm32f4xx_dcmi.h"
 #include "stm32f4xx_dma.h"
 #include "stl_dcmi.h"
+${useDma&&!base?`static volatile uint32_t dcmiBuffer[${words}];`:''}
+${useDma&&dbl&&!second?`static volatile uint32_t dcmiBuffer2[${words}];`:''}
 
 void STL_DCMI_Init(void)
 {
@@ -2770,11 +2786,10 @@ ${init}
 
 
 ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
-    DCMI_Cmd(ENABLE);
-    DCMI_CaptureCmd(ENABLE);
-    if (${p.interrupt !== false ? '1' : '0'}) {
+    if (${interrupt ? '1' : '0'}) {
         DCMI_ITConfig(DCMI_IT_FRAME, ENABLE);
-        NVIC_EnableIRQ(DCMI_IRQn);
+        ${r.file.nvic?.initEnabled?.DCMI_IRQn===false || r.file.nvic?.order?.includes('DCMI_IRQn')?'':`NVIC_SetPriority(DCMI_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ${irq?.preempt??0}, ${irq?.sub??0}));
+        NVIC_EnableIRQ(DCMI_IRQn);`}
     }
     if (${useDma ? '1' : '0'}) {
         DMA_InitTypeDef DMA_InitStructure;
@@ -2782,11 +2797,11 @@ ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
         DMA_StructInit(&DMA_InitStructure);
         DMA_InitStructure.DMA_Channel = DMA_Channel_1;
         DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&DCMI->DR;
-        DMA_InitStructure.DMA_Memory0BaseAddr = ${Number(dcmiDma?.buffer ?? p.dmaBuffer ?? 0x20000000)}U;
+        DMA_InitStructure.DMA_Memory0BaseAddr = ${address};
         DMA_InitStructure.DMA_DIR = DMA_DIR_PeripheralToMemory;
         DMA_InitStructure.DMA_BufferSize = ${Number(dcmiDma?.bufferSize ?? p.pixels ?? 1)}U;
         DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-        DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_Enable;
+        DMA_InitStructure.DMA_MemoryInc = ${dcmiDma?.memInc===false?'DMA_MemoryInc_Disable':'DMA_MemoryInc_Enable'};
         DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Word;
         DMA_InitStructure.DMA_MemoryDataSize = ${memWidthMacro};
         DMA_InitStructure.DMA_Mode = ${dmaModeMacro};
@@ -2796,25 +2811,24 @@ ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
         DMA_InitStructure.DMA_MemoryBurst = ${memBurstMacro};
         DMA_InitStructure.DMA_PeripheralBurst = ${periphBurstMacro};
         DMA_Init(DMA2_Stream${streamNo}, &DMA_InitStructure);
-        if (${dbl ? '1' : '0'}) {
-            DMA_DoubleBufferModeConfig(DMA2_Stream${streamNo}, ${Number(dcmiDma?.buffer2 ?? p.dmaBuffer2 ?? 0x20000000)}U, DMA_Memory_0);
-            DMA_DoubleBufferModeCmd(DMA2_Stream${streamNo}, ENABLE);
-        }
+        ${dbl?`DMA_DoubleBufferModeConfig(DMA2_Stream${streamNo}, ${address2}, DMA_Memory_0);
+        DMA_DoubleBufferModeCmd(DMA2_Stream${streamNo}, ENABLE);`:''}
         if (${dmaIrqEnabled ? '1' : '0'}) {
             DMA_ITConfig(DMA2_Stream${streamNo}, DMA_IT_TC, ENABLE);
             ${r.file.nvic?.initEnabled?.[dmaIrqName] === false || r.file.nvic?.order?.includes(dmaIrqName) ? '' : 'NVIC_SetPriority(' + dmaIrqName + ', NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ' + (dmaIrqConfig?.preempt ?? 0) + ', ' + (dmaIrqConfig?.sub ?? 0) + ')); NVIC_EnableIRQ(' + dmaIrqName + ');'}
         }
         DMA_Cmd(DMA2_Stream${streamNo}, ENABLE);
-        /* DCMI DMA has no separate SPL enable function; DCMI_CaptureCmd starts it. */
     }
+    DCMI_Cmd(ENABLE);
+    DCMI_CaptureCmd(ENABLE);
 }
 
-void DCMI_IRQHandler(void)
+${interrupt?`void DCMI_IRQHandler(void)
 {
     if (DCMI_GetITStatus(DCMI_IT_FRAME) != RESET) {
         DCMI_ClearITPendingBit(DCMI_IT_FRAME);
     }
-}
+}`:''}
 ${dmaIrq}
 `;
 }

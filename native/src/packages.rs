@@ -379,6 +379,7 @@ impl HiCode {
                         .hover(|s| s.bg(rgba(0x2462ff0d)))
                         .active(|s| s.opacity(0.72))
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
                             this.library_event(Select(id.clone()), cx);
                             cx.notify()
                         })),

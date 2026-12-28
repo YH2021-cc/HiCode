@@ -1,4 +1,5 @@
 // Integration check in a disposable workspace. Never write to a user's projects.
+import {auditMemory} from './audit-memory.mjs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
@@ -1199,6 +1200,7 @@ try {
  await build({entryPoints:['native/timer.mjs'],platform:'node',format:'cjs',bundle:true,outfile:timerPath})
  const {timerModel}=createRequire(import.meta.url)(timerPath)
  const auxCounts={}
+ const cameraMemory={}
  let ethDevices=0,sdioDevices=0,touchDevices=0,crcDevices=0,crcProgrammable=0,rtcDevices=0,watchdogs=0,dacChannels=0,spiPorts=0,i2sPorts=0,i2cPorts=0
  let timerPorts=0,timerChannels=0
  let instances=0,modes=0,canDevices=0,canPorts=0,adcPorts=0
@@ -1236,6 +1238,7 @@ try {
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
    assert.ok(preview.files.some(f=>f.path.endsWith('main.c')&&f.content))
+   await auditMemory(call,state,cameraMemory)
    ethDevices+=await auditEthernet(state)
    sdioDevices+=await auditSdio(state)
    touchDevices+=await auditTouch(state)
@@ -1422,7 +1425,7 @@ try {
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
  assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
- console.log({instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
+ console.log({cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()
  await exited

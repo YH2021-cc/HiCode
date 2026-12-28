@@ -88,7 +88,12 @@ const fsmcKind = (id: string) => {
   return 'nor';
 };
 
-export default function FsmcSection({
+export default function FsmcSection(props: Props) {
+  const [tab, setTab] = useState('params');
+  return fsmcView(props,tab,setTab);
+}
+
+export function fsmcView({
   id,
   config,
   pins,
@@ -97,8 +102,7 @@ export default function FsmcSection({
   onAssignMany,
   onPinConfig,
   onLabel,
-}: Props) {
-  const [tab, setTab] = useState('params');
+}: Props, tab: string, setTab:(v:string)=>void) {
   const kind = fsmcKind(id);
   const prefix = family?.startsWith('STM32F1')
     ? 'FSMC'
@@ -110,6 +114,8 @@ export default function FsmcSection({
   const defaultBank = id.startsWith('FSMC_NOR') ? id.slice(-1) : '1';
   const params: Record<string, unknown> = {
     ...DEFAULTS,
+    // Older LCD projects omit this flag. Both SPL templates enable writes in that case.
+    writeOperation: kind === 'nor' && enabled,
     bank: defaultBank,
     chipSelect: `NE${defaultBank}`,
     ...(config?.params ?? {}),

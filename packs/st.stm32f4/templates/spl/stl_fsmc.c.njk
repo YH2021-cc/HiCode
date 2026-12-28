@@ -11,30 +11,51 @@ static void STL_FSMC_GPIO_Init(void)
 {
     GPIO_InitTypeDef gpio;
 {% for g in fsmcs[0].gpioGroups %}
-{% if family == 'STM32F1' %}
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIO{{ g.port }}, ENABLE);
-    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-{% else %}
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIO{{ g.port }}, ENABLE);
-    gpio.GPIO_Pin = {% for p in g.pins %}{{ p.pinMacro }}{% if not loop.last %} | {% endif %}{% endfor %};
-    gpio.GPIO_Mode = GPIO_Mode_AF;
-    gpio.GPIO_PuPd = GPIO_PuPd_UP;
-    gpio.GPIO_Speed = GPIO_Speed_100MHz;
-{% endif %}
-    GPIO_Init(GPIO{{ g.port }}, &gpio);
-{% if family != 'STM32F1' %}
 {% for p in g.pins %}
     GPIO_PinAFConfig(GPIO{{ p.port }}, {{ p.sourceMacro }}, GPIO_AF_{{ ctl }});
+    gpio.GPIO_Pin = {{ p.pinMacro }};
+    gpio.GPIO_Mode = GPIO_Mode_AF;
+    gpio.GPIO_OType = {{ p.otypeMacro }};
+    gpio.GPIO_PuPd = {{ p.pullMacro }};
+    gpio.GPIO_Speed = {{ p.speedMacro }};
+    GPIO_Init(GPIO{{ g.port }}, &gpio);
 {% endfor %}
-{% endif %}
 {% endfor %}
 }
 {% endif %}
 
 {% for f in fsmcs %}
-{% if f.kind == 'nor' %}
+{% if f.kind == 'sdram' %}
+void STL_{{ f.id }}_Init(void)
+{
+    FMC_SDRAMInitTypeDef init;
+    FMC_SDRAMTimingInitTypeDef timing;
+    STL_FSMC_GPIO_Init();
+    RCC_AHB3PeriphClockCmd(RCC_AHB3Periph_FMC, ENABLE);
+    timing.FMC_LoadToActiveDelay = {{ f.params.loadToActiveDelay | default(2) }}U;
+    timing.FMC_ExitSelfRefreshDelay = {{ f.params.exitSelfRefreshDelay | default(7) }}U;
+    timing.FMC_SelfRefreshTime = {{ f.params.selfRefreshTime | default(4) }}U;
+    timing.FMC_RowCycleDelay = {{ f.params.rowCycleDelay | default(7) }}U;
+    timing.FMC_WriteRecoveryTime = {{ f.params.writeRecoveryTime | default(2) }}U;
+    timing.FMC_RPDelay = {{ f.params.rpDelay | default(2) }}U;
+    timing.FMC_RCDDelay = {{ f.params.rcdDelay | default(2) }}U;
+    init.FMC_Bank = {{ f.bankMacro }};
+    init.FMC_ColumnBitsNumber = FMC_ColumnBits_Number_{{ f.params.columnBits | default(9) }}b;
+    init.FMC_RowBitsNumber = FMC_RowBits_Number_{{ f.params.rowBits | default(12) }}b;
+    init.FMC_SDMemoryDataWidth = FMC_SDMemory_Width_{{ f.params.dataWidth | default(16) }}b;
+    init.FMC_InternalBankNumber = FMC_InternalBank_Number_4;
+    init.FMC_CASLatency = FMC_CAS_Latency_{{ f.params.casLatency | default(3) }};
+    init.FMC_WriteProtection = FMC_Write_Protection_{% if f.params.writeProtection %}Enable{% else %}Disable{% endif %};
+    init.FMC_SDClockPeriod = FMC_SDClock_Period_2;
+    init.FMC_ReadBurst = FMC_Read_Burst_{% if f.params.readBurst %}Enable{% else %}Disable{% endif %};
+    init.FMC_ReadPipeDelay = FMC_ReadPipe_Delay_0;
+    init.FMC_SDRAMTimingStruct = &timing;
+    FMC_SDRAMInit(&init);
+    /* Controller only. Issue the memory-specific power-up commands and set
+       the refresh counter for the installed part before accessing SDRAM. */
+}
+{% elif f.kind == 'nor' %}
 void STL_{{ f.id }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[f.id]) }}
@@ -42,20 +63,20 @@ void STL_{{ f.id }}_Init(void)
     STL_FSMC_GPIO_Init();
     {{ ctl }}_NORSRAMInitTypeDef init;
     {{ ctl }}_NORSRAMTimingInitTypeDef timing;
-{% set rAddr = f.params.addressSetup or 15 %}
-{% set rHold = f.params.addressHold or 0 %}
-{% set rData = f.params.dataSetup or 255 %}
-{% set rTurn = f.params.busTurnAround or 15 %}
-{% set rClk = f.params.clkDivision or 2 %}
-{% set rLat = f.params.dataLatency or 2 %}
+{% set rAddr = f.params.addressSetup | default(15) %}
+{% set rHold = f.params.addressHold | default(0) %}
+{% set rData = f.params.dataSetup | default(255) %}
+{% set rTurn = f.params.busTurnAround | default(15) %}
+{% set rClk = f.params.clkDivision | default(2) %}
+{% set rLat = f.params.dataLatency | default(2) %}
 {% set rMode = f.params.readAccessMode or 'A' %}
-{% set wAddr = f.params.writeAddressSetup or rAddr %}
-{% set wHold = f.params.writeAddressHold or rHold %}
-{% set wData = f.params.writeDataSetup or rData %}
-{% set wTurn = f.params.writeBusTurnAround or rTurn %}
-{% set wClk = f.params.writeClkDivision or rClk %}
-{% set wLat = f.params.writeDataLatency or rLat %}
-{% set wMode = f.params.writeAccessMode or rMode %}
+{% set wAddr = f.params.writeAddressSetup | default(rAddr) %}
+{% set wHold = f.params.writeAddressHold | default(rHold) %}
+{% set wData = f.params.writeDataSetup | default(rData) %}
+{% set wTurn = f.params.writeBusTurnAround | default(rTurn) %}
+{% set wClk = f.params.writeClkDivision | default(rClk) %}
+{% set wLat = f.params.writeDataLatency | default(rLat) %}
+{% set wMode = f.params.writeAccessMode | default(rMode) %}
 {% set sameTiming = rAddr == wAddr and rHold == wHold and rData == wData and rTurn == wTurn and rClk == wClk and rLat == wLat and rMode == wMode %}
 {% if not sameTiming %}    {{ ctl }}_NORSRAMTimingInitTypeDef writeTiming;
 {% endif %}    init.{{ ctl }}_ReadWriteTimingStruct = &timing;
@@ -68,13 +89,13 @@ void STL_{{ f.id }}_Init(void)
 {% endif %}
 
     {{ ctl }}_NORSRAMStructInit(&init);
-    timing.{{ ctl }}_AddressSetupTime = {{ f.params.addressSetup or 15 }}U;
-    timing.{{ ctl }}_AddressHoldTime = {{ f.params.addressHold or 0 }}U;
-    timing.{{ ctl }}_DataSetupTime = {{ f.params.dataSetup or 255 }}U;
-    timing.{{ ctl }}_BusTurnAroundDuration = {{ f.params.busTurnAround or 15 }}U;
-    timing.{{ ctl }}_CLKDivision = {{ f.params.clkDivision or 2 }}U;
-    timing.{{ ctl }}_DataLatency = {{ f.params.dataLatency or 2 }}U;
-    timing.{{ ctl }}_AccessMode = {{ ctl }}_AccessMode_A;
+    timing.{{ ctl }}_AddressSetupTime = {{ f.params.addressSetup | default(15) }}U;
+    timing.{{ ctl }}_AddressHoldTime = {{ f.params.addressHold | default(0) }}U;
+    timing.{{ ctl }}_DataSetupTime = {{ f.params.dataSetup | default(255) }}U;
+    timing.{{ ctl }}_BusTurnAroundDuration = {{ f.params.busTurnAround | default(15) }}U;
+    timing.{{ ctl }}_CLKDivision = {{ f.params.clkDivision | default(2) }}U;
+    timing.{{ ctl }}_DataLatency = {{ f.params.dataLatency | default(2) }}U;
+    timing.{{ ctl }}_AccessMode = {{ ctl }}_AccessMode_{{ rMode }};
 
 {% if not sameTiming %}
     writeTiming.{{ ctl }}_AddressSetupTime = {{ wAddr }}U;
@@ -124,21 +145,21 @@ void STL_{{ f.id }}_Init(void)
     nand.{{ ctl }}_CommonSpaceTimingStruct = &common;
     nand.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
     {{ ctl }}_NANDStructInit(&nand);
-    common.{{ ctl }}_SetupTime = {{ f.params.commonSetup or 1 }}U;
-    common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData or 1 }}U;
-    common.{{ ctl }}_HoldSetupTime = {{ f.params.commonHold or 1 }}U;
-    common.{{ ctl }}_HiZSetupTime = {{ f.params.commonData or 1 }}U;
-    attr.{{ ctl }}_SetupTime = {{ f.params.attrSetup or 1 }}U;
-    attr.{{ ctl }}_WaitSetupTime = {{ f.params.attrData or 1 }}U;
-    attr.{{ ctl }}_HoldSetupTime = {{ f.params.attrHold or 1 }}U;
-    attr.{{ ctl }}_HiZSetupTime = {{ f.params.attrData or 1 }}U;
+    common.{{ ctl }}_SetupTime = {{ f.params.commonSetup | default(1) }}U;
+    common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData | default(1) }}U;
+    common.{{ ctl }}_HoldSetupTime = {{ f.params.commonHold | default(1) }}U;
+    common.{{ ctl }}_HiZSetupTime = {{ f.params.commonHiz | default(0) }}U;
+    attr.{{ ctl }}_SetupTime = {{ f.params.attrSetup | default(1) }}U;
+    attr.{{ ctl }}_WaitSetupTime = {{ f.params.attrData | default(1) }}U;
+    attr.{{ ctl }}_HoldSetupTime = {{ f.params.attrHold | default(1) }}U;
+    attr.{{ ctl }}_HiZSetupTime = {{ f.params.attrHiz | default(0) }}U;
     nand.{{ ctl }}_Bank = {{ f.bankMacro | replace('FSMC_', ctl + '_') }};
     nand.{{ ctl }}_Waitfeature = {% if f.params.waitFeature %}{{ ctl }}_Waitfeature_Enable{% else %}{{ ctl }}_Waitfeature_Disable{% endif %};
     nand.{{ ctl }}_MemoryDataWidth = {% if f.params.dataWidth == '16' %}{{ nandWidth }}_16b{% else %}{{ nandWidth }}_8b{% endif %};
     nand.{{ ctl }}_ECC = {% if f.params.ecc %}{{ ctl }}_ECC_Enable{% else %}{{ ctl }}_ECC_Disable{% endif %};
-    nand.{{ ctl }}_ECCPageSize = {{ ctl }}_ECCPageSize_{{ f.params.eccPage or 256 }}Bytes;
-    nand.{{ ctl }}_TCLRSetupTime = {{ f.params.tclr or 1 }}U;
-    nand.{{ ctl }}_TARSetupTime = {{ f.params.tar or 1 }}U;
+    nand.{{ ctl }}_ECCPageSize = {{ ctl }}_ECCPageSize_{{ f.params.eccPage | default(256) }}Bytes;
+    nand.{{ ctl }}_TCLRSetupTime = {{ f.params.tclr | default(1) }}U;
+    nand.{{ ctl }}_TARSetupTime = {{ f.params.tar | default(1) }}U;
     nand.{{ ctl }}_CommonSpaceTimingStruct = &common;
     nand.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
     {{ ctl }}_NANDInit(&nand);
@@ -164,21 +185,21 @@ void STL_{{ f.id }}_Init(void)
     card.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
     card.{{ ctl }}_IOSpaceTimingStruct = &io;
     {{ ctl }}_PCCARDStructInit(&card);
-    common.{{ ctl }}_SetupTime = {{ f.params.commonSetup or 1 }}U;
-    common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData or 1 }}U;
-    common.{{ ctl }}_HoldSetupTime = {{ f.params.commonHold or 1 }}U;
-    common.{{ ctl }}_HiZSetupTime = {{ f.params.commonData or 1 }}U;
-    attr.{{ ctl }}_SetupTime = {{ f.params.attrSetup or 1 }}U;
-    attr.{{ ctl }}_WaitSetupTime = {{ f.params.attrData or 1 }}U;
-    attr.{{ ctl }}_HoldSetupTime = {{ f.params.attrHold or 1 }}U;
-    attr.{{ ctl }}_HiZSetupTime = {{ f.params.attrData or 1 }}U;
-    io.{{ ctl }}_SetupTime = {{ f.params.ioSetup or 1 }}U;
-    io.{{ ctl }}_WaitSetupTime = {{ f.params.ioData or 1 }}U;
-    io.{{ ctl }}_HoldSetupTime = {{ f.params.ioHold or 1 }}U;
-    io.{{ ctl }}_HiZSetupTime = {{ f.params.ioData or 1 }}U;
+    common.{{ ctl }}_SetupTime = {{ f.params.commonSetup | default(1) }}U;
+    common.{{ ctl }}_WaitSetupTime = {{ f.params.commonData | default(1) }}U;
+    common.{{ ctl }}_HoldSetupTime = {{ f.params.commonHold | default(1) }}U;
+    common.{{ ctl }}_HiZSetupTime = {{ f.params.commonHiz | default(0) }}U;
+    attr.{{ ctl }}_SetupTime = {{ f.params.attrSetup | default(1) }}U;
+    attr.{{ ctl }}_WaitSetupTime = {{ f.params.attrData | default(1) }}U;
+    attr.{{ ctl }}_HoldSetupTime = {{ f.params.attrHold | default(1) }}U;
+    attr.{{ ctl }}_HiZSetupTime = {{ f.params.attrHiz | default(0) }}U;
+    io.{{ ctl }}_SetupTime = {{ f.params.ioSetup | default(1) }}U;
+    io.{{ ctl }}_WaitSetupTime = {{ f.params.ioData | default(1) }}U;
+    io.{{ ctl }}_HoldSetupTime = {{ f.params.ioHold | default(1) }}U;
+    io.{{ ctl }}_HiZSetupTime = {{ f.params.ioHiz | default(0) }}U;
     card.{{ ctl }}_Waitfeature = {% if f.params.waitFeature %}{{ ctl }}_Waitfeature_Enable{% else %}{{ ctl }}_Waitfeature_Disable{% endif %};
-    card.{{ ctl }}_TCLRSetupTime = {{ f.params.tclr or 1 }}U;
-    card.{{ ctl }}_TARSetupTime = {{ f.params.tar or 1 }}U;
+    card.{{ ctl }}_TCLRSetupTime = {{ f.params.tclr | default(1) }}U;
+    card.{{ ctl }}_TARSetupTime = {{ f.params.tar | default(1) }}U;
     card.{{ ctl }}_CommonSpaceTimingStruct = &common;
     card.{{ ctl }}_AttributeSpaceTimingStruct = &attr;
     card.{{ ctl }}_IOSpaceTimingStruct = &io;

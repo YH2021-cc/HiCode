@@ -112,6 +112,7 @@ impl HiCode {
                                         .active(|s| s.opacity(0.7))
                                         .child("复制代码")
                                         .on_click(cx.listener(move |this, _, _, cx| {
+                                            if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
                                             cx.write_to_clipboard(ClipboardItem::new_string(
                                                 snippet.clone(),
                                             ));

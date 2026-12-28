@@ -1,3 +1,4 @@
+import {cameraSignals,cameraPins} from '../../src/core/camera';
 import { ethSignals } from '../../src/core/eth.js';
 import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
 import { i2cSignals } from '../../src/core/i2c';
@@ -41,12 +42,7 @@ export function requirements(s: GuiState, k: string) {
   if (k === 'SDIO') return sdioSignals(sdioSettings({mode:s.objectConfigs[k]?.mode??'Enabled',params:p}).busWidth);
   if (/^DAC\d*$/.test(k)) suffix = [...(p.out1 === false ? [] : ['OUT1']), ...(p.out2 ? ['OUT2'] : [])];
   if (k === 'ETH') return ethSignals(String(p.interface??'rmii'));
-  if (k === 'DCMI')
-    suffix = [
-      'PIXCLK',
-      ...Array.from({ length: 8 }, (_, i) => 'D' + i),
-      ...(p.syncMode === 'external' ? ['HSYNC', 'VSYNC'] : []),
-    ];
+  if (k === 'DCMI') return cameraSignals(p);
   if (/^(USART|UART)/.test(k)) {
     let c = s.peripherals.find((x) => x.instance === k),
       m = c?.mode || '';
@@ -68,7 +64,7 @@ export function autoRoute(s: GuiState, k: string, signals = requirements(s, k)) 
   function find(x: string, seen: Set<GuiPin>): boolean {
     for (const p of free
       .filter((p) => p.candidates.includes(x))
-      .sort((a, b) => Number(byPin.has(a)) - Number(byPin.has(b)))) {
+      .sort((a, b) => Number(byPin.has(a)) - Number(byPin.has(b)) || Number(b.name===cameraPins[x])-Number(a.name===cameraPins[x]))) {
       if (seen.has(p)) continue;
       seen.add(p);
       if (!byPin.has(p) || find(byPin.get(p)!, seen)) {

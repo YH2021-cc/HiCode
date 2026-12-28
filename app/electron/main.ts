@@ -1,3 +1,4 @@
+import { cameraMode } from '../../src/core/camera.js';
 import { checkEthEdit } from '../../src/core/eth.js';
 import { checkSdioEdit, sdioSettings } from '../../src/core/sdio.js';
 import { checkTscPinEdit, tscPort, tscIrq } from '../../src/core/tsc.js';
@@ -9,7 +10,7 @@ import { availableMiddleware } from '../shared/middleware.js';
 import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
-import { planActivation } from '../shared/activation';
+import { checkBusEdit, planActivation } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -144,6 +145,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string }[]=[];
 function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+ checkBusEdit(project,before)
  checkEthEdit(project,before)
  checkSdioEdit(project,before)
  checkTscPinEdit(project,before)
@@ -3513,6 +3515,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           delete candidate.pins[entry.pin];
         }
       }
+      checkBusEdit(candidate,project.pins);
       checkEthEdit(candidate,project.pins);
       checkSdioEdit(candidate,project.pins);
       checkTscPinEdit(candidate,project.pins);
@@ -3765,6 +3768,12 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             mode: payload.mode,
             params: { ...existing?.params, ...payload.params },
           };
+          if (payload.instance==='DCMI') {
+            const params = project.peripherals.DCMI!.params ??= {};
+            const mode = cameraMode(params);
+            Object.assign(params,{dcmiMode:mode.value,syncMode:mode.sync,dataWidth:mode.width});
+            if(mode.sync==='embedded')params.jpeg=false;
+          }
           if (payload.instance==='SDIO') {
             const cfg=project.peripherals.SDIO!;
             const {mode,...params}=sdioSettings(cfg);

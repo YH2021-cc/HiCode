@@ -166,6 +166,7 @@ impl HiCode {
                 .hover(|s| s.bg(rgba(0x265fff25)))
                 .active(|s| s.bg(rgba(0x265fff50)))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
                     this.act(Action::Pin(name.clone()));
                     cx.notify()
                 }));

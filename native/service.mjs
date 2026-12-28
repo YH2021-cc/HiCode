@@ -1,3 +1,4 @@
+import {attachMemory,memoryChange} from './memory.mjs'
 import {ethChange,ethModel} from '../app/shared/eth.ts'
 import {sdioChange,sdioModel} from '../app/shared/sdio.ts'
 import {touchChange,touchModel} from '../app/shared/tsc.ts'
@@ -152,6 +153,10 @@ async function serve(){
         payload=activateAdc(state,payload)
         action='set-peripheral'
       }
+      if(action==='memory-change'){
+        payload=memoryChange(await handlers.get('mg:refresh-state')({}),payload)
+        action='set-peripheral'
+      }
       if(action==='eth-change'){
         payload=ethChange(await handlers.get('mg:refresh-state')({}),payload)
         action='set-peripheral'
@@ -225,6 +230,7 @@ async function serve(){
       if(result?.project?.deviceId && result.clock){
         result.nativeClock=clockProfile(result)
         result.nativeVectors=vectors(result)
+        for(const p of result.peripherals)attachMemory(result,p)
         for(const p of result.peripherals)if(p.active&&p.instance==='ETH')p.eth=ethModel(result,p)
         for(const p of result.peripherals)if(p.active&&p.instance==='SDIO')p.sdio=sdioModel(result,p)
         for(const p of result.peripherals)if(p.active&&p.kind==='tsc')p.touch=touchModel(result,p)

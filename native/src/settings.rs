@@ -143,6 +143,9 @@ impl HiCode {
                         }
                     }))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.busy.is_none() {
+                            crate::sounds::play(crate::sounds::Cue::Option);
+                        }
                         this.act(Action::Choose(i));
                         cx.notify()
                     }));
@@ -226,6 +229,9 @@ impl HiCode {
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let p = self.current();
         let routes = catalog::routes(txt(&self.state["project"]["deviceId"]), &self.id);
+        let camera = p["camera"].is_object();
+        let banks = arr(&p["memory"]);
+        let memory = !banks.is_empty();
         let eth = p["eth"].is_array();
         let sdio = p["sdio"].is_array();
         let touch = p["touch"].is_object();
@@ -240,7 +246,9 @@ impl HiCode {
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
         let mut header = row();
-        if eth
+        if camera
+            || memory
+            || eth
             || sdio
             || touch
             || aux
@@ -360,20 +368,36 @@ impl HiCode {
             }
             sections.push((7, "Output & Calibration"));
         }
-        if serial || adc || dac || p["kind"] == "i2s" {
+        if camera || serial || adc || dac || p["kind"] == "i2s" {
             sections.push((4, "User Constants"))
         }
         if !crc && self.id != "IWDG" && self.id != "IRTIM" {
             sections.push((1, "NVIC Settings"));
         }
-        if !crc && !rtc && !watchdog && !serial && !adc && !dac && !timer && !spi && !i2c && !sdio {
+        if !crc
+            && !rtc
+            && !watchdog
+            && !serial
+            && !adc
+            && !dac
+            && !timer
+            && !spi
+            && !i2c
+            && !sdio
+            && !camera
+        {
             sections.push((2, "GPIO Settings"))
         }
-        if dma {
+        if dma || camera {
             sections.push((3, "DMA Settings"))
         }
-        if serial || adc || dac || timer || spi || i2c || sdio {
+        if camera || serial || adc || dac || timer || spi || i2c || sdio {
             sections.push((2, "GPIO Settings"))
+        }
+        if memory {
+            body =
+                body.child(self.memory_strip(banks, f32::from(w.viewport_size().width) - 270., cx));
+            sections = vec![(0, "Parameter Settings"), (2, "GPIO Settings")];
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let available = f32::from(w.viewport_size().width) - 270.;
@@ -446,7 +470,42 @@ impl HiCode {
                 return body.child(self.constants(p, cx));
             }
         } else {
-            body = body.child(row().child(tabs))
+            if !memory || !txt(&banks[self.section.0.min(banks.len() - 1)]["id"]).contains("SDRAM")
+            {
+                body = body.child(row().child(tabs))
+            }
+        }
+        if memory {
+            let bank = &banks[self.section.0.min(banks.len() - 1)];
+            body = body.child(card().p_3().child(self.parameter_field(
+                &bank["bank"],
+                "memory-change",
+                None,
+                cx,
+            )));
+            if pane == 2 {
+                return body.child(self.memory_view.arrive(self.memory_gpio(cx)));
+            }
+            return body.child(self.memory_view.arrive(self.parameter_columns(
+                &bank["groups"],
+                "memory-change",
+                self.section.0,
+                available > 690.,
+                cx,
+            )));
+        }
+        if camera {
+            if pane == 4 {
+                return body.child(self.constants(p, cx));
+            }
+            if matches!(pane, 0 | 2) {
+                return body.child(self.memory_view.arrive(self.camera_settings(
+                    &p["camera"],
+                    pane,
+                    available > 690.,
+                    cx,
+                )));
+            }
         }
         if touch && matches!(pane, 0 | 5) {
             let page = if pane == 0 { "settings" } else { "channels" };
@@ -776,9 +835,9 @@ impl HiCode {
                     ("memInc", json!([true, false])),
                     ("periphInc", json!([false, true])),
                 ];
-                if sdio {
+                if sdio || camera {
                     fields.retain(|(key, _)| *key != "periphInc");
-                    if txt(&d["stream"]).contains("Stream") {
+                    if sdio && txt(&d["stream"]).contains("Stream") {
                         fields[1].1 = json!(["normal", "circular", "peripheral"]);
                     }
                     content = content.child(note("Peripheral / Memory · Word (32-bit)"));

@@ -1,3 +1,4 @@
+import {cameraSignals} from '../../src/core/camera';
 import { ethGroup, ethSettings, ethSignals } from '../../src/core/eth.js';
 import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
 import { checkTscGroups, tscGroups, tscPad, tscPort } from '../../src/core/tsc.js';
@@ -93,6 +94,19 @@ function memorySignals(project: ProjectFile, prefix: string) {
   );
 }
 
+// Manual pin edits may remap an entire signal but must not leave a live bus incomplete.
+export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
+  const old = new Set(Object.values(before ?? {}).map(p=>p.signal));
+  const now = new Set(Object.values(project.pins ?? {}).map(p=>p.signal));
+  const dcmi = project.peripherals?.DCMI;
+  const needed = dcmi?.mode && dcmi.mode!=='Disabled' ? cameraSignals(dcmi.params??{}) : [];
+  for (const prefix of ['FSMC','FMC']) needed.push(...memorySignals(project,prefix));
+  for (const signal of needed) {
+    if (old.has(signal) && !now.has(signal))
+      throw new Error('引脚冲突：'+signal+' 已被启用的外设占用，请先修改外设模式或关闭对应的存储区。');
+  }
+}
+
 // Validate the complete pin plan before committing any of it to the project.
 export function planActivation(project: ProjectFile, state: GuiState, change: Change) {
   const k = change.instance,
@@ -118,6 +132,14 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
         };
     } else if (!enable) delete next[k];
     else next[k] = { ...current[k], mode: 'Enabled', params: { ...current[k]?.params, ...change.params } };
+    const used = new Set<string>();
+    for (const [id,c] of Object.entries(next)) {
+      if (!bank.test(id) || c.mode!=='Enabled') continue;
+      const select = bankSignals(id,c,prefix).find(s=>/_(NE|SDNE)[0-4]$/.test(s));
+      if (!select) continue;
+      if (used.has(select)) throw message(select+' 已被其他存储区占用');
+      used.add(select);
+    }
     const selected = memorySignals({ ...project, peripherals: next }, prefix);
     for (const [pin, c] of Object.entries(pins)) {
       if (
@@ -213,6 +235,12 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
         if(pins[target])throw message(target+' 已被 '+pins[target]!.signal+' 占用');
         pins[target]={...removed.get(signal),signal};
       }
+    }
+  }
+  if (enable && k==='DCMI') {
+    needed = cameraSignals({...current[k]?.params,...change.params});
+    for (const [name,pin] of Object.entries(pins)) {
+      if(pin.signal?.startsWith('DCMI_')&&!needed.includes(pin.signal))delete pins[name];
     }
   }
   if (enable && k==='SDIO') {

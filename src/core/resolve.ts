@@ -1,3 +1,4 @@
+import { routing } from './routes.js';
 import { tscGroups,tscPad } from './tsc.js';
 import { spiParams, i2sParams } from './spi.js';
 import { f4Signals, usbConflict } from './f1Usb.js';
@@ -471,7 +472,8 @@ export async function resolveProject(
     }
     const dmaStream = dcmiConfig.dma?.[0]?.stream;
     const devDcmi = device.peripherals.find((item) => item.instance === 'DCMI');
-    const streams = [...new Set((devDcmi?.dma ?? []).map((row) => row.stream))];
+    const slots = routing(device.id)?.routes.DCMI;
+    const streams = slots ? Object.keys(slots) : [...new Set((devDcmi?.dma ?? []).map((row) => row.stream))];
     if (dmaStream && streams.length > 0 && !streams.includes(dmaStream)) {
       diagnostics.push(err('DCMI_DMA_STREAM_UNSUPPORTED', `${device.id} 不支持 DCMI ${dmaStream}`, 'DCMI'));
     }

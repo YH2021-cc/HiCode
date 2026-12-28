@@ -1,0 +1,426 @@
+use super::controls::parameter_card;
+use super::*;
+
+fn cells(items: &[String]) -> Div {
+    // Give the long GPIO mode, pull and speed columns more space than the pin number.
+    let weights = [0.075, 0.108, 0.117, 0.18, 0.175, 0.15, 0.12, 0.075];
+    items
+        .iter()
+        .enumerate()
+        .fold(row().w_full().gap_0().px_2(), |r, (i, s)| {
+            let width = if items.len() == 8 {
+                weights[i]
+            } else {
+                1. / items.len() as f32
+            };
+            r.child(
+                div()
+                    .w(relative(width))
+                    .min_w_0()
+                    .pr_1()
+                    .truncate()
+                    .child(s.clone()),
+            )
+        })
+}
+
+impl HiCode {
+    pub fn camera_settings(&self, model: &V, pane: usize, wide: bool, cx: &mut Cx) -> Div {
+        let mut panel = col().gap_3().flex_shrink_0().child(
+            parameter_card(
+                if pane == 2 {
+                    "GPIO Settings"
+                } else {
+                    "Parameter Settings"
+                },
+                "DCMI",
+            )
+            .child(note(if pane == 2 {
+                "DCMI 实际使用引脚".to_owned()
+            } else {
+                show(&model["messages"][0])
+            })),
+        );
+        if pane == 2 {
+            let mut table = parameter_card("DCMI GPIO", "按当前模式显示实际使用的信号").child(
+                cells(&["Signal", "Pin", "Mode", "AF", "Status"].map(str::to_owned))
+                    .bg(rgb(BG))
+                    .h(px(34.)),
+            );
+            for signal in arr(&model["signals"]) {
+                let p = arr(&self.state["pins"])
+                    .iter()
+                    .find(|p| p["signal"] == *signal)
+                    .unwrap_or(&V::Null);
+                table = table.child(
+                    cells(&[
+                        show(signal),
+                        show(&p["name"]),
+                        show(&p["mode"]).to_uppercase(),
+                        show(&p["af"]),
+                        if p.is_null() { "未分配" } else { "OK" }.into(),
+                    ])
+                    .h(px(34.))
+                    .border_b_1()
+                    .border_color(rgb(LINE)),
+                );
+            }
+            panel = panel.child(table);
+        } else {
+            for chunk in arr(&model["metrics"]).chunks(if wide { 4 } else { 2 }) {
+                let mut line = row();
+                for entry in chunk {
+                    line = line.child(
+                        card()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_1()
+                            .p_3()
+                            .child(note(show(&entry[0])))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(show(&entry[1])),
+                            ),
+                    );
+                }
+                panel = panel.child(line);
+            }
+            for g in arr(&model["groups"]) {
+                let mut group = parameter_card(show(&g["title"]), txt(&g["detail"]));
+                let cols = if wide && arr(&g["fields"]).len() > 1 {
+                    2
+                } else {
+                    1
+                };
+                for pair in arr(&g["fields"]).chunks(cols) {
+                    let mut line = row().gap_4();
+                    for field in pair {
+                        line = line.child(
+                            self.parameter_field(field, "memory-change", None, cx)
+                                .min_w_0()
+                                .flex_1(),
+                        );
+                    }
+                    if pair.len() < cols {
+                        line = line.child(gap());
+                    }
+                    group = group.child(line);
+                }
+                panel = panel.child(group);
+            }
+            panel = panel.child(note(format!("说明  {}", txt(&model["messages"][1]))).p_2());
+        }
+        col()
+            .flex_1()
+            .min_h_0()
+            .child(scroll(format!("camera-{pane}")).child(panel))
+    }
+
+    pub fn memory_strip(&self, banks: &[V], width: f32, cx: &mut Cx) -> Div {
+        let item = ((width - 8.) / banks.len() as f32).clamp(112., 147.);
+        let (index, from, start) = self.section;
+        let offset = Self::tween(start, from, index as f32);
+        let mut strip = row()
+            .relative()
+            .gap_0()
+            .p_1()
+            .bg(rgb(WHITE))
+            .rounded_lg()
+            .id("bank-strip")
+            .overflow_x_scroll()
+            .min_w_0()
+            .w_full()
+            .child(
+                div()
+                    .absolute()
+                    .top(px(4.))
+                    .left(px(4. + offset * item))
+                    .h(px(34.))
+                    .w(px(item))
+                    .rounded_md()
+                    .bg(rgb(TINT)),
+            );
+        for (i, bank) in banks.iter().enumerate() {
+            strip = strip.child(
+                self.button(
+                    format!("bank-{i}"),
+                    show(&bank["label"]),
+                    i == index,
+                    Action::Section(i),
+                    cx,
+                )
+                .w(px(item))
+                .px_1()
+                .text_size(px(12.))
+                .bg(transparent_black()),
+            );
+        }
+        row().min_w_0().flex_shrink_0().child(strip)
+    }
+
+    pub fn memory_gpio(&self, cx: &mut Cx) -> Div {
+        let pins = arr(&self.state["pins"])
+            .iter()
+            .filter(|p| owns_signal(&self.id, txt(&p["signal"])))
+            .collect::<Vec<_>>();
+        let group = self.memory_view.group;
+        let f1 = self.state["project"]["family"] == "STM32F1";
+        let mut list = scroll("external-memory-pins").gap_0();
+        if group != 2 {
+            let open = group == 1 || !self.memory_view.folded;
+            list = list.child(
+                self.button(
+                    "memory-peripheral",
+                    format!(
+                        "{}  {}    {}",
+                        if open { "⌄" } else { "›" },
+                        self.id,
+                        pins.len()
+                    ),
+                    false,
+                    Action::MemoryFold,
+                    cx,
+                )
+                .justify_start()
+                .bg(rgb(BG))
+                .w_full(),
+            );
+        }
+        if group != 0 || !self.memory_view.folded {
+            for p in &pins {
+                let name = show(&p["name"]);
+                list = list.child(
+                    self.button(
+                        format!("memory-pin-{name}"),
+                        "",
+                        self.memory_view.pin == name,
+                        Action::MemoryPin(name.clone()),
+                        cx,
+                    )
+                    .px_0()
+                    .w_full()
+                    .text_size(px(12.))
+                    .child(cells(&[
+                        name,
+                        show(&p["signal"]),
+                        "n/a".into(),
+                        describe("otype", p, f1),
+                        describe("pull", p, f1),
+                        describe("speed", p, f1),
+                        txt(&p["label"]).into(),
+                        "☑".into(),
+                    ])),
+                );
+            }
+        }
+        card()
+            .min_h_0()
+            .flex_1()
+            .child(
+                row()
+                    .child(div().flex_1().child(self.field(
+                        "GPIO Settings",
+                        json!(GROUPS[group]),
+                        arr(&json!(GROUPS)).to_vec(),
+                        "memory-group",
+                        json!({}),
+                        "",
+                        cx,
+                    )))
+                    .child(note(format!("{} pins", pins.len()))),
+            )
+            .child(
+                cells(
+                    &[
+                        "Pin Name",
+                        "Signal on Pin",
+                        "GPIO output level",
+                        "GPIO mode",
+                        "GPIO Pull-up/Pull-down",
+                        "Maximum output speed",
+                        "User Label",
+                        "Modified",
+                    ]
+                    .map(str::to_owned),
+                )
+                .h(px(34.))
+                .text_size(px(12.))
+                .bg(rgb(BG)),
+            )
+            .child(list)
+    }
+
+    pub fn memory_dialog(&self, cx: &mut Cx) -> Option<Div> {
+        let view = &self.memory_view;
+        let p = arr(&self.state["pins"])
+            .iter()
+            .find(|p| p["name"] == view.pin)?;
+        let f1 = self.state["project"]["family"] == "STM32F1";
+        let mut edits = card()
+            .shadow_lg()
+            .w(px(560.))
+            .gap_2()
+            .child(
+                row()
+                    .child(title(view.pin.clone()))
+                    .child(note(show(&p["signal"])))
+                    .child(gap())
+                    .child(self.button(
+                        "memory-close",
+                        "×",
+                        false,
+                        Action::MemoryPin(String::new()),
+                        cx,
+                    )),
+            )
+            .child(
+                row()
+                    .px_2()
+                    .h(px(36.))
+                    .child(div().w(px(210.)).child("GPIO output level"))
+                    .child(note("n/a")),
+            );
+        for (key, label) in [
+            ("otype", "GPIO mode"),
+            ("pull", "GPIO Pull-up/Pull-down"),
+            ("speed", "Maximum output speed"),
+        ] {
+            if key == "pull" {
+                edits = edits.child(
+                    row()
+                        .px_2()
+                        .h(px(36.))
+                        .child(div().w(px(210.)).child("5V Tolerant"))
+                        .child(note(match p["ft"].as_bool() {
+                            Some(true) => "Yes",
+                            Some(false) => "No",
+                            _ => "Unknown",
+                        })),
+                );
+            }
+            let choices = options(key, f1);
+            edits = edits.child(self.field(
+                label,
+                json!(describe(key, p, f1)),
+                choices.iter().map(|(_, label)| json!(label)).collect(),
+                "memory-attr",
+                json!({"pin":view.pin,"key":key}),
+                key,
+                cx,
+            ));
+        }
+        edits = edits.child(self.field(
+            "User Label",
+            json!(txt(&p["label"])),
+            vec![],
+            "set-label",
+            json!({"pin":view.pin,"label":""}),
+            "/label",
+            cx,
+        ));
+        let k = art::ease(view.start.elapsed().as_secs_f32() / 0.17, 0., 0., 0.58, 1.);
+        let t = if view.closing { 1. - k } else { k };
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .bg(rgba(0x10213d66))
+                .flex()
+                .items_center()
+                .justify_center()
+                .opacity(t)
+                .child(edits.w(px(560. * (0.985 + t * 0.015)))),
+        )
+    }
+}
+
+pub const GROUPS: [&str; 3] = ["Group By Peripherals", "Expand Peripherals", "Show All"];
+
+pub struct View {
+    pub pin: String,
+    pub group: usize,
+    pub folded: bool,
+    pub arrival: Instant,
+    pub start: Instant,
+    pub closing: bool,
+}
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            pin: String::new(),
+            group: 0,
+            folded: false,
+            arrival: Instant::now(),
+            start: Instant::now(),
+            closing: false,
+        }
+    }
+}
+impl View {
+    pub fn select(&mut self, pin: String) {
+        self.closing = pin.is_empty();
+        if !self.closing {
+            self.pin = pin;
+        }
+        self.start = Instant::now();
+    }
+    pub fn arrive(&self, pane: Div) -> Div {
+        let t = art::ease(
+            self.arrival.elapsed().as_secs_f32() / 0.21,
+            0.,
+            0.,
+            0.58,
+            1.,
+        );
+        pane.relative().top(px(5. * (1. - t))).opacity(t)
+    }
+    pub fn moving(&mut self) -> bool {
+        if self.arrival.elapsed().as_millis() < 215 {
+            return true;
+        }
+        if self.pin.is_empty() {
+            return false;
+        }
+        if self.start.elapsed().as_millis() < 195 {
+            return true;
+        }
+        if self.closing {
+            self.pin.clear();
+            self.closing = false;
+        }
+        false
+    }
+}
+pub fn options(key: &str, f1: bool) -> &'static [(&'static str, &'static str)] {
+    match key {
+        "otype" => &[
+            ("pushpull", "Alternate Function Push Pull"),
+            ("opendrain", "Alternate Function Open Drain"),
+        ],
+        "speed" if f1 => &[
+            ("low", "Low (2 MHz)"),
+            ("medium", "Medium (10 MHz)"),
+            ("high", "High (50 MHz)"),
+        ],
+        "speed" => &[
+            ("low", "Low (2 MHz)"),
+            ("medium", "Medium (25 MHz)"),
+            ("high", "High (50 MHz)"),
+            ("veryhigh", "Very High (100 MHz)"),
+        ],
+        _ => &[
+            ("none", "No pull-up and no pull-down"),
+            ("up", "Pull-up"),
+            ("down", "Pull-down"),
+        ],
+    }
+}
+fn describe(key: &str, p: &V, f1: bool) -> String {
+    options(key, f1)
+        .iter()
+        .find(|(v, _)| p[key] == *v)
+        .map(|(_, label)| label.to_string())
+        .unwrap_or_else(|| show(&p[key]))
+}

@@ -23,3 +23,4 @@ import './property-editor.css';
 import './motion.css';
 import './interaction.css';
 import './motion';
+import './sounds';

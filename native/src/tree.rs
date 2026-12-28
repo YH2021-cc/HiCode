@@ -179,6 +179,7 @@ impl HiCode {
                             .cursor_pointer()
                             .hover(|d| d.bg(rgb(TINT)))
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
                                 this.act(Action::Request(
                                     "clock-change",
                                     json!({"index":i,"value":null}),

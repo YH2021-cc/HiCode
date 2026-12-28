@@ -1,9 +1,8 @@
 import {RouteTab} from './RouteTab';
-import { useEffect, useState } from 'react';
+import { MODES, cameraMode, cameraSignals } from '../../../../src/core/camera';
+import { useState } from 'react';
 import type { DmaRow, GuiPeripheral, GuiPin, NvicEntry } from '../../../shared/types';
 import Dropdown from './Dropdown';
-
-type DcmiMode = 'embedded8' | 'external8' | 'external10' | 'external12' | 'external14';
 
 interface Props {
   peripheral: GuiPeripheral;
@@ -13,14 +12,6 @@ interface Props {
   onConfig: (instance: string, patch: { dma?: DmaRow[]; irqs?: NvicEntry[] }) => void | Promise<void>;
   onAssignMany: (entries: { pin: string; signal: string | null }[]) => void | Promise<void>;
 }
-
-const MODES: { value: DcmiMode; label: string; width: string; sync: 'embedded' | 'external' }[] = [
-  { value: 'embedded8', label: 'Slave 8 bits Embedded Synchro', width: '8', sync: 'embedded' },
-  { value: 'external8', label: 'Slave 8 bits External Synchro', width: '8', sync: 'external' },
-  { value: 'external10', label: 'Slave 10 bits External Synchro', width: '10', sync: 'external' },
-  { value: 'external12', label: 'Slave 12 bits External Synchro', width: '12', sync: 'external' },
-  { value: 'external14', label: 'Slave 14 bits External Synchro', width: '14', sync: 'external' },
-];
 
 const RATES = [
   { value: 'all', label: 'All frames are captured' },
@@ -36,8 +27,13 @@ const TABS = [
   ['gpio', 'GPIO Settings'],
 ] as const;
 
-export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConfig, onAssignMany }: Props) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('params');
+type Tab = (typeof TABS)[number][0];
+export default function DcmiPanel(props: Props) {
+  const [tab, setTab] = useState<Tab>('params');
+  return dcmiView(props,tab,setTab);
+}
+
+export function dcmiView({peripheral,pins,busy,onPeripheral}: Props,tab: Tab,setTab: (v:Tab)=>void) {
   const params = peripheral.params ?? {};
   const hasSignal = (signal: string) => pins.some((pin) => pin.signal === signal || (pin.candidates ?? []).includes(signal));
   const availableModes = MODES.filter((item) => {
@@ -45,68 +41,19 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
     if (item.sync === 'external') required.push('DCMI_HSYNC', 'DCMI_VSYNC');
     return required.every(hasSignal);
   });
-  const rawMode = String(params.dcmiMode ?? 'embedded8') as DcmiMode;
+  const rawMode = cameraMode(params).value;
   const mode = availableModes.some((item) => item.value === rawMode)
     ? rawMode
     : (availableModes[availableModes.length - 1]?.value ?? 'embedded8');
   const info = MODES.find((item) => item.value === mode) ?? MODES[0]!;
   const embedded = info.sync === 'embedded';
 
-  useEffect(() => {
-    if (mode !== rawMode) {
-      const next = MODES.find((item) => item.value === mode)!;
-      void onPeripheral(peripheral.instance, 'Enabled', { dcmiMode: mode, dataWidth: next.width, syncMode: next.sync, jpeg: false });
-    }
-  }, [mode, rawMode, onPeripheral, peripheral.instance]);
-
-  const dataCount = Number(info.width);
-  const usedSignals = new Set<string>(['DCMI_PIXCLK']);
-  for (let i = 0; i < dataCount; i += 1) usedSignals.add(`DCMI_D${i}`);
-  if (!embedded) { usedSignals.add('DCMI_HSYNC'); usedSignals.add('DCMI_VSYNC'); }
-  const baseOrder = embedded
-    ? ['PIXCLK', ...Array.from({ length: dataCount }, (_, i) => `D${i}`)]
-    : ['PIXCLK', 'HSYNC', 'VSYNC', ...Array.from({ length: dataCount }, (_, i) => `D${i}`)];
-  const signalOrder = baseOrder.filter((suffix) => {
-    const signal = `DCMI_${suffix}`;
-    return pins.some((pin) => pin.signal === signal || (pin.candidates ?? []).includes(signal));
-  });
-  const preferred: Record<string, string> = {
-    DCMI_PIXCLK: 'PA6', DCMI_HSYNC: 'PA4', DCMI_VSYNC: 'PB7',
-    DCMI_D0: 'PC6', DCMI_D1: 'PC7', DCMI_D2: 'PC8', DCMI_D3: 'PC9',
-    DCMI_D4: 'PE4', DCMI_D5: 'PB6', DCMI_D6: 'PE5', DCMI_D7: 'PE6',
-    DCMI_D8: 'PC10', DCMI_D9: 'PC12', DCMI_D10: 'PB5', DCMI_D11: 'PD2',
-    DCMI_D12: 'PF11', DCMI_D13: 'PG15',
-  };
-  const gpioRows = signalOrder.map((suffix) => {
-    const signal = `DCMI_${suffix}`;
+  const gpioRows = cameraSignals({dcmiMode:mode}).map((signal) => {
     const assigned = pins.find((pin) => pin.signal === signal);
     const candidate = pins.find((pin) => (pin.candidates ?? []).includes(signal));
     return { signal, pin: assigned?.name ?? candidate?.name ?? '—', mode: assigned ? (assigned.mode === 'af' ? 'AF' : assigned.mode) : (candidate ? 'AF' : '未分配'), af: assigned?.af ?? '—', assigned: Boolean(assigned) };
   });
   const enabled = peripheral.active;
-
-  useEffect(() => {
-    if (!enabled) {
-      const stalePins = pins.filter((pin) => (pin.signal ?? '').startsWith('DCMI_')).map((pin) => ({ pin: pin.name, signal: null }));
-      if (stalePins.length > 0) void onAssignMany(stalePins);
-      return;
-    }
-    const entries: { pin: string; signal: string | null }[] = [];
-    for (const suffix of signalOrder) {
-      const signal = `DCMI_${suffix}`;
-      if (pins.some((pin) => pin.signal === signal)) continue;
-      const preferredName = preferred[signal];
-      const candidate = pins.find((pin) => pin.name === preferredName && (pin.candidates ?? []).includes(signal) && (!pin.signal || pin.signal === signal))
-        ?? pins.find((pin) => (pin.candidates ?? []).includes(signal) && !pin.signal);
-      if (candidate) entries.push({ pin: candidate.name, signal });
-    }
-    for (const pin of pins) {
-      if ((pin.signal ?? '').startsWith('DCMI_') && !signalOrder.some((suffix) => `DCMI_${suffix}` === pin.signal)) {
-        entries.push({ pin: pin.name, signal: null });
-      }
-    }
-    if (entries.length > 0) void onAssignMany(entries);
-  }, [enabled, mode, pins, onAssignMany, signalOrder, preferred]);
 
   const setParam = (key: string, value: unknown) => {
     void onPeripheral(peripheral.instance, 'Enabled', { [key]: value });
@@ -127,7 +74,7 @@ export default function DcmiPanel({ peripheral, pins, busy, onPeripheral, onConf
   };
   const setCode = (key: string, raw: string) => {
     const n = Number(raw);
-    if (Number.isFinite(n)) setParam(key, Math.max(0, Math.min(255, n)));
+    if (Number.isFinite(n)) setParam(key, Math.max(0, Math.min(255, Math.trunc(n))));
   };
 
   return (
