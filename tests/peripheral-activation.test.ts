@@ -7,6 +7,21 @@ import { serialRoles } from '../src/core/serial.js';
 import { checkBusEdit, planActivation, syncTimerPins } from '../app/shared/activation';
 import type { GuiState } from '../app/shared/types';
 
+it('rejects missing USB and CAN signals and mixed AFIO mappings in saved projects', async () => {
+  const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  p.peripherals = { CAN: { mode: 'Enabled' } };
+  p.pins = { PA11: { signal: 'CAN_RX' } };
+  const codes = async () => (await resolveProject(p)).diagnostics.map(d => d.code);
+  expect(await codes()).toContain('PERIPHERAL_PINS_MISSING');
+  p.pins.PB9 = { signal: 'CAN_TX' };
+  expect(await codes()).toContain('CAN_REMAP');
+  p.pins = { PB8: { signal: 'CAN_RX' }, PB9: { signal: 'CAN_TX' } };
+  expect(await codes()).not.toContain('CAN_REMAP');
+  p.peripherals = { USB: { mode: 'Enabled' } };
+  p.pins = { PA11: { signal: 'USB_DM' } };
+  expect(await codes()).toContain('PERIPHERAL_PINS_MISSING');
+});
+
 it('enables and releases NOR1 on every listed FSMC/FMC package without overwriting occupied pins', async () => {
   const base = await loadProjectFile(join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj'));
   const counts = { FSMC: 0, FMC: 0 };

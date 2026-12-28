@@ -44,6 +44,19 @@ describe('STM32F4 图形时钟配置', () => {
     p.clocks = { targets: { SYSCLK: 168e6 } };
     return p;
   }
+  it('USB 自动配钟保留原目标和手动 PLL 设置', async () => {
+    const p = await sample();
+    p.device.id = 'st.stm32f4/STM32F429ZITx';
+    p.clocks = { targets: { SYSCLK: 180e6 } };
+    p.peripherals = { USB_OTG_FS: { mode: 'Enabled' } };
+    p.pins = { PA11: { signal: 'USB_OTG_FS_DM' }, PA12: { signal: 'USB_OTG_FS_DP' } };
+    expect((await resolveProject(p)).clock).toMatchObject({ sysclk: 168e6, usbHz: 48e6 });
+    expect(p.clocks.targets?.SYSCLK).toBe(180e6);
+    p.clocks.overrides = { source: 'HSE', m: 8, n: 360, p: 2, q: 8 };
+    const manual = await resolveProject(p);
+    expect(manual.clock.sysclk).toBe(180e6);
+    expect(manual.diagnostics.some(d => d.severity === 'error' && d.message.includes('48 MHz'))).toBe(true);
+  });
   it('HSI 直连、RTC 分频及双路 MCO 使用独立的 SPL 设置', async () => {
     const p = await sample();
     p.clocks = {

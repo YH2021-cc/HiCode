@@ -24,6 +24,71 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+async function auditUsb(state,counts){
+ const family=state.project.family
+ for(const {instance:id} of state.peripherals.filter(p=>/^USB(_OTG_(FS|HS))?$/.test(p.instance))){
+   const toggle=mode=>call('set-peripheral',{instance:id,mode})
+   const edit=(key,value)=>call('usb-edit',{id,key,value})
+   const pins=s=>s.pins.filter(p=>p.signal?.startsWith(id+'_'))
+   const preview=async()=>{
+     const result=await call('preview-files')
+     assert.ok(result.ok,id+' '+result.error)
+     const code=result.files.filter(f=>/^Core\/Src\/.*\.c$/.test(f.path)).map(f=>f.content).join('\n')
+     assert.doesNotMatch(code,/\bHAL_[A-Za-z]+/)
+     return code
+   }
+   const start=await toggle('Enabled')
+   const dp=pins(start).find(p=>p.signal===id+'_DP')
+   assert.ok(dp&&pins(start).some(p=>p.signal===id+'_DM'),id+' DM/DP')
+   assert.equal(start.clock.usbHz,48000000,id+' clock')
+   assert.deepEqual(start.peripherals.find(p=>p.instance===id).route.missing,[])
+   const saved=await readFile(state.project.path)
+   await assert.rejects(call('assign',{pin:dp.name,signal:'GPIO_Output'}),/冲突/)
+   assert.deepEqual(await readFile(state.project.path),saved)
+   const pages=start.nativeUsb[id]
+   assert.ok(pages.some(p=>p.rows.some(r=>r.code)))
+   const vendor=pages.flatMap(p=>p.rows).find(r=>r.label==='Vendor ID')
+   await assert.rejects(edit(vendor.key,'xyz'),/USB/)
+   assert.equal((await edit(vendor.key,'0x1234')).objectConfigs[id].params.vid,'0x1234')
+   const code=await preview()
+   const irq=id==='USB'?(family==='STM32F0'?'USB':'USB_LP_CAN1_RX0'):id.slice(4)
+   assert.equal(code.split('void '+irq+'_IRQHandler(').length,2,id+' missing or duplicate IRQ')
+   if(family==='STM32F1'&&state.project.deviceId.includes('STM32F103')){
+     const can=state.peripherals.find(p=>/^CAN1?$/.test(p.instance))
+     if(can)await assert.rejects(call('set-peripheral',{instance:can.instance,mode:'Enabled'}),/SRAM/)
+   }
+   if(id!=='USB'){
+     const key='Parameter Settings/'
+     const host=await edit(key+'Mode','Host Only')
+     assert.ok(host.nativeUsb[id].some(p=>p.label==='Host Class'))
+     assert.match(await preview(),/USBH_Init/)
+     const device=await edit(key+'Mode','Device Only')
+     assert.ok(!device.nativeUsb[id].some(p=>p.label==='Host Class'))
+     const vbus=state.pins.some(p=>p.candidates.includes(id+'_VBUS'))
+     if(vbus){
+       assert.ok(pins(await edit(key+'Activate VBUS','Enabled')).some(p=>p.signal===id+'_VBUS'))
+       assert.ok(!pins(await edit(key+'Activate VBUS','Disabled')).some(p=>p.signal===id+'_VBUS'))
+     }
+     if(id==='USB_OTG_HS'){
+       const ulpi=new Set(state.pins.flatMap(p=>p.candidates).filter(x=>x.startsWith(id+'_ULPI_')))
+       if(ulpi.size===12){
+         const ext=await edit(key+'Physical Interface','External ULPI PHY')
+         assert.deepEqual(new Set(pins(ext).map(p=>p.signal)),ulpi)
+         assert.deepEqual(ext.peripherals.find(p=>p.instance===id).route.missing,[])
+         assert.match(await preview(),/GPIO_AF_OTG2_HS/)
+         assert.equal(pins(await edit(key+'Physical Interface','Internal FS PHY')).length,2)
+       }else await assert.rejects(edit(key+'Physical Interface','External ULPI PHY'))
+     }
+   }
+   const reopened=await call('open-recent',{path:state.project.path})
+   assert.equal(reopened.objectConfigs[id].params.vid,'0x1234')
+   const off=await toggle(null)
+   assert.deepEqual(pins(off),[])
+   assert.equal(off.clock.hclk,state.clock.hclk,id+' restore clock')
+   counts[id]=(counts[id]??0)+1
+ }
+}
+
 async function auditEthernet(state){
  const id=state.project.deviceId
  const profile=db.profiles[db.devices[id.split('/').at(-1)]]
@@ -77,6 +142,8 @@ async function auditEthernet(state){
    await edit('vlanId',111)
    await edit('rxDMABurst','16')
    await edit('phyResetPin','PB2')
+   await assert.rejects(call('set-label',{pin:'PB2',label:'OTHER'}),/PHY/)
+   await assert.rejects(call('set-pin-attrs',{pin:'PB2',patch:{init:'low'}}),/PHY/)
    if(f1&&state.pins.some(p=>p.name==='PD9')){
      await assign('PD9','GPIO_Output')
      await assert.rejects(edit('remap','Remap · Port D'),/PD9/)
@@ -149,7 +216,7 @@ async function auditSdio(state){
    assert.equal(port(a).mode,mode)
    assert.equal(port(a).params.busWidth,String(width))
    assert.deepEqual(signals(a),['SDIO_CK','SDIO_CMD',...Array.from({length:width},(_,i)=>'SDIO_D'+i)])
-   if(full||width===8){
+   if(full||width===8||process.argv.includes('--network')){
      const code=await preview()
      assert.ok(code.includes('sdio.SDIO_BusWide = SDIO_BusWide_'+width+'b;'))
      assert.equal(code.match(/GPIO_Init\(GPIO/g)?.length,width+2)
@@ -742,6 +809,34 @@ async function auditDac(state, full) {
  }
  return count
 }
+async function compileCurrent(){
+  const gen=await call('generate')
+  assert.ok(gen.ok,gen.error)
+  const buildDir=join(gen.outDir,'build-test')
+  const cmake=args=>{
+    try{execFileSync('cmake',args,{windowsHide:true,encoding:'utf8',timeout:120000})}
+    catch(e){throw Error([e.message,e.stdout?.slice(-3000),e.stderr?.slice(-1200)].join('\n'))}
+  }
+  cmake(['-S',gen.outDir,'-B',buildDir,'-G','Ninja'])
+  assert.match(await readFile(join(buildDir,'build.ninja'),'utf8'),/arm-none-eabi-gcc|mcpu=cortex/)
+  cmake(['--build',buildDir,'--parallel','3'])
+}
+
+async function compileNetwork(state){
+  await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  for(const {instance} of state.peripherals.filter(p=>/^(CAN[0-9]*|USB(_OTG_(FS|HS))?|SDIO|ETH)$/.test(p.instance))){
+    await call('set-peripheral',{instance,mode:'Enabled'})
+    await compileCurrent()
+    console.log('ARM GCC OK',state.project.deviceId,instance)
+    if(instance.startsWith('USB_OTG_')){
+      await call('usb-edit',{id:instance,key:'Parameter Settings/Mode',value:'Host Only'})
+      await compileCurrent()
+      console.log('ARM GCC OK',state.project.deviceId,instance,'Host')
+    }
+    await call('set-peripheral',{instance,mode:null})
+  }
+}
+
 async function compileBuses(state){
   await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
   for(const instance of ['I2C1','SPI1','I2S2']){
@@ -755,16 +850,7 @@ async function compileBuses(state){
     ['Asynchronous',{flowControl:'none',dataDirection:'rx'}]
   ]){
     await call('set-peripheral',{instance,mode,params})
-    const gen=await call('generate')
-    assert.ok(gen.ok,gen.error)
-    const buildDir=join(gen.outDir,'build-test')
-    const cmake=args=>{
-      try{execFileSync('cmake',args,{windowsHide:true,encoding:'utf8',timeout:120000})}
-      catch(e){throw Error([e.message,e.stdout?.slice(-3000),e.stderr?.slice(-1200)].join('\n'))}
-    }
-    cmake(['-S',gen.outDir,'-B',buildDir,'-G','Ninja'])
-    assert.match(await readFile(join(buildDir,'build.ninja'),'utf8'),/arm-none-eabi-gcc|mcpu=cortex/)
-    cmake(['--build',buildDir,'--parallel','3'])
+    await compileCurrent()
     console.log('ARM GCC OK',state.project.deviceId,mode,params.dataDirection)
   }
 }
@@ -1210,7 +1296,14 @@ async function auditCan(state,full){
    assert.equal(can.basic.length,6)
    assert.equal(can.advanced.some(f=>f.key==='can2StartBank'),instance==='CAN2')
    assert.equal(can.summary[0][1],Math.round(live.clock.pclk1/48)+' bit/s')
-   if(!full)continue
+   const rx=live.pins.find(p=>p.signal===instance+'_RX')
+   await assert.rejects(call('assign',{pin:rx.name,signal:null}),/冲突/)
+   if(!full){
+     const changed=await call('can-change',{instance,key:'operatingMode',value:'Silent Loopback'})
+     assert.equal(get(changed).params.operatingMode,'silent-loopback')
+     assert.match(await preview(),/CAN_Mode_Silent_LoopBack/)
+     continue
+   }
    const irq=table[0].irq
    const vector=(key,value)=>call('nvic-change',{irq,key,value})
    const read=s=>s.nativeVectors.find(r=>r.irq===irq)
@@ -1302,11 +1395,29 @@ try {
  const [shard,shards]=(process.argv.find(v=>v.startsWith('--shard='))?.slice(8)??'0/1').split('/').map(Number)
  assert.ok(Number.isInteger(shards)&&Number.isInteger(shard)&&shard>=0&&shard<shards&&shards<=devices.length)
  assert.ok(!process.argv.includes('--quick')||shards===1)
- const selected=devices.filter((_,i)=>i%shards===shard)
+ const buildNetwork=process.argv.includes('--compile-network')
+ const selected=devices.filter((d,i)=>i%shards===shard&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ if(buildNetwork&&shards===1)assert.equal(selected.length,5)
  if(shards>1)console.log('CHIPS '+JSON.stringify(selected.map(d=>d.id)))
  for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(buildNetwork){
+     await compileNetwork(await call('open-device',{deviceId:d.id,packId:d.packId}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--network')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     const n=await auditCan(state,/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx)$/.test(d.id))
+     if(n)canDevices++
+     canPorts+=n
+     await auditUsb(state,auxCounts)
+     sdioDevices+=await auditSdio(state)
+     ethDevices+=await auditEthernet(state)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(process.argv.includes('--system-only')){
      await auditSystem(call,await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true}),systemCounts)
      counts[d.family]=(counts[d.family]??0)+1

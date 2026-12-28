@@ -1,3 +1,4 @@
+import {networkPins} from '../../src/core/networkPins.js';
 import {serialRoles} from '../../src/core/serial.js';
 import {cameraSignals,cameraPins} from '../../src/core/camera';
 import { ethSignals } from '../../src/core/eth.js';
@@ -38,7 +39,8 @@ export function requirements(s: GuiState, k: string) {
   if (/^FMPI2C\d/.test(k)) suffix = ['SCL', 'SDA'];
   if (/^CAN\d*$/.test(k)) suffix = ['RX', 'TX'];
   if (k === 'USB_DEVICE' || k === 'USB_HOST') return [];
-  if (/^USB/.test(k)) suffix = ['DM', 'DP'];
+  if (/^USB/.test(k)) return networkPins(k,s.project?.family??'', {mode:'Enabled',params:p},
+    s.pins.some(pin=>pin.signal?.startsWith(k+'_ULPI_')))??[];
   if (k === 'HDMI_CEC' || k === 'CEC') return [s.pins.some((q) => q.candidates.includes('CEC')) ? 'CEC' : k];
   if (k === 'SDIO') return sdioSignals(sdioSettings({mode:s.objectConfigs[k]?.mode??'Enabled',params:p}).busWidth);
   if (/^DAC\d*$/.test(k)) suffix = [...(p.out1 === false ? [] : ['OUT1']), ...(p.out2 ? ['OUT2'] : [])];

@@ -1,3 +1,4 @@
+import {canRemaps,networkPins} from '../../src/core/networkPins.js';
 import {serialGroups, serialRoles} from '../../src/core/serial.js';
 import {cameraSignals} from '../../src/core/camera';
 import { ethGroup, ethSettings, ethSignals } from '../../src/core/eth.js';
@@ -173,7 +174,7 @@ function memorySignals(project: ProjectFile, prefix: string) {
 
 // Manual pin edits may remap an entire signal but must not leave a live bus incomplete.
 const busGroups: Record<string, string[][]> = {
-  ...serialGroups,
+  ...serialGroups, ...canRemaps,
   I2C1: [['PB6','PB7','PB5'], ['PB8','PB9','PB5']],
   SPI1: [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']],
   SPI3: [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']],
@@ -186,7 +187,9 @@ export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
   for (const [id,config] of Object.entries(project.peripherals ?? {})) {
     if (!config.mode || config.mode === 'Disabled') continue;
     const params = config.params ?? {};
-    const roles = /^U(S)?ART\d+$/.test(id) ? serialRoles(config.mode,params)
+    const protectedPins=networkPins(id,project.device.id,config,[...old].some(x=>x?.startsWith(id+'_ULPI_')));
+    if(id==='ETH'||id==='SDIO')continue; // Validated by checkEthEdit and checkSdioEdit.
+    const roles = protectedPins ? protectedPins.map(x=>x.slice(id.length+1)) : /^U(S)?ART\d+$/.test(id) ? serialRoles(config.mode,params)
       : /^I2C\d+$/.test(id) ? i2cSignals(params)
       : /^(SPI|I2S)\d+$/.test(id) ? busSignals(id,params) : undefined;
     if (!roles) continue;
@@ -194,7 +197,12 @@ export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
     const required = roles.map(role=>owner+'_'+role);
     for (const signal of required) if(old.has(signal)&&!now.has(signal))
       throw new Error('引脚冲突：'+signal+' 正在使用，请先修改 '+id+' 模式或关闭外设。');
-    const assigned=Object.entries(project.pins??{}).filter(([,pin])=>pin.signal?.startsWith(owner+'_'));
+    const assigned=Object.entries(project.pins??{}).filter(([,pin])=>match(owner,pin.signal));
+    if (id.startsWith('USB')) {
+      const control = id==='USB' ? params.disconnectPin : ['host','otg'].includes(String(params.usbRole)) ? params.vbusPin : null;
+      if(typeof control==='string' && before?.[control]?.signal==='GPIO_Output' && project.pins?.[control]?.signal!=='GPIO_Output')
+        throw new Error(control+' 正由 '+id+' 使用，请先解除控制引脚绑定');
+    }
     for(const [,pin] of assigned) if(!old.has(pin.signal)&&!required.includes(pin.signal!))
       throw new Error('当前 '+id+' 模式未启用 '+pin.signal+'，请先修改外设参数。');
     const groups = busGroups[owner];

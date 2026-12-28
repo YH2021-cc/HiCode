@@ -85,6 +85,8 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 运行 `node native/audit-tools.mjs --timers` 检查各型号定时器的通道、互补输出、刹车和外部时钟候选引脚。每款芯片选一个带 CH1 的定时器，通过工程服务验证引脚分配、标准库预览和输入捕获撤销。
 
+运行 `node native/audit.mjs --network` 逐型号验证 CAN、USB、SDIO 和 ETH 的配置、引脚联动与代码预览，支持分组参数 `--shard=0/6` 至 `--shard=5/6`。运行 `node native/audit.mjs --compile-network` 使用 CMake、Ninja 和 ARM GCC 编译 F072CB、F103C8、F107VC、F407ZG、F429ZI 支持的这些接口，OTG 分别构建设备与主机模式。
+
 运行 `node native/audit.mjs --buses` 验证通信接口。逐型号检查所有串口的模式和字段、USART1 的收发方向与 DMA、单线模式、流控和引脚冲突，以及各 I²C、SPI、I²S 实例的引脚和代码预览。可用 `--shard=0/6` 至 `--shard=5/6` 分六组执行，日志首行列出型号。
 
 运行 `node native/audit.mjs --compile-buses --quick` 可使用 CMake、Ninja 和 ARM GCC 实际构建 F072CB、F103C8 和 F407ZG 的通信工程，覆盖双向流控、单线半双工和只接收三种配置。

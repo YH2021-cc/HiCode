@@ -1,3 +1,4 @@
+import {networkPins,canRemaps} from './networkPins.js';
 import {serialGroups, serialRoles, singleWire} from './serial.js';
 import { routing } from './routes.js';
 import { tscGroups,tscPad } from './tsc.js';
@@ -202,12 +203,20 @@ export async function resolveProject(
       ...overrides, source: 'HSI', sysSource: overrides?.sysSource ?? 'HSI', xtpre: 2, n: overrides?.n ?? 12,
     } } };
   }
+  // At 180 MHz the main PLL has no integer Q for 48 MHz. Keep the original
+  // target for disconnect and never replace an explicitly configured PLL.
+  const autoUsb = clockSpec.solver === 'stm32f4-pll' && targetHz === 180_000_000 &&
+    !Object.keys(project.clocks?.overrides ?? {}).length &&
+    ['USB_OTG_FS', 'USB_OTG_HS'].some(id => {
+      const mode = project.peripherals?.[id]?.mode;
+      return mode && mode !== 'Disabled';
+    });
   const clockRes = solveClock(clockSpec, {
     deviceId: device.id,
     deviceMax: maxClockHz,
     mco: project.rcc?.mco,
     hseHz,
-    targetHz,
+    targetHz: autoUsb ? 168_000_000 : targetHz,
     overrides: project.clocks?.overrides,
   });
   diagnostics.push(...clockRes.diagnostics.filter(d => clockSpec.solver !== 'stm32f4-pll' || d.code !== 'CLOCK_USB_INEXACT'));
@@ -650,6 +659,16 @@ export async function resolveProject(
   );
 
   const peripherals = project.peripherals ?? {};
+  for(const [id,cfg] of Object.entries(peripherals)){
+    if(!cfg.mode||cfg.mode==='Disabled')continue;
+    const required=networkPins(id,device.family,cfg,pins.some(p=>p.signal.startsWith(id+'_ULPI_')));
+    if(!required)continue;
+    const missing=required.filter(signal=>!pins.some(p=>p.signal===signal));
+    if(missing.length)diagnostics.push(err('PERIPHERAL_PINS_MISSING',id+' 缺少必要引脚 '+missing.join('、'),id));
+    if(device.family==='STM32F1'&&canRemaps[id]&&!canRemaps[id].some(group=>
+      pins.filter(p=>required.includes(p.signal)).every(p=>group.includes(p.name))))
+      diagnostics.push(err('CAN_REMAP',id+' 收发引脚必须使用同一组 AFIO 重映射',id));
+  }
   if (usbConflict(device.id, id => Boolean(peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled')))
     diagnostics.push(err('USB_CAN_CONFLICT', 'USB 与 CAN 共用专用 SRAM，无法同时使用。', 'USB'));
   if (device.family === 'STM32F1' || device.family === 'STM32F4') {

@@ -3682,6 +3682,8 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const { project } = requireContext();
     const cfg = project.pins?.[payload.pin];
     if (!cfg) throw new Error('请先为该引脚分配功能');
+    const label=payload.label.trim();
+    checkEthEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,label}}},project.pins);
     if (payload.label.trim()) cfg.label = payload.label.trim();
     else delete cfg.label;
     await saveProject();
@@ -3806,6 +3808,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const { project } = requireContext();
     const cfg = project.pins?.[payload.pin];
     if (!cfg) throw new Error('请先为该引脚分配功能');
+    checkEthEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,...payload.patch}}},project.pins);
     Object.assign(cfg, payload.patch);
     await saveProject();
     return getState();
