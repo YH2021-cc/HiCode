@@ -1727,8 +1727,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       instance: u.instance,
       bus: u.bus,
       baudRate: u.baudRate,
-      tx: u.pins.tx.name,
-      rx: u.pins.rx.name,
+      tx: u.pins.tx?.name ?? '',
+      rx: u.pins.rx?.name ?? '',
     })),
     peripherals,
     dmaMemory:project.dmaMemory??[],
@@ -3904,6 +3904,15 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           }
           if (payload.instance === 'SAI1' && payload.params?.direction) {
             for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
+          }
+          if (/^U(S)?ART\d+$/.test(payload.instance) && !payload.resetSerial && existing?.dma?.length) {
+            const current = project.peripherals[payload.instance]!;
+            const dir = current.params?.dataDirection;
+            if (dir==='tx'||dir==='rx') {
+              const dma = existing.dma.filter(row=>row.request.endsWith('_'+dir.toUpperCase()));
+              current.irqs = dmaVectors(project, payload.instance, dma);
+              current.dma = dma;
+            }
           }
           if (/^(SPI|I2S)\d+$/.test(payload.instance) && existing?.dma?.length) {
             const current = project.peripherals[payload.instance]!;

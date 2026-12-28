@@ -78,6 +78,12 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
       const direction=row.request==='SDIO_TX'?'m2p':row.request==='SDIO_RX'?'p2m':row.direction;
       return {...row,channel,direction,periphDataWidth:'word',memDataWidth:'word',periphInc:false};
     }
+    if (/^U(S)?ART\d+$/.test(instance)) {
+      const dir = project.peripherals?.[instance]?.params?.dataDirection;
+      if ((dir === 'tx' || dir === 'rx') && !alias.endsWith('_'+dir.toUpperCase()))
+        throw new Error('DMA 请求冲突：当前传输方向不支持 ' + alias);
+      return {...row,channel,direction:alias.endsWith('_RX')?'p2m':'m2p'};
+    }
     if (/^(SPI|I2S)\d+$/.test(instance)) {
       const { suffix, width } = busDma(instance, project.peripherals?.[instance]?.params);
       if (!alias.endsWith(suffix)) throw new Error('DMA 请求冲突：当前传输方向不支持 ' + alias);

@@ -548,7 +548,7 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   const pins = pinsOf(r, u.instance);
   const gpio = gpioLines(pins, 'GPIO_Mode_AF');
   const flow =
-    u.flowControl === 'rts_cts'
+    u.flowControl === 'rtscts'
       ? 'USART_HardwareFlowControl_RTS_CTS'
       : u.flowControl === 'rts'
         ? 'USART_HardwareFlowControl_RTS'

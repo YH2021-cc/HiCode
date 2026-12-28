@@ -1,3 +1,4 @@
+import {serialRoles} from '../../src/core/serial.js';
 import {cameraSignals,cameraPins} from '../../src/core/camera';
 import { ethSignals } from '../../src/core/eth.js';
 import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
@@ -44,16 +45,8 @@ export function requirements(s: GuiState, k: string) {
   if (k === 'ETH') return ethSignals(String(p.interface??'rmii'));
   if (k === 'DCMI') return cameraSignals(p);
   if (/^(USART|UART)/.test(k)) {
-    let c = s.peripherals.find((x) => x.instance === k),
-      m = c?.mode || '';
-    suffix =
-      m.includes('Single Wire') || m === 'SmartCard' || c?.params.dataDirection === 'tx'
-        ? ['TX']
-        : c?.params.dataDirection === 'rx'
-          ? ['RX']
-          : ['TX', 'RX'];
-    if (c?.params.flowControl === 'rtscts') suffix.push('RTS', 'CTS');
-    if (['SmartCard', 'Synchronous'].includes(m)) suffix.push('CK');
+    const port = s.peripherals.find(x => x.instance === k);
+    suffix = serialRoles(port?.mode ?? '', port?.params ?? {});
   }
   return suffix.map((x) => k + '_' + x);
 }

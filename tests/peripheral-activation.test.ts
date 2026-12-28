@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { repoRoot } from '../src/core/paths.js';
 import { loadPack } from '../src/core/pack.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
-import { planActivation, syncTimerPins } from '../app/shared/activation';
+import { serialRoles } from '../src/core/serial.js';
+import { checkBusEdit, planActivation, syncTimerPins } from '../app/shared/activation';
 import type { GuiState } from '../app/shared/types';
 
 it('enables and releases NOR1 on every listed FSMC/FMC package without overwriting occupied pins', async () => {
@@ -104,4 +105,21 @@ it('protects timer pins used by paired inputs, triggers and complementary output
     new Map([['TIM1_CH1N','PB13']]))).toThrow();
   expect(()=>syncTimerPins('TIM1',{ch1Mode:'input'},true,first,both)).toThrow();
   expect(()=>syncTimerPins('TIM1',{triggerSource:'etrf'},true,new Map([['TIM1_ETR','PA12']]),new Map())).toThrow();
+});
+
+it('keeps serial pin roles consistent with the selected physical interface', () => {
+  expect(serialRoles('Asynchronous',{dataDirection:'rx'})).toEqual(['RX']);
+  expect(serialRoles('Asynchronous',{dataDirection:'tx',flowControl:'rtscts'})).toEqual(['TX','RTS','CTS']);
+  expect(serialRoles('Single Wire (Half-Duplex)',{dataDirection:'rx'})).toEqual(['TX']);
+  expect(serialRoles('SmartCard',{})).toEqual(['TX','CK']);
+  expect(serialRoles('Synchronous',{})).toEqual(['TX','RX','CK']);
+});
+
+it('rejects mixing AFIO groups or disconnecting a required bus signal', async () => {
+  const base = await loadProjectFile(join(repoRoot,'workspace','STM32F103C8Tx','STM32F103C8Tx.mgproj'));
+  const pins = { PA9:{signal:'USART1_TX'},PA10:{signal:'USART1_RX'} };
+  const project = {...base,peripherals:{USART1:{mode:'Asynchronous'}}};
+  expect(()=>checkBusEdit({...project,pins:{PB6:pins.PA9,PA10:pins.PA10}},pins)).toThrow(/AFIO/);
+  expect(()=>checkBusEdit({...project,pins:{PA9:pins.PA9}},pins)).toThrow(/USART1_RX/);
+  expect(()=>checkBusEdit({...project,pins:{PB6:pins.PA9,PB7:pins.PA10}},pins)).not.toThrow();
 });

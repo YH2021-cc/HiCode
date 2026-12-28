@@ -1,3 +1,4 @@
+import {serialGroups, serialRoles, singleWire} from './serial.js';
 import { routing } from './routes.js';
 import { tscGroups,tscPad } from './tsc.js';
 import { spiParams, i2sParams } from './spi.js';
@@ -60,6 +61,9 @@ function autoElectrical(signal: string, family: string, peripherals: ProjectFile
   if (/^I2C/.test(signal)) {
     return { mode: 'af', otype: 'opendrain', pull: 'up', speed: 'high' };
   }
+  const tx = /^(U(?:S)?ART\d+)_TX$/.exec(signal);
+  if (tx && singleWire(peripherals?.[tx[1]!]?.mode ?? ''))
+    return { mode: 'af', otype: 'opendrain', pull: 'up', speed: 'high' };
   if (/^(USART|UART)\d*_(RX|CTS)$/.test(signal)) {
     return { mode: inputMode, otype: 'pushpull', pull: 'up', speed: 'high' };
   }
@@ -403,7 +407,7 @@ export async function resolveProject(
       label: cfg.label,
       pull: (/^(COMP[12]_IN|TSC_G)/.test(cfg.signal) || (cfg.signal.startsWith('SDIO_')&&device.family.startsWith('STM32F1'))) ? 'none' : cfg.pull ?? auto.pull,
       speed: cfg.speed ?? auto.speed,
-      otype: /^(I2C\d+_|CEC$|TSC_G|SDIO_|ETH_)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
+      otype: (auto.otype==='opendrain' && /^U(S)?ART\d+_TX$/.test(cfg.signal)) || /^(I2C\d+_|CEC$|TSC_G|SDIO_|ETH_)/.test(cfg.signal) ? auto.otype : cfg.otype ?? auto.otype,
       extiLine: cfg.extiLine,
       extiMode: cfg.extiMode,
       extiEdge: cfg.extiEdge,
@@ -525,13 +529,25 @@ export async function resolveProject(
 
     if (ip.kind !== 'serial') continue;
 
-    const needRoles = mode.requires ?? [];
+    const params = resolveParams(ip, mode, pcfg.params);
+    const needRoles = serialRoles(mode.id, params);
+    const groups = device.family==='STM32F1' ? serialGroups[instance] : undefined;
+    const group = groups?.find(names=>needRoles.every(role=>{
+      const signal = instance+'_'+role;
+      const existing = findBySignal(resolved,signal);
+      return existing ? names.includes(existing.name) :
+        pkg.pins.some(p=>names.includes(p.name) && !resolved.has(p.name) && p.mux?.some(m=>m.signal===signal));
+    }));
+    if(groups && !group){
+      diagnostics.push(err('PIN_UNASSIGNED',instance+' 无法在同一组 AFIO 映射中分配所需引脚',instance));
+      continue;
+    }
     const missing: PinRequirement[] = [];
     for (const role of needRoles) {
       const signal = `${instance}_${role}`;
       if (findBySignal(resolved, signal)) continue;
       const candidates = pkg.pins
-        .filter((p) => p.type === 'io' && p.mux?.some((m) => m.signal === signal))
+        .filter((p) => p.type === 'io' && (!group || group.includes(p.name)) && p.mux?.some((m) => m.signal === signal))
         .map((p) => p.name);
       missing.push({ id: `${instance}.${role}`, signal, candidates });
     }
@@ -576,44 +592,12 @@ export async function resolveProject(
       }
     }
 
-    const tx = findBySignal(resolved, `${instance}_TX`);
-    const rx = findBySignal(resolved, `${instance}_RX`);
-    if (!tx || !rx) {
-      diagnostics.push(
-        err('UART_PINS_MISSING', `${instance} 缺少 TX/RX 引脚，无法生成初始化代码`, instance),
-      );
+    const rolePin = (role: string) => needRoles.includes(role) ? findBySignal(resolved, instance+'_'+role) : undefined;
+    if (needRoles.some(role=>!rolePin(role))) {
+      diagnostics.push(err('UART_PINS_MISSING',instance+' 缺少必要引脚 '+needRoles.filter(role=>!rolePin(role)).join('/'),instance));
       continue;
     }
 
-    let ck = findBySignal(resolved, `${instance}_CK`);
-    if (!ck && (mode.id === 'Synchronous' || mode.id === 'SmartCard')) {
-      const signal = `${instance}_CK`;
-      const candidate = pkg.pins.find(
-        (pin) =>
-          pin.type === 'io' &&
-          !resolved.has(pin.name) &&
-          pin.mux?.some((m) => m.signal === signal),
-      );
-      const mux = candidate?.mux?.find((m) => m.signal === signal);
-      if (candidate && mux) {
-        const auto = autoElectrical(signal, device.family, project.peripherals);
-        ck = {
-          name: candidate.name,
-          port: candidate.port!,
-          index: candidate.index!,
-          signal,
-          mode: auto.mode,
-          af: mux.af,
-          pull: auto.pull,
-          speed: auto.speed,
-          otype: auto.otype,
-        };
-        resolved.set(candidate.name, ck);
-        usedPins.add(candidate.name);
-      }
-    }
-
-    const params = resolveParams(ip, mode, pcfg.params);
     const clockHz = clockSpec.solver === 'stm32f0-pll'
       ? f0UartClocks.get(instance) ?? clock.pclk1
       : dev.bus === 'APB2' ? clock.pclk2 : clock.pclk1;
@@ -641,7 +625,7 @@ export async function resolveProject(
       wordLength: String(params.wordLength ?? '8b'),
       parity: String(params.parity ?? 'none'),
       stopBits: String(params.stopBits ?? '1'),
-      flowControl: String(params.flowControl ?? 'none'),
+      flowControl: needRoles.includes('CTS') && needRoles.includes('RTS') ? 'rtscts' : String(params.flowControl ?? 'none'),
       dataDirection: String(params.dataDirection ?? 'rx_tx'),
       overSampling: String(params.overSampling ?? '16'),
       oneBitMethod: Boolean(params.oneBitMethod),
@@ -657,7 +641,7 @@ export async function resolveProject(
       smartcardNack: String(params.smartcardNack ?? 'disable'),
       nvic: pcfg.nvic,
       irqs: pcfg.irqs,
-      pins: { tx, rx, ck },
+      pins: { tx:rolePin('TX'), rx:rolePin('RX'), ck:rolePin('CK'), rts:rolePin('RTS'), cts:rolePin('CTS') },
     });
   }
 

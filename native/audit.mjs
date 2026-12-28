@@ -3,7 +3,7 @@ import {auditSystem} from './audit-system.mjs'
 import {auditMemory} from './audit-memory.mjs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -742,6 +742,94 @@ async function auditDac(state, full) {
  }
  return count
 }
+async function compileBuses(state){
+  await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  for(const instance of ['I2C1','SPI1','I2S2']){
+    if(state.peripherals.some(p=>p.instance===instance))
+      await call('set-peripheral',{instance,mode:'Enabled'})
+  }
+  const instance='USART1'
+  for(const [mode,params] of [
+    ['Asynchronous',{flowControl:'rtscts',dataDirection:'rx_tx'}],
+    ['Single Wire (Half-Duplex)',{flowControl:'none',dataDirection:'rx_tx'}],
+    ['Asynchronous',{flowControl:'none',dataDirection:'rx'}]
+  ]){
+    await call('set-peripheral',{instance,mode,params})
+    const gen=await call('generate')
+    assert.ok(gen.ok,gen.error)
+    const buildDir=join(gen.outDir,'build-test')
+    const cmake=args=>{
+      try{execFileSync('cmake',args,{windowsHide:true,encoding:'utf8',timeout:120000})}
+      catch(e){throw Error([e.message,e.stdout?.slice(-3000),e.stderr?.slice(-1200)].join('\n'))}
+    }
+    cmake(['-S',gen.outDir,'-B',buildDir,'-G','Ninja'])
+    assert.match(await readFile(join(buildDir,'build.ninja'),'utf8'),/arm-none-eabi-gcc|mcpu=cortex/)
+    cmake(['--build',buildDir,'--parallel','3'])
+    console.log('ARM GCC OK',state.project.deviceId,mode,params.dataDirection)
+  }
+}
+
+async function auditSerialPins(state){
+  const instance='USART1'
+  const edit=(key,value)=>call('serial-change',{instance,key,value})
+  const port=s=>s.peripherals.find(p=>p.instance===instance)
+  const pins=s=>s.pins.filter(p=>p.signal?.startsWith(instance+'_')).map(p=>p.signal.slice(instance.length+1)).sort()
+  const code=async()=>{
+    const view=await call('preview-files')
+    assert.ok(view.ok,view.error)
+    return view.files.filter(f=>/stl_uart.*\.c$/i.test(f.path)).map(f=>f.content).join('\n')
+  }
+  const start=await call('set-peripheral',{instance,mode:'Asynchronous'})
+  assert.deepEqual(pins(start),['RX','TX'])
+  const tx=start.pins.find(p=>p.signal==='USART1_TX').name
+  await assert.rejects(call('assign',{pin:tx,signal:'GPIO_Output'}),/冲突/)
+  const profile=db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]]
+  const stream=Object.keys(profile.routes.USART1_TX??{})[0]
+  const txDma=()=>call('set-peripheral-config',{instance,patch:{dma:[{request:'USART1_TX',stream,
+    direction:'m2p',priority:'low',mode:'normal',memInc:true}]}})
+  if(stream)assert.equal(port(await txDma()).dma.length,1)
+  const rx=await edit('dataDirection','Receive Only')
+  assert.equal(port(rx).dma.length,0)
+  assert.ok(!port(rx).irqs.some(r=>r.irq===profile.slots[stream]))
+  if(stream)await assert.rejects(txDma(),/方向/)
+  assert.deepEqual(pins(rx),['RX'])
+  assert.match(await code(),/USART_Mode\s*=\s*USART_Mode_Rx;/)
+  await call('assign',{pin:tx,signal:'GPIO_Output'})
+  await assert.rejects(edit('dataDirection','Receive and Transmit'),/冲突/)
+  assert.deepEqual(pins(await call('refresh-state')),['RX'])
+  await call('undo-pin')
+  assert.deepEqual(pins(await edit('dataDirection','Transmit Only')),['TX'])
+  assert.match(await code(),/USART_Mode\s*=\s*USART_Mode_Tx;/)
+  await edit('dataDirection','Receive and Transmit')
+  if(port(start).serial.mode.some(f=>f.key==='flowControl')){
+    const flow=await edit('flowControl','Enable')
+    assert.deepEqual(pins(flow),['CTS','RTS','RX','TX'])
+    const text=await code()
+    assert.match(text,/USART_HardwareFlowControl_RTS_CTS/)
+    for(const pad of flow.pins.filter(p=>/^USART1_(RTS|CTS)$/.test(p.signal)))
+      assert.ok(text.includes('GPIO_Pin_'+pad.index),pad.name)
+    assert.deepEqual(pins(await edit('flowControl','Disable')),['RX','TX'])
+  }
+  if(port(start).modes.includes('Single Wire (Half-Duplex)')){
+    assert.deepEqual(pins(await edit('mode','Single Wire (Half-Duplex)')),['TX'])
+    const text=await code()
+    assert.match(text,/USART_HalfDuplexCmd/)
+    assert.match(text,/GPIO_(Mode_AF|OType)_OD/)
+  }
+  if(port(start).modes.includes('Synchronous')&&state.pins.some(p=>p.candidates.includes('USART1_CK'))){
+    assert.deepEqual(pins(await edit('mode','Synchronous')),['CK','RX','TX'])
+    assert.deepEqual(pins(await edit('mode','Asynchronous')),['RX','TX'])
+  }
+  await call('set-peripheral',{instance,mode:null})
+  if(state.project.family==='STM32F1' && state.pins.some(p=>p.name==='PB6'&&p.candidates.includes('USART1_TX'))){
+    await call('assign',{pin:'PB6',signal:'USART1_TX'})
+    const remap=await call('set-peripheral',{instance,mode:'Asynchronous',params:{dataDirection:'tx'}})
+    assert.deepEqual(pins(remap),['TX'])
+    assert.match(await code(),/GPIO_Remap_USART1/)
+    await call('set-peripheral',{instance,mode:null})
+  }
+}
+
 async function auditI2c(state, full){
  const f0 = state.project.family === 'STM32F0', f1 = state.project.family === 'STM32F1'
  const ports = state.peripherals.filter(p => /^I2C\d+$/.test(p.instance))
@@ -758,6 +846,7 @@ async function auditI2c(state, full){
    const live = await call('set-peripheral',{instance,mode:'Enabled'})
    assert.deepEqual(pins(live),['SCL','SDA'],instance)
    for (const pin of live.pins.filter(p=>p.signal?.startsWith(instance+'_'))) assert.equal(pin.otype,'opendrain')
+   await assert.rejects(call('assign',{pin:live.pins.find(p=>p.signal===instance+'_SCL').name,signal:null}),/冲突/)
    const model = port(live).i2c
    for(const field of Object.values(model).flat()) assert.ok(field.hint && field.label && field.value != null)
    assert.equal(model.advanced.some(x=>x.key==='digitalFilter'),!f1)
@@ -841,6 +930,8 @@ async function auditSpi(state,full){
    const edit=(key,value)=>call('spi-change',{instance,key,value})
    const pins=s=>s.pins.map(p=>p.signal).filter(x=>x?.startsWith(instance+'_')).map(x=>x.split('_')[1]).sort()
    const live=await call('set-peripheral',{instance,mode:'Enabled'})
+   const clockPinName=live.pins.find(p=>p.signal===instance+(audio?'_CK':'_SCK')).name
+   await assert.rejects(call('assign',{pin:clockPinName,signal:null}),/冲突/)
    const model=port(live).spi
    assert.deepEqual(pins(live),audio?['CK','SD','WS']:['MISO','MOSI','SCK'],instance)
    assert.equal(model.mode[0].options.length,audio?4:8)
@@ -1208,7 +1299,12 @@ try {
  const {devices}=await call('info')
  assert.equal(devices.length,340)
  const counts={},failures=[]
- for(const d of devices){
+ const [shard,shards]=(process.argv.find(v=>v.startsWith('--shard='))?.slice(8)??'0/1').split('/').map(Number)
+ assert.ok(Number.isInteger(shards)&&Number.isInteger(shard)&&shard>=0&&shard<shards&&shards<=devices.length)
+ assert.ok(!process.argv.includes('--quick')||shards===1)
+ const selected=devices.filter((_,i)=>i%shards===shard)
+ if(shards>1)console.log('CHIPS '+JSON.stringify(selected.map(d=>d.id)))
+ for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
    if(process.argv.includes('--system-only')){
@@ -1240,6 +1336,20 @@ try {
        modes++
      }
      instances++
+   }
+   if(process.argv.includes('--compile-buses')){
+     await compileBuses(state)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--buses')){
+     await auditSerialPins(state)
+     i2cPorts+=await auditI2c(state,false)
+     const bus=await auditSpi(state,false)
+     spiPorts+=bus.spi
+     i2sPorts+=bus.i2s
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
    }
    const preview=await call('preview-files')
    assert.ok(preview.ok,preview.error)
@@ -1431,7 +1541,7 @@ try {
  }
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
- assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:340)
+ assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:selected.length)
  console.log({systemCounts,cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()

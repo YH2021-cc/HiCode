@@ -1,3 +1,4 @@
+import {serialGroups, serialRoles} from '../../src/core/serial.js';
 import {cameraSignals} from '../../src/core/camera';
 import { ethGroup, ethSettings, ethSignals } from '../../src/core/eth.js';
 import { sdioSettings, sdioSignals } from '../../src/core/sdio.js';
@@ -171,9 +172,35 @@ function memorySignals(project: ProjectFile, prefix: string) {
 }
 
 // Manual pin edits may remap an entire signal but must not leave a live bus incomplete.
+const busGroups: Record<string, string[][]> = {
+  ...serialGroups,
+  I2C1: [['PB6','PB7','PB5'], ['PB8','PB9','PB5']],
+  SPI1: [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']],
+  SPI3: [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']],
+};
+busGroups.I2S3 = busGroups.SPI3!;
+
 export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
   const old = new Set(Object.values(before ?? {}).map(p=>p.signal));
   const now = new Set(Object.values(project.pins ?? {}).map(p=>p.signal));
+  for (const [id,config] of Object.entries(project.peripherals ?? {})) {
+    if (!config.mode || config.mode === 'Disabled') continue;
+    const params = config.params ?? {};
+    const roles = /^U(S)?ART\d+$/.test(id) ? serialRoles(config.mode,params)
+      : /^I2C\d+$/.test(id) ? i2cSignals(params)
+      : /^(SPI|I2S)\d+$/.test(id) ? busSignals(id,params) : undefined;
+    if (!roles) continue;
+    const owner = String(params.spiMode).startsWith('i2s') ? id.replace('SPI','I2S') : id;
+    const required = roles.map(role=>owner+'_'+role);
+    for (const signal of required) if(old.has(signal)&&!now.has(signal))
+      throw new Error('引脚冲突：'+signal+' 正在使用，请先修改 '+id+' 模式或关闭外设。');
+    const assigned=Object.entries(project.pins??{}).filter(([,pin])=>pin.signal?.startsWith(owner+'_'));
+    for(const [,pin] of assigned) if(!old.has(pin.signal)&&!required.includes(pin.signal!))
+      throw new Error('当前 '+id+' 模式未启用 '+pin.signal+'，请先修改外设参数。');
+    const groups = busGroups[owner];
+    if(project.device.id.includes('STM32F1') && groups && !groups.some(group=>assigned.every(([name])=>group.includes(name))))
+      throw new Error('引脚冲突：'+id+' 必须使用同一组 AFIO 重映射。');
+  }
   const dcmi = project.peripherals?.DCMI;
   const needed = dcmi?.mode && dcmi.mode!=='Disabled' ? cameraSignals(dcmi.params??{}) : [];
   for (const prefix of ['FSMC','FMC']) needed.push(...memorySignals(project,prefix));
@@ -253,6 +280,11 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
     needed = f4Signals(k, {phy, ...current[k]?.params, ...change.params});
     for (const [name,cfg] of Object.entries(pins))
       if (match(k,cfg.signal) && !needed.includes(cfg.signal)) delete pins[name];
+  }
+  if (enable && /^U(S)?ART\d+$/.test(k)) {
+    needed = serialRoles(change.mode!, {...current[k]?.params,...change.params}).map(role=>k+'_'+role);
+    for(const [name,pin] of Object.entries(pins))
+      if (pin.signal?.startsWith(k+'_') && !needed.includes(pin.signal)) delete pins[name];
   }
   if (enable && /^I2C\d+$/.test(k)) {
     needed = i2cSignals({ ...current[k]?.params, ...change.params }).map(signal => k + '_' + signal);
@@ -493,12 +525,8 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
       ? timerRoutePins(k, needed, defaults) : defaults;
     // F1 has a single AFIO selection per bus. Never mix the two pin groups,
     // including when only SCK and one data line are required.
-    if (project.device.id.includes('STM32F1') && ['SPI1', 'SPI3', 'I2S3', 'I2C1'].includes(k)) {
-      const groups = k === 'I2C1'
-        ? [['PB6','PB7','PB5'], ['PB8','PB9','PB5']]
-        : k === 'SPI1'
-          ? [['PA4','PA5','PA6','PA7'], ['PA15','PB3','PB4','PB5']]
-          : [['PA15','PB3','PB4','PB5','PC7'], ['PA4','PC10','PC11','PC12','PC7']];
+    const groups = busGroups[k];
+    if (project.device.id.includes('STM32F1') && groups) {
       const group = groups.find(names => needed.every(signal => {
         const existing = defaults.find(p => p.signal === signal);
         return existing ? names.includes(existing.name)

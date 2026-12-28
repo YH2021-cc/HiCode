@@ -432,7 +432,7 @@ export interface ResolvedUart {
   smartcardNack?: string;
   nvic?: { enabled: boolean; preempt: number; sub: number };
   irqs?: { name: string; irq: string; source?: string; enabled: boolean; preempt: number; sub: number }[];
-  pins: { tx: ResolvedPin; rx: ResolvedPin; ck?: ResolvedPin; cts?: ResolvedPin; rts?: ResolvedPin };
+  pins: { tx?: ResolvedPin; rx?: ResolvedPin; ck?: ResolvedPin; cts?: ResolvedPin; rts?: ResolvedPin };
 }
 
 export interface ResolvedProject {

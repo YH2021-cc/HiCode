@@ -565,11 +565,11 @@ export function buildModel(r: ResolvedProject): CodegenModel {
 
 const f1RemapFor = (instance: string, pinNames: string[]): string => {
   const has = (name: string) => pinNames.includes(name);
-  if (instance === 'USART1' && has('PB6') && has('PB7')) return 'GPIO_Remap_USART1';
-  if (instance === 'USART2' && has('PD5') && has('PD6')) return 'GPIO_Remap_USART2';
+  if (instance === 'USART1' && (has('PB6') || has('PB7'))) return 'GPIO_Remap_USART1';
+  if (instance === 'USART2' && (has('PD5') || has('PD6'))) return 'GPIO_Remap_USART2';
   if (instance === 'USART3') {
-    if (has('PD8') && has('PD9')) return 'GPIO_FullRemap_USART3';
-    if (has('PC10') && has('PC11')) return 'GPIO_PartialRemap_USART3';
+    if (has('PD8') || has('PD9')) return 'GPIO_FullRemap_USART3';
+    if (has('PC10') || has('PC11')) return 'GPIO_PartialRemap_USART3';
   }
   if (instance === 'SPI1' && has('PB3')) return 'GPIO_Remap_SPI1';
   if (instance === 'SPI3' && has('PC10')) return 'GPIO_Remap_SPI3';
@@ -1859,7 +1859,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
 }
 
 function buildUart(u: ResolvedUart): UartModel {
-  const pinModels: UartPinModel[] = [u.pins.tx, u.pins.rx, u.pins.ck]
+  const pinModels: UartPinModel[] = [u.pins.tx, u.pins.rx, u.pins.ck, u.pins.rts, u.pins.cts]
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
     .map((p) => toUartPin(u, p));
 
@@ -1963,7 +1963,7 @@ function toUartPin(u: ResolvedUart, p: ResolvedPin): UartPinModel {
     sourceMacro: `GPIO_PinSource${p.index}`,
     afMacro: p.af ? `GPIO_AF_${u.instance}` : 'GPIO_AF_EVENTOUT',
     signal: p.signal,
-    input: /_RX$/.test(p.signal),
+    input: /_(RX|CTS)$/.test(p.signal),
     af: p.af,
     otypeMacro: OTYPE_MACROS[p.otype ?? 'pushpull'],
     speedMacro: SPEED_MACROS[p.speed ?? 'veryhigh'],
