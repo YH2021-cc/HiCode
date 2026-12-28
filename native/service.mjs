@@ -42,7 +42,7 @@ function clockProfile({project,clockOverrides:o,clock,rcc,peripherals,objectConf
   const sys=f0?f0Sys(o):o.sysSource??'PLL'
   const profile=f1?f1Profile(deviceId):null
   const branches=f0?f0Branches(deviceId,o,rcc,rtcSource,active)
-    :f1?profile:f4Clocks(deviceId,o,rcc,clock.inputHz/clock.pllM,active,objectConfigs.SAI1?.params)
+    :f1?profile:f4Clocks(deviceId,o,rcc,clock.inputHz/clock.pllM,active,objectConfigs.SAI1?.params, objectConfigs.LTDC?.params)
   return {branches,rtcSource,lsePin:has('RCC_OSC32_IN'),usbSource:f0?f0Usb(o):null,
     sources,sys,sysChoices:['PLL',...sources],
     pre:f1?(clock.source==='HSE'?profile.pre:[]):f0&&(f0Profile(deviceId).prediv||clock.source==='HSE')?f0Pre:[],

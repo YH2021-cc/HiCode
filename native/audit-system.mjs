@@ -96,7 +96,7 @@ export async function auditSystem(call,state,counts){
     const toggle=mode=>call('set-peripheral',{instance,mode})
     const port=get(await toggle('Enabled'),instance)
     assert.ok(port.active)
-    assert.equal(port.special.length,({CRYP:5,HASH:3,LTDC:24,DMA2D:19,RNG:0,SAI1:20})[instance])
+    assert.equal(port.special.length,({CRYP:5,HASH:3,LTDC:27,DMA2D:19,RNG:0,SAI1:20})[instance])
     for(const f of port.special){
       assert.ok(f.key&&f.label&&f.value!=null,instance+' '+f.label)
       if(f.options.length)assert.ok(f.options.some(o=>o.text===f.value),instance+' '+f.key+' '+f.value)
@@ -110,7 +110,32 @@ export async function auditSystem(call,state,counts){
       assert.equal(saved.special.find(f=>f.key===key).value,value)
       if(instance==='CRYP')assert.equal(saved.params.mode,'cbc')
     }
+    if(instance==='LTDC'||instance==='SAI1'){
+      const pin=port.route.linked[0]
+      assert.ok(pin,instance+' GPIO')
+      await call('set-pin-attrs',{pin,patch:{speed:'low',pull:'down'}})
+      const preview=await call('preview-files')
+      const code=preview.files.find(f=>f.content.includes('void STL_'+instance+'_Init(void)')&&f.path.endsWith('.c'))?.content
+      assert.ok(code?.includes('GPIO_Speed_2MHz;')&&code.includes('GPIO_PuPd_DOWN;'),instance+' GPIO settings')
+    }
     if(instance==='LTDC'){
+      await edit(instance,'pixelClockHz',25000000)
+      await edit(instance,'layer1Address',0xc0000000)
+      await edit(instance,'layer1Alpha',187)
+      await edit(instance,'layer1Format','ARGB8888')
+      const restored=await call('open-recent',{path:state.project.path})
+      const b=restored.nativeClock.branches
+      assert.equal(b.lcdHz,25000000)
+      assert.equal(get(restored,instance).params.layer1Address,0xc0000000)
+      const gen=await call('preview-files')
+      assert.ok(gen.ok,gen.error)
+      const clock=gen.files.find(f=>f.path.endsWith('/stl_system_config.c')).content
+      assert.ok(clock.includes(`RCC_PLLSAIConfig(${b.saiN}U, ${b.saiQ}U, ${b.saiR}U)`))
+      assert.ok(clock.includes('RCC_PLLSAIDivR_Div'+b.lcdDiv))
+      const layer=gen.files.find(f=>f.path.endsWith('/stl_ltdc.c')).content.split('LTDC_LayerInit(LTDC_Layer1')[0]
+      for(const text of ['LTDC_Pixelformat_ARGB8888','LTDC_CFBStartAdress = 3221225472U;',
+        'LTDC_ConstantAlpha = 187U;','LTDC_CFBPitch = 3200U;'])assert.ok(layer.includes(text),text)
+      await edit(instance,'layer1Format','RGB565')
       for(const [format,bytes] of [['RGB565',2],['RGB888',3],['ARGB8888',4]]){
         await edit(instance,'layer2Format',format)
         const preview=await call('preview-files')

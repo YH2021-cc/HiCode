@@ -24,6 +24,34 @@ async function call(action,payload){
   if(response.error)throw Error(action+': '+response.error)
   return response.result
 }
+// Exercise one live editor at a time so unrelated pin conflicts cannot hide a page.
+async function auditEditors(state,counts){
+ const count=k=>counts[k]=(counts[k]??0)+1
+ const models={tsc:'touch',comp:'auxiliary',cec:'auxiliary',i2s:'spi',tim:'timer',dcmi:'camera',fsmc:'memory'}
+ const instances={IWDG:'watchdog',WWDG:'watchdog',IRTIM:'auxiliary',CRC:'crc'}
+ for(const p of state.peripherals){
+   const {instance,kind}=p
+   if(['GPIO','DMA','NVIC'].includes(instance)){count(instance);continue}
+   if(p.system){assert.ok(p.system.length,instance);count(instance);continue}
+   try{
+     const s=await call('set-peripheral',{instance,mode:kind==='serial'?'Asynchronous':'Enabled'})
+     const live=s.peripherals.find(v=>v.instance===instance)
+     assert.ok(live.active,'inactive')
+     const key=p.special?'special':instances[instance]??models[kind]??kind
+     const model=kind==='usb'?s.nativeUsb[instance]:live[key]
+     assert.ok(model&&typeof model==='object'&&(Object.keys(model).length||instance==='RNG'),'empty '+key)
+     if(p.special){
+       for(const f of model){
+         assert.ok(f.key&&f.label&&f.value!=null,f.label)
+         if(f.options.length)assert.ok(f.options.some(o=>o.text===f.value),f.key)
+       }
+     }
+     count(key==='special'?instance:key)
+     await call('set-peripheral',{instance,mode:null})
+   }catch(e){throw Error(instance+' '+e.message)}
+ }
+}
+
 async function auditUsb(state,counts){
  const family=state.project.family
  for(const {instance:id} of state.peripherals.filter(p=>/^USB(_OTG_(FS|HS))?$/.test(p.instance))){
@@ -815,11 +843,32 @@ async function compileCurrent(){
   const buildDir=join(gen.outDir,'build-test')
   const cmake=args=>{
     try{execFileSync('cmake',args,{windowsHide:true,encoding:'utf8',timeout:120000})}
-    catch(e){throw Error([e.message,e.stdout?.slice(-3000),e.stderr?.slice(-1200)].join('\n'))}
+    catch(e){throw Error([e.message,e.stdout?.split('\n').filter(line=>/error:|undefined reference|FAILED/.test(line)).slice(0,15).join('\n'),e.stdout?.slice(-1200),e.stderr?.slice(-1200)].join('\n'))}
   }
   cmake(['-S',gen.outDir,'-B',buildDir,'-G','Ninja'])
   assert.match(await readFile(join(buildDir,'build.ninja'),'utf8'),/arm-none-eabi-gcc|mcpu=cortex/)
   cmake(['--build',buildDir,'--parallel','3'])
+}
+
+async function compileSpecial(state){
+  await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  for(const instance of ['SAI1','LTDC','DMA2D']){
+    const live=await call('set-peripheral',{instance,mode:'Enabled'})
+    const pin=live.peripherals.find(p=>p.instance===instance).route.linked[0]
+    if(pin)await call('set-pin-attrs',{pin,patch:{pull:'down',speed:'low'}})
+  }
+  for(const [key,value] of [['pixelClockHz',25000000],['layer1Format','ARGB8888'],['layer1Address',0xc0000000],['layer1Alpha',187]])
+    await call('system-change',{instance:'LTDC',key,value})
+  await compileCurrent()
+  console.log('ARM GCC OK',state.project.deviceId,'LTDC + DMA2D + SAI1')
+  const routes=db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]].routes
+  const [stream,channel]=Object.entries(routes.SAI1_A)[0]
+  const dma=[{request:'SAI1_A',stream,channel,direction:'m2p',mode:'normal',memInc:true,periphDataWidth:'halfword',memDataWidth:'halfword'}]
+  await call('set-peripheral-config',{instance:'SAI1',patch:{dma}})
+  const gen=await call('preview-files')
+  assert.ok(gen.files.some(f=>f.path.endsWith('/stl_sai.c')&&f.content.includes('SAI_DMACmd(')))
+  await compileCurrent()
+  console.log('ARM GCC OK',state.project.deviceId,'LTDC + DMA2D + SAI1 DMA')
 }
 
 async function compileNetwork(state){
@@ -1396,12 +1445,24 @@ try {
  assert.ok(Number.isInteger(shards)&&Number.isInteger(shard)&&shard>=0&&shard<shards&&shards<=devices.length)
  assert.ok(!process.argv.includes('--quick')||shards===1)
  const buildNetwork=process.argv.includes('--compile-network')
- const selected=devices.filter((d,i)=>i%shards===shard&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ const buildSpecial=process.argv.includes('--compile-special')
+ const selected=devices.filter((d,i)=>i%shards===shard&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ if(buildSpecial)assert.equal(selected.length,1)
  if(buildNetwork&&shards===1)assert.equal(selected.length,5)
  if(shards>1)console.log('CHIPS '+JSON.stringify(selected.map(d=>d.id)))
  for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(buildSpecial){
+     await compileSpecial(await call('open-device',{deviceId:d.id,packId:d.packId}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--editors')){
+     await auditEditors(await call('open-device',{deviceId:d.id,packId:d.packId}),auxCounts)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(buildNetwork){
      await compileNetwork(await call('open-device',{deviceId:d.id,packId:d.packId}))
      counts[d.family]=(counts[d.family]??0)+1

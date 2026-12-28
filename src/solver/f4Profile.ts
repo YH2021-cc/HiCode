@@ -62,6 +62,7 @@ export function f4Clocks(
   vcoIn: number,
   active: (id: string) => boolean,
   params: Record<string, unknown> = {},
+  display: Record<string, unknown> = {},
 ) {
   const profile = f4Profile(id);
   const i2s = active('I2S2') || active('I2S3');
@@ -90,12 +91,30 @@ export function f4Clocks(
       i2sQ = q;
     }
   }
-  const saiN = o.saiN ?? 192,
+  let saiN = o.saiN ?? 192,
     saiR = o.saiR ?? 4,
     saiQ = o.saiQ ?? 4,
     saiDiv = o.saiDiv ?? 1;
-  const lcdDiv = o.lcdDiv ?? 8,
-    externalHz = o.externalHz ?? 12288000;
+  let lcdDiv = o.lcdDiv ?? 8;
+  // Respect the clock tree and keep the shared SAI audio clock stable.
+  if (lcd && o.saiN === undefined && o.saiR === undefined && o.lcdDiv === undefined) {
+    const target = Number(display.pixelClockHz ?? 33e6);
+    const shared = sai && [saiA, saiB].includes('pllsai');
+    let error = Infinity;
+    for (const div of [2, 4, 8, 16]) {
+      for (let r = 2; r <= 7; r++) {
+        const n = shared ? saiN : Math.max(Math.ceil(100e6 / vcoIn),
+          Math.min(Math.floor(432e6 / vcoIn), Math.round(target * r * div / vcoIn)));
+        const delta = Math.abs(n * vcoIn / r / div - target);
+        if (n < 50 || n > 432 || !Number.isFinite(delta) || delta >= error) continue;
+        error = delta;
+        saiN = n;
+        saiR = r;
+        lcdDiv = div;
+      }
+    }
+  }
+  const externalHz = o.externalHz ?? 12288000;
   const i2sVco = vcoIn * i2sN,
     saiVco = vcoIn * saiN;
   return {

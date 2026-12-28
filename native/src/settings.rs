@@ -431,6 +431,9 @@ impl HiCode {
             if dma {
                 sections.push((3, "DMA Settings"));
             }
+            if matches!(self.id.as_str(), "SAI1" | "LTDC") {
+                sections.push((2, "GPIO Settings"));
+            }
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let available = f32::from(w.viewport_size().width) - 270.;
@@ -510,6 +513,9 @@ impl HiCode {
             {
                 body = body.child(row().child(tabs))
             }
+        }
+        if pane == 2 && !camera && !memory {
+            return body.child(self.memory_view.arrive(self.memory_gpio(cx)));
         }
         if p["special"].is_array() && pane == 0 {
             return body.child(self.memory_view.arrive(self.extra_parameters(p, cx)));
@@ -802,52 +808,11 @@ impl HiCode {
                     ))
                 }
             }
-            if defaults.as_object().unwrap().is_empty() {
-                content = content.child(note("此实例的专用参数暂未迁移，请在原版中编辑。"))
+            if defaults.as_object().unwrap().is_empty() && arr(&p["modes"]).is_empty() {
+                content = content.child(note("No configurable parameters for this mode."))
             }
         } else if pane == 1 {
             return body.child(self.vectors(Some(&self.id), cx));
-        } else if pane == 2 {
-            for pin in arr(&self.state["pins"]).iter().filter(|v| {
-                !v["signal"].is_null()
-                    && (self.id == "GPIO"
-                        || (dac && v["label"] == "DAC_EXTI9")
-                        || owns_signal(&self.id, txt(&v["signal"])))
-            }) {
-                let name = txt(&pin["name"]);
-                content = content.child(title(format!("{name}  ·  {}", txt(&pin["signal"]))));
-                for (key, opts) in [
-                    ("pull", json!(["none", "up", "down"])),
-                    ("otype", json!(["pushpull", "opendrain"])),
-                    ("speed", json!(["low", "medium", "high"])),
-                ] {
-                    if let Some(fixed) = peripherals::fixed_gpio(
-                        pin,
-                        key,
-                        self.state["project"]["family"] == "STM32F1",
-                    ) {
-                        content = content.child(
-                            row()
-                                .px_2()
-                                .h(px(46.))
-                                .child(peripherals::label(key))
-                                .child(gap())
-                                .child(note(fixed)),
-                        );
-                        continue;
-                    }
-                    let val = pin[key].clone();
-                    content = content.child(self.field(
-                        &format!("{name} · {key}"),
-                        val.clone(),
-                        choices(opts),
-                        "set-pin-attrs",
-                        json!({"pin":name,"patch":{(key):val}}),
-                        &format!("/patch/{key}"),
-                        cx,
-                    ))
-                }
-            }
         } else {
             for (i, d) in arr(&p["dma"]).iter().enumerate() {
                 let req = txt(&d["request"]);

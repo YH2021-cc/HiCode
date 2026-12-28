@@ -114,6 +114,10 @@ impl HiCode {
     pub fn extra_parameters(&self, p: &V, cx: &mut Cx) -> Div {
         let fields = arr(&p["special"]);
         let mut panel = card().gap_1().flex_shrink_0();
+        if self.id == "LTDC" {
+            let hz = self.state["nativeClock"]["branches"]["lcdHz"].as_f64().unwrap_or_default();
+            panel = panel.child(note(format!("Actual Pixel Clock  ·  {:.3} MHz", hz / 1e6)));
+        }
         if fields.is_empty() {
             panel = panel.child(note("No additional parameters."));
         } else {

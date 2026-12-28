@@ -408,7 +408,7 @@ impl HiCode {
                                         self.recents.truncate(20);
                                         self.save_recent();
                                     }
-                                    if matches!(op, "open-device" | "open-recent" | "classic") {
+                                    if matches!(op, "open-device" | "open-recent") {
                                         self.system_gates.clear();
                                         self.pin.clear();
                                         self.id.clear();
@@ -1267,18 +1267,6 @@ impl Render for HiCode {
                 cx,
             ))
         }
-        if active {
-            header = header.child(
-                self.button(
-                    "classic",
-                    "原版完整设置",
-                    false,
-                    Action::Request("classic", self.state["project"]["path"].clone()),
-                    cx,
-                )
-                .text_color(rgb(BLUE)),
-            )
-        }
         if self.page != Page::Home {
             header = header.child(
                 self.button("home", "", false, Action::Go(Page::Home), cx)
@@ -1386,9 +1374,7 @@ impl Render for HiCode {
                     .border_t_1()
                     .border_color(rgb(LINE))
                     .child(
-                        note(if self.busy == Some("classic") {
-                            "请在原版窗口编辑，关闭后将自动重新载入工程".into()
-                        } else if self.busy.is_some() {
+                        note(if self.busy.is_some() {
                             "正在处理…".into()
                         } else {
                             self.status.clone()

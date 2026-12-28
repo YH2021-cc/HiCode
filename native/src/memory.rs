@@ -166,7 +166,10 @@ impl HiCode {
         let mut count = 0;
         for pin in arr(&self.state["pins"]) {
             let signal = txt(&pin["signal"]);
-            if signal.is_empty() || (self.id != "GPIO" && !owns_signal(&self.id, signal)) {
+            let linked = owns_signal(&self.id, signal)
+                || (self.id == "DAC" && pin["label"] == "DAC_EXTI9")
+                || (self.id == "ETH" && pin["label"] == "ETH_PHY_RESET");
+            if signal.is_empty() || (self.id != "GPIO" && !linked) {
                 continue;
             }
             let name = if group == 2 {

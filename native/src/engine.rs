@@ -92,30 +92,6 @@ impl Engine {
         }
     }
 }
-// Explicit hand-off for editors still in v1. Suspend writes until it exits.
-fn classic(path: &Value) -> Result<()> {
-    let exe = root().join("node_modules/electron/dist/electron.exe");
-    if !exe.is_file() || !root().join("app/dist-electron/main.cjs").is_file() {
-        bail!("请先运行 npm run app:build")
-    }
-    let mut cmd = Command::new(exe);
-    cmd.current_dir(root())
-        .env_remove("ELECTRON_RUN_AS_NODE")
-        .env_remove("MGCODE_OPEN_PROJECT")
-        .env("MGCODE_WORKSPACE", workspace())
-        .arg(format!(
-            "--user-data-dir={}",
-            workspace().join(".classic").display()
-        ))
-        .arg(".");
-    if let Some(s) = path.as_str() {
-        cmd.arg(s);
-    }
-    if !cmd.status()?.success() {
-        bail!("原版窗口异常退出，请重新打开工程")
-    }
-    Ok(())
-}
 pub struct Worker {
     pub send: Sender<(&'static str, Value)>,
     pub recv: Receiver<Result<Value>>,
@@ -132,17 +108,6 @@ impl Worker {
                 let reply = (|| {
                     if action == "info" {
                         return crate::catalog::load();
-                    }
-                    if action == "classic" {
-                        engine = None;
-                        classic(&payload)?;
-                        if payload.is_null() {
-                            return Ok(Value::Null);
-                        }
-                        let mut fresh = Engine::start()?;
-                        let result = fresh.call("open-recent", json!({"path":payload}))?;
-                        engine = Some(fresh);
-                        return Ok(result);
                     }
                     if engine.is_none() {
                         engine = Some(Engine::start()?)

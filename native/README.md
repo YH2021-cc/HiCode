@@ -1,6 +1,6 @@
 # HiCode 2.0 · GPUI 开发版
 
-Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。工程读写、求解、校验和 SPL 生成仍调用同仓库的 TypeScript 引擎，通过独立 Node 子进程收发逐行 JSON。只有显式选择“原版完整设置”才启动 Electron，返回时重新打开当前工程。
+Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。工程读写、求解、校验和 SPL 生成仍调用同仓库的 TypeScript 引擎，通过独立 Node 子进程收发逐行 JSON。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
 
 ## 本机运行
 
@@ -55,7 +55,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - USB 配置复用原版选项与帮助。开启控制器后在其参数页编辑硬件和描述符，F1/F4 的 USB_DEVICE 和 USB_HOST 依角色显示在中间件分组。
 - 左侧中间件分组可启用并编辑 FreeRTOS 和 LVGL。支持内核、任务及同步对象、堆估算、版本相关宏、源目录和 lv_conf.h 预览。可从首页或工程工具栏打开包管理器。
 - 工程信息、生成选项、文件预览和生成。数值输入按 Enter 确认，Esc 取消。
-- 主导航、参数页签、开关、缩放与悬停已有动效。输入框接入系统输入法，支持中文组词、选择和剪贴板。芯片页支持 Ctrl+F 搜索引脚或信号、上下键选择及回车定位。时钟页可锁定 HCLK 并撤销最近 20 次修改。工程设置提供工程信息、生成选项、工程结构与代码三个页面。完整视觉和动画一致性仍需逐页核对。部分专用外设详细参数及更新安装仍需原版。
+- 主导航、参数页签、开关、缩放与悬停已有动效。输入框接入系统输入法，支持中文组词、选择和剪贴板。芯片页支持 Ctrl+F 搜索引脚或信号、上下键选择及回车定位。时钟页可锁定 HCLK 并撤销最近 20 次修改。工程设置提供工程信息、生成选项、工程结构与代码三个页面。完整视觉和动画一致性仍需逐页核对。原生更新安装尚未完成。
 
 包管理器可搜索和筛选固件及中间件。从 ST 官网获取标准库 ZIP 后使用“导入 ZIP”。仅开放 FreeRTOS 和 LVGL 中间件。安装先在临时目录完成，替换和删除需确认。
 
@@ -84,6 +84,8 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 构建后运行 `node native/audit-tools.mjs`，逐型号检查 HCLK 锁定与回滚、时钟及引脚撤销、ADC 候选引脚占用保护与通道同步、中文工程目录保存与重开、CMake 和 MDK 文件预览。加 `--quick` 可只测三个代表型号。
 
 运行 `node native/audit-tools.mjs --timers` 检查各型号定时器的通道、互补输出、刹车和外部时钟候选引脚。每款芯片选一个带 CH1 的定时器，通过工程服务验证引脚分配、标准库预览和输入捕获撤销。
+
+运行 `node native/audit.mjs --editors` 按型号逐个启用外设，检查原生参数模型，关闭后再检查下一项。系统页直接检查模型，GPIO、DMA、NVIC 是独立页面，仅统计清单条目。`--system-only` 另测系统和 F4 专用参数写入、回读及代码预览。`--compile-special` 使用 ARM GCC 构建 F429ZI 的 LTDC、DMA2D、SAI1 联合工程，分别验证 SAI1 关闭与启用 DMA。
 
 运行 `node native/audit.mjs --network` 逐型号验证 CAN、USB、SDIO 和 ETH 的配置、引脚联动与代码预览，支持分组参数 `--shard=0/6` 至 `--shard=5/6`。运行 `node native/audit.mjs --compile-network` 使用 CMake、Ninja 和 ARM GCC 编译 F072CB、F103C8、F107VC、F407ZG、F429ZI 支持的这些接口，OTG 分别构建设备与主机模式。
 

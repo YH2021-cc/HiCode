@@ -289,7 +289,7 @@ export async function resolveProject(
     const o = project.clocks?.overrides ?? {};
     const peripherals = project.peripherals ?? {};
     const active = (id:string) => !!peripherals[id]?.mode;
-    const f = f4Clocks(device.id,o,project.rcc??{},clock.vcoInHz,active,peripherals.SAI1?.params);
+    const f = f4Clocks(device.id,o,project.rcc??{},clock.vcoInHz,active,peripherals.SAI1?.params, peripherals.LTDC?.params);
     const invalid = (message:string) => diagnostics.push(err('CLOCK_F4_INVALID',message,'RCC'));
     const range = (value:number,min:number,max:number) => Number.isInteger(value) && value>=min && value<=max;
     if (f.usb && !clock.usbHz) invalid('USB 需要 48 MHz，请调整 PLLQ 或降低 HCLK');

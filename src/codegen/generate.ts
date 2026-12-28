@@ -1742,7 +1742,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     },
     clock: {
       f4: r.device.family.startsWith('STM32F4') ? f4Clocks(r.device.id,r.file.clocks?.overrides??{},rcc,r.clock.vcoInHz,
-        id=>!!r.file.peripherals?.[id]?.mode,r.file.peripherals?.SAI1?.params) : undefined,
+        id=>!!r.file.peripherals?.[id]?.mode,r.file.peripherals?.SAI1?.params, r.file.peripherals?.LTDC?.params) : undefined,
       prediv1Source: r.file.clocks?.overrides?.prediv1Source ?? 'HSE',
       hseHz: r.file.clocks?.sources?.HSE?.freq ?? 8e6,
       sysSource: r.file.clocks?.overrides?.sysSource ?? 'PLL',

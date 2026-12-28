@@ -178,7 +178,19 @@ export function specialFields(id: string, state: GuiState, params: Record<string
       num('vsync', 'VSYNC', 3, 1, 1024),
       num('vbp', 'VBP', 32, 0, 1024),
       num('vfp', 'VFP', 13, 1, 1024),
-      num('pixelClockHz', 'Pixel Clock', 33000000, 1000000, 100000000),
+      num('pixelClockHz', 'Target Pixel Clock (Hz)', 33000000, 1000000, 100000000),
+      num('layer1Address', 'Layer 1 Address', 0x20000000, 0, 0xffffffff),
+      en(
+        'layer1Format',
+        'Layer 1 Format',
+        [
+          ['rgb565', 'RGB565'],
+          ['rgb888', 'RGB888'],
+          ['argb8888', 'ARGB8888'],
+        ],
+        'rgb565',
+      ),
+      num('layer1Alpha', 'Layer 1 Alpha', 255, 0, 255),
       { key: 'layer2Enable', label: 'Layer 2', type: 'bool', default: false },
       num('layer2Address', 'Layer 2 Address', 0x20000000, 0, 0xffffffff),
       en(

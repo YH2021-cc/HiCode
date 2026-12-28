@@ -85,7 +85,7 @@ function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0
   }
   if (state.project.family.startsWith('STM32F4')) {
     const f=f4Clocks(state.project.deviceName,state.clockOverrides,state.rcc,clock.inputHz/clock.pllM,
-      id=>!!state.objectConfigs[id]?.mode,state.objectConfigs.SAI1?.params);
+      id=>!!state.objectConfigs[id]?.mode,state.objectConfigs.SAI1?.params, state.objectConfigs.LTDC?.params);
     if(name==='RTC'){
       const source=String(state.objectConfigs.RTC?.params?.clockSource??'lse').toUpperCase();
       return { source, divider:source==='HSE'?'/ '+f.rtcDiv:'/ 1',hz:source==='HSE'?(clock.hseHz??8e6)/f.rtcDiv:source==='LSI'?32000:32768 };

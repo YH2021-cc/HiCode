@@ -23,9 +23,13 @@ function gpioSetup(r: ResolvedProject, prefix: string, af: string): { clocks: st
       const pin = r.pins.find(p => p.port === port && p.index === number);
       const mux = prefix === 'LTDC_' && ( /^(AF)?9$/.test(String(pin?.af)) || ['PB0','PB1','PG10','PG12'].includes(pin?.name ?? '') ) ? 'GPIO_AF9_LTDC' : af;
       lines.push(`    GPIO_PinAFConfig(GPIO${port}, GPIO_PinSource${number}, ${mux});`);
+      const speed = {low:2, medium:25, high:50, veryhigh:100}[pin?.speed ?? 'veryhigh'];
+      lines.push(`    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_${speed}MHz;`);
+      lines.push(`    GPIO_InitStructure.GPIO_OType = GPIO_OType_${pin?.otype === 'opendrain' ? 'OD' : 'PP'};`);
+      lines.push(`    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_${pin?.pull === 'up' ? 'UP' : pin?.pull === 'down' ? 'DOWN' : 'NOPULL'};`);
+      lines.push(`    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_${number};`);
+      lines.push(`    GPIO_Init(GPIO${port}, &GPIO_InitStructure);`);
     }
-    lines.push(`    GPIO_InitStructure.GPIO_Pin = ${numbers.map((n) => `GPIO_Pin_${n}`).join(' | ')};`);
-    lines.push(`    GPIO_Init(GPIO${port}, &GPIO_InitStructure);`);
   }
   return { clocks, setup: lines.join('\n') };
 }
@@ -93,6 +97,7 @@ export function renderF4Sai(r: ResolvedProject): string {
   const cfg = r.file.peripherals?.SAI1;
   const d = cfg?.dma?.find(x => x.request === 'SAI1_A');
   const stream = d?.stream.replace(' ', '_') ?? (p.direction === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1');
+  const useDma = Boolean(d || p.useDma);
   const channel = d && routing(r.device.id)?.routes.SAI1_A?.[d.stream];
   if (d && channel === undefined) throw new Error('Invalid SAI1_A DMA stream');
   const events = d && dmaInterrupts(r.file).events[d.stream];
@@ -108,7 +113,8 @@ export function renderF4Sai(r: ResolvedProject): string {
       : 'SAI_Free_Protocol';
   return `/* HiCode generated STM32F4 SAI1 initialization */
 #include "stm32f4xx.h"
-#include "stm32f4xx_sai.h"\n#include "stm32f4xx_dma.h"
+#include "stm32f4xx_sai.h"
+${useDma ? '#include "stm32f4xx_dma.h"' : ''}
 
 void STL_SAI1_Init(void)
 {
@@ -120,9 +126,6 @@ void STL_SAI1_Init(void)
     RCC_AHB1PeriphClockCmd(${gpio.clocks}, ENABLE);
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_SAI1, ENABLE);
     GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
 ${gpio.setup}
     SAI_StructInit(&SAI_InitStructure);
     SAI_FrameStructInit(&SAI_FrameInitStructure);
@@ -146,7 +149,7 @@ ${gpio.setup}
     SAI_FrameInit(SAI1_Block_A, &SAI_FrameInitStructure);
     SAI_SlotInit(SAI1_Block_A, &SAI_SlotInitStructure);
 ${nvic}
-    if (${d || p.useDma ? '1' : '0'}) {
+${useDma ? `    {
         DMA_InitTypeDef DMA_InitStructure;
         RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
         DMA_StructInit(&DMA_InitStructure);
@@ -170,7 +173,7 @@ ${nvic}
         ${events ? 'DMA_ITConfig('+stream+', '+events+', ENABLE);' : ''}
         DMA_Cmd(${stream}, ENABLE);
         SAI_DMACmd(SAI1_Block_A, ENABLE);
-    }
+    }` : ''}
     SAI_Cmd(SAI1_Block_A, ENABLE);
 }
 `;
@@ -187,7 +190,8 @@ export function renderF4Ltdc(r: ResolvedProject): string {
   const vbp = Number(p.vbp ?? 32);
   const vfp = Number(p.vfp ?? 13);
   // CFBLR stores the byte pitch and the active line length including a 3-byte offset.
-  const pitch = width * 2;
+  const pitch = width * (p.layer1Format === 'argb8888' ? 4 : p.layer1Format === 'rgb888' ? 3 : 2);
+  const format = p.layer1Format === 'argb8888' ? 'ARGB8888' : p.layer1Format === 'rgb888' ? 'RGB888' : 'RGB565';
   const pitch2 = width * (p.layer2Format === 'argb8888' ? 4 : p.layer2Format === 'rgb888' ? 3 : 2);
   if (pitch + 3 > 0x1fff || (p.layer2Enable && pitch2 + 3 > 0x1fff)) {
     throw new Error('LTDC 行长度超出 13 位寄存器范围，请减小宽度或调整图层格式');
@@ -206,9 +210,6 @@ void STL_LTDC_Init(void)
     RCC_AHB1PeriphClockCmd(${gpio.clocks}, ENABLE);
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_LTDC, ENABLE);
     GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
-    GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-    GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
 ${gpio.setup}
     LTDC_StructInit(&LTDC_InitStructure);
     LTDC_InitStructure.LTDC_HorizontalSync = ${hsync - 1}U;
@@ -226,11 +227,11 @@ ${gpio.setup}
     LTDC_Layer_InitStructure.LTDC_HorizontalStop = ${hsync + hbp + width - 1}U;
     LTDC_Layer_InitStructure.LTDC_VerticalStart = ${vsync + vbp}U;
     LTDC_Layer_InitStructure.LTDC_VerticalStop = ${vsync + vbp + height - 1}U;
-    LTDC_Layer_InitStructure.LTDC_PixelFormat = LTDC_Pixelformat_RGB565;
-    LTDC_Layer_InitStructure.LTDC_ConstantAlpha = 255U;
+    LTDC_Layer_InitStructure.LTDC_PixelFormat = LTDC_Pixelformat_${format};
+    LTDC_Layer_InitStructure.LTDC_ConstantAlpha = ${Number(p.layer1Alpha ?? 255)}U;
     LTDC_Layer_InitStructure.LTDC_BlendingFactor_1 = ${String(p.blendFactor1 ?? 'ca') === 'paxca' ? 'LTDC_BlendingFactor1_PAxCA' : 'LTDC_BlendingFactor1_CA'};
     LTDC_Layer_InitStructure.LTDC_BlendingFactor_2 = ${String(p.blendFactor2 ?? 'ca') === 'paxca' ? 'LTDC_BlendingFactor2_PAxCA' : 'LTDC_BlendingFactor2_CA'};
-    LTDC_Layer_InitStructure.LTDC_CFBStartAdress = 0x20000000U;
+    LTDC_Layer_InitStructure.LTDC_CFBStartAdress = ${Number(p.layer1Address ?? 0x20000000)}U;
     LTDC_Layer_InitStructure.LTDC_CFBLineLength = ${pitch + 3}U;
     LTDC_Layer_InitStructure.LTDC_CFBPitch = ${pitch}U;
     LTDC_Layer_InitStructure.LTDC_CFBLineNumber = ${height}U;

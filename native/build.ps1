@@ -4,8 +4,6 @@ Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     node native/engine.mjs
     if ($LASTEXITCODE) {throw 'Failed to build project service'}
-    npm.cmd run app:build
-    if ($LASTEXITCODE) {throw 'Failed to build classic editors'}
     if ($Verify) {
         pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" test --locked -j 6 '--' --include-ignored
         if ($LASTEXITCODE) {throw 'Rust integration tests failed'}
