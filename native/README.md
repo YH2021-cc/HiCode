@@ -55,7 +55,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - USB 配置复用原版选项与帮助。开启控制器后在其参数页编辑硬件和描述符，F1/F4 的 USB_DEVICE 和 USB_HOST 依角色显示在中间件分组。
 - 左侧中间件分组可启用并编辑 FreeRTOS 和 LVGL。支持内核、任务及同步对象、堆估算、版本相关宏、源目录和 lv_conf.h 预览。可从首页或工程工具栏打开包管理器。
 - 工程信息、生成选项、文件预览和生成。数值输入按 Enter 确认，Esc 取消。
-- 主导航、参数页签、开关、缩放与悬停已有动效。尚未覆盖原版全部控件、中文输入法和时钟锁定等工具。部分专用外设详细参数及更新安装仍需原版。
+- 主导航、参数页签、开关、缩放与悬停已有动效。输入框接入系统输入法，支持中文组词、选择和剪贴板。芯片页支持 Ctrl+F 搜索引脚或信号、上下键选择及回车定位。时钟页可锁定 HCLK 并撤销最近 20 次修改。工程设置提供工程信息、生成选项、工程结构与代码三个页面。完整视觉和动画一致性仍需逐页核对。部分专用外设详细参数及更新安装仍需原版。
 
 包管理器可搜索和筛选固件及中间件。从 ST 官网获取标准库 ZIP 后使用“导入 ZIP”。仅开放 FreeRTOS 和 LVGL 中间件。安装先在临时目录完成，替换和删除需确认。
 
@@ -80,5 +80,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - 这些检查不包含逐页 GUI 交互、全部外设组合、固件编译或实板烧录。原版回归使用 npm.cmd run typecheck 和 npm.cmd test -- --testTimeout=60000。
 
 已安装两套中间件时，可运行 `node native/audit.mjs --quick --middleware` 验证中间件回读及生成。
+
+构建后运行 `node native/audit-tools.mjs`，逐型号检查 HCLK 锁定与回滚、时钟及引脚撤销、中文工程目录保存与重开、CMake 和 MDK 文件预览。加 `--quick` 可只测三个代表型号。
 
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。

@@ -230,24 +230,38 @@ impl HiCode {
             .min_h_0()
             .child(head)
             .child(
-                self.button(
-                    "query",
-                    if self.query.is_empty() {
-                        "直接输入型号、封装或 Flash 容量".into()
-                    } else {
-                        self.query.clone()
-                    },
-                    false,
-                    Action::Filter,
-                    cx,
-                )
-                .border_1()
-                .border_color(rgb(LINE))
-                .justify_start()
-                .child(gap())
-                .child(note(format!("{count} 款  ·  点击清空"))),
+                row()
+                    .child(
+                        self.textbox(Target::Search, "型号、封装或 Flash 容量", cx)
+                            .flex_1(),
+                    )
+                    .child(note(format!("{count} 款"))),
             )
             .child(list)
+    }
+    pub fn match_pins(&self) -> Vec<(String, String)> {
+        let q = self.pin_query.trim().to_ascii_uppercase();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let mut hits = Vec::new();
+        for p in arr(&self.state["pins"]) {
+            let name = txt(&p["name"]);
+            let matches = |s: &str| s.to_uppercase().contains(&q);
+            let assigned = txt(&p["signal"]);
+            let matched = arr(&p["candidates"]).iter().map(txt).find(|s| matches(s));
+            if matches(name) || matches(txt(&p["label"])) || matches(assigned) || matched.is_some()
+            {
+                let label = if matches(assigned) {
+                    assigned
+                } else {
+                    matched.unwrap_or(assigned)
+                };
+                hits.push((name.to_owned(), label.to_owned()));
+            }
+        }
+        hits.sort_by_key(|(name, label)| (name != &q, label != &q, !name.starts_with(&q)));
+        hits
     }
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
         let mut side = scroll("peripherals").gap_1().px_2();
@@ -469,22 +483,7 @@ impl HiCode {
             .border_r_1()
             .border_color(rgb(LINE))
             .child(title("外设配置").m_3())
-            .child(
-                self.button(
-                    "search",
-                    if self.query.is_empty() {
-                        "输入外设名搜索".into()
-                    } else {
-                        self.query.clone()
-                    },
-                    false,
-                    Action::Filter,
-                    cx,
-                )
-                .mx_2()
-                .bg(rgb(BG))
-                .justify_start(),
-            )
+            .child(self.textbox(Target::Search, "搜索外设", cx).mx_2())
             .child(side);
         let body = div().flex().flex_1().min_h_0().child(left);
         if self.page == Page::Params {
@@ -499,6 +498,11 @@ impl HiCode {
             Action::List,
             cx,
         ));
+        toolbar = toolbar.child(
+            self.textbox(Target::Pin, "搜索引脚或信号  Ctrl+F", cx)
+                .flex_1()
+                .max_w(px(260.)),
+        );
         toolbar = toolbar.child(gap()).child(self.button(
             "undo",
             "撤销",
@@ -518,7 +522,51 @@ impl HiCode {
                 ))
                 .child(self.button("plus", "", false, Action::Zoom(0.1), cx))
         }
-        let mut stage = col().flex_1().min_w_0().child(toolbar);
+        let mut stage = col().relative().flex_1().min_w_0().child(toolbar);
+        let mut popup = None;
+        if !self.pin_query.trim().is_empty() {
+            let hits = self.match_pins();
+            let mut found = scroll("signal-search")
+                .track_scroll(&self.pin_scroll)
+                .gap_0()
+                .bg(rgb(WHITE))
+                .px_2();
+            for (idx, (name, label)) in hits.iter().enumerate() {
+                found = found.child(
+                    self.button(
+                        format!("match-{name}"),
+                        name.clone(),
+                        self.pin_index == idx,
+                        Action::Pin(name.clone()),
+                        cx,
+                    )
+                    .justify_start()
+                    .child(note(label.clone()))
+                    .flex_shrink_0(),
+                );
+            }
+            if hits.is_empty() {
+                found = found.child(note("没有匹配的引脚或信号").p_2());
+            }
+            let t = 1. - (1. - (self.pin_start.elapsed().as_secs_f32() / 0.18).min(1.)).powi(3);
+            popup = Some(
+                col()
+                    .absolute()
+                    .top(px(42. + 6. * t))
+                    .left(px(100.))
+                    .w(px(260.))
+                    .opacity(t)
+                    .occlude()
+                    .rounded_lg()
+                    .bg(rgb(WHITE))
+                    .shadow_lg()
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .overflow_hidden()
+                    .h(px(36. * hits.len().clamp(1, 4) as f32 + 4.))
+                    .child(found),
+            );
+        }
         let signals: HashMap<_, _> = arr(&self.state["pins"])
             .iter()
             .map(|p| (txt(&p["name"]), txt(&p["signal"])))
@@ -552,6 +600,9 @@ impl HiCode {
                     .overflow_scroll()
                     .child(self.package(w, cx)),
             )
+        }
+        if let Some(popup) = popup {
+            stage = stage.child(popup)
         }
         let mut right = col()
             .h_full()

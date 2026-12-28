@@ -8,11 +8,14 @@ mod catalog;
 mod clock;
 mod controls;
 mod engine;
+mod input;
 mod interrupts;
 mod memory;
 mod packages;
 mod peripherals;
+mod project;
 mod properties;
+use input::Target;
 mod serial;
 mod settings;
 mod sounds;
@@ -118,11 +121,12 @@ enum Action {
     Choose(usize),
     Dma(String),
     Family(String),
-    Filter,
     Select(String),
     Pin(String),
     Tab(usize),
     File(usize),
+    ProjectDir,
+    CopyCode,
     UsbStack(String, bool),
     Section(usize),
     Middleware(String),
@@ -171,6 +175,12 @@ struct HiCode {
     error: Option<String>,
     status: String,
     query: String,
+    pin_index: usize,
+    pin_scroll: ScrollHandle,
+    pin_start: Instant,
+    pin_focus: bool,
+    pin_query: String,
+    cursor: input::Cursor,
     family: String,
     id: String,
     pin: String,
@@ -227,6 +237,12 @@ impl HiCode {
             error: None,
             status: "就绪".into(),
             query: String::new(),
+            pin_index: 0,
+            pin_scroll: ScrollHandle::new(),
+            pin_start: Instant::now(),
+            pin_focus: false,
+            pin_query: String::new(),
+            cursor: Default::default(),
             family: String::new(),
             id: String::new(),
             pin: String::new(),
@@ -300,7 +316,7 @@ impl HiCode {
                         }
                         Ok(mut data) => match op {
                             "middleware-pages" => self.state["nativeMiddleware"] = data,
-                            "clock-layout" => self.tree.load(data),
+                            "clock-layout" | "clock-lock" => self.tree.load(data),
                             "check-updates" => {
                                 self.notice = Some(if data["ok"] == true {
                                     format!(
@@ -332,14 +348,23 @@ impl HiCode {
                                     }
                                 }
                             }
+                            "read-preview-file" => {
+                                if data["ok"] == true {
+                                    if let Some(f) = self.files.get_mut(self.file) {
+                                        f["content"] = data["content"].take();
+                                    }
+                                } else {
+                                    self.error = Some(show(&data["error"]));
+                                }
+                            }
                             "preview-files" => {
                                 if data["ok"] == true {
-                                    self.files = arr(&data["files"])
+                                    self.files = arr(&data["files"]).to_vec();
+                                    self.file = self
+                                        .files
                                         .iter()
-                                        .filter(|f| f["content"].is_string())
-                                        .cloned()
-                                        .collect();
-                                    self.file = 0;
+                                        .position(|f| txt(&f["path"]).ends_with("main.c"))
+                                        .unwrap_or(0);
                                     self.status = format!("已生成 {} 个预览文件", self.files.len())
                                 } else {
                                     self.error = Some(show(&data["error"]));
@@ -357,6 +382,19 @@ impl HiCode {
                             _ => {
                                 if data["project"].is_object() {
                                     self.files.clear();
+                                    if op == "update-project"
+                                        && data["project"]["path"] != self.state["project"]["path"]
+                                    {
+                                        let old =
+                                            PathBuf::from(txt(&self.state["project"]["path"]));
+                                        let new = PathBuf::from(txt(&data["project"]["path"]));
+                                        self.recents.retain(|path| {
+                                            *path != new && (*path != old || old.exists())
+                                        });
+                                        self.recents.insert(0, new);
+                                        self.recents.truncate(20);
+                                        self.save_recent();
+                                    }
                                     if matches!(op, "open-device" | "open-recent" | "classic") {
                                         self.system_gates.clear();
                                         self.pin.clear();
@@ -407,6 +445,9 @@ impl HiCode {
                                         }
                                     }
                                     self.state = data.take();
+                                    if self.page == Page::Code && self.tab == 2 {
+                                        self.send("preview-files", V::Null);
+                                    }
                                     if self.page == Page::Params
                                         && matches!(self.id.as_str(), "FreeRTOS" | "LVGL")
                                     {
@@ -467,6 +508,7 @@ impl HiCode {
                 .as_ref()
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 330)
             || self.tree.start.elapsed().as_millis() < 310
+            || self.pin_start.elapsed().as_millis() < 200
             || self.zoom_start.elapsed().as_millis() < 310
             || self.can_motion.moving()
             || self.watchdog_meter.moving()
@@ -512,6 +554,9 @@ impl HiCode {
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
         self.page = p;
+        self.pin_focus = false;
+        self.pin_query.clear();
+        self.cursor = Default::default();
         self.started = Instant::now();
         self.query.clear();
         let bank = arr(&self.current()["memory"])
@@ -615,10 +660,6 @@ impl HiCode {
                 self.save_recent()
             }
             Action::Family(f) => self.family = f,
-            Action::Filter => {
-                self.irq_view.focus = false;
-                self.query.clear()
-            }
             Action::Dma(id) => {
                 self.id = id;
                 self.go(Page::Params);
@@ -634,6 +675,8 @@ impl HiCode {
                 self.tab_from = self.tab as f32;
             }
             Action::Select(id) => {
+                self.pin_focus = false;
+                self.pin_query.clear();
                 self.pin_tab = 0;
                 self.pin_from = 0.;
                 self.id = id;
@@ -643,6 +686,8 @@ impl HiCode {
                 }
             }
             Action::Pin(pin) => {
+                self.pin_query.clear();
+                self.pin_focus = false;
                 self.pin = pin;
                 self.id = arr(&self.state["pins"])
                     .iter()
@@ -664,11 +709,17 @@ impl HiCode {
                 self.memory_view.arrival = Instant::now();
                 self.tab_start = Instant::now();
                 self.tab = i;
-                if self.page == Page::Code && i == 1 {
+                if self.page == Page::Code && i == 2 {
                     self.send("preview-files", V::Null)
                 }
             }
-            Action::File(i) => self.file = i,
+            Action::File(i) => {
+                self.file = i;
+                if let Some(file) = self.files.get(i).filter(|f| !f["content"].is_string()) {
+                    self.send("read-preview-file", json!({"path":file["path"]}));
+                }
+            }
+            Action::CopyCode | Action::ProjectDir => {}
             Action::List => self.list = !self.list,
             Action::Middleware(id) => {
                 self.id = id;
@@ -712,6 +763,7 @@ impl HiCode {
                 }
             }
             Action::Edit(e) => {
+                self.cursor = Default::default();
                 self.dropdown.position(None);
                 self.preview = e
                     .values
@@ -749,6 +801,14 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "update-project" && e.path == "/toolchain" {
+            self.edit = None;
+            self.send(
+                "update-project",
+                json!({"toolchain":if val=="MDK-ARM"{"mdk"}else{"cmake-gcc"}}),
+            );
+            return;
+        }
         if e.op == "pin-exti" {
             e.payload["mode"] = json!(match txt(&val) {
                 "中断" => "interrupt",
@@ -809,8 +869,49 @@ impl HiCode {
             self.status = "字段不存在".into()
         }
     }
-    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Cx) {
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
+        if self.input_keys(k, w, cx) {
+            return;
+        }
+        if self.page == Page::Chip
+            && self.edit.is_none()
+            && !self.library.open
+            && self.error.is_none()
+            && self.notice.is_none()
+            && self.debug_confirm.is_none()
+        {
+            if k.modifiers.control && k.key == "f" {
+                self.pin_focus = true;
+                self.cursor = Default::default();
+                cx.notify();
+                return;
+            }
+            if self.pin_focus && k.key == "escape" {
+                self.pin_focus = false;
+                self.pin_query.clear();
+                cx.notify();
+                return;
+            }
+            if self.pin_focus && matches!(k.key.as_str(), "up" | "down") {
+                let last = self.match_pins().len().saturating_sub(1);
+                self.pin_index = if k.key == "up" {
+                    self.pin_index.saturating_sub(1)
+                } else {
+                    (self.pin_index + 1).min(last)
+                };
+                self.pin_scroll.scroll_to_item(self.pin_index);
+                cx.notify();
+                return;
+            }
+            if self.pin_focus && k.key == "enter" {
+                if let Some((name, _)) = self.match_pins().into_iter().nth(self.pin_index) {
+                    self.act(Action::Pin(name));
+                }
+                cx.notify();
+                return;
+            }
+        }
         if self.debug_confirm.is_some() {
             if matches!(k.key.as_str(), "enter" | "escape") {
                 self.act(Action::ConfirmDebug(k.key == "enter"));
@@ -879,39 +980,6 @@ impl HiCode {
             self.menu_scroll.scroll_to_item(self.preview);
         } else if k.key == "enter" && self.edit.is_some() {
             self.act(Action::Commit)
-        } else if !self.memory_view.pin.is_empty() && self.edit.is_none() {
-            return;
-        } else if self.edit.is_some()
-            || self.library.open
-            || matches!(self.page, Page::Devices | Page::Chip | Page::Params)
-        {
-            let target = if let Some(ed) = &mut self.edit {
-                if !ed.values.is_empty() {
-                    return;
-                }
-                &mut ed.input
-            } else {
-                if self.library.open {
-                    &mut self.library.query
-                } else if nvic && self.irq_view.focus {
-                    &mut self.irq_view.search
-                } else {
-                    &mut self.query
-                }
-            };
-            if k.key == "backspace" {
-                target.pop();
-            } else if k.modifiers.control && k.key == "a" {
-                target.clear()
-            } else if k.modifiers.control && k.key == "v" {
-                if let Some(s) = cx.read_from_clipboard().and_then(|i| i.text()) {
-                    target.push_str(s.trim())
-                }
-            } else if let Some(s) = &k.key_char {
-                if !s.chars().any(char::is_control) {
-                    target.push_str(s)
-                }
-            }
         }
         cx.notify()
     }
@@ -1025,7 +1093,20 @@ impl HiCode {
                 if this.busy.is_none() {
                     sounds::play(sound);
                 }
-                if let Action::Library(event) = &a {
+                if matches!(a, Action::ProjectDir) {
+                    if this.busy.is_none() {
+                        this.pick_project_dir(cx)
+                    }
+                } else if matches!(a, Action::CopyCode) {
+                    if let Some(s) = this
+                        .files
+                        .get(this.file)
+                        .and_then(|f| f["content"].as_str())
+                    {
+                        cx.write_to_clipboard(ClipboardItem::new_string(s.to_owned()));
+                        this.status = "代码已复制".into();
+                    }
+                } else if let Action::Library(event) = &a {
                     this.library_event(event.clone(), cx)
                 } else {
                     this.act(a.clone())

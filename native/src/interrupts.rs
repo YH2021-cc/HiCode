@@ -10,7 +10,6 @@ fn limits(s: &V) -> (u32, u32) {
 const OP: &str = "nvic-change";
 #[derive(Clone)]
 pub enum Event {
-    Search,
     Sort(u8),
 }
 #[derive(Default)]
@@ -24,7 +23,6 @@ pub struct View {
 impl View {
     pub fn apply(&mut self, event: Event) {
         match event {
-            Event::Search => self.focus = true,
             Event::Sort(i) => {
                 self.sort = if self.sort == i { 0 } else { i };
                 self.mark(format!("sort{i}"))
@@ -347,23 +345,9 @@ impl HiCode {
                 tools = tools.child(bar)
             }
             let mut filter = row().flex_wrap().child(
-                self.button(
-                    "irq-search",
-                    if v.search.is_empty() && !v.focus {
-                        "Search interrupts".to_owned()
-                    } else {
-                        format!("{}{}", v.search, if v.focus { "│" } else { "" })
-                    },
-                    v.focus,
-                    Action::IrqView(Event::Search),
-                    cx,
-                )
-                .justify_start()
-                .min_w(px(160.))
-                .flex_1()
-                .overflow_hidden()
-                .border_1()
-                .border_color(rgb(if v.focus { BLUE } else { LINE })),
+                self.textbox(Target::Irq, "Search interrupts", cx)
+                    .min_w(px(160.))
+                    .flex_1(),
             );
             if !code {
                 let current = if v.filter.is_empty() {

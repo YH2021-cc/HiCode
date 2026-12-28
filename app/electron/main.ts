@@ -952,7 +952,36 @@ function sameProjectPath(a: string, b: string): boolean {
   return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
+// Native requests are serialized. Run the same IPC edits on a draft so a locked
+// HCLK or a failed solver never writes an intermediate project to disk.
+let clockDraft: ProjectContext | undefined;
+export async function runClockEdit(change: (() => Promise<GuiState>) | ProjectFile, lockedHz: number) {
+  const original = requireContext();
+  const before = structuredClone(original.project);
+  const previous = lastState;
+  const draft = structuredClone(typeof change === 'function' ? before : change);
+  if (draft.device.id !== before.device.id) throw new Error('时钟记录与工程不符');
+  ctx = clockDraft = { ...original, project: draft };
+  try {
+    const state = typeof change === 'function' ? await change() : await getState();
+    if (lockedHz && lockedHz !== state.clock.hclk) throw new Error('HCLK 已锁定为 ' + lockedHz / 1e6 + ' MHz，请先解除锁定');
+    clockDraft = undefined;
+    await saveProject();
+    // Clock edits use an isolated draft. Keep pin undo tied to the same project.
+    for (const edit of pinHistory) if (edit.project === original.project) edit.project = draft;
+    state.canUndoPin = !!lastPinEdit(draft);
+    return {state, before};
+  } catch (err) {
+    ctx = original;
+    lastState = previous;
+    throw err;
+  } finally {
+    clockDraft = undefined;
+  }
+}
+
 async function saveProject(): Promise<void> {
+  if (clockDraft && ctx === clockDraft) return;
   const { project, projectPath } = requireContext();
   const outputDir = outputDirOf(project, projectPath);
   const projectName = safeFolderName(project.name);
@@ -3584,6 +3613,12 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
   ipcMain.handle('mg:update-project', async (_event, patch: ProjectPatch) => {
     const current = requireContext();
     const { project } = current;
+    if (patch.projectDir || patch.name) {
+      const name = safeFolderName(patch.name || project.name);
+      const file = patch.projectDir ? path.join(path.resolve(patch.projectDir), path.basename(current.projectPath)) : current.projectPath;
+      const target = path.join(projectRootOf({ ...project, name }, file), name + '.mgproj');
+      if (!sameProjectPath(current.projectPath, target) && existsSync(target)) throw new Error('目标工程已存在，请选择其他目录或名称');
+    }
     if (patch.name) project.name = patch.name;
     if (patch.outputDir !== undefined) project.codegen = { ...project.codegen, outputDir: patch.outputDir };
     if (patch.sdkPath !== undefined) project.sdk.path = patch.sdkPath;
@@ -3625,7 +3660,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     if (patch.projectDir) {
       const dir = path.resolve(patch.projectDir);
       await mkdir(dir, { recursive: true });
-      current.projectPath = path.join(dir, path.basename(current.projectPath));
+      current.projectPath = path.join(projectRootOf(project, path.join(dir, path.basename(current.projectPath))), safeFolderName(project.name) + '.mgproj');
     }
     await saveProject();
     return getState();

@@ -220,25 +220,9 @@ impl HiCode {
             )
         }
         let mut search = row()
-            .px_3()
             .flex_1()
-            .h(px(38.))
-            .rounded_md()
-            .bg(rgb(BG))
-            .border_1()
-            .border_color(rgb(LINE))
             .child(icon("search", 16.))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .text_color(rgb(if l.query.is_empty() { MUTED } else { INK }))
-                    .child(if l.query.is_empty() {
-                        "搜索名称或版本".into()
-                    } else {
-                        l.query.clone()
-                    }),
-            );
+            .child(self.textbox(Target::Package, "搜索名称或版本", cx).flex_1());
         if !l.query.is_empty() {
             search = search.child(
                 self.button("clearpack", "×", false, Action::Library(Clear), cx)
@@ -379,7 +363,9 @@ impl HiCode {
                         .hover(|s| s.bg(rgba(0x2462ff0d)))
                         .active(|s| s.opacity(0.72))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
+                            if this.busy.is_none() {
+                                crate::sounds::play(crate::sounds::Cue::Option);
+                            }
                             this.library_event(Select(id.clone()), cx);
                             cx.notify()
                         })),

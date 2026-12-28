@@ -205,15 +205,8 @@ impl HiCode {
         }
         if e.values.is_empty() {
             panel = panel
-                .child(
-                    div()
-                        .px_3()
-                        .py_2()
-                        .bg(rgb(TINT))
-                        .rounded_md()
-                        .child(format!("{}│", e.input)),
-                )
-                .child(note("输入数值或文本，Ctrl+A 清空，Ctrl+V 粘贴，Enter 确认"))
+                .child(self.textbox(Target::Field, "请输入内容", cx).w_full())
+                .child(note("Ctrl+A 全选，Ctrl+C 复制，Ctrl+V 粘贴，Enter 确认"))
                 .child(self.primary("commit", "确定", Action::Commit, cx))
         }
         div()
@@ -1051,105 +1044,5 @@ impl HiCode {
                 .child(col().flex_1().min_w_0().child(sinks).child(rcc)),
         );
         col().flex_1().min_h_0().child(panel)
-    }
-    pub fn code(&self, cx: &mut Cx) -> Div {
-        let p = &self.state["project"];
-        let mut root = col().flex_1().min_h_0().p_5().child(
-            row()
-                .child(self.button("config", "工程信息", self.tab == 0, Action::Tab(0), cx))
-                .child(self.button("files", "工程结构与代码", self.tab == 1, Action::Tab(1), cx))
-                .child(gap())
-                .child(self.primary(
-                    "generate",
-                    "生成代码",
-                    Action::Request("generate", V::Null),
-                    cx,
-                )),
-        );
-        if self.tab == 0 {
-            let mut settings = card()
-                .child(title(show(&p["name"])))
-                .child(note(show(&p["path"])));
-            for (k, opts) in [
-                ("name", json!([])),
-                ("sdkPath", json!([])),
-                ("heapSize", json!([])),
-                ("stackSize", json!([])),
-                ("sdkCopyAll", json!([])),
-                ("toolchain", json!(["mdk", "cmake-gcc"])),
-                ("sdkMode", json!(["copy", "reference"])),
-                ("structure", json!(["current", "legacy"])),
-            ] {
-                let value = p[k].clone();
-                settings = settings.child(self.field(
-                    k,
-                    value.clone(),
-                    choices(opts),
-                    "update-project",
-                    json!({(k):value}),
-                    &format!("/{k}"),
-                    cx,
-                ))
-            }
-            for k in [
-                "keepUserCode",
-                "backupGenerated",
-                "peripheralPair",
-                "deleteUnused",
-            ] {
-                let v = &p["codegenFlags"][k];
-                settings = settings.child(self.field(
-                    k,
-                    v.clone(),
-                    vec![],
-                    "update-project",
-                    json!({"codegenFlags":{(k):v}}),
-                    &format!("/codegenFlags/{k}"),
-                    cx,
-                ))
-            }
-            for k in ["freertos", "lvgl"] {
-                let v = p["middlewareConfig"][k]["enabled"] == true;
-                settings = settings.child(self.field(
-                    k,
-                    json!(v),
-                    vec![],
-                    "update-project",
-                    json!({"middleware":{(k):{"enabled":v}}}),
-                    &format!("/middleware/{k}/enabled"),
-                    cx,
-                ))
-            }
-            root = root.child(scroll("options").child(settings))
-        } else {
-            let mut files = scroll("tree").max_w(px(320.));
-            for (i, f) in self.files.iter().enumerate() {
-                files = files.child(
-                    self.button(
-                        format!("file{i}"),
-                        show(&f["path"]),
-                        i == self.file,
-                        Action::File(i),
-                        cx,
-                    )
-                    .justify_start()
-                    .truncate(),
-                )
-            }
-            let text = self
-                .files
-                .get(self.file)
-                .map(|v| show(&v["content"]))
-                .unwrap_or_default();
-            root = root.child(
-                div().flex().gap_3().min_h_0().flex_1().child(files).child(
-                    scroll(format!("code{}", self.file))
-                        .bg(rgb(WHITE))
-                        .p_4()
-                        .child(div().font_family("Consolas").child(text)),
-                ),
-            )
-        }
-        root
     }
 }

@@ -23,7 +23,7 @@ import {usbPages} from './usb.mjs'
 import {layout} from './clock-layout.mjs'
 import {drawing} from './drawing.mjs'
 import {createInterface} from 'node:readline'
-import {registerProjectHandlers} from '../app/electron/main.ts'
+import {registerProjectHandlers,runClockEdit} from '../app/electron/main.ts'
 import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
 import {f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
 import {f1Profile,f1Aux,f1Pre,f1Target} from '../src/solver/f1Profile.ts'
@@ -92,19 +92,30 @@ const handlers = new Map()
 const allowed=new Set([
   'info','open-device','open-recent','refresh-state','remove-recent','assign','assign-many','undo-pin',
   'set-exti-line','set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
-  'set-clock','set-hse-frequency','update-project','preview-files','generate','get-firmware-catalog',
+  'set-clock','set-hse-frequency','update-project','preview-files','read-preview-file','generate','get-firmware-catalog',
   'get-installed-middleware','get-pack-catalog','check-updates'
 ])
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
 const input=createInterface({input:process.stdin,crlfDelay:Infinity})
-let diagram,usb
+let diagram,usb,lockedHz=0
+let history=[]
 const directoryCache=new Map()
 async function serve(){
   for await (const line of input){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      const clockEdit=['clock-change','target-hclk','set-clock','set-hse-frequency','set-rcc','clock-undo'].includes(action)
+      if(action==='clock-lock'){
+        const state=await handlers.get('mg:refresh-state')({})
+        lockedHz=payload.enabled?state.clock.hclk:0
+        action='clock-layout'
+      }
+      if(!clockEdit&&!['clock-layout','refresh-state','info','preview-files','check-updates'].includes(action)){
+        lockedHz=0
+        history=[]
+      }
       if(action==='packages'||action==='package-change'){
         const progress=value=>process.stdout.write(JSON.stringify({progress:value})+'\n')
         const result=await packageRequest(handlers,action==='package-change'?payload:null,progress)
@@ -206,7 +217,7 @@ async function serve(){
       if(action==='clock-layout'){
         const state=await handlers.get('mg:refresh-state')({})
         diagram=layout(state)
-        process.stdout.write(JSON.stringify({result:diagram.model})+'\n')
+        process.stdout.write(JSON.stringify({result:{...diagram.model,lockedHz,undoCount:history.length}})+'\n')
         continue
       }
       if(action==='clock-change'){
@@ -223,11 +234,23 @@ async function serve(){
         if(action==='rtc-change')({action,payload}=rtcChange(state,payload))
         rtcActivation(state,payload)
       }
+      const undo=action==='clock-undo'
+      if(undo){
+        if(!history.length)throw Error('没有可撤销的时钟修改')
+        action='refresh-state'
+      }
       const fn=handlers.get('mg:'+action)
       if(!allowed.has(action)||!fn)throw new Error('Unsupported command: '+action)
       if(action==='set-peripheral' && /^DAC1?$/.test(payload.instance))payload.routeDacChannels=true
       if(action==='set-peripheral' && /^TIM\d+$/.test(payload.instance))payload.routeTimerChannels=true
-      let result=await fn({sender:{send(){}}},payload)
+      const invoke=()=>fn({sender:{send(){}}},payload)
+      let result
+      if(clockEdit){
+        const {state,before}=await runClockEdit(undo?history.at(-1):invoke,lockedHz)
+        result=state
+        if(undo)history.pop()
+        else history=[...history.slice(-19),before]
+      }else result=await invoke()
       if(action==='open-device'&&payload.initializePins){
         const entries=initialPins(result)
         if(entries.length)result=await handlers.get('mg:assign-many')({},{entries})

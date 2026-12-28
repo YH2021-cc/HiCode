@@ -86,6 +86,31 @@ impl HiCode {
                 cx,
             ))
             .child(self.button(
+                "clock-lock",
+                if self.tree.scene["lockedHz"].as_u64().unwrap_or(0) > 0 {
+                    "解除锁定"
+                } else {
+                    "锁定 HCLK"
+                },
+                self.tree.scene["lockedHz"].as_u64().unwrap_or(0) > 0,
+                Action::Request(
+                    "clock-lock",
+                    json!({"enabled":self.tree.scene["lockedHz"].as_u64().unwrap_or(0)==0}),
+                ),
+                cx,
+            ))
+            .child(if self.tree.scene["undoCount"].as_u64().unwrap_or(0) > 0 {
+                div().child(self.button(
+                    "clock-undo",
+                    "撤销参数",
+                    false,
+                    Action::Request("clock-undo", V::Null),
+                    cx,
+                ))
+            } else {
+                note("撤销参数").opacity(0.55)
+            })
+            .child(self.button(
                 "restore",
                 "恢复自动计算",
                 false,
@@ -179,7 +204,9 @@ impl HiCode {
                             .cursor_pointer()
                             .hover(|d| d.bg(rgb(TINT)))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
+                                if this.busy.is_none() {
+                                    crate::sounds::play(crate::sounds::Cue::Option);
+                                }
                                 this.act(Action::Request(
                                     "clock-change",
                                     json!({"index":i,"value":null}),
