@@ -75,9 +75,8 @@ impl HiCode {
             .py_2()
             .border_b_1()
             .border_color(rgb(LINE))
-            .child(title(show(&self.state["project"]["deviceName"])))
-            .child(note("MHz"))
-            .child(gap())
+            .child(icon("cpu", 18.))
+            .child(title(show(&self.state["project"]["deviceName"])).text_size(px(14.)))
             .child(self.button(
                 "hclk",
                 format!("目标 HCLK  {} MHz", mhz("hclk")),
@@ -132,11 +131,13 @@ impl HiCode {
         if self.tab == 1 {
             return page.child(bar).child(self.clock(cx));
         }
+        let fit = ((f32::from(w.viewport_size().width) - 16.) / 1514.).max(0.7);
         let bar = bar
+            .child(gap())
             .child(self.button("minus", "", false, Action::Zoom(-0.1), cx))
             .child(self.button(
                 "fit",
-                format!("{:.0}%", self.tree.scale * 100.),
+                format!("{:.0}%", fit * self.tree.scale * 100.),
                 false,
                 Action::Zoom(0.),
                 cx,
@@ -146,7 +147,7 @@ impl HiCode {
             return page.child(bar).child(note("正在载入时钟树…"));
         };
         let scene = &self.tree.scene;
-        let s = ((f32::from(w.viewport_size().width) - 2.) / 1514.).max(0.7) * self.tree.current();
+        let s = fit * self.tree.current();
         let mut canvas = div()
             .relative()
             .flex_shrink_0()
@@ -282,10 +283,45 @@ impl HiCode {
             canvas = canvas
                 .child(field.child(btn.when(kind == "select", |b| b.child(icon("down", 10. * s)))))
         }
+        let mut legend = row()
+            .bg(rgb(BG))
+            .h(px(32.))
+            .flex_shrink_0()
+            .px_4()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(note(format!("{}  →  SYSCLK", {
+                let source = txt(&c["source"]);
+                match self.state["clockOverrides"]["sysSource"]
+                    .as_str()
+                    .unwrap_or(if source == "HSI48" { "HSI48" } else { "PLL" })
+                {
+                    "PLL" => format!("{source}  →  PLL"),
+                    direct => direct.to_owned(),
+                }
+            })))
+            .child(note(format!("{} MHz", mhz("sysclk"))).text_color(rgb(BLUE)));
+        for (name, color) in [
+            ("主时钟", BLUE),
+            ("外设分支", 0x009f87),
+            ("备用", 0x93a7c4),
+            ("未启用", 0xc4cfde),
+        ] {
+            legend = legend.child(
+                row()
+                    .ml_2()
+                    .gap_1()
+                    .child(div().text_color(rgb(color)).child("⟶"))
+                    .child(note(name)),
+            );
+        }
         page.child(bar)
+            .child(legend)
             .child(
                 div()
                     .id("clock-scroll")
+                    .relative()
+                    .child(views::dot_grid())
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
@@ -298,6 +334,10 @@ impl HiCode {
                     .py_2()
                     .border_t_1()
                     .border_color(rgb(LINE))
+                    .when(arr(&self.state["diagnostics"]).is_empty(), |s| {
+                        s.child(note("✓  时钟配置有效").text_color(rgb(0x008577)))
+                    })
+                    .child(gap())
                     .child(note(format!(
                         "HCLK {}  ·  PCLK1 {}  ·  PCLK2 {} MHz  ·  Flash {} WS",
                         mhz("hclk"),

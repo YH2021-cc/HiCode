@@ -150,10 +150,12 @@ impl HiCode {
     pub fn package(&self, w: &Window, cx: &mut Cx) -> Div {
         let pins = arr(&self.state["packagePins"]);
         let pkg = Package::new(txt(&self.state["project"]["packageName"]), pins.len());
-        let scale = ((f32::from(w.viewport_size().width) - 480.) / pkg.width)
-            .min((f32::from(w.viewport_size().height) - 152.) / pkg.height)
-            .max(0.35)
-            * Self::tween(self.zoom_start, self.zoom_from, self.zoom);
+        let scale =
+            ((f32::from(w.viewport_size().width) - pin_widths(w).0 - pin_widths(w).1 - 12.)
+                / pkg.width)
+                .min((f32::from(w.viewport_size().height) - 218.) / pkg.height)
+                .max(0.35)
+                * Self::tween(self.zoom_start, self.zoom_from, self.zoom);
         let (width, height) = (scale * pkg.width, scale * pkg.height);
         let mut drawing = div().relative().w(px(width)).h(px(height)).flex_shrink_0();
         if let Some(art) = &self.drawing {
@@ -185,7 +187,17 @@ impl HiCode {
                     cx.notify()
                 }));
             drawing = drawing.child(if selected {
-                pad.border_2().border_color(rgb(BLUE)).bg(rgba(0x265fff22))
+                if a > b && a * scale > 32. {
+                    pad.bg(rgb(BLUE))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(rgb(WHITE))
+                        .text_size(px((b * scale * 0.6).min(14.)))
+                        .child(self.pin.clone())
+                } else {
+                    pad.border_2().border_color(rgb(BLUE)).bg(rgba(0x265fff22))
+                }
             } else {
                 pad
             })
@@ -197,6 +209,7 @@ impl HiCode {
             .flex()
             .items_center()
             .justify_center()
+            .pb(px(46.))
             .child(drawing)
     }
 }

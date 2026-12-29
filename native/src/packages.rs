@@ -156,8 +156,8 @@ impl HiCode {
     }
     pub fn packages(&self, w: &Window, cx: &mut Cx) -> Div {
         let l = &self.library;
-        let width = (f32::from(w.viewport_size().width) - 52.).min(986.);
-        let height = (f32::from(w.viewport_size().height) - 92.).min(660.);
+        let width = (f32::from(w.viewport_size().width) * 0.92).min(820.);
+        let height = (f32::from(w.viewport_size().height) * 0.91).min(650.);
         let enter = art::glide(l.start.map_or(1., |t| t.elapsed().as_secs_f32()))
             * l.closing.map_or(1., |t| {
                 1. - art::ease(t.elapsed().as_secs_f32() / 0.17, 0.4, 0., 1., 1.)
@@ -175,10 +175,19 @@ impl HiCode {
             .gap_0();
         sheet = sheet.child(
             row()
-                .px_5()
-                .pt_4()
-                .child(icon("box", 22.))
-                .child(title("固件包管理器"))
+                .px(px(26.))
+                .h(px(82.))
+                .flex_shrink_0()
+                .gap_3()
+                .child(
+                    row()
+                        .size(px(40.))
+                        .justify_center()
+                        .bg(rgb(TINT))
+                        .rounded_lg()
+                        .child(icon("box", 22.)),
+                )
+                .child(title("固件包管理器").text_size(px(20.)))
                 .child(gap())
                 .child(
                     self.button("closepacks", "×", false, Action::Library(Close), cx)
@@ -187,7 +196,7 @@ impl HiCode {
         );
         let x = l
             .tab
-            .position(Some(if l.mw { 86. } else { 0. }))
+            .position(Some(if l.mw { 64. } else { 0. }))
             .unwrap_or(0.);
         let mut tabs = row()
             .relative()
@@ -200,7 +209,7 @@ impl HiCode {
                     .absolute()
                     .left(px(4. + x))
                     .top(px(4.))
-                    .w(px(86.))
+                    .w(px(64.))
                     .h(px(34.))
                     .rounded_md()
                     .shadow_sm()
@@ -215,7 +224,7 @@ impl HiCode {
                     Action::Library(Kind(mw)),
                     cx,
                 )
-                .w(px(86.))
+                .w(px(64.))
                 .bg(transparent_black()),
             )
         }
@@ -250,7 +259,7 @@ impl HiCode {
                 }),
                 cx,
             )
-            .w(px(170.))
+            .w(px(142.))
             .h(px(38.))
             .border_1()
             .border_color(rgb(LINE))
@@ -258,8 +267,10 @@ impl HiCode {
             .child(icon("down", 14.));
         sheet = sheet.child(
             row()
-                .p_4()
-                .gap_3()
+                .px(px(26.))
+                .mb(px(20.))
+                .flex_shrink_0()
+                .gap(px(14.))
                 .on_children_prepainted(move |bounds, _, _| a.set(bounds.last().copied()))
                 .child(tabs)
                 .child(search)
@@ -285,14 +296,14 @@ impl HiCode {
                 .p_5(),
             )
         }
-        if let Some(y) = l.rail.position(rows.get(index).map(|_| index as f32 * 66.)) {
+        if let Some(y) = l.rail.position(rows.get(index).map(|_| index as f32 * 68.)) {
             list = list.child(
                 div()
                     .absolute()
                     .left_0()
                     .top(px(y))
                     .w_full()
-                    .h(px(66.))
+                    .h(px(68.))
                     .rounded_lg()
                     .bg(rgb(TINT)),
             )
@@ -309,7 +320,7 @@ impl HiCode {
             let line = row()
                 .px_3()
                 .gap_3()
-                .h(px(66.))
+                .h(px(68.))
                 .flex_shrink_0()
                 .rounded_lg()
                 .child(
@@ -374,7 +385,7 @@ impl HiCode {
         }
         let mut detail = scroll("package-details")
             .flex_none()
-            .w(px((width * 0.35).max(285.)))
+            .w(px(239.))
             .p_4()
             .gap_2()
             .rounded_lg()
@@ -388,7 +399,7 @@ impl HiCode {
             };
             detail = detail
                 .child(icon("box", 26.))
-                .child(title(show(&item["name"])));
+                .child(title(show(&item["name"])).text_size(px(14.)));
             for (k, t) in [
                 ("id", "软件包标识"),
                 ("version", "版本"),
@@ -468,9 +479,9 @@ impl HiCode {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .gap_3()
-                    .px_4()
-                    .pb_3()
+                    .gap(px(18.))
+                    .px(px(26.))
+                    .pb_4()
                     .child(list)
                     .child(detail),
             )
@@ -478,8 +489,9 @@ impl HiCode {
                 row()
                     .border_t_1()
                     .border_color(rgb(LINE))
-                    .px_5()
-                    .py_3()
+                    .px(px(26.))
+                    .h(px(72.))
+                    .flex_shrink_0()
                     .child(icon("folder", 17.))
                     .child("packages")
                     .child(
@@ -505,7 +517,7 @@ impl HiCode {
                 .justify_center()
         };
         let mut root = overlay()
-            .bg(rgba(0x10213d00 | (102. * enter.clamp(0., 1.)) as u32))
+            .bg(rgba(0x15294600 | (85. * enter.clamp(0., 1.)) as u32))
             .child(sheet);
         if let Some(v) = &l.confirm {
             let verb = if v["operation"] == "remove" {

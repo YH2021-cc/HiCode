@@ -291,7 +291,12 @@ impl HiCode {
             }))
             .bg(rgb(if active { WHITE } else { BG }))
             .cursor_text()
-            .child(div().w_full().overflow_hidden().child(surface))
+            .when(
+                matches!(t, Target::Pin | Target::Search)
+                    && matches!(self.page, Page::Chip | Page::Params),
+                |s| s.gap_2().child(icon("search", 14.)),
+            )
+            .child(div().min_w_0().flex_1().overflow_hidden().child(surface))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, w, cx| {

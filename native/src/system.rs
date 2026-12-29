@@ -8,13 +8,16 @@ impl HiCode {
             "RCC" => true,
             "GPIO" => arr(&self.state["pins"])
                 .iter()
-                .any(|p| p["signal"].is_string()),
+                .any(|p| txt(&p["signal"]).starts_with("GPIO_") || p["extiMode"].is_string()),
             "EXTI" => arr(&self.state["pins"])
                 .iter()
                 .any(|p| p["extiMode"].is_string()),
-            "DMA" => arr(&self.state["peripherals"])
-                .iter()
-                .any(|p| !arr(&p["dma"]).is_empty()),
+            "DMA" => {
+                !arr(&self.state["dmaMemory"]).is_empty()
+                    || arr(&self.state["peripherals"])
+                        .iter()
+                        .any(|p| !arr(&p["dma"]).is_empty())
+            }
             "NVIC" => {
                 self.state["sys"]["systick"]["enabled"] == true
                     || arr(&self.state["nativeVectors"])
@@ -115,7 +118,9 @@ impl HiCode {
         let fields = arr(&p["special"]);
         let mut panel = card().gap_1().flex_shrink_0();
         if self.id == "LTDC" {
-            let hz = self.state["nativeClock"]["branches"]["lcdHz"].as_f64().unwrap_or_default();
+            let hz = self.state["nativeClock"]["branches"]["lcdHz"]
+                .as_f64()
+                .unwrap_or_default();
             panel = panel.child(note(format!("Actual Pixel Clock  ·  {:.3} MHz", hz / 1e6)));
         }
         if fields.is_empty() {

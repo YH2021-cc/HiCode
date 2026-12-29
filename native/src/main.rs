@@ -13,6 +13,7 @@ mod interrupts;
 mod memory;
 mod packages;
 mod peripherals;
+mod picker;
 mod project;
 mod properties;
 use input::Target;
@@ -65,6 +66,13 @@ fn show(v: &V) -> String {
         V::Null => "—".into(),
         _ => v.to_string(),
     }
+}
+fn pin_widths(w: &Window) -> (f32, f32) {
+    let width = f32::from(w.viewport_size().width);
+    (
+        (width * 0.171).clamp(210., 270.),
+        (width * 0.213).clamp(278., 350.),
+    )
 }
 fn row() -> Div {
     div().flex().items_center().gap_2()
@@ -130,17 +138,22 @@ enum Action {
     Dma(String),
     DmaSlot(String),
     Family(String),
+    ClosePicker,
+    ClearQuery,
+    ClearFilters,
+    SortDevices(usize),
     Select(String),
     Pin(String),
     Tab(usize),
     File(usize),
+    ProjectFolders(Vec<String>),
     ProjectDir,
     CopyCode,
     UsbStack(String, bool),
     Section(usize),
     Middleware(String),
     Zoom(f32),
-    List,
+    List(bool),
     Edit(Edit),
     Commit,
     Cancel,
@@ -169,6 +182,7 @@ struct HiCode {
     drawing: Option<std::sync::Arc<RenderImage>>,
     pending_picture: Option<std::sync::Arc<Image>>,
     props_scroll: ScrollHandle,
+    list_rail: art::Rail,
     rail: art::Rail,
     preview: usize,
     dropdown: art::Rail,
@@ -190,11 +204,12 @@ struct HiCode {
     query: String,
     pin_index: usize,
     pin_scroll: ScrollHandle,
+    content_start: Instant,
     pin_start: Instant,
     pin_focus: bool,
     pin_query: String,
     cursor: input::Cursor,
-    family: String,
+    picker: picker::Picker,
     id: String,
     pin: String,
     tab: usize,
@@ -237,6 +252,7 @@ impl HiCode {
             drawing: None,
             pending_picture: None,
             props_scroll: ScrollHandle::new(),
+            list_rail: Default::default(),
             rail: Default::default(),
             expanded: Default::default(),
             preview: 0,
@@ -258,11 +274,12 @@ impl HiCode {
             query: String::new(),
             pin_index: 0,
             pin_scroll: ScrollHandle::new(),
+            content_start: Instant::now(),
             pin_start: Instant::now(),
             pin_focus: false,
             pin_query: String::new(),
             cursor: Default::default(),
-            family: String::new(),
+            picker: Default::default(),
             id: String::new(),
             pin: String::new(),
             tab: 0,
@@ -340,6 +357,14 @@ impl HiCode {
     }
     fn poll(&mut self, w: &mut Window) {
         self.library.tick();
+        if self.page == Page::Devices
+            && self
+                .picker
+                .closing
+                .is_some_and(|t| t.elapsed().as_millis() >= 145)
+        {
+            self.go(Page::Home)
+        }
         if let Some(p) = self.engine.progress.try_iter().last() {
             self.library.progress = p
         }
@@ -379,6 +404,7 @@ impl HiCode {
                             "read-preview-file" => {
                                 if data["ok"] == true {
                                     if let Some(f) = self.files.get_mut(self.file) {
+                                        self.content_start = Instant::now();
                                         f["content"] = data["content"].take();
                                     }
                                 } else {
@@ -387,13 +413,22 @@ impl HiCode {
                             }
                             "preview-files" => {
                                 if data["ok"] == true {
+                                    self.content_start = Instant::now();
                                     self.files = arr(&data["files"]).to_vec();
                                     self.file = self
                                         .files
                                         .iter()
                                         .position(|f| txt(&f["path"]).ends_with("main.c"))
                                         .unwrap_or(0);
-                                    self.status = format!("已生成 {} 个预览文件", self.files.len())
+                                    self.status = if arr(&self.state["diagnostics"]).is_empty() {
+                                        "工程已保存".into()
+                                    } else {
+                                        show(&self.state["diagnostics"][0]["message"])
+                                    };
+                                    project::complete_preview(
+                                        &mut self.files,
+                                        &self.state["project"],
+                                    );
                                 } else {
                                     self.error = Some(show(&data["error"]));
                                     self.status = "预览失败".into()
@@ -479,6 +514,16 @@ impl HiCode {
                                         }
                                     }
                                     self.state = data.take();
+                                    if matches!(op, "open-device" | "open-recent") {
+                                        let pins = arr(&self.state["pins"]);
+                                        if let Some(pad) = pins
+                                            .iter()
+                                            .find(|p| p["name"] == "PA9")
+                                            .or_else(|| pins.first())
+                                        {
+                                            self.act(Action::Pin(show(&pad["name"])));
+                                        }
+                                    }
                                     if self.page == Page::Code && self.tab == 2 {
                                         self.send("preview-files", V::Null);
                                     }
@@ -543,10 +588,13 @@ impl HiCode {
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 180)
             || self.memory_view.moving()
             || self.library.moving()
+            || (self.page == Page::Devices && self.picker.moving())
             || self
                 .pressed
                 .as_ref()
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 235)
+            || self.content_start.elapsed().as_millis() < 230
+            || self.list_rail.moving()
             || self.rail.moving()
             || self.dropdown.moving()
             || self.edit_start.elapsed().as_millis() < 230
@@ -603,6 +651,8 @@ impl HiCode {
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
         self.page = p;
+        self.content_start = Instant::now();
+        self.picker = Default::default();
         self.pin_focus = false;
         self.pin_query.clear();
         self.cursor = Default::default();
@@ -715,6 +765,10 @@ impl HiCode {
                 self.routes_toggled = !self.routes_toggled;
                 self.memory_view.arrival = Instant::now();
             }
+            Action::ProjectFolders(keys) => {
+                self.folded.retain(|name| !name.starts_with("project:"));
+                self.folded.extend(keys);
+            }
             Action::Fold(name) => {
                 if !self.folded.remove(&name) {
                     self.folded.insert(name);
@@ -724,7 +778,25 @@ impl HiCode {
                 self.recents.remove(i);
                 self.save_recent()
             }
-            Action::Family(f) => self.family = f,
+            Action::Family(f) => {
+                self.picker.family = f;
+                self.picker.package.clear()
+            }
+            Action::ClearQuery => {
+                self.query.clear();
+                self.cursor = Default::default()
+            }
+            Action::ClearFilters => {
+                self.act(Action::ClearQuery);
+                self.act(Action::Family(String::new()))
+            }
+            Action::ClosePicker => {
+                self.picker.closing.get_or_insert_with(Instant::now);
+            }
+            Action::SortDevices(i) => {
+                self.picker.reverse = self.picker.sort == Some(i) && !self.picker.reverse;
+                self.picker.sort = Some(i)
+            }
             Action::DmaSlot(slot) => {
                 self.dma_slot = slot;
                 self.memory_view.arrival = Instant::now();
@@ -792,13 +864,23 @@ impl HiCode {
                 }
             }
             Action::File(i) => {
+                self.content_start = Instant::now();
                 self.file = i;
-                if let Some(file) = self.files.get(i).filter(|f| !f["content"].is_string()) {
+                if let Some(file) = self
+                    .files
+                    .get(i)
+                    .filter(|f| !f["content"].is_string() && f["placeholder"] != true)
+                {
                     self.send("read-preview-file", json!({"path":file["path"]}));
                 }
             }
             Action::CopyCode | Action::ProjectDir => {}
-            Action::List => self.list = !self.list,
+            Action::List(value) => {
+                if self.list != value {
+                    self.content_start = Instant::now();
+                }
+                self.list = value;
+            }
             Action::Middleware(id) => {
                 self.id = id;
                 self.go(Page::Params);
@@ -930,6 +1012,15 @@ impl HiCode {
             self.edit = None;
             return;
         }
+        if e.op == "picker-package" {
+            self.picker.package = if val == "所有封装" {
+                String::new()
+            } else {
+                show(&val)
+            };
+            self.edit = None;
+            return;
+        }
         if e.op == "pack-filter" {
             self.library.filter = show(&val);
             self.edit = None;
@@ -955,6 +1046,21 @@ impl HiCode {
                 cx.notify()
             }
             return;
+        }
+        if self.page == Page::Devices && self.edit.is_none() && self.error.is_none() {
+            match k.key.as_str() {
+                "escape" => {
+                    self.act(Action::ClosePicker);
+                    cx.notify();
+                    return;
+                }
+                "enter" => {
+                    self.confirm_picker();
+                    cx.notify();
+                    return;
+                }
+                _ => {}
+            }
         }
         if self.input_keys(k, w, cx) {
             return;
@@ -1134,16 +1240,21 @@ impl HiCode {
             });
         let primary = key.starts_with("primary:");
         let glyph = match key.as_str() {
-            "nav0" | "resume" => Some("cpu"),
+            "package-view" | "nav0" | "resume" => Some("cpu"),
             "nav1" => Some("clock"),
             "nav2" => Some("code"),
             "home" => Some("home"),
             "updates" => Some("refresh"),
+            "close-picker" => Some("x"),
             "update-available" => Some("download"),
             "packs" | "home-packs" => Some("box"),
             "primary:choose" => Some("plus"),
             "primary:configure" => Some("sliders"),
             "search" | "query" => Some("search"),
+            "project-tab0" => Some("sliders"),
+            "project-tab1" => Some("code"),
+            "project-tab2" => Some("folder"),
+            "copy-source" => Some("copy"),
             "undo" => Some("undo"),
             "list" => Some("list"),
             "minus" => Some("minus"),
@@ -1258,7 +1369,11 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Stateful<Div> {
         self.button(format!("primary:{key}"), label, false, a, cx)
-            .bg(rgb(BLUE))
+            .bg(linear_gradient(
+                135.,
+                linear_color_stop(rgb(0x3068ff), 0.),
+                linear_color_stop(rgb(0x1b50ec), 1.),
+            ))
             .text_color(rgb(WHITE))
             .shadow_sm()
             .font_weight(FontWeight::SEMIBOLD)
@@ -1302,7 +1417,7 @@ impl Render for HiCode {
             );
         if active {
             // Balance the wider window controls without overlapping them on narrow windows.
-            let spacer = (f32::from(w.viewport_size().width) - 900.).clamp(0., 218.);
+            let spacer = if self.updates.available() { 134. } else { 98. };
             header = header
                 .child(
                     div()
@@ -1326,7 +1441,9 @@ impl Render for HiCode {
                         Action::Go(p),
                         cx,
                     )
-                    .w(px(110.))
+                    .w(px(125.))
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(if self.nav() == i as f32 { BLUE } else { INK })),
                 )
             }
@@ -1336,8 +1453,8 @@ impl Render for HiCode {
                         div()
                             .absolute()
                             .bottom_0()
-                            .left(px(110. * self.offset() + 10.))
-                            .w(px(90.))
+                            .left(px(125. * self.offset() + 14.5))
+                            .w(px(96.))
                             .h(px(3.))
                             .rounded_full()
                             .bg(rgb(BLUE)),
@@ -1353,7 +1470,7 @@ impl Render for HiCode {
                 cx,
             ))
         }
-        if self.page != Page::Home {
+        if active {
             header = header.child(
                 self.button("home", "", false, Action::Go(Page::Home), cx)
                     .text_color(rgb(BLUE)),
@@ -1432,8 +1549,7 @@ impl Render for HiCode {
             )
         }
         let body = match self.page {
-            Page::Home => self.home(w, cx),
-            Page::Devices => self.devices(cx),
+            Page::Home | Page::Devices => self.home(w, cx),
 
             Page::Chip | Page::Params => self.chip(w, cx),
             Page::Clock => self.clock_tree(w, cx),
@@ -1456,11 +1572,13 @@ impl Render for HiCode {
                 row()
                     .bg(rgb(WHITE))
                     .px_4()
-                    .h(px(if self.page == Page::Home && self.busy.is_none() {
-                        0.
-                    } else {
-                        30.
-                    }))
+                    .h(px(
+                        if matches!(self.page, Page::Home | Page::Devices) && self.busy.is_none() {
+                            0.
+                        } else {
+                            34.
+                        },
+                    ))
                     .overflow_hidden()
                     .flex_shrink_0()
                     .border_t_1()
@@ -1469,17 +1587,50 @@ impl Render for HiCode {
                         note(if self.busy.is_some() {
                             "正在处理…".into()
                         } else {
-                            self.status.clone()
+                            if self.status == "工程已保存" {
+                                "✓   配置有效".into()
+                            } else {
+                                self.status.clone()
+                            }
                         })
                         .truncate(),
                     )
-                    .child(gap())
                     .child(note(format!(
-                        "{}    {}    STM32 SPL",
-                        txt(&self.state["project"]["deviceName"]),
-                        txt(&self.state["project"]["packageName"])
-                    ))),
+                        "   │   {}    │    {}    │    HCLK {} MHz",
+                        txt(&self.state["project"]["packageName"]),
+                        arr(&self.info["devices"])
+                            .iter()
+                            .find(|d| d["name"] == self.state["project"]["deviceName"])
+                            .map(|d| txt(&d["core"]).replace("cortex-m", "Cortex-M"))
+                            .unwrap_or_else(|| "STM32".into()),
+                        self.state["clock"]["hclk"].as_f64().unwrap_or_default() / 1e6
+                    )))
+                    .child(gap())
+                    .child({
+                        let pads = arr(&self.state["pins"]);
+                        let count = pads.iter().filter(|p| p["signal"].is_string()).count();
+                        row()
+                            .child(note(format!("已分配   {count} / {}", pads.len())))
+                            .child(
+                                div()
+                                    .rounded_full()
+                                    .overflow_hidden()
+                                    .w(px(80.))
+                                    .h(px(5.))
+                                    .bg(rgb(LINE))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(count as f32 / pads.len().max(1) as f32))
+                                            .bg(rgb(BLUE)),
+                                    ),
+                            )
+                    })
+                    .child(note("   │   STM32 SPL")),
             );
+        if self.page == Page::Devices {
+            root = root.child(self.devices(w, cx))
+        }
         if let Some((_, start)) = &self.debug_confirm {
             root = root.child(self.debug_dialog(*start, cx));
         }

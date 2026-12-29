@@ -1,6 +1,6 @@
 use super::*;
 impl HiCode {
-    fn open(&self, d: &V) -> Action {
+    pub fn open(&self, d: &V) -> Action {
         let short = txt(&d["id"]).split('/').next_back().unwrap_or("");
         let file = workspace()
             .join(short)
@@ -189,56 +189,6 @@ impl HiCode {
             .bg(rgb(0xf5f8fd))
             .child(scroll("home-scroll").items_center().child(content))
     }
-    pub fn devices(&self, cx: &mut Cx) -> Div {
-        let mut head = row().child(title("选择芯片")).child(gap());
-        for i in ["", "STM32F0", "STM32F1", "STM32F4"] {
-            head = head.child(self.button(
-                format!("group{i}"),
-                if i.is_empty() { "全部" } else { i },
-                self.family == i,
-                Action::Family(i.into()),
-                cx,
-            ))
-        }
-        let mut list = scroll(format!("devices-{}-{}", self.family, self.query)).gap_1();
-        let mut count = 0;
-        for d in arr(&self.info["devices"]) {
-            if !txt(&d["family"]).starts_with(&self.family)
-                || !format!("{} {} {}", d["name"], d["packages"], d["flashKB"])
-                    .to_uppercase()
-                    .contains(&self.query.to_uppercase())
-            {
-                continue;
-            }
-            count += 1;
-            list = list.child(
-                self.button(show(&d["id"]), "", false, self.open(d), cx)
-                    .justify_start()
-                    .h(px(45.))
-                    .child(title(show(&d["name"])).text_size(px(14.)).w(px(225.)))
-                    .child(note(show(&d["packages"][0])).w(px(152.)))
-                    .child(note(format!("{} KB Flash", d["flashKB"])).w(px(140.)))
-                    .child(note(format!("{} KB RAM", d["ramKB"])))
-                    .child(gap())
-                    .child(note(show(&d["core"])))
-                    .child(note("›").text_color(rgb(BLUE))),
-            )
-        }
-        col()
-            .p_6()
-            .flex_1()
-            .min_h_0()
-            .child(head)
-            .child(
-                row()
-                    .child(
-                        self.textbox(Target::Search, "型号、封装或 Flash 容量", cx)
-                            .flex_1(),
-                    )
-                    .child(note(format!("{count} 款"))),
-            )
-            .child(list)
-    }
     pub fn match_pins(&self) -> Vec<(String, String)> {
         let q = self.pin_query.trim().to_ascii_uppercase();
         if q.is_empty() {
@@ -339,7 +289,7 @@ impl HiCode {
         let mut marker = None;
         let mut items = Vec::new();
         for ((_, g, symbol), mut ps) in groups {
-            let order = ["RCC", "DMA", "GPIO", "IWDG", "NVIC", "Debug", "WWDG"];
+            let order = ["RCC", "Debug", "GPIO", "IWDG", "WWDG", "DMA", "NVIC"];
             ps.sort_by_key(|p| {
                 order
                     .iter()
@@ -476,14 +426,28 @@ impl HiCode {
             .children(self.rail.mark(marker, true))
             .children(items);
         let left = col()
-            .w(px(212.))
+            .w(px(pin_widths(w).0))
+            .gap_0()
             .h_full()
             .flex_shrink_0()
             .bg(rgb(WHITE))
             .border_r_1()
             .border_color(rgb(LINE))
-            .child(title("外设配置").m_3())
-            .child(self.textbox(Target::Search, "搜索外设", cx).mx_2())
+            .child(
+                row()
+                    .px_5()
+                    .h(px(58.))
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(title("外设配置").text_size(px(15.))),
+            )
+            .child(
+                self.textbox(Target::Search, "搜索外设", cx)
+                    .mx_4()
+                    .my_3()
+                    .flex_shrink_0(),
+            )
             .child(side);
         let body = div().flex().flex_1().min_h_0().child(left);
         if self.page == Page::Params {
@@ -491,38 +455,48 @@ impl HiCode {
         }
         let pins = arr(&self.state["packagePins"]);
         let list = self.list;
-        let mut toolbar = row().bg(rgb(WHITE)).p_2().child(self.button(
-            "list",
-            if list { "封装视图" } else { "引脚列表" },
-            true,
-            Action::List,
-            cx,
-        ));
-        toolbar = toolbar.child(
-            self.textbox(Target::Pin, "搜索引脚或信号  Ctrl+F", cx)
-                .flex_1()
-                .max_w(px(260.)),
-        );
-        toolbar = toolbar.child(gap()).child(self.button(
-            "undo",
-            "撤销",
-            false,
-            Action::Request("undo-pin", V::Null),
-            cx,
-        ));
-        if !list {
-            toolbar = toolbar
-                .child(self.button("minus", "", false, Action::Zoom(-0.1), cx))
-                .child(self.button(
-                    "fit",
-                    format!("{:.0}%", self.zoom * 100.),
-                    false,
-                    Action::Zoom(0.),
-                    cx,
-                ))
-                .child(self.button("plus", "", false, Action::Zoom(0.1), cx))
-        }
-        let mut stage = col().relative().flex_1().min_w_0().child(toolbar);
+        let target = if list { 76. } else { 0. };
+        let tabs = row()
+            .relative()
+            .gap_0()
+            .p(px(3.))
+            .rounded_lg()
+            .bg(rgb(0xf0f4fa))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(3.))
+                    .left(px(3. + self.list_rail.position(Some(target)).unwrap()))
+                    .w(px(76.))
+                    .h(px(30.))
+                    .rounded_md()
+                    .bg(rgb(WHITE))
+                    .shadow_sm(),
+            )
+            .child(
+                self.button("package-view", "封装", false, Action::List(false), cx)
+                    .w(px(76.))
+                    .h(px(30.))
+                    .text_color(rgb(if list { MUTED } else { BLUE })),
+            )
+            .child(
+                self.button("list", "列表", false, Action::List(true), cx)
+                    .w(px(76.))
+                    .h(px(30.))
+                    .text_color(rgb(if list { BLUE } else { MUTED })),
+            );
+        let toolbar = row()
+            .h(px(58.))
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .px_5()
+            .bg(rgb(WHITE))
+            .child(tabs)
+            .child(gap())
+            .child(self.textbox(Target::Pin, "搜索引脚或信号", cx).w(px(224.)))
+            .child(self.button("undo", "", false, Action::Request("undo-pin", V::Null), cx));
+        let mut stage = col().relative().gap_0().flex_1().min_w_0().child(toolbar);
         let mut popup = None;
         if !self.pin_query.trim().is_empty() {
             let hits = self.match_pins();
@@ -552,8 +526,8 @@ impl HiCode {
             popup = Some(
                 col()
                     .absolute()
-                    .top(px(42. + 6. * t))
-                    .left(px(100.))
+                    .top(px(45. + 6. * t))
+                    .right(px(72.))
                     .w(px(260.))
                     .opacity(t)
                     .occlude()
@@ -567,6 +541,13 @@ impl HiCode {
                     .child(found),
             );
         }
+        let enter = art::ease(
+            (self.content_start.elapsed().as_secs_f32() / 0.22).min(1.),
+            0.,
+            0.,
+            0.58,
+            1.,
+        );
         let signals: HashMap<_, _> = arr(&self.state["pins"])
             .iter()
             .map(|p| (txt(&p["name"]), txt(&p["signal"])))
@@ -590,15 +571,88 @@ impl HiCode {
                     .child(show(&p["number"])),
                 )
             }
-            stage = stage.child(rows);
+            stage = stage.child(rows.relative().top(px(5. * (1. - enter))).opacity(enter));
         } else {
+            let mut legend = row()
+                .absolute()
+                .bottom(px(16.))
+                .left(px(18.))
+                .bg(rgb(WHITE))
+                .border_1()
+                .border_color(rgb(LINE))
+                .h(px(36.))
+                .rounded_lg()
+                .px_3()
+                .shadow_sm();
+            for (label, color) in [
+                ("未分配", 0xe4ebf4),
+                ("电源", 0xffdcab),
+                ("系统", 0xe3ddff),
+                ("已分配", 0xb9efdf),
+                ("选中", BLUE),
+            ] {
+                legend = legend.child(
+                    row()
+                        .gap_1()
+                        .child(div().size(px(11.)).rounded_sm().bg(rgb(color)))
+                        .child(note(label)),
+                );
+            }
+            let zoom = row()
+                .absolute()
+                .bottom(px(16.))
+                .right(px(18.))
+                .gap_0()
+                .bg(rgb(WHITE))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded_lg()
+                .shadow_sm()
+                .child(
+                    self.button("minus", "", false, Action::Zoom(-0.15), cx)
+                        .w(px(35.)),
+                )
+                .child(
+                    self.button(
+                        "fit",
+                        format!("{:.0}%", self.zoom * 100.),
+                        false,
+                        Action::Zoom(0.),
+                        cx,
+                    )
+                    .w(px(64.)),
+                )
+                .child(
+                    self.button("plus", "", false, Action::Zoom(0.15), cx)
+                        .w(px(35.)),
+                );
+            let zoom = zoom.child(
+                self.button("reset-zoom", "", false, Action::Zoom(0.), cx)
+                    .w(px(36.))
+                    .child(icon("fit", 16.)),
+            );
             stage = stage.child(
                 div()
-                    .id("diagram")
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_scroll()
-                    .child(self.package(w, cx)),
+                    .child(dot_grid())
+                    .child(
+                        div()
+                            .id("diagram")
+                            .relative()
+                            .top(px(5. * (1. - enter)))
+                            .opacity(enter)
+                            .size_full()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_scroll()
+                            .child(self.package(w, cx)),
+                    )
+                    .when(f32::from(w.viewport_size().width) > 1090., |s| {
+                        s.child(legend)
+                    })
+                    .child(zoom),
             )
         }
         if let Some(popup) = popup {
@@ -606,14 +660,28 @@ impl HiCode {
         }
         let mut right = col()
             .h_full()
-            .w(px(262.))
+            .w(px(pin_widths(w).1))
             .flex_shrink_0()
             .bg(rgb(WHITE))
             .border_l_1()
             .border_color(rgb(LINE))
-            .p_3()
-            .child(title("引脚配置"));
-        let mut props = scroll("pin-props").track_scroll(&self.props_scroll);
+            .gap_0()
+            .child(
+                row()
+                    .h(px(58.))
+                    .px_5()
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(title("引脚配置").text_size(px(15.)))
+                    .child(gap())
+                    .children(
+                        pins.iter()
+                            .find(|p| p["name"] == self.pin)
+                            .map(|p| note(format!("PIN    {}", show(&p["number"])))),
+                    ),
+            );
+        let mut props = scroll("pin-props").p_5().track_scroll(&self.props_scroll);
         if let Some(p) = arr(&self.state["pins"])
             .iter()
             .find(|p| p["name"] == self.pin)
@@ -634,22 +702,28 @@ impl HiCode {
                         col()
                             .gap_0()
                             .child(title(self.pin.clone()).text_size(px(20.)))
-                            .child(note(show(&p["signal"]))),
+                            .child(note(if p["signal"].is_string() {
+                                show(&p["signal"])
+                            } else {
+                                "未分配".into()
+                            })),
                     )
                     .child(gap())
-                    .child(
-                        self.button(
-                            "reset",
-                            "复位",
-                            false,
-                            Action::Request("assign", json!({"pin":self.pin,"signal":null})),
-                            cx,
+                    .when(p["signal"].is_string(), |s| {
+                        s.child(
+                            self.button(
+                                "reset",
+                                "复位",
+                                false,
+                                Action::Request("assign", json!({"pin":self.pin,"signal":null})),
+                                cx,
+                            )
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .px_2()
+                            .h(px(28.)),
                         )
-                        .border_1()
-                        .border_color(rgb(LINE))
-                        .px_2()
-                        .h(px(28.)),
-                    ),
+                    }),
             );
             let mut tabs = row()
                 .relative()
@@ -822,7 +896,8 @@ impl HiCode {
                 }
             } else {
                 props = props.child(note("引脚功能").mt_2());
-                let candidates = arr(&p["candidates"]);
+                let mut candidates = arr(&p["candidates"]).to_vec();
+                candidates.sort_by_key(|v| !txt(v).starts_with("GPIO_"));
                 let selected = candidates
                     .iter()
                     .position(|v| v == &p["signal"])
@@ -832,7 +907,7 @@ impl HiCode {
                     .relative()
                     .flex_shrink_0()
                     .children(self.signals.mark(selected, false));
-                for sig in candidates {
+                for sig in &candidates {
                     let on = p["signal"] == *sig;
                     let mut option = self
                         .button(
@@ -1017,4 +1092,29 @@ impl HiCode {
         }
         body.child(stage).child(right)
     }
+}
+
+pub fn dot_grid() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        |bounds, _, window, _| {
+            let mut x = 10.;
+            while x < f32::from(bounds.size.width) {
+                let mut y = 10.;
+                while y < f32::from(bounds.size.height) {
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.left() + px(x), bounds.top() + px(y)),
+                            size(px(1.6), px(1.6)),
+                        ),
+                        rgb(0xdce6f6),
+                    ));
+                    y += 20.;
+                }
+                x += 20.;
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
