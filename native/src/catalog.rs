@@ -74,6 +74,26 @@ fn db() -> &'static Db {
             .expect("built-in DMA profiles")
     })
 }
+pub fn controllers(chip: &str) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    let id = chip.rsplit('/').next().unwrap_or(chip);
+    if let Some(profile) = db().devices.get(id).and_then(|i| db().profiles.get(*i)) {
+        for name in ["DMA1", "DMA2"] {
+            if profile
+                .routes
+                .values()
+                .any(|slots| slots.keys().any(|s| s.starts_with(name)))
+            {
+                names.push(name);
+            }
+        }
+        if profile.routes.contains_key("MEMTOMEM") {
+            names.push("MemToMem");
+        }
+    }
+    names
+}
+
 pub fn routes(chip: &str, instance: &str) -> Vec<V> {
     let id = chip.rsplit('/').next().unwrap_or(chip);
     let Some(profile) = db().devices.get(id).and_then(|i| db().profiles.get(*i)) else {
@@ -111,6 +131,11 @@ pub fn routes(chip: &str, instance: &str) -> Vec<V> {
                 "byte"
             };
             let mut row = json!({"periphDataWidth":width,"memDataWidth":width,"request":req,"stream":stream,"channel":channel,"direction":direction,"priority":"low","mode":"normal","memInc":true,"periphInc":false});
+            if key == "MEMTOMEM" {
+                row["direction"] = json!("m2m");
+                row["periphInc"] = json!(true);
+                row["useFifo"] = json!(stream.contains("Stream"));
+            }
             if key.starts_with("TIM") {
                 // One physical slot may serve multiple independent timer events.
                 if let Some((_, events)) = req.split_once('_') {
@@ -156,7 +181,7 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
         let req = txt(&row["request"]);
         if occupied
             .iter()
-            .any(|d| d["request"] == req || d["stream"] == row["stream"])
+            .any(|d| (req != "MEMTOMEM" && d["request"] == req) || d["stream"] == row["stream"])
         {
             continue;
         }
@@ -293,6 +318,24 @@ mod tests {
         }
         for d in devices {
             let id = txt(&d["id"]);
+            let tabs = super::controllers(id);
+            assert!(tabs.contains(&"DMA1") && tabs.contains(&"MemToMem"));
+            let mem = routes(id, "MEMTOMEM");
+            let first = &mem[0];
+            assert_eq!(first["direction"], "m2m");
+            assert_eq!(first["periphInc"], true);
+            if id.contains("STM32F4") {
+                assert!(
+                    mem.iter()
+                        .all(|m| txt(&m["stream"]).starts_with("DMA2 Stream")
+                            && m["useFifo"] == true)
+                );
+            }
+            let state = super::json!({"dmaMemory":[first]});
+            let owner = super::json!({"instance":"MEMTOMEM"});
+            let free = super::available(&state, &owner, mem.clone());
+            assert_eq!(free.len() + 1, mem.len());
+            assert!(!free.iter().any(|m| m["stream"] == first["stream"]));
             assert!(
                 db().devices.contains_key(id.rsplit('/').next().unwrap()),
                 "{id}"

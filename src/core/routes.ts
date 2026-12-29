@@ -128,6 +128,32 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     if (used.has(row.request) && instance !== 'MEMTOMEM') throw new Error('DMA 请求冲突：' + row.request);
     occupied.set(row.stream, row.request);
     used.add(row.request);
+    const stream = / Stream\d+$/.test(row.stream);
+    if (instance === 'MEMTOMEM') {
+      if (row.request !== 'MEMTOMEM' || row.doubleBuffer || (stream && !row.stream.startsWith('DMA2 ')))
+        throw new Error('无效的内存复制 DMA 配置');
+      return { ...row, channel, direction:'m2m', mode:'normal', doubleBuffer:false, useFifo:stream };
+    }
+    if (row.doubleBuffer && !stream) throw new Error('该请求不支持双缓冲');
+    if (stream) {
+      const width = adcGroup(project.peripherals?.[instance]?.params).width ?? row.memDataWidth;
+      const align = width === 'word' || ['DCMI','SDIO'].includes(instance) ? 4 : width === 'halfword' ? 2 : 1;
+      function address(value: unknown) {
+        const text = String(value ?? '').trim();
+        if (!text) return undefined;
+        // Existing projects can use an application-owned array as a target.
+        if (/^[A-Za-z_]\w*$/.test(text) && !['SAI1','DCMI','SDIO'].includes(instance)) return text;
+        const literal = text.replace(/u$/i,'');
+        if (!/^(0x[\da-f]+|\d+)$/i.test(literal) || Number(literal) < 1 ||
+            Number(literal) > 0xffffffff || Number(literal) % align !== 0)
+          throw new Error('DMA 缓冲区地址无效或未按传输宽度对齐');
+        return '0x' + Number(literal).toString(16);
+      }
+      const first = address(row.buffer);
+      const second = row.doubleBuffer ? address(row.buffer2) : row.buffer2;
+      if (row.doubleBuffer && first && first === second) throw new Error('两个缓冲区不能使用相同地址');
+      row = { ...row, buffer:first, buffer2:second, mode:row.doubleBuffer ? 'circular' : row.mode };
+    }
     if (timer) {
       const normalized = timerDmaRow(row, project.peripherals?.[instance]?.params);
       if (!normalized) throw new Error('请先启用对应定时器通道：' + row.request);

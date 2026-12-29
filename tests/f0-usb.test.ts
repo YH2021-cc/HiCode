@@ -33,5 +33,14 @@ describe('STM32F0 USB HID 生成', () => {
     const desc = f0VendorFiles(resolved).find((file) => file.path === 'Core/Src/usbd_desc.c')?.content ?? '';
     expect(desc).toContain('0x1234');
     expect(desc).toContain('0x5678');
+    const cmake = files.find(f => f.path === 'CMakeLists.txt')!.content;
+    expect(cmake).toContain('Core/Src/usb_bsp.c');
+    expect(cmake).toContain('Core/Src/stl_usb.c');
+    project.pins = {};
+    project.peripherals = {};
+    const disabled = renderProject(await resolveProject(project, { packsRoot: 'packs' }))
+      .find(f => f.path === 'CMakeLists.txt')!.content;
+    expect(disabled).toContain('list(FILTER CORE_SOURCES EXCLUDE REGEX');
+    expect(disabled).not.toMatch(/Core\/Src\/(usb_bsp|usbd_desc|stl_usb|freertos)\.c/);
   });
 });

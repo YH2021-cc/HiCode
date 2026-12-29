@@ -8,9 +8,8 @@
 
 {% for i in i2cs %}
 {% for row in i.dma %}
-{% if row.declare %}extern uint8_t {{ row.buffer }}[]; /* user-defined DMA buffer */
-{% endif %}{% if row.declareSecond %}extern uint8_t {{ row.buffer2 }}[]; /* second DMA target */
-{% endif %}{% endfor %}
+{{ row.storage }}
+{% endfor %}
 void STL_{{ i.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[i.instance]) }}

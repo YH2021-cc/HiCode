@@ -8,9 +8,8 @@
 
 {% for s in spis %}
 {% for row in s.dma %}
-{% if row.declare %}extern uint8_t {{ row.buffer }}[]; /* user-defined DMA buffer */
-{% endif %}{% if row.declareSecond %}extern uint8_t {{ row.buffer2 }}[]; /* second DMA target */
-{% endif %}{% endfor %}
+{{ row.storage }}
+{% endfor %}
 void STL_{{ s.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[s.instance]) }}

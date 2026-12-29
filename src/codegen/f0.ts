@@ -911,7 +911,11 @@ ${r.uarts.map((u) => `void STL_${u.instance}_Init(void);`).join('\n')}
 `;
 }
 
-function renderCMake(r: ResolvedProject, sources: string[], uarts: boolean, gpio: boolean, freertos = false, usb = false): string {
+function renderCMake(r: ResolvedProject, sources: string[], freertos: boolean, usb: boolean): string {
+  // Regeneration can leave disabled modules on disk. Keep discovering user sources,
+  // but compile generator-owned optional modules only from the current configuration.
+  const core = [...sources];
+  if (usb) core.push('Core/Src/usb_bsp.c', 'Core/Src/usbd_desc.c', 'Core/Src/usbd_usr.c', 'Core/Src/usbd_pwr.c');
   const libraries = r.file.sdk.mode === 'reference'
     ? (r.file.sdk.path ?? '').replaceAll('\\', '/') + '/Libraries'
     : '${CMAKE_CURRENT_SOURCE_DIR}/Drivers';
@@ -925,6 +929,8 @@ set(CMAKE_EXECUTABLE_SUFFIX ".elf")
 set(SPL "${libraries}/STM32F0xx_StdPeriph_Driver")
 set(CMSIS "${libraries}/CMSIS")
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c")
+list(FILTER CORE_SOURCES EXCLUDE REGEX "/(usb_bsp|usbd_(desc|usr|pwr)|freertos|stl_(usb|gpio|uart|tsc|irtim|cec|dac|exti|rtc|iwdg|wwdg|crc|i2s_I2S[0-9]+|can_CAN[0-9]*|spi_SPI[0-9]+|i2c_I2C[0-9]+|tim_TIM[0-9]+|adc_ADC[0-9]*|comp_COMP[0-9]+))[.]c$")
+${core.length ? 'list(APPEND CORE_SOURCES\n    ' + core.join('\n    ') + '\n)' : ''}
 file(GLOB SPL_SOURCES CONFIGURE_DEPENDS "\${SPL}/src/*.c")
 ${structure === 'current' ? `file(GLOB BSP_SOURCES CONFIGURE_DEPENDS
     "\${CMAKE_CURRENT_SOURCE_DIR}/BSP/*.c"
@@ -2084,7 +2090,6 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
-    { path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, [], uarts, gpio.length > 0, freertos, usb) },
   ];
   if (gpio.length > 0) {
     files.push(
@@ -2106,6 +2111,11 @@ void BSP_DelayMs(uint32_t ms);
       { path: 'Core/Inc/FreeRTOSConfig.h', ownership: 'generated', content: rtos.config },
     );
   }
+  const optionalSources = peripheral.files.filter(f => f.path.startsWith('Core/Src/') && f.path.endsWith('.c')).map(f => f.path);
+  if (gpio.length) optionalSources.push('Core/Src/stl_gpio.c');
+  if (uarts) optionalSources.push('Core/Src/stl_uart.c');
+  if (freertos) optionalSources.push('Core/Src/freertos.c');
+  files.push({ path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, optionalSources, freertos, usb) });
   files.push(...peripheral.files);
   return files;
 }

@@ -28,6 +28,9 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - RCC、GPIO、EXTI、DMA 和 NVIC 的侧栏开关控制编辑权限，关闭时保留已有配置。SYS 和 SysTick 开关会修改工程。
 - F4 按芯片提供 SAI1、DMA2D、LTDC、RNG、HASH、CRYP。SAI1 的 DMA 只支持 A 块，实际音频采样率需在硬件上核对。LTDC 双层输出需要自行配置可用的帧缓冲内存。生成器检查每行的字节数能否写入硬件寄存器。
 - 通用参数及部分专用配置、定时器通道、DMA 请求、外设与全局 NVIC。点击外设后从右侧进入配置。DMA 中断在 NVIC 修改。
+- 全局 DMA 按芯片显示控制器和 MemToMem 页签。控制器页与外设页共用请求配置，已占用的通道或数据流不可重复分配。F4 内存复制使用 DMA2 和 FIFO。生成后包含 `stl_dma_memory.h` 即可调用对应通道的异步复制函数。长度以源数据项为单位，传输结束前请保留缓冲区并避免复用通道。
+- F4 外设双缓冲使用循环模式。请确保两个缓冲区位于 DMA 可访问的内存，按传输宽度对齐且互不重叠。SDIO 的第一缓冲区总是由调用方提供。开启双缓冲后，若未设置第二地址，调用 `STL_SDIO_PrepareRxDMA` 或 `STL_SDIO_PrepareTxDMA` 时需把第二缓冲区作为第三个参数传入。
+- FreeRTOS 在 F1、F4 上可选择原生 API 或 CMSIS-RTOS v2，F0 目前仅支持原生 API。USB 的 User Constants 输出到 `Core/Inc/stl_usb.h`，同一工程的多个 USB 控制器共享宏定义。
 - 时钟树复用原版 F0、F1、F4 的几何布局和连线，GPUI 绘制并处理选源、分频和缩放。时钟参数页可输入目标 HCLK（Hz）求解，并编辑主 PLL、总线、SysTick、RTC 和 MCO。F0 按型号显示串口等时钟源，F105/F107 提供 PLL2 和 PLL3，F4 按启用状态提供音频与显示时钟。先在芯片配置启用所需外设。
 - DCMI、FSMC 和 FMC 在 GPUI 窗口内直接配置。DCMI 模式按封装过滤，切换同步方式和位宽会重新分配引脚。DMA 传输中断在 NVIC 页设置。未指定 DMA 缓冲区时，生成器分配静态缓冲区，默认只接收一个字，完整帧采集需要按传感器输出配置缓冲区和传输长度。
 - FSMC 和 FMC 支持按存储区配置 LCD、NOR、SRAM、PSRAM、NAND、PC Card 和 SDRAM，选项取决于封装。SDRAM 生成控制器配置，默认四个内部 Bank、SDCLK 二分频、无读流水线延迟。使用前需按实际存储器配置上电命令、刷新计数及总线时序。
@@ -46,7 +49,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - IWDG 和 WWDG 使用专用参数页，显示标称超时、刷新窗口与时钟。F0 提供 IWDG 窗口值，WWDG 提前唤醒与 NVIC 双向同步。生成的中断处理函数只清除标志，应用程序需在有效窗口内自行刷新看门狗。
 - DAC 按封装显示模拟输出通道、缓冲、触发源、波形和幅度。EXTI9 可选引脚和边沿，支持 TIM6 共享中断和高容量 F100 的 DMA 重映射。需要另行配置触发定时器的 TRGO 和应用程序的 DMA 缓冲区。
 - I²C 支持时钟、双地址、应答、通用呼叫和时钟延展。7 位地址按未左移的数值输入。F0 显示 TIMINGR，F1 和 F4 显示标准库分频后的速率，并按封装提供 SMBus 报警与两线模式。
-- SPI 和 I²S 共用串行接口的参数布局。SPI 支持八种主从与传输模式、分频和硬件片选，半双工可选初始方向。I²S 支持音频格式、主时钟输出和采样率误差估算。切换方向会移除不再适用的 DMA 请求。生成后需在用户代码中定义对应的 DMA 缓冲区。
+- SPI 和 I²S 共用串行接口的参数布局。SPI 支持八种主从与传输模式、分频和硬件片选，半双工可选初始方向。I²S 支持音频格式、主时钟输出和采样率误差估算。切换方向会移除不再适用的 DMA 请求。F4 的 SPI、I²S、I²C 和串口 DMA 未指定地址时会生成对齐缓冲区。指定外部数组名时，应用程序需提供对应定义。
 - 定时器使用可折叠的 Time Base、Trigger & Sync、Advanced 和 Channels 面板，根据封装和定时器类型显示参数。支持 PWM 输入配对、互补输出、编码器、刹车和外部触发引脚联动，F1 的 TIM1 至 TIM4 按 AFIO 重映射组匹配。
 - ADC 配置按型号显示通道、触发源、采样时间和模拟看门狗。F0 在引脚页添加扫描通道，按扫描方向排序并共用采样时间。F1 和 F4 支持规则组和注入组，修改通道时同步分配或释放引脚。
 - CAN 配置包含位时序图、基本与高级参数、滤波器组列表及寄存器编辑。切换位宽后会按标识符重新计算寄存器。关闭滤波器会保留参数，删除最后一组会关闭过滤。
@@ -98,5 +101,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 运行 `node native/audit.mjs --adc-groups` 检查 F1、F4 每款芯片的 ADC 组合。逐型号验证单 ADC 的模式限制、缺失从 ADC 时的提示，以及适用的公共 DMA、寄存器地址、主从启动顺序和切回独立模式。F1 双 ADC 通过 ADC1 的 DR 读取两路规则转换结果，F4 多重规则转换启用公共 DMA 时通过 CDR 读取。追加 `--compile-groups` 可编译 F103C8、F103ZE 的双 ADC 工程及 F407ZG、F429ZI 的双、三 ADC 工程。
 
 运行 `node native/audit.mjs --compile-deep` 用 CMake、Ninja 和 ARM GCC 编译并链接 9 款代表型号的组合工程，包含 ADC、TIM、可用的 DAC 及其 DMA，F4 另测双缓冲。生成器为未指定地址的 ADC、DAC、TIM 请求分别提供可被应用层同名强符号覆盖的对齐缓冲区。自行提供缓冲区时应按传输数量和较大的数据宽度预留空间，放在 DMA 可访问的内存中。
+
+运行 `node native/audit.mjs --stage-one` 逐型号检查内存复制、DMA 冲突与中断联动、F4 双缓冲、USB 用户常量和 FreeRTOS API 切换，支持 `--shard=0/6` 至 `--shard=5/6`。追加 `--compile-stage` 将范围限定为 F072CB、F103C8、F407ZG 和 F429ZI，并使用 CMake、Ninja 和 ARM GCC 编译链接生成工程。该检查调用 GPUI 工程服务，需要本地已有对应 SPL 和 FreeRTOS 包，不涉及窗口截图与实板运行。
 
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。

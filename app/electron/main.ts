@@ -1620,11 +1620,13 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         ? `STM32F1 StdPeriph 3.6.1（来自器件包 ${project.device.pack.split('@')[0]}）`
         : `STM32F4 StdPeriph 1.9.0（来自器件包 ${project.device.pack.split('@')[0]}）`,
       sdkCopyAll: project.sdk.copyAll ?? false,
-      rtosMode: project.middleware?.freertos?.enabled || (project.middleware?.rtos ?? 'none') !== 'none' ? 'cmsis-rtos-v2' : 'none',
+      rtosMode: project.middleware?.freertos?.enabled || (project.middleware?.rtos ?? 'none') !== 'none' ? (resolved.device.family === 'STM32F0' || project.middleware?.freertos?.cmsisV2 === false ||
+        (project.middleware?.freertos?.cmsisV2 == null && project.middleware?.rtos === 'freertos') ? 'freertos' : 'cmsis-rtos-v2') : 'none',
       middlewareConfig: {
         freertos: {
           enabled: project.middleware?.freertos?.enabled ?? ((project.middleware?.rtos ?? 'none') !== 'none'),
-          cmsisV2: true,
+          cmsisV2: resolved.device.family !== 'STM32F0' &&
+            (project.middleware?.freertos?.cmsisV2 ?? project.middleware?.rtos !== 'freertos'),
           version: project.middleware?.freertos?.version ?? '202406.05 LTS',
           tickSource: project.middleware?.freertos?.tickSource ?? 'systick',
           heapSize: project.middleware?.freertos?.heapSize ?? 15360,
@@ -3639,14 +3641,15 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     if (patch.rtosMode) project.middleware = { ...project.middleware, rtos: patch.rtosMode };
     if (patch.middleware) {
       const previous = project.middleware ?? {};
-      const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}), cmsisV2: true };
+      const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}) };
+      nextFree.cmsisV2 = !project.device.id.includes('STM32F0') && (nextFree.cmsisV2 ?? previous.rtos !== 'freertos');
       const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
       project.middleware = {
         ...previous,
         ...patch.middleware,
         freertos: nextFree,
         lvgl: nextLvgl,
-        rtos: nextFree.enabled ? 'cmsis-rtos-v2' : 'none',
+        rtos: nextFree.enabled ? (nextFree.cmsisV2 ? 'cmsis-rtos-v2' : 'freertos') : 'none',
       };
     }
     if (patch.structure) {

@@ -16,7 +16,7 @@ void STL_SDIO_ApplyTransferSettings(void);
 uint32_t STL_SDIO_LastStatus(void);
 {% for s in sdios %}{% for row in s.dma %}
 /* DMA buffer must remain valid until completion. Start the SDIO data path separately. */
-uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}DMA(uint32_t *buffer, uint16_t words);
+uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}DMA(uint32_t *buffer, uint16_t words{% if row.doubleBuffer and not row.buffer2 %}, uint32_t *buffer2{% endif %});
 {% endfor %}{% endfor %}
 void STL_SDIO_SendCommand(uint8_t cmdIndex, uint32_t argument, uint32_t response, uint32_t wait);
 void STL_SDIO_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words);

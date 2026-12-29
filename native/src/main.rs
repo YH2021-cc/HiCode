@@ -124,6 +124,7 @@ enum Action {
     Group(String),
     Choose(usize),
     Dma(String),
+    DmaSlot(String),
     Family(String),
     Select(String),
     Pin(String),
@@ -193,6 +194,7 @@ struct HiCode {
     id: String,
     pin: String,
     tab: usize,
+    dma_slot: String,
     files: Vec<V>,
     file: usize,
     tree: tree::Tree,
@@ -259,6 +261,7 @@ impl HiCode {
             id: String::new(),
             pin: String::new(),
             tab: 0,
+            dma_slot: String::new(),
             files: vec![],
             file: 0,
             tree: Default::default(),
@@ -290,6 +293,23 @@ impl HiCode {
     fn send(&mut self, op: &'static str, v: V) {
         if self.busy.is_some() {
             return;
+        }
+        if self.id == "DMA" && op == "set-peripheral-config" {
+            let previous = if v["instance"] == "MEMTOMEM" {
+                &self.state["dmaMemory"]
+            } else {
+                &self.state["peripherals"]
+                    .as_array()
+                    .and_then(|ports| ports.iter().find(|p| p["instance"] == v["instance"]))
+                    .unwrap_or(&V::Null)["dma"]
+            };
+            if let Some(added) = arr(&v["patch"]["dma"])
+                .iter()
+                .find(|d| !arr(previous).iter().any(|old| old["stream"] == d["stream"]))
+            {
+                self.dma_slot = txt(&added["stream"]).to_owned();
+                self.memory_view.arrival = Instant::now();
+            }
         }
         if op == "system-change" {
             self.switching = v["stack"]
@@ -598,6 +618,7 @@ impl HiCode {
         self.can_motion = Default::default();
         self.watchdog_meter = Default::default();
         self.irq_view = Default::default();
+        self.dma_slot.clear();
         self.tab = 0;
         self.tab_from = 0.;
         self.edit = None;
@@ -701,6 +722,10 @@ impl HiCode {
                 self.save_recent()
             }
             Action::Family(f) => self.family = f,
+            Action::DmaSlot(slot) => {
+                self.dma_slot = slot;
+                self.memory_view.arrival = Instant::now();
+            }
             Action::Dma(id) => {
                 self.id = id;
                 self.go(Page::Params);
@@ -710,6 +735,8 @@ impl HiCode {
                     } else {
                         2
                     }
+                } else if matches!(txt(&self.current()["kind"]), "tim" | "spi" | "i2c" | "sdio") {
+                    2
                 } else {
                     3
                 };
@@ -756,6 +783,7 @@ impl HiCode {
                 self.memory_view.arrival = Instant::now();
                 self.tab_start = Instant::now();
                 self.tab = i;
+                self.dma_slot.clear();
                 if self.page == Page::Code && i == 2 {
                     self.send("preview-files", V::Null)
                 }

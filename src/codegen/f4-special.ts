@@ -1,3 +1,4 @@
+import { dmaStorage } from './dmaStorage.js';
 import { dmaInterrupts } from './dmaInterrupts.js';
 import { routing } from '../core/routes.js';
 ﻿import type { ResolvedProject } from '../core/types.js';
@@ -98,6 +99,7 @@ export function renderF4Sai(r: ResolvedProject): string {
   const d = cfg?.dma?.find(x => x.request === 'SAI1_A');
   const stream = d?.stream.replace(' ', '_') ?? (p.direction === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1');
   const useDma = Boolean(d || p.useDma);
+  const storage = dmaStorage({...d,buffer:d?.buffer ?? (Number(p.dmaBuffer) || undefined)},'STL_SAI1_A_DMA_BUFFER',d ? 64 : 1);
   const channel = d && routing(r.device.id)?.routes.SAI1_A?.[d.stream];
   if (d && channel === undefined) throw new Error('Invalid SAI1_A DMA stream');
   const events = d && dmaInterrupts(r.file).events[d.stream];
@@ -114,7 +116,7 @@ export function renderF4Sai(r: ResolvedProject): string {
   return `/* HiCode generated STM32F4 SAI1 initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_sai.h"
-${useDma ? '#include "stm32f4xx_dma.h"' : ''}
+${useDma ? '#include "stm32f4xx_dma.h"\n' + storage.storage : ''}
 
 void STL_SAI1_Init(void)
 {
@@ -155,7 +157,7 @@ ${useDma ? `    {
         DMA_StructInit(&DMA_InitStructure);
         DMA_InitStructure.DMA_Channel = DMA_Channel_${channel ?? 0};
         DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&SAI1_Block_A->DR;
-        DMA_InitStructure.DMA_Memory0BaseAddr = ${Number(p.dmaBuffer ?? 0x20000000)}U;
+        DMA_InitStructure.DMA_Memory0BaseAddr = (uint32_t)(${storage.buffer});
         DMA_InitStructure.DMA_DIR = ${String(p.direction ?? 'tx') === 'rx' ? 'DMA_DIR_PeripheralToMemory' : 'DMA_DIR_MemoryToPeripheral'};
         DMA_InitStructure.DMA_BufferSize = ${Number(d?.bufferSize ?? (d ? 64 : 1))}U;
         DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_${d?.periphInc?'Enable':'Disable'};
@@ -169,7 +171,7 @@ ${useDma ? `    {
         DMA_InitStructure.DMA_PeripheralBurst = DMA_PeripheralBurst_${burst(d?.periphBurst)};
         DMA_InitStructure.DMA_MemoryBurst = DMA_MemoryBurst_${burst(d?.memBurst)};
         DMA_Init(${stream}, &DMA_InitStructure);
-        ${d?.doubleBuffer ? 'DMA_DoubleBufferModeConfig('+stream+', '+Number(d.buffer2??0x20001000)+'U, DMA_Memory_0); DMA_DoubleBufferModeCmd('+stream+', ENABLE);' : ''}
+        ${d?.doubleBuffer ? 'DMA_DoubleBufferModeConfig('+stream+', (uint32_t)('+storage.buffer2+'), DMA_Memory_0); DMA_DoubleBufferModeCmd('+stream+', ENABLE);' : ''}
         ${events ? 'DMA_ITConfig('+stream+', '+events+', ENABLE);' : ''}
         DMA_Cmd(${stream}, ENABLE);
         SAI_DMACmd(SAI1_Block_A, ENABLE);

@@ -71,10 +71,16 @@ void STL_SDIO_ApplyTransferSettings(void)
 {% for row in s.dma %}
 {% set unit = row.stream|replace(' ', '_') %}
 /* Supply aligned DMA-accessible memory. Configure the data path separately. */
-uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}DMA(uint32_t *buffer, uint16_t words)
+uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}DMA(uint32_t *buffer, uint16_t words{% if row.doubleBuffer and not row.buffer2 %}, uint32_t *buffer2{% endif %})
 {
     DMA_InitTypeDef dma;
     if (!buffer || !words || ((uintptr_t)buffer & 3U)) return 0U;
+{% if row.doubleBuffer %}
+{% if row.buffer2 %}
+    uint32_t *buffer2 = (uint32_t *){{ row.buffer2 }}U;
+{% endif %}
+    if (!buffer2 || ((uintptr_t)buffer2 & 3U) || buffer == buffer2) return 0U;
+{% endif %}
     if (SDIO->STA & (SDIO_FLAG_TXACT | SDIO_FLAG_RXACT)) return 0U;
     SDIO_DMACmd(DISABLE);
     /* Both directions share the SDIO request. Disarm any previous stream. */
@@ -108,6 +114,10 @@ uint8_t STL_SDIO_Prepare{% if row.direction == 'm2p' %}Tx{% else %}Rx{% endif %}
     dma.DMA_Mode = DMA_Mode_{% if row.mode == 'circular' %}Circular{% else %}Normal{% endif %};
     dma.DMA_Priority = DMA_Priority_{% if row.priority == 'veryhigh' %}VeryHigh{% elif row.priority == 'high' %}High{% elif row.priority == 'medium' %}Medium{% else %}Low{% endif %};
     DMA_Init({{ unit }}, &dma);
+{% if row.doubleBuffer %}
+    DMA_DoubleBufferModeConfig({{ unit }}, (uint32_t)buffer2, DMA_Memory_0);
+    DMA_DoubleBufferModeCmd({{ unit }}, ENABLE);
+{% endif %}
 {% if family != 'STM32F1' and row.mode == 'peripheral' %}
     DMA_FlowControllerConfig({{ unit }}, DMA_FlowCtrl_Peripheral);
 {% endif %}

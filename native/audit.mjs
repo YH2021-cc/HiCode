@@ -837,6 +837,140 @@ async function auditDac(state, full) {
  }
  return count
 }
+// Exercise the same project handlers used by the GPUI DMA and middleware pages.
+async function auditStageOne(state,stats){
+  const {deviceId,family,path}=state.project
+  const f4=family==='STM32F4',f0=family==='STM32F0'
+  const build=process.argv.includes('--compile-stage')
+  const bump=k=>stats[k]=(stats[k]??0)+1
+  const profile=db.profiles[db.devices[deviceId.split('/').at(-1)]]
+  const patch=(instance,patch)=>call('set-peripheral-config',{instance,patch})
+  const enable=(instance,on)=>call('set-peripheral',{instance,mode:on?'Enabled':null})
+  const open=()=>call('open-recent',{path})
+  const preview=async()=>{
+    const result=await call('preview-files')
+    assert.ok(result.ok,result.error)
+    return result.files.filter(f=>/^Core\/.*\.[ch]$/.test(f.path)).map(f=>f.content).join('\n')
+  }
+  const adc=state.peripherals.find(p=>p.kind==='adc').instance
+  const request=Object.keys(profile.routes).find(k=>/^ADC1?$/.test(k))
+  const stream=Object.keys(profile.routes[request])[0]
+  const irq=profile.slots[stream]
+  const port=s=>s.peripherals.find(p=>p.instance===adc)
+  const setMemory=dma=>patch('MEMTOMEM',{dma})
+  const row={request:'MEMTOMEM',priority:'high',mode:'normal',memInc:true,periphInc:true,
+    memDataWidth:'halfword',periphDataWidth:'halfword',direction:'m2m',useFifo:f4}
+  const slots=Object.keys(profile.routes.MEMTOMEM)
+  const mem=slots.filter(s=>s!==stream).slice(0,2).map(stream=>({...row,stream}))
+  assert.equal(mem.length,2)
+  if(build)await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  await setMemory(mem)
+  const copies=await preview()
+  assert.ok(copies.includes('#include "stl_dma_memory.h"'))
+  for(const {stream} of mem){
+    const signature='void STL_'+stream.replace(' ','_')+'_Copy(void *dst, const void *src, uint16_t count)'
+    assert.ok(copies.includes(signature+';')&&copies.includes(signature+'\n{'))
+  }
+  assert.ok(copies.includes(f4?'DMA_DIR_MemoryToMemory':'DMA_M2M_Enable'))
+  await assert.rejects(setMemory([mem[0],mem[0]]),/冲突/)
+  await assert.rejects(setMemory([{...mem[0],doubleBuffer:true}]))
+  assert.equal((await open()).dmaMemory.length,2)
+  if(build){await compileCurrent();console.log('ARM GCC OK',deviceId,'MemToMem')}
+  await enable(adc,true)
+  const dma={...row,request,stream,direction:'p2m',periphInc:false,doubleBuffer:f4,...(f4?{buffer:'0x20000800',buffer2:'0x20001000'}:{})}
+  const update=d=>patch(adc,{dma:[d]})
+  await setMemory([{...row,stream}])
+  await assert.rejects(update(dma),/冲突/)
+  await setMemory(mem)
+  const active=await update(dma)
+  assert.ok(active.nativeVectors.some(q=>q.irq===irq&&q.owners.includes(adc)))
+  if(f4){
+    assert.equal(port(active).dma[0].mode,'circular')
+    await assert.rejects(update({...dma,buffer2:'0x20001001'}),/对齐/)
+    await assert.rejects(update({...dma,buffer2:'0X20000800U'}),/相同/)
+    const source=await preview()
+    assert.ok(source.includes('0x20000800')&&source.includes('DMA_DoubleBufferModeConfig(')&&source.includes('0x20001000'))
+    assert.equal(port(await open()).dma[0].buffer2,'0x20001000')
+    await update({...dma,doubleBuffer:false,mode:'normal'})
+    assert.ok(!(await preview()).includes('DMA_DoubleBufferModeConfig('))
+    bump('double')
+  }else await assert.rejects(update({...dma,doubleBuffer:true}),/双缓冲/)
+  await call('nvic-change',{irq,key:'enabled',value:true})
+  const handler=profile.vectors[irq]
+  const saved=await open()
+  assert.ok(handler&&port(saved).irqs.some(q=>q.irq===irq&&q.enabled))
+  assert.ok(saved.nativeVectors.find(q=>q.irq===irq)?.enabled)
+  assert.match(await preview(),/DMA_ITConfig\(/)
+  const released=await patch(adc,{dma:[]})
+  assert.ok(!released.nativeVectors.some(q=>q.irq===irq&&q.owners.includes(adc)))
+  await enable(adc,false)
+  await setMemory([])
+  assert.ok(!(await preview()).includes('_Copy(void *dst'))
+  bump('dmaNvic')
+  if(f4)for(const [instance,defaultRequest,width] of [
+    ['USART1','USART1_TX','byte'],['I2C1','I2C1_RX','byte'],['SPI1','SPI1_TX','byte'],
+    ['I2S2','SPI2_TX','halfword'],['SAI1','SAI1_A','halfword'],['SDIO','SDIO_RX','word'],
+    ['DCMI','DCMI','word']
+  ]){
+    if(!state.peripherals.some(p=>p.instance===instance))continue
+    const live=await call('set-peripheral',{instance,mode:instance==='USART1'?'Asynchronous':'Enabled'})
+    const bus=live.peripherals.find(p=>p.instance===instance).busDma
+    const request=bus?.suffix?defaultRequest.replace(/_TX$/,bus.suffix):defaultRequest
+    const stream=Object.keys(profile.routes[request]??{})[0]
+    assert.ok(stream,request)
+    const row={request,stream,direction:request.endsWith('_RX')||instance==='DCMI'?'p2m':'m2p',
+      priority:'high',mode:'normal',doubleBuffer:true,memInc:true,periphInc:false,
+      periphDataWidth:width,memDataWidth:width}
+    await patch(instance,{dma:[row]})
+    const source=await preview()
+    assert.ok(source.includes('DMA_DoubleBufferModeConfig('+stream.replace(' ','_')),request)
+    assert.ok(source.includes('DMA_DoubleBufferModeCmd('+stream.replace(' ','_')),request)
+    if(build){await compileCurrent();console.log('ARM GCC OK',deviceId,request)}
+    if(instance==='SDIO'){
+      assert.ok(source.includes('STL_SDIO_PrepareRxDMA(uint32_t *buffer, uint16_t words, uint32_t *buffer2)'))
+      await patch(instance,{dma:[{...row,buffer2:'0x20001000'}]})
+      const fixed=await preview()
+      assert.ok(fixed.includes('STL_SDIO_PrepareRxDMA(uint32_t *buffer, uint16_t words)'))
+      assert.ok(fixed.includes('buffer2 = (uint32_t *)536875008U'))
+      if(build){await compileCurrent();console.log('ARM GCC OK',deviceId,'SDIO fixed')}
+    }
+    await patch(instance,{dma:[]})
+    await enable(instance,false)
+    bump('double'+instance)
+  }
+  for(const {instance} of state.peripherals.filter(p=>p.kind==='usb')){
+    await enable(instance,true)
+    await patch(instance,{constants:[{name:'USB_TEST_PACKET',value:'64U'}]})
+    const saved=await open()
+    assert.equal(saved.peripherals.find(p=>p.instance===instance).constants[0].value,'64U')
+    assert.match(await preview(),/#define USB_TEST_PACKET 64U/)
+    if(build){await compileCurrent();console.log('ARM GCC OK',deviceId,instance,'constants')}
+    await patch(instance,{constants:[]})
+    assert.ok(!(await preview()).includes('USB_TEST_PACKET'))
+    await enable(instance,false)
+    bump('usbConstants')
+  }
+  const toggle=value=>call('middleware-toggle',{id:'FreeRTOS',value})
+  const api=cmsis=>call('middleware-edit',{id:'FreeRTOS',key:'cmsisV2',value:cmsis?'CMSIS-RTOS v2':'FreeRTOS native'})
+  await toggle(true)
+  if(f0)await assert.rejects(api(true))
+  for(const cmsis of f0?[false]:[false,true]){
+    if(!f0)await api(cmsis)
+    await toggle(false)
+    await toggle(true)
+    const saved=await open()
+    assert.equal(saved.project.middlewareConfig.freertos.cmsisV2,cmsis)
+    assert.equal(saved.project.rtosMode,cmsis?'cmsis-rtos-v2':'freertos')
+    const source=await preview()
+    assert.match(source,cmsis?/osThreadNew\(/:/xTaskCreate(?:Static)?\(/)
+    if(!cmsis)assert.doesNotMatch(source,/\bosKernelStart\(/)
+    if(build){await compileCurrent();console.log('ARM GCC OK',deviceId,cmsis?'CMSIS':'native')}
+    bump(cmsis?'cmsis':'native')
+  }
+  await toggle(false)
+  if(build&&f0){await compileCurrent();console.log('ARM GCC OK',deviceId,'USB and RTOS disabled')}
+}
+
 async function compileCurrent(){
   const gen=await call('generate')
   assert.ok(gen.ok,gen.error)
@@ -1717,7 +1851,8 @@ try {
  const buildDeep=process.argv.includes('--compile-deep')
  const deepSet=/STM32F(030F4Px|072CBTx|100ZETx|103C8Tx|103ZETx|107VCTx|401RETx|407ZGTx|429ZITx)$/
  const adcGroups=process.argv.includes('--adc-groups')
- const selected=devices.filter((d,i)=>i%shards===shard&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ const buildStage=process.argv.includes('--stage-one')&&process.argv.includes('--compile-stage')
+ const selected=devices.filter((d,i)=>i%shards===shard&&(!buildStage||/STM32F(072CBTx|103C8Tx|407ZGTx|429ZITx)$/.test(d.id))&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
  if(buildDeep&&shards===1)assert.equal(selected.length,9)
  if(buildSpecial)assert.equal(selected.length,1)
  if(buildNetwork&&shards===1)assert.equal(selected.length,5)
@@ -1725,6 +1860,11 @@ try {
  for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--stage-one')){
+     await auditStageOne(await call('open-device',{deviceId:d.id,packId:d.packId}),auxCounts)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(adcGroups){
      const count=await auditAdcGroups(await call('open-device',{deviceId:d.id,packId:d.packId}),
        process.argv.includes('--compile-groups')&&/STM32F(103C8Tx|103ZETx|407ZGTx|429ZITx)$/.test(d.id))

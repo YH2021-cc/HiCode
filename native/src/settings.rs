@@ -392,7 +392,7 @@ impl HiCode {
             }
             sections.push((7, "Output & Calibration"));
         }
-        if camera || serial || adc || dac || p["kind"] == "i2s" {
+        if camera || serial || adc || dac || p["kind"] == "i2s" || p["kind"] == "usb" {
             sections.push((4, "User Constants"))
         }
         if !crc && self.id != "IWDG" && self.id != "IRTIM" {
@@ -681,6 +681,9 @@ impl HiCode {
                 return body.child(self.constants(p, cx));
             }
         }
+        if pane == 4 && p["kind"] == "usb" {
+            return body.child(self.constants(p, cx));
+        }
         let mut content = scroll(format!("props{}{}", self.id, self.tab))
             .p_4()
             .bg(rgb(WHITE))
@@ -814,76 +817,8 @@ impl HiCode {
         } else if pane == 1 {
             return body.child(self.vectors(Some(&self.id), cx));
         } else {
-            for (i, d) in arr(&p["dma"]).iter().enumerate() {
-                let req = txt(&d["request"]);
-                let mut remaining = arr(&p["dma"]).to_vec();
-                remaining.remove(i);
-                content = content.child(
-                    row()
-                        .child(title(format!("{req} · {}", txt(&d["stream"]))))
-                        .child(gap())
-                        .child(self.button(
-                            format!("remove-dma{i}"),
-                            "Remove",
-                            false,
-                            Action::Request(
-                                "set-peripheral-config",
-                                json!({"instance":self.id,"patch":{"dma":remaining}}),
-                            ),
-                            cx,
-                        )),
-                );
-                let mut fields = vec![
-                    ("priority", json!(["low", "medium", "high", "veryhigh"])),
-                    ("mode", json!(["normal", "circular"])),
-                    ("memInc", json!([true, false])),
-                    ("periphInc", json!([false, true])),
-                ];
-                if req == "ADC1" && p["busDma"]["width"].is_string() {
-                    fields.retain(|(key, _)| *key != "periphInc");
-                    content = content.child(note(if p["busDma"]["width"] == "word" {
-                        "Shared ADC data · Word (32-bit)"
-                    } else {
-                        "Shared ADC data · Half-word (16-bit)"
-                    }));
-                } else if sdio || camera {
-                    fields.retain(|(key, _)| *key != "periphInc");
-                    if sdio && txt(&d["stream"]).contains("Stream") {
-                        fields[1].1 = json!(["normal", "circular", "peripheral"]);
-                    }
-                    content = content.child(note("Peripheral / Memory · Word (32-bit)"));
-                } else if !req.starts_with("DCMI") {
-                    for name in ["memDataWidth", "periphDataWidth"] {
-                        fields.push((name, json!(["byte", "halfword", "word"])));
-                    }
-                }
-                if txt(&d["stream"]).contains("Stream") {
-                    fields.push(("useFifo", json!([false, true])));
-                    if d["useFifo"] == true {
-                        fields.push((
-                            "fifoThreshold",
-                            json!(["full", "threeQuarter", "half", "quarter"]),
-                        ));
-                        for key in ["periphBurst", "memBurst"] {
-                            fields.push((key, json!(["single", "inc4", "inc8", "inc16"])))
-                        }
-                    }
-                }
-                for (key, values) in fields {
-                    let mut rows = p["dma"].clone();
-                    if rows[i][key].is_null() {
-                        rows[i][key] = values[0].clone()
-                    }
-                    content = content.child(self.field(
-                        &format!("{req} · {}", peripherals::label(key)),
-                        rows[i][key].clone(),
-                        choices(values),
-                        "set-peripheral-config",
-                        json!({"instance":self.id,"patch":{"dma":rows}}),
-                        &format!("/patch/dma/{i}/{key}"),
-                        cx,
-                    ))
-                }
+            for i in 0..arr(&p["dma"]).len() {
+                content = content.child(self.dma_fields(p, i, cx));
             }
             if arr(&p["dma"]).is_empty() {
                 content = content.child(note("No DMA request assigned"))
@@ -891,30 +826,205 @@ impl HiCode {
             if p["active"] == true {
                 content = content.child(title("Add DMA Request"));
                 for route in catalog::available(&self.state, p, routes) {
-                    let mut rows = arr(&p["dma"]).to_vec();
-                    let label = format!(
-                        "＋   {}    →    {}",
-                        txt(&route["request"]),
-                        txt(&route["stream"])
-                    );
-                    rows.push(route);
-                    content = content.child(
-                        self.button(
-                            label.clone(),
-                            label,
-                            false,
-                            Action::Request(
-                                "set-peripheral-config",
-                                json!({"instance":self.id,"patch":{"dma":rows}}),
-                            ),
-                            cx,
-                        )
-                        .justify_start(),
-                    )
+                    content = content.child(self.dma_add(p, route, cx));
                 }
             }
         }
         body.child(content)
+    }
+
+    pub fn dma_add(&self, p: &V, route: V, cx: &mut Cx) -> Stateful<Div> {
+        let id = txt(&p["instance"]);
+        let mut rows = arr(&p["dma"]).to_vec();
+        let request = txt(&route["request"]);
+        let label = format!(
+            "＋  {}   →   {}",
+            if id.starts_with("I2S") {
+                request.replacen("SPI", "I2S", 1)
+            } else {
+                request.to_string()
+            },
+            txt(&route["stream"])
+        );
+        let key = format!("add-{id}-{label}");
+        rows.push(route);
+        self.button(
+            key,
+            label,
+            false,
+            Action::Request(
+                "set-peripheral-config",
+                json!({"instance":id,"patch":{"dma":rows}}),
+            ),
+            cx,
+        )
+        .justify_start()
+    }
+
+    pub fn dma_fields(&self, p: &V, i: usize, cx: &mut Cx) -> Div {
+        let d = &p["dma"][i];
+        let id = txt(&p["instance"]);
+        let memory = id == "MEMTOMEM";
+        let sdio = id == "SDIO";
+        let camera = id == "DCMI";
+        let req = txt(&d["request"]);
+        let mut remaining = arr(&p["dma"]).to_vec();
+        remaining.remove(i);
+        let mut header = row()
+            .child(title(
+                if memory { "Memory to Memory" } else { req }.to_owned(),
+            ))
+            .child(note(show(&d["stream"])))
+            .child(gap());
+        if self.id == "DMA" && !memory {
+            header = header.child(self.button(
+                "dma-owner",
+                format!("{id} →"),
+                false,
+                Action::Dma(id.to_owned()),
+                cx,
+            ));
+        }
+        let mut content = card().flex_shrink_0().child(header.child(self.button(
+            format!("remove-dma{i}"),
+            "Remove",
+            false,
+            Action::Request(
+                "set-peripheral-config",
+                json!({"instance":id,"patch":{"dma":remaining}}),
+            ),
+            cx,
+        )));
+        let mut slots = vec![d["stream"].clone()];
+        let chip = txt(&self.state["project"]["deviceId"]);
+        for route in catalog::routes(chip, id) {
+            if route["request"] != req || slots.contains(&route["stream"]) {
+                continue;
+            }
+            if self.id == "DMA"
+                && !memory
+                && txt(&route["stream"]).split_whitespace().next()
+                    != txt(&d["stream"]).split_whitespace().next()
+            {
+                continue;
+            }
+            if arr(&self.state["peripherals"])
+                .iter()
+                .filter(|v| v["active"] == true)
+                .flat_map(|v| arr(&v["dma"]))
+                .chain(arr(&self.state["dmaMemory"]))
+                .any(|row| row["stream"] == route["stream"])
+            {
+                continue;
+            }
+            if chip.contains("STM32F100") && matches!(req, "DAC1" | "DAC2" | "TIM6_UP" | "TIM7_UP")
+            {
+                continue;
+            }
+            slots.push(route["stream"].clone());
+        }
+        let mut fields = vec![
+            ("priority", json!(["low", "medium", "high", "veryhigh"])),
+            ("mode", json!(["normal", "circular"])),
+            ("memInc", json!([true, false])),
+            ("periphInc", json!([false, true])),
+        ];
+        if memory {
+            fields.retain(|(key, _)| *key != "mode");
+            for name in ["memDataWidth", "periphDataWidth"] {
+                fields.push((name, json!(["byte", "halfword", "word"])));
+            }
+        } else if req == "ADC1" && p["busDma"]["width"].is_string() {
+            fields.retain(|(key, _)| *key != "periphInc");
+            content = content.child(note(if p["busDma"]["width"] == "word" {
+                "Shared ADC data · Word (32-bit)"
+            } else {
+                "Shared ADC data · Half-word (16-bit)"
+            }));
+        } else if sdio || camera {
+            fields.retain(|(key, _)| *key != "periphInc");
+            if sdio && txt(&d["stream"]).contains("Stream") {
+                fields[1].1 = json!(["normal", "circular", "peripheral"]);
+            }
+            content = content.child(note("Peripheral / Memory · Word (32-bit)"));
+        } else if !req.starts_with("DCMI") {
+            for name in ["memDataWidth", "periphDataWidth"] {
+                fields.push((name, json!(["byte", "halfword", "word"])));
+            }
+        }
+        if txt(&d["stream"]).contains("Stream") {
+            if !memory {
+                fields.push(("useFifo", json!([false, true])));
+                if !sdio {
+                    fields.push(("buffer", json!([])));
+                }
+                fields.push(("doubleBuffer", json!([false, true])));
+                if d["doubleBuffer"] == true {
+                    fields.retain(|(key, _)| *key != "mode");
+                    content = content.child(note("Double buffer · Circular mode"));
+                }
+            }
+            if memory || d["useFifo"] == true {
+                fields.push((
+                    "fifoThreshold",
+                    json!(["full", "threeQuarter", "half", "quarter"]),
+                ));
+                for key in ["periphBurst", "memBurst"] {
+                    fields.push((key, json!(["single", "inc4", "inc8", "inc16"])))
+                }
+            }
+        }
+        if slots.len() > 1 {
+            fields.insert(0, ("stream", json!(slots)));
+        }
+        if d["doubleBuffer"] == true && !memory {
+            fields.push(("buffer2", json!([])));
+        }
+        for (key, values) in fields {
+            let mut rows = p["dma"].clone();
+            if matches!(key, "buffer" | "buffer2") {
+                rows[i][key] = json!(if d[key].is_null() {
+                    String::new()
+                } else {
+                    show(&d[key])
+                });
+            } else if rows[i][key].is_null() {
+                rows[i][key] = values[0].clone()
+            }
+            let label = match key {
+                "stream" => "Channel / Stream",
+                "buffer" => "Buffer Address",
+                "buffer2" => "Buffer 2 Address",
+                "doubleBuffer" => "Double Buffer",
+                "periphInc" if memory => "Source Increment",
+                "memInc" if memory => "Destination Increment",
+                "periphDataWidth" if memory => "Source Data Width",
+                "memDataWidth" if memory => "Destination Data Width",
+                _ => "",
+            };
+            let label = if label.is_empty() {
+                peripherals::label(key)
+            } else {
+                label.to_owned()
+            };
+            content = content.child(self.field(
+                &label,
+                rows[i][key].clone(),
+                choices(values),
+                "set-peripheral-config",
+                json!({"instance":id,"patch":{"dma":rows}}),
+                &format!("/patch/dma/{i}/{key}"),
+                cx,
+            ));
+            if matches!(key, "buffer" | "buffer2") {
+                content = content.child(note(if sdio {
+                    "Blank = pass buffer2 to the SDIO prepare function"
+                } else {
+                    "Blank = generated default · e.g. 0x20001000"
+                }));
+            }
+        }
+        content
     }
     pub fn clock(&self, cx: &mut Cx) -> Div {
         let c = &self.state["clock"];

@@ -10,8 +10,8 @@
 
 
 {%- for u in uarts %}
-{% if u.dma.length %}extern uint8_t STL_{{ u.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}
+{% for d in u.dma %}{{ d.storage }}
+{% endfor %}
 void STL_{{ u.funcPrefix }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[u.instance]) }}
@@ -100,7 +100,6 @@ void STL_{{ u.funcPrefix }}_Init(void)
         DMA_StructInit(&dma);
         dma.DMA_Channel = DMA_Channel_{{ d.channel or (5 if u.instance == 'USART6' else 4) }};
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
-        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ u.instance ~ '_DMA_BUFFER') }});
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
         dma.DMA_BufferSize = {{ d.bufferSize or 64 }}U;

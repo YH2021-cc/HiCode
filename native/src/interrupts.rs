@@ -497,34 +497,128 @@ impl HiCode {
         body.child(list)
     }
     pub fn dma_overview(&self, cx: &mut Cx) -> Div {
-        let mut list = scroll("dma-overview").child(title("DMA Requests"));
-        let mut count = 0;
-        for p in arr(&self.state["peripherals"]) {
-            let id = txt(&p["instance"]);
-            for d in arr(&p["dma"]) {
-                count += 1;
-                list = list.child(
-                    card().child(
-                        row()
-                            .child(title(show(&d["request"])))
-                            .child(note(show(&d["stream"])))
-                            .child(note(show(&d["direction"])))
-                            .child(gap())
-                            .child(self.button(
-                                format!("route-{count}"),
-                                format!("{id}  →"),
-                                true,
-                                Action::Dma(id.into()),
-                                cx,
-                            )),
-                    ),
+        let chip = txt(&self.state["project"]["deviceId"]);
+        let controllers = catalog::controllers(chip);
+        let filter = controllers.get(self.tab).copied().unwrap_or("DMA1");
+        let memory = filter == "MemToMem";
+        let mem = json!({"instance":"MEMTOMEM","active":true,"dma":self.state["dmaMemory"]});
+        let mut tabs = row()
+            .relative()
+            .p_1()
+            .bg(rgb(WHITE))
+            .rounded_lg()
+            .gap_0()
+            .child(
+                div()
+                    .absolute()
+                    .top(px(4.))
+                    .left(px(4.
+                        + 128.
+                            * Self::tween(
+                                self.tab_start,
+                                self.tab_from,
+                                self.tab as f32,
+                            )))
+                    .w(px(128.))
+                    .h(px(34.))
+                    .bg(rgb(TINT))
+                    .rounded_md(),
+            );
+        for (i, name) in controllers.iter().enumerate() {
+            tabs = tabs.child(
+                self.button(
+                    format!("dma-tab-{i}"),
+                    *name,
+                    i == self.tab,
+                    Action::Tab(i),
+                    cx,
                 )
+                .w(px(128.))
+                .bg(transparent_black()),
+            );
+        }
+        let mut list = scroll(format!("dma-routes-{filter}"))
+            .gap_1()
+            .child(title("DMA Requests"));
+        let mut assigned = Vec::new();
+        let mut available = Vec::new();
+        for p in arr(&self.state["peripherals"])
+            .iter()
+            .filter(|p| !memory && p["active"] == true)
+            .chain(memory.then_some(&mem))
+        {
+            let id = txt(&p["instance"]);
+            for (i, d) in arr(&p["dma"]).iter().enumerate() {
+                if memory || txt(&d["stream"]).starts_with(filter) {
+                    assigned.push((p, i));
+                }
+            }
+            for route in catalog::available(&self.state, p, catalog::routes(chip, id)) {
+                if memory || txt(&route["stream"]).starts_with(filter) {
+                    available.push((p, route));
+                }
             }
         }
-        if count == 0 {
-            list = list.child(note("No DMA request assigned"))
+        let selected = assigned
+            .iter()
+            .position(|(p, i)| p["dma"][*i]["stream"] == self.dma_slot)
+            .unwrap_or(0);
+        for (n, (p, i)) in assigned.iter().enumerate() {
+            let d = &p["dma"][*i];
+            let slot = txt(&d["stream"]);
+            let label = if memory {
+                slot.to_string()
+            } else {
+                format!("{}  ·  {slot}", txt(&d["request"]))
+            };
+            list = list.child(
+                self.button(
+                    format!("dma-{slot}"),
+                    label,
+                    n == selected,
+                    Action::DmaSlot(slot.into()),
+                    cx,
+                )
+                .justify_start(),
+            );
         }
-        col().flex_1().min_h_0().child(list)
+        if assigned.is_empty() {
+            list = list.child(note("No DMA request assigned"));
+        }
+        list = list.child(title("Add DMA Request").mt_3());
+        if available.is_empty() {
+            list = list.child(note("No free request for this controller"));
+        }
+        for (p, route) in available {
+            list = list.child(self.dma_add(p, route, cx));
+        }
+        let detail = if let Some((p, i)) = assigned.get(selected) {
+            self.dma_fields(p, *i, cx)
+        } else {
+            card().child(title("DMA Settings")).child(note(if memory {
+                "Choose a free DMA channel or stream to configure memory transfers."
+            } else {
+                "Enable a peripheral in Pinout, then select an available DMA request."
+            }))
+        };
+        let detail = scroll(format!("dma-detail-{filter}-{selected}"))
+            .child(self.memory_view.arrive(detail));
+        col().flex_1().min_h_0().child(tabs).child(
+            row()
+                .flex_1()
+                .min_h_0()
+                .items_start()
+                .child(card().h_full().w(px(300.)).child(list))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .flex_1()
+                        .h_full()
+                        .child(detail),
+                ),
+        )
     }
 }
 #[cfg(test)]

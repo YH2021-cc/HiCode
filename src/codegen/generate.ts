@@ -648,9 +648,10 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
-              bufferSize: Number(item.bufferSize) || undefined,
+              ...(r.device.family === 'STM32F4'
+                ? dmaStorage(item, 'STL_' + u.instance + (item.direction === 'm2p' ? '_TX' : '_RX') + '_DMA_BUFFER', 64, 1)
+                : {buffer:String(item.buffer ?? '0x20000000'), buffer2:String(item.buffer2 ?? '0x20001000'),
+                  bufferSize:Number(item.bufferSize) || undefined}),
               doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
@@ -935,6 +936,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     bus.dma = bus.dma.map((row, index) => {
       const first = index ? base + '_' + index : base;
       const second = base + '_' + (bus.dma.length + index);
+      if (r.device.family === 'STM32F4') return {...row,...dmaStorage({...row}, first, 16, 1)};
       return { ...row, buffer: row.buffer || first, buffer2: row.buffer2 || second,
         declare: !row.buffer, declareSecond: row.doubleBuffer && !row.buffer2 };
     });
@@ -989,6 +991,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               declareSecond: item.doubleBuffer && !item.buffer2,
               buffer2: String(item.buffer2 || 'STL_' + instance + '_DMA_BUFFER_' + (rows.length + index)),
               bufferSize: Number(item.bufferSize) || undefined,
+              ...(r.device.family === 'STM32F4' ? dmaStorage(item,
+                'STL_' + instance + '_DMA_BUFFER' + (index ? '_' + index : ''), 16, 1) : {}),
               doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
@@ -1051,6 +1055,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
               stream: String(item.stream ?? 'DMA2 Stream3'),
+              doubleBuffer: Boolean(item.doubleBuffer),
+              buffer2: item.buffer2 ? Number(item.buffer2) : 0,
               direction: item.request==='SDIO_TX'?'m2p':item.request==='SDIO_RX'?'p2m':String(item.direction??'p2m').toLowerCase(),
               priority: String(item.priority ?? 'low'),
               mode: String(item.mode ?? 'normal'),
@@ -3218,6 +3224,28 @@ export function renderProject(input:ResolvedProject,extras:RenderExtras={}):Gene
  prepareDmaInterrupts(file);
  const {handlers: dmaHandlers}=dmaInterrupts(file);
   const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)
+ const usbHeader = files.find(f => f.path === 'Core/Inc/stl_usb.h');
+ if (usbHeader) {
+   const macros = new Map<string, string>();
+   for (const [owner, cfg] of Object.entries(file.peripherals ?? {})) {
+     if (!/^USB(_OTG_(FS|HS))?$/.test(owner) || !cfg.mode || cfg.mode === 'Disabled') continue;
+     for (const c of cfg.constants ?? []) {
+       const name = c.name.trim();
+       if (!name) continue;
+       if (!/^[a-zA-Z_]\w*$/.test(name) || /[\r\n]/.test(c.value) || c.value.trimEnd().endsWith('\\'))
+         throw new GenerateError('USB 用户常量格式错误：' + name);
+       if (macros.has(name) && macros.get(name) !== c.value)
+         throw new GenerateError('USB 用户常量重复定义：' + name);
+       macros.set(name, c.value);
+     }
+   }
+   if (macros.size) {
+     const block = Array.from(macros, ([name, value]) => '#define ' + name + ' ' + value).join('\n');
+     const end = usbHeader.content.lastIndexOf('#endif');
+     const pos = end < 0 ? usbHeader.content.length : end;
+     usbHeader.content = usbHeader.content.slice(0,pos) + '\n/* User constants */\n' + block + '\n' + usbHeader.content.slice(pos);
+   }
+ }
  const handlers=file.nvic?.handlers??{};
  for(const item of files){
    if(!item.path.endsWith('.c'))continue
@@ -3232,7 +3260,13 @@ export function renderProject(input:ResolvedProject,extras:RenderExtras={}):Gene
      const signature=new RegExp('^void\\s+'+handler+'\\s*\\(void\\)\\s*\\{[\\s\\S]*?^\\}', 'gm')
      item.content=item.content.replace(signature,body=>'#if 0 /* IRQ handler supplied by application */\n'+body+'\n#endif')
    }
-   if(item.path==='Core/Src/main.c'&&file.dmaMemory?.length)item.content+=memoryDma(file.dmaMemory,input.device.family)
+ }
+ if (file.dmaMemory?.length) {
+   const main = files.find(f => f.path === 'Core/Src/main.c');
+   if (!main) throw new GenerateError('缺少内存复制 DMA 的入口文件 main.c');
+   const { header, source } = memoryDma(file.dmaMemory, input.device.family);
+   files.push({ path: 'Core/Inc/stl_dma_memory.h', ownership: 'generated', content: header });
+   main.content = '#include "stl_dma_memory.h"\n' + main.content + source;
  }
  return files
 }
@@ -3241,6 +3275,7 @@ function memoryDma(rows:import('../core/types').DmaConfig[],family:string){
  const f4=family.startsWith('STM32F4');
  const driver=f4?'stm32f4xx':family.startsWith('STM32F1')?'stm32f10x':'stm32f0xx'
  const width=(v?:string)=>v==='word'?'Word':v==='halfword'?'HalfWord':'Byte'
+ const declarations: string[] = [];
  const blocks=rows.map(row=>{
   const slot=row.stream.replace(' ','_')
   if(!/^DMA[12]_(Channel[1-7]|Stream[0-7])$/.test(slot))throw new GenerateError('Invalid memory DMA slot')
@@ -3249,11 +3284,13 @@ function memoryDma(rows:import('../core/types').DmaConfig[],family:string){
   const burst=(s?:string)=>['inc4','inc8','inc16'].includes(s??'')?s!.toUpperCase():'Single'
   const threshold=({quarter:'1QuarterFull',half:'HalfFull',threeQuarter:'3QuartersFull'} as Record<string,string>)[row.fifoThreshold??'']??'Full'
   const mem=f4?'Memory0':'Memory'
+  const signature = 'void STL_' + slot + '_Copy(void *dst, const void *src, uint16_t count)';
+  declarations.push(signature + ';');
   return `
-void STL_${slot}_Copy(void *dst, const void *src, uint16_t count)
+${signature}
 {
     DMA_InitTypeDef d;
-    if (!count) return;
+    if (!dst || !src || !count) return;
     RCC_${bus}PeriphClockCmd(RCC_${bus}Periph_${slot.slice(0,4)}, ENABLE);
     DMA_DeInit(${slot});
     ${f4?'while (DMA_GetCmdStatus('+slot+') != DISABLE) {}':''}
@@ -3272,7 +3309,13 @@ void STL_${slot}_Copy(void *dst, const void *src, uint16_t count)
 }
 `
  })
- return '\n#include "'+driver+'_dma.h"\n#include "'+driver+'_rcc.h"\n'+blocks.join('\n')
+ const header = [
+   '#ifndef STL_DMA_MEMORY_H', '#define STL_DMA_MEMORY_H', '#include <stdint.h>', '',
+   '/* Starts an asynchronous transfer. Count is in source items, not bytes.',
+   ' * Keep both buffers valid and wait for completion before reusing the DMA slot. */',
+   ...declarations, '', '#endif', ''
+ ].join('\n');
+ return { header, source: '\n#include "'+driver+'_dma.h"\n#include "'+driver+'_rcc.h"\n'+blocks.join('\n') };
 }
 
 function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): GeneratedFile[] {
