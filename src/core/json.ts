@@ -1,10 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { join } from 'node:path';
 import { repoRoot } from './paths.js';
-
-const requireFrom = typeof __filename !== 'undefined' ? __filename : import.meta.url;
-const require = createRequire(requireFrom);
 
 interface AjvError {
   instancePath?: string;
@@ -12,13 +9,6 @@ interface AjvError {
 }
 
 type ValidateFunction = ((data: unknown) => boolean) & { errors?: AjvError[] | null };
-
-interface AjvInstance {
-  compile(schema: object): ValidateFunction;
-}
-
-// ajv 以 CJS 发布，2020 入口需要 require 才能拿到构造函数
-const Ajv2020 = require('ajv/dist/2020') as new (opts?: Record<string, unknown>) => AjvInstance;
 
 export type SchemaKind = 'pack' | 'device' | 'ip' | 'clock' | 'project';
 

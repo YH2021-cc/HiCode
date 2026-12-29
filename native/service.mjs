@@ -96,7 +96,7 @@ const allowed=new Set([
   'info','open-device','open-recent','refresh-state','remove-recent','assign','assign-many','undo-pin',
   'set-exti-line','set-label','set-pin-attrs','set-peripheral','set-peripheral-config','set-nvic','set-rcc','set-sys',
   'set-clock','set-hse-frequency','update-project','preview-files','read-preview-file','generate','get-firmware-catalog',
-  'get-installed-middleware','get-pack-catalog','check-updates'
+  'get-installed-middleware','get-pack-catalog'
 ])
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
@@ -140,7 +140,7 @@ async function serve(){
         lockedHz=payload.enabled?state.clock.hclk:0
         action='clock-layout'
       }
-      if(!clockEdit&&!['clock-layout','refresh-state','info','preview-files','check-updates'].includes(action)){
+      if(!clockEdit&&!['clock-layout','refresh-state','info','preview-files'].includes(action)){
         lockedHz=0
         history=[]
       }

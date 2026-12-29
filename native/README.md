@@ -12,7 +12,7 @@ rustup toolchain install stable-x86_64-pc-windows-gnu
 pwsh -NoProfile -File native/build.ps1 -Verify -Run
 ```
 
-脚本会编译工程服务、兼容编辑器和 GPUI 程序。去掉 -Verify 跳过测试，去掉 -Run 只构建。修改 TypeScript 后也要重新构建工程服务。若仅修改 Rust，可以运行以下命令。
+脚本会编译工程服务、更新服务和 GPUI 程序。去掉 -Verify 跳过测试，去掉 -Run 只构建。修改 TypeScript 后也要重新构建工程服务。若仅修改 Rust，可以运行以下命令。
 
 ```powershell
 pwsh -NoProfile -File native/gnu.ps1 build --locked
@@ -20,6 +20,17 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 ```
 
 开发版依赖仓库中的 packs、模板、运行时资源和 native/target/engine.cjs，不能单独复制 exe 分发。默认新建工程和最近记录在 workspace/native。可将 .mgproj 拖到 exe 上打开。参数编辑自动保存到当前工程，测试已有工程时建议先复制整个工程目录。避免从其他进程同时写入同一工程。
+
+## Windows 便携版和更新
+
+运行 `pwsh -NoProfile -File native/build.ps1 -Portable` 后，脚本会在 `native/target/portable-*` 下创建独立的 `HiCode` 目录与更新 ZIP。便携版从 `HiCode/HiCode.exe` 启动，内含独立的 Node 运行时和工程服务。首次安装需要完整的 HiCode 目录。更新 ZIP 只包含替换程序所需的文件，不能独立启动。该脚本沿用开发构建，不会上传或发布文件。
+
+工具栏的刷新按钮可检查更新。便携版启动时在后台检查，发现新版本后会显示下载图标。源码开发版仅查看版本。下载、校验和安装分别执行，关闭弹窗可继续后台下载。下载完成后点击“立即重启”，更新助手会等待当前程序退出，替换文件并执行 `--check-runtime` 自检，成功后重新打开原工程。
+
+- GPUI 使用 `YH2021-cc/HiCode` 的 GitHub Releases，标签格式为 `gpui-v<语义版本>`，附件名为 `HiCode-GPUI-win-x64.zip`。版本应与 `native/Cargo.toml`、包内 `gpui.json` 一致。只检查最近 100 条发布记录。稳定版忽略预发布，开发预览版可接收预发布。
+- 只接受同仓库对应标签的下载链接，要求 GitHub 提供 SHA-256 摘要。校验失败不会安装。替换范围限于 `HiCode.exe`、`gpui.json`、`native/target`、`packs`、`packs-registry` 和 `schemas`。请把自定义文件保存在这些程序目录之外。`packages`、`workspace`、SDK 路径记录和 `native/node.exe` 均保留。更新 Node 运行时需要更换便携版。
+- 文件替换或重启前自检失败时，助手尝试恢复原文件。若恢复受阻，请保留 `native/.pending-*` 下的备份并查看 `native/update-error.txt`。运行中的程序和工程目录都需要写入权限。
+- `node native/audit-update.mjs` 在临时目录构建便携版，离线模拟发布清单和下载，验证错误摘要、越界路径、文件占用、启动失败回退、进程退出等待和工程数据保留。此测试使用真实 ZIP、Windows 进程和程序自检，不会下载线上更新。需要先完成 GPUI 构建。
 
 ## 当前范围
 
@@ -58,7 +69,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - USB 配置复用原版选项与帮助。开启控制器后在其参数页编辑硬件和描述符，F1/F4 的 USB_DEVICE 和 USB_HOST 依角色显示在中间件分组。
 - 左侧中间件分组可启用并编辑 FreeRTOS 和 LVGL。支持内核、任务及同步对象、堆估算、版本相关宏、源目录和 lv_conf.h 预览。可从首页或工程工具栏打开包管理器。
 - 工程信息、生成选项、文件预览和生成。数值输入按 Enter 确认，Esc 取消。
-- 主导航、参数页签、开关、缩放与悬停已有动效。输入框接入系统输入法，支持中文组词、选择和剪贴板。芯片页支持 Ctrl+F 搜索引脚或信号、上下键选择及回车定位。时钟页可锁定 HCLK 并撤销最近 20 次修改。工程设置提供工程信息、生成选项、工程结构与代码三个页面。完整视觉和动画一致性仍需逐页核对。原生更新安装尚未完成。
+- 主导航、参数页签、开关、缩放与悬停已有动效。输入框接入系统输入法，支持中文组词、选择和剪贴板。芯片页支持 Ctrl+F 搜索引脚或信号、上下键选择及回车定位。时钟页可锁定 HCLK 并撤销最近 20 次修改。工程设置提供工程信息、生成选项、工程结构与代码三个页面。工具栏、更新对话框和公共按钮提供悬浮、点击和进场动画。完整视觉和动画一致性仍需逐页核对。
 
 包管理器可搜索和筛选固件及中间件。从 ST 官网获取标准库 ZIP 后使用“导入 ZIP”。仅开放 FreeRTOS 和 LVGL 中间件。安装先在临时目录完成，替换和删除需确认。
 

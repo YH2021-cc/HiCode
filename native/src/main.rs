@@ -22,9 +22,11 @@ mod sounds;
 mod system;
 mod timer;
 mod tree;
+mod updates;
 mod views;
 mod watchdog;
 use engine::{Worker, workspace};
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use serde_json::{Value as V, json};
 use std::{collections::HashMap, path::PathBuf, time::Instant};
@@ -109,6 +111,8 @@ enum Page {
 #[derive(Clone)]
 enum Action {
     Library(packages::Event),
+    Update(&'static str),
+    CopyUpdate,
     IrqView(interrupts::Event),
     IrqCheck(String, Box<Action>),
     Go(Page),
@@ -178,7 +182,7 @@ struct HiCode {
     pin_tab: usize,
     pin_tab_start: Instant,
     pin_from: f32,
-    notice: Option<String>,
+    updates: updates::Panel,
     state: V,
     page: Page,
     error: Option<String>,
@@ -211,6 +215,7 @@ struct HiCode {
     edit: Option<Edit>,
     started: Instant,
     last_tab: f32,
+    pressed: Option<(String, Instant)>,
     hover: HashMap<String, (bool, Instant, f32)>,
     recents: Vec<PathBuf>,
     folded: std::collections::HashSet<String>,
@@ -245,7 +250,7 @@ impl HiCode {
             pin_tab: 0,
             pin_tab_start: Instant::now(),
             pin_from: 0.,
-            notice: None,
+            updates: updates::Panel::new(),
             state: V::Null,
             page: Page::Home,
             error: None,
@@ -278,6 +283,7 @@ impl HiCode {
             edit: None,
             started: Instant::now(),
             last_tab: 0.,
+            pressed: None,
             hover: HashMap::new(),
             recents: vec![],
             folded: Default::default(),
@@ -350,17 +356,6 @@ impl HiCode {
                         Ok(mut data) => match op {
                             "middleware-pages" => self.state["nativeMiddleware"] = data,
                             "clock-layout" | "clock-lock" => self.tree.load(data),
-                            "check-updates" => {
-                                self.notice = Some(if data["ok"] == true {
-                                    format!(
-                                        "当前开发版 {}　·　远程正式版 {}\n开发版不自动安装正式版更新。",
-                                        show(&data["currentVersion"]),
-                                        show(&data["latestVersion"])
-                                    )
-                                } else {
-                                    format!("暂时无法获取版本信息。{}", txt(&data["error"]))
-                                });
-                            }
                             "info" => {
                                 self.info = data;
                                 if let Some(path) =
@@ -548,6 +543,10 @@ impl HiCode {
                 .is_some_and(|(_, t)| t.elapsed().as_millis() < 180)
             || self.memory_view.moving()
             || self.library.moving()
+            || self
+                .pressed
+                .as_ref()
+                .is_some_and(|(_, t)| t.elapsed().as_millis() < 235)
             || self.rail.moving()
             || self.dropdown.moving()
             || self.edit_start.elapsed().as_millis() < 230
@@ -643,6 +642,10 @@ impl HiCode {
             return;
         }
         match a {
+            Action::Update(command) => self
+                .updates
+                .event(command, txt(&self.state["project"]["path"])),
+            Action::CopyUpdate => {}
             Action::Library(_) => unreachable!("library events require a UI context"),
             Action::Go(p) => self.go(p),
             Action::IrqView(e) => self.irq_view.apply(e),
@@ -672,7 +675,7 @@ impl HiCode {
             }
             Action::Dismiss => {
                 self.error = None;
-                self.notice = None
+                self.updates.close()
             }
             Action::MemoryPin(pin) => self.memory_view.select(pin),
             Action::PinTab(i) => {
@@ -946,6 +949,13 @@ impl HiCode {
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) {
         let k = &e.keystroke;
+        if self.updates.open && self.error.is_none() {
+            if k.key == "escape" {
+                self.updates.close();
+                cx.notify()
+            }
+            return;
+        }
         if self.input_keys(k, w, cx) {
             return;
         }
@@ -953,7 +963,7 @@ impl HiCode {
             && self.edit.is_none()
             && !self.library.open
             && self.error.is_none()
-            && self.notice.is_none()
+            && !self.updates.open
             && self.debug_confirm.is_none()
         {
             if k.modifiers.control && k.key == "f" {
@@ -999,10 +1009,10 @@ impl HiCode {
             cx.notify();
             return;
         }
-        if self.error.is_some() || self.notice.is_some() {
+        if self.error.is_some() {
             if matches!(k.key.as_str(), "escape" | "enter") {
                 self.error = None;
-                self.notice = None;
+                self.updates.close();
                 cx.notify();
             }
             return;
@@ -1100,8 +1110,28 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Stateful<Div> {
         let key = key.into();
+        let tip = match key.as_str() {
+            "updates" => Some("检查更新".to_owned()),
+            "update-available" => Some(self.updates.tip()),
+            "packs" | "home-packs" => Some("固件包管理器".into()),
+            "home" => Some("返回主页".into()),
+            _ => None,
+        };
         let sound = sounds::button(&key, &a);
         let progress = self.hover_progress(&key);
+        let press_key = key.clone();
+        let press = self
+            .pressed
+            .as_ref()
+            .filter(|(k, _)| k == &key)
+            .map_or(0., |(_, t)| {
+                let time = t.elapsed().as_secs_f32();
+                if time < 0.075 {
+                    1. - (1. - time / 0.075).powi(2)
+                } else {
+                    (1. - (time - 0.075) / 0.16).max(0.).powi(2)
+                }
+            });
         let primary = key.starts_with("primary:");
         let glyph = match key.as_str() {
             "nav0" | "resume" => Some("cpu"),
@@ -1109,6 +1139,7 @@ impl HiCode {
             "nav2" => Some("code"),
             "home" => Some("home"),
             "updates" => Some("refresh"),
+            "update-available" => Some("download"),
             "packs" | "home-packs" => Some("box"),
             "primary:choose" => Some("plus"),
             "primary:configure" => Some("sliders"),
@@ -1131,7 +1162,9 @@ impl HiCode {
         } else {
             0.
         };
-        let lift = if key == "primary:choose" || key.starts_with("common") {
+        let lift = if key == "update-available" {
+            progress
+        } else if key == "primary:choose" || key.starts_with("common") {
             2. * progress
         } else {
             0.
@@ -1139,7 +1172,7 @@ impl HiCode {
         row()
             .id(SharedString::from(key.clone()))
             .relative()
-            .top(px(-lift))
+            .top(px(1.5 * press - lift))
             .mx(px(-enlarge))
             .flex_shrink_0()
             .justify_center()
@@ -1154,10 +1187,26 @@ impl HiCode {
                     .absolute()
                     .inset_0()
                     .rounded_md()
-                    .bg(rgba(if primary { 0xffffff19 } else { 0x356bff19 }))
-                    .opacity(progress),
+                    .bg(rgba(0x356bff19))
+                    .opacity(if primary { 0. } else { progress }),
             )
-            .active(|s| s.opacity(0.7))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_md()
+                    .bg(rgba(0x11368130))
+                    .opacity(press),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    if this.busy.is_none() {
+                        this.pressed = Some((press_key.clone(), Instant::now()));
+                        cx.notify()
+                    }
+                }),
+            )
             .on_hover(cx.listener(move |this, inside: &bool, _, cx| {
                 let from = this.hover_progress(&key);
                 this.hover
@@ -1168,7 +1217,10 @@ impl HiCode {
                 if this.busy.is_none() {
                     sounds::play(sound);
                 }
-                if matches!(a, Action::ProjectDir) {
+                if matches!(a, Action::CopyUpdate) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(this.updates.error.clone()));
+                    this.updates.copied = true;
+                } else if matches!(a, Action::ProjectDir) {
                     if this.busy.is_none() {
                         this.pick_project_dir(cx)
                     }
@@ -1194,6 +1246,9 @@ impl HiCode {
                 }),
             )
             .child(label.into())
+            .when_some(tip, |b, text| {
+                b.tooltip(move |_, cx| cx.new(|_| controls::ToolbarTip(text.clone())).into())
+            })
     }
     fn primary(
         &self,
@@ -1212,6 +1267,9 @@ impl HiCode {
 impl Render for HiCode {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.poll(w);
+        if self.updates.poll(w) {
+            cx.quit();
+        }
         // Only swap the displayed package once the next SVG has rasterized.
         if let Some(source) = &self.pending_picture
             && let Some(image) = w.use_asset::<art::PackageImage>(source, cx)
@@ -1317,17 +1375,23 @@ impl Render for HiCode {
                 .px_0()
                 .w(px(40.)),
             )
-            .child(
-                self.button(
-                    "updates",
-                    "",
-                    false,
-                    Action::Request("check-updates", V::Null),
-                    cx,
+            .when(self.updates.available(), |bar| {
+                bar.child(
+                    self.button("update-available", "", true, Action::Update("open"), cx)
+                        .mx_1()
+                        .gap_0()
+                        .px_0()
+                        .size(px(28.))
+                        .border_1()
+                        .border_color(rgb(BLUE))
+                        .rounded_full(),
                 )
-                .gap_0()
-                .px_0()
-                .w(px(40.)),
+            })
+            .child(
+                self.button("updates", "", false, Action::Update("open"), cx)
+                    .gap_0()
+                    .px_0()
+                    .w(px(40.)),
             )
             .child(div().w(px(1.)).h(px(18.)).mx_2().bg(rgb(LINE)));
         for (id, label, area) in [
@@ -1430,7 +1494,10 @@ impl Render for HiCode {
         if let Some(e) = &self.edit {
             root = root.child(self.dialog(e, w, cx))
         }
-        if let Some(message) = self.error.as_ref().or(self.notice.as_ref()) {
+        if self.updates.open {
+            root = root.child(self.update_dialog(cx));
+        }
+        if let Some(message) = self.error.as_ref() {
             root = root.child(
                 div()
                     .absolute()
@@ -1444,11 +1511,7 @@ impl Render for HiCode {
                         card()
                             .w(px(490.))
                             .gap_4()
-                            .child(title(if self.error.is_some() {
-                                "操作未完成"
-                            } else {
-                                "检查更新"
-                            }))
+                            .child(title("操作未完成"))
                             .child(
                                 col()
                                     .id("error-details")
@@ -1469,6 +1532,13 @@ impl Render for HiCode {
     }
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--check-runtime") {
+        if let Err(e) = updates::check_runtime() {
+            eprintln!("{e:#}");
+            std::process::exit(1)
+        }
+        return;
+    }
     std::panic::set_hook(Box::new(|err| {
         let _ = std::fs::write(
             engine::root().join("native/target/panic.log"),

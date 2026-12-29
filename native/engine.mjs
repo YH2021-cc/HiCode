@@ -17,6 +17,8 @@ await build({
   banner:{js:"process.env.MGCODE_ROOT = require('path').resolve(__dirname,'../..');"}
 })
 
+await build({absWorkingDir:root,platform:'node',format:'cjs',bundle:true,target:'node20',
+  entryPoints:['native/update.mjs'],outfile:'native/target/update.cjs'})
 const {writeFile}=await import('node:fs/promises')
 const {createRequire}=await import('node:module')
 await build({absWorkingDir:root,platform:'node',format:'cjs',bundle:true,jsx:'automatic',

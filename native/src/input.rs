@@ -59,7 +59,7 @@ impl Cursor {
 }
 impl HiCode {
     fn target(&self) -> Option<Target> {
-        if self.error.is_some() || self.notice.is_some() || self.debug_confirm.is_some() {
+        if self.error.is_some() || self.updates.open || self.debug_confirm.is_some() {
             return None;
         }
         if let Some(e) = &self.edit {

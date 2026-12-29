@@ -9,7 +9,14 @@ use std::{
     thread,
 };
 
+pub fn portable() -> Option<PathBuf> {
+    let path = env::current_exe().ok()?.parent()?.to_owned();
+    (path.join("gpui.json").is_file() && path.join("native/node.exe").is_file()).then_some(path)
+}
 pub fn root() -> PathBuf {
+    if let Some(path) = portable() {
+        return path;
+    }
     env::var_os("MGCODE_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -27,12 +34,17 @@ pub fn workspace() -> PathBuf {
 
 pub struct Engine {
     child: Child,
+    updater: bool,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     progress: Option<Sender<Value>>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
+        // Let the updater receive EOF and remove any unused staged download.
+        if self.updater {
+            return;
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -42,11 +54,18 @@ impl Engine {
         Self::start_in(workspace())
     }
     fn start_in(dir: PathBuf) -> Result<Self> {
-        let path = root().join("native/target/engine.cjs");
+        Self::launch(dir, "engine.cjs")
+    }
+    fn launch(dir: PathBuf, script: &str) -> Result<Self> {
+        let path = root().join("native/target").join(script);
         if !path.exists() {
             bail!("请先运行 node native/engine.mjs")
         }
-        let mut command = Command::new("node");
+        let mut command = Command::new(
+            portable()
+                .map(|p| p.join("native/node.exe"))
+                .unwrap_or_else(|| PathBuf::from("node")),
+        );
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -56,6 +75,7 @@ impl Engine {
             .arg(path)
             .current_dir(root())
             .env("MGCODE_WORKSPACE", dir)
+            .env("HICODE_NATIVE_VERSION", env!("CARGO_PKG_VERSION"))
             .env("HICODE_GPUI_ART", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -65,6 +85,7 @@ impl Engine {
         let output = BufReader::new(child.stdout.take().unwrap());
         Ok(Self {
             child,
+            updater: script == "update.cjs",
             input,
             output,
             progress: None,
@@ -99,6 +120,12 @@ pub struct Worker {
 }
 impl Worker {
     pub fn new() -> Self {
+        Self::worker(false)
+    }
+    pub fn updater() -> Self {
+        Self::worker(true)
+    }
+    fn worker(update: bool) -> Self {
         let (send, rx) = mpsc::channel::<(&'static str, Value)>();
         let (tx, recv) = mpsc::channel();
         let (events, progress) = mpsc::channel();
@@ -110,12 +137,19 @@ impl Worker {
                         return crate::catalog::load();
                     }
                     if engine.is_none() {
-                        engine = Some(Engine::start()?)
+                        engine = Some(if update {
+                            Engine::launch(workspace(), "update.cjs")?
+                        } else {
+                            Engine::start()?
+                        })
                     }
                     let live = engine.as_mut().unwrap();
                     live.progress = Some(events.clone());
                     live.call(action, payload)
                 })();
+                if update && reply.is_err() {
+                    engine = None;
+                }
                 if tx.send(reply).is_err() {
                     break;
                 }

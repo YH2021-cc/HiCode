@@ -1,4 +1,4 @@
-param([switch]$Verify,[switch]$Run)
+param([switch]$Verify,[switch]$Run,[switch]$Portable)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
@@ -16,6 +16,14 @@ try {
     if ($LASTEXITCODE) {throw 'GPUI build failed'}
     $exe = Join-Path $PSScriptRoot 'target/debug/hicode-gpui.exe'
     Write-Output $exe
+    if ($Verify) {
+        node native/audit-update.mjs
+        if ($LASTEXITCODE) {throw 'Offline update tests failed'}
+    }
+    if ($Portable) {
+        node native/portable.mjs
+        if ($LASTEXITCODE) {throw 'Portable build failed'}
+    }
     if ($Run) { & $exe }
 } finally {
     Pop-Location

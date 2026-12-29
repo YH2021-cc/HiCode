@@ -1,5 +1,21 @@
 use super::*;
 
+pub struct ToolbarTip(pub String);
+impl Render for ToolbarTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_2()
+            .bg(rgb(WHITE))
+            .border_1()
+            .border_color(rgb(LINE))
+            .rounded_md()
+            .shadow_md()
+            .text_size(px(12.))
+            .text_color(rgb(INK))
+            .child(self.0.clone())
+    }
+}
 struct Tip(String);
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
