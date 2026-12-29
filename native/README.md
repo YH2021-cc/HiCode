@@ -93,4 +93,10 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 运行 `node native/audit.mjs --compile-buses --quick` 可使用 CMake、Ninja 和 ARM GCC 实际构建 F072CB、F103C8 和 F407ZG 的通信工程，覆盖双向流控、单线半双工和只接收三种配置。
 
+运行 `node native/audit.mjs --deep` 逐型号检查 ADC、DAC、TIM、RTC、IWDG 和 WWDG 的参数联动、引脚分配、中断、保存回读与 SPL 预览。高级定时器组合测试只在封装引出所需信号时执行。`--timer-outputs` 逐个启用定时器和封装可用通道，检查 PWM、预装载、计数范围、重映射及共享 DMA 事件。两项均支持 `--quick` 或 `--shard=0/6` 至 `--shard=5/6`。
+
+运行 `node native/audit.mjs --adc-groups` 检查 F1、F4 每款芯片的 ADC 组合。逐型号验证单 ADC 的模式限制、缺失从 ADC 时的提示，以及适用的公共 DMA、寄存器地址、主从启动顺序和切回独立模式。F1 双 ADC 通过 ADC1 的 DR 读取两路规则转换结果，F4 多重规则转换启用公共 DMA 时通过 CDR 读取。追加 `--compile-groups` 可编译 F103C8、F103ZE 的双 ADC 工程及 F407ZG、F429ZI 的双、三 ADC 工程。
+
+运行 `node native/audit.mjs --compile-deep` 用 CMake、Ninja 和 ARM GCC 编译并链接 9 款代表型号的组合工程，包含 ADC、TIM、可用的 DAC 及其 DMA，F4 另测双缓冲。生成器为未指定地址的 ADC、DAC、TIM 请求分别提供可被应用层同名强符号覆盖的对齐缓冲区。自行提供缓冲区时应按传输数量和较大的数据宽度预留空间，放在 DMA 可访问的内存中。
+
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。

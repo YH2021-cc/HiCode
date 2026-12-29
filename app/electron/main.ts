@@ -8,7 +8,7 @@ import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.
 import { watchdogIrq } from '../../src/core/watchdog.js';
 import { busDma, i2sParams } from '../../src/core/spi.js';
 import { availableMiddleware } from '../shared/middleware.js';
-import {routing,dmaVectors,planDma,limits,vectorNames} from '../../src/core/routes';
+import {adcGroup,routing,dmaVectors,planDma,limits,vectorNames,timerDmaRequest,timerDmaRow} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
 import { checkBusEdit, planActivation, syncTimerPins } from '../shared/activation';
@@ -3888,11 +3888,24 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
                 project.clocks = { ...project.clocks, overrides: { ...project.clocks?.overrides, adcDiv } };
               }
             }
-            if (project.device.id.includes('STM32F4')) {
+            const dualF1 = project.device.id.includes('STM32F1') && payload.instance !== 'ADC3';
+            if (dualF1 || project.device.id.includes('STM32F4')) {
               for (const [key, adc] of Object.entries(project.peripherals)) {
                 if (!/^ADC\d+$/.test(key) || adc.mode !== 'Enabled') continue;
-                for (const field of ['clockPrescaler', 'commonMode', 'dmaAccessMode', 'twoSamplingDelay']) {
+                if (dualF1 && key === 'ADC3') continue;
+                for (const field of dualF1 ? ['commonMode'] : ['clockPrescaler', 'commonMode', 'dmaAccessMode', 'twoSamplingDelay']) {
                   if (field in shared) (adc.params ??= {})[field] = shared[field];
+                }
+                if (key === 'ADC1' && adc.dma?.length) {
+                  const width = adcGroup(adc.params).width;
+                  const previous = adcGroup(backup.peripherals?.ADC1?.params).width;
+                  if (width || previous) {
+                    for (const row of adc.dma) {
+                      row.periphDataWidth = row.memDataWidth = width ?? 'halfword';
+                      row.direction = 'p2m';
+                      row.periphInc = false;
+                    }
+                  }
                 }
               }
             }
@@ -3907,6 +3920,16 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           }
           if (payload.instance === 'SAI1' && payload.params?.direction) {
             for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
+          }
+          if (/^TIM\d+$/.test(payload.instance) && existing?.dma?.length) {
+            const current = project.peripherals[payload.instance]!;
+            const before = backup.peripherals?.[payload.instance]?.params;
+            const dma = existing.dma.flatMap(row => {
+              const request = timerDmaRequest(row.request, before);
+              return timerDmaRow({ ...row, request }, current.params) ?? [];
+            });
+            current.irqs = dmaVectors(project, payload.instance, dma);
+            current.dma = dma;
           }
           if (/^U(S)?ART\d+$/.test(payload.instance) && !payload.resetSerial && existing?.dma?.length) {
             const current = project.peripherals[payload.instance]!;

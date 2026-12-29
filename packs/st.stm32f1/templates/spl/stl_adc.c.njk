@@ -2,8 +2,8 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_adc.h"
 
-{% for a in adcs %}{% if a.dma.length %}extern uint8_t STL_{{ a.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
+{% for a in adcs %}{% for row in a.dma %}{{ row.storage }}
+{% endfor %}{% endfor %}{% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 
@@ -56,7 +56,7 @@ void STL_{{ a.instance }}_Init(void)
 {% endif %}
     adc.ADC_ScanConvMode = {% if a.params.scan %}ENABLE{% else %}DISABLE{% endif %};
     adc.ADC_ContinuousConvMode = {% if a.params.continuous %}ENABLE{% else %}DISABLE{% endif %};
-    adc.ADC_ExternalTrigConv = {{ a.conversion.ext }};
+    adc.ADC_ExternalTrigConv = {% if a.groupSlave %}ADC_ExternalTrigConv_None{% else %}{{ a.conversion.ext }}{% endif %};
 {% if family != 'STM32F1' %}
     adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_{{ a.conversion.edge }};
 {% endif %}
@@ -68,7 +68,7 @@ void STL_{{ a.instance }}_Init(void)
 {% endif %}
     ADC_Init({{ a.instance }}, &adc);
 {% if family == 'STM32F1' %}
-{% if not a.conversion.software %}
+{% if a.groupSlave or not a.conversion.software %}
     ADC_ExternalTrigConvCmd({{ a.instance }}, ENABLE);
 {% endif %}
 {% else %}
@@ -126,17 +126,15 @@ void STL_{{ a.instance }}_Init(void)
     DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_MemoryBaseAddr = (uint32_t)STL_{{ a.instance }}_DMA_BUFFER;
+    dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer }});
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_0;
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-    dma.DMA_Memory0BaseAddr = (uint32_t)STL_{{ a.instance }}_DMA_BUFFER;
+    dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer }});
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
-    dma.DMA_BufferSize = 16U;
+    dma.DMA_BufferSize = {{ d.bufferSize }}U;
     dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
     dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
     dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'byte' %}Byte{% elif d.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
@@ -166,7 +164,7 @@ void STL_{{ a.instance }}_Init(void)
     while (ADC_GetCalibrationStatus({{ a.instance }}) == SET) {
     }
 {% endif %}
-{% if a.conversion.software %}
+{% if a.conversion.software and not a.groupSlave %}
 {% if family == 'STM32F1' %}
     ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
 {% else %}

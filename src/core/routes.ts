@@ -13,9 +13,60 @@ export function routing(id: string): Profile | undefined {
   return index === undefined ? undefined : data.profiles[index];
 }
 
+// CubeMX groups events sharing a DMA slot. Old projects may contain the
+// entire label, e.g. TIM3_CH1/TRIG. Resolve one register and one DIER bit.
+export function timerDmaRequest(request: string, params: Record<string, unknown> = {}) {
+  if (!/^TIM\d+_/.test(request) || !request.includes('/')) return request;
+  const [owner, suffix] = request.split('_');
+  const events = suffix!.split('/');
+  const active = events.find(e => e.startsWith('CH') &&
+    !['disable', 'disabled', ''].includes(String(params[e.toLowerCase() + 'Mode'] ?? '')));
+  return owner + '_' + (active ?? events.find(e => !e.startsWith('CH')) ?? events[0]);
+}
+
+export function timerDmaRow(row: DmaConfig, params: Record<string, unknown> = {}) {
+  const match = /_CH([1-4])$/.exec(row.request);
+  if (!match) return row;
+  const mode = params['ch' + match[1] + 'Mode'];
+  if (!mode || mode === 'disable' || mode === 'disabled') return undefined;
+  const direction = mode === 'input' || mode === 'pwmi' ? 'p2m' : 'm2p';
+  return { ...row, direction } as DmaConfig;
+}
+
+// F4 has one ADC common block. Regular simultaneous and interleaved
+// conversions use the master request and CDR when packed DMA is selected.
+export function adcGroup(params: Record<string, unknown> = {}) {
+  const mode = String(params.commonMode ?? 'independent');
+  // F1 dual regular conversions pack ADC2:ADC1 in ADC1->DR.
+  if (/^(reginjec|regsim_alter|injec_fast|injec_slow|injec|regsim|fast|slow|alter)$/.test(mode)) {
+    const regular = !['injec', 'alter'].includes(mode);
+    return { members: ['ADC1', 'ADC2'], regular, access: 'disabled', width: regular ? 'word' : undefined };
+  }
+  const members = mode.startsWith('triple_') ? ['ADC1', 'ADC2', 'ADC3'] :
+    mode.startsWith('dual_') ? ['ADC1', 'ADC2'] : [];
+  const regular = members.length > 0 && /_(regsim|interl)/.test(mode);
+  const access = regular && /^mode[123]$/.test(String(params.dmaAccessMode))
+    ? String(params.dmaAccessMode) : 'disabled';
+  const width = access === 'mode2' ? 'word' : access !== 'disabled' ? 'halfword' : undefined;
+  return { members, regular, access, width };
+}
+
 export function requests(id: string, instance: string) {
   const profile = routing(id);
   const key = instance.replace(/^I2S(\d+)$/, 'SPI$1');
+  if (/^TIM\d+$/.test(instance)) {
+    const events = new Map<string, Record<string, number>>();
+    for (const [request, slots] of Object.entries(profile?.routes ?? {})) {
+      if (!request.startsWith(instance + '_')) continue;
+      for (const event of request.slice(instance.length + 1).split('/')) {
+        const name = instance + '_' + event;
+        // F4 may expose both a dedicated channel and a grouped channel on one stream.
+        const direct = profile?.routes[name];
+        events.set(name, { ...events.get(name), ...slots, ...direct });
+      }
+    }
+    return Array.from(events, ([request, slots]) => ({instance, request, slots, direction:'m2p'}));
+  }
   return Object.entries(profile?.routes ?? {}).flatMap(([request, slots]) => {
     const owner = request.startsWith('DAC') ? 'DAC' : request.split('_')[0];
     if (owner !== key || request === 'SDIO' || (instance.startsWith('I2S') && !request.startsWith(key + '_')))
@@ -55,9 +106,12 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
   }
   if (instance !== 'MEMTOMEM') for (const row of project.dmaMemory ?? []) occupied.set(row.stream, row.request);
   const used = new Set<string>();
+  const timer = /^TIM\d+$/.test(instance);
+  const events = timer ? requests(project.device.id, instance) : [];
   return rows.map((row) => {
+    if (timer) row = {...row, request:timerDmaRequest(row.request, project.peripherals?.[instance]?.params)};
     const alias = row.request.replace(/^I2S(\d+)_(TX|RX)$/, 'SPI$1_$2');
-    const values =
+    const values = timer ? events.find(e => e.request === alias)?.slots :
       profile.routes[alias] ??
       Object.entries(profile.routes).find(
         ([key]) =>
@@ -74,6 +128,19 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     if (used.has(row.request) && instance !== 'MEMTOMEM') throw new Error('DMA 请求冲突：' + row.request);
     occupied.set(row.stream, row.request);
     used.add(row.request);
+    if (timer) {
+      const normalized = timerDmaRow(row, project.peripherals?.[instance]?.params);
+      if (!normalized) throw new Error('请先启用对应定时器通道：' + row.request);
+      return { ...normalized, channel };
+    }
+    if (/^ADC[123]$/.test(instance) && /STM32F[14]/.test(project.device.id)) {
+      const group = adcGroup(project.peripherals?.[instance]?.params);
+      if (group.width && group.members.includes(instance)) {
+        if (instance !== 'ADC1') throw new Error('多重 ADC 的公共数据寄存器使用 ADC1 DMA 请求');
+        return { ...row, channel, direction:'p2m', periphInc:false,
+          periphDataWidth:group.width, memDataWidth:group.width };
+      }
+    }
     if(instance==='SDIO'){
       const direction=row.request==='SDIO_TX'?'m2p':row.request==='SDIO_RX'?'p2m':row.direction;
       return {...row,channel,direction,periphDataWidth:'word',memDataWidth:'word',periphInc:false};

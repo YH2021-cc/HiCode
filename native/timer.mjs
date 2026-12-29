@@ -20,6 +20,7 @@ export function timerModel(state,port){
   const pair=has('CH1')&&has('CH2')
   const sync=count>=2
   const encoder=full&&p.encoderMode!=='disable'
+  const pwmInput=p.ch1Mode==='pwmi'||p.ch2Mode==='pwmi'
   const wide=(family==='STM32F4'&&['TIM2','TIM5'].includes(id))||(family==='STM32F0'&&id==='TIM2')
   const max=wide?4294967295:65535
   const base=[],trigger=[],extra=[],channels=[]
@@ -28,8 +29,8 @@ export function timerModel(state,port){
     group.push({key,label,hint,options,value,min:0,max:limit})
   }
   const clocks={internal:'Internal Clock'}
-  if(!encoder&&full&&has('ETR'))clocks.etr='External Clock (ETR)'
-  if(!encoder&&sync)clocks.itr='Internal Trigger (ITRx)'
+  if(!encoder&&!pwmInput&&full&&has('ETR'))clocks.etr='External Clock (ETR)'
+  if(!encoder&&!pwmInput&&sync)clocks.itr='Internal Trigger (ITRx)'
   add(base,'clockSource','Clock Source','选择内部时钟、外部输入或内部触发线。',opts(clocks))
   if(full&&pair)add(base,'encoderMode','Encoder Mode','编码器模式会占用通道 1 和 2，并接管从模式控制器。',opts({disable:'Disable',ti1:'Encoder TI1',ti2:'Encoder TI2',ti12:'Encoder TI1 + TI2'}))
   add(base,'prescaler','Prescaler (PSC)','计数时钟等于定时器时钟除以 PSC + 1。',[],65535)
@@ -39,7 +40,7 @@ export function timerModel(state,port){
   add(base,'autoReloadPreload','Auto-reload Preload','开启后在更新事件时装载新的周期。',enabled)
   if(!basic)add(base,'onePulse','One Pulse Mode','发生下一次更新事件后停止计数。',enabled)
 
-  if(sync||basic){
+  if((sync||basic)&&!(family==='STM32F4'&&['TIM9','TIM12'].includes(id))){
     const trgo={disable:'Disable',reset:'Reset',enable:'Enable',update:'Update Event'}
     if(!basic){
       trgo.oc1='Compare Pulse OC1'
@@ -47,7 +48,7 @@ export function timerModel(state,port){
     }
     add(trigger,'triggerOutput','Trigger Output (TRGO)','选择发送到其他外设的触发事件。',opts(trgo))
   }
-  if(sync&&!encoder){
+  if(sync&&!encoder&&!pwmInput){
     add(trigger,'masterSlaveMode','Master/Slave Mode','同步定时器之间的触发。',opts({disable:'Disable',enable:'Enable'}))
     if(p.clockSource!=='itr')add(trigger,'slaveMode','Slave Mode','选择触发信号如何控制计数器。',opts({disable:'Disable',reset:'Reset Mode',trigger:'Trigger Mode',gated:'Gated Mode',external1:'External Clock Mode 1'}))
     const src={...itr}

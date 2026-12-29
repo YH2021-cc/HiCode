@@ -839,7 +839,14 @@ impl HiCode {
                     ("memInc", json!([true, false])),
                     ("periphInc", json!([false, true])),
                 ];
-                if sdio || camera {
+                if req == "ADC1" && p["busDma"]["width"].is_string() {
+                    fields.retain(|(key, _)| *key != "periphInc");
+                    content = content.child(note(if p["busDma"]["width"] == "word" {
+                        "Shared ADC data · Word (32-bit)"
+                    } else {
+                        "Shared ADC data · Half-word (16-bit)"
+                    }));
+                } else if sdio || camera {
                     fields.retain(|(key, _)| *key != "periphInc");
                     if sdio && txt(&d["stream"]).contains("Stream") {
                         fields[1].1 = json!(["normal", "circular", "peripheral"]);

@@ -1,3 +1,5 @@
+import { timerDmaRequest } from '../core/routes.js';
+import { dmaStorage } from './dmaStorage.js';
 import { touchSource } from './tsc.js';
 import { hasIrMux } from '../core/f0aux.js';
 import { crcSettings } from '../core/crc.js';
@@ -177,6 +179,7 @@ function timCounterMode(value: unknown): string {
   const map: Record<string, string> = {
     up: 'TIM_CounterMode_Up',
     down: 'TIM_CounterMode_Down',
+    center: 'TIM_CounterMode_CenterAligned1',
     center1: 'TIM_CounterMode_CenterAligned1',
     center2: 'TIM_CounterMode_CenterAligned2',
     center3: 'TIM_CounterMode_CenterAligned3',
@@ -306,11 +309,14 @@ function adcInterrupts(r: ResolvedProject): string[] {
 function f0DmaSource(r: ResolvedProject, instance: string, source: string, afterDma = ''): string {
   const rows = (r.file.peripherals?.[instance]?.dma ?? []) as unknown as Array<Record<string, unknown>>;
   if (rows.length === 0) return afterDma ? source.replace(/\n}\s*$/, '\n' + afterDma + '\n}\n') : source;
-  const buffers = rows.map((row, index) =>
-    `extern uint8_t STL_${instance}_DMA_BUFFER_${index}[]; /* user-defined DMA buffer */`,
-  ).join('\n');
+  const targets = rows.map((row, index) => {
+    const name = `STL_${instance}_DMA_BUFFER_${index}`;
+    if (/^(ADC|DAC|TIM)\d*$/.test(instance)) return dmaStorage(row, name, 64, 1);
+    return {buffer:name, storage:`extern uint8_t ${name}[]; /* user-defined DMA buffer */`};
+  });
+  const buffers = targets.map(t => t.storage).join('\n');
   const inits = rows.map((row, index) => {
-    const request = String(row.request ?? '');
+    const request = timerDmaRequest(String(row.request ?? ''), r.file.peripherals?.[instance]?.params);
     const slot=/^(DMA[12])[ _]Channel(\d+)/.exec(String(row.stream));
     const unit=slot?.[1]??'DMA1',channel=Number(slot?.[2]??1);
     const it = [row.irqTc ? 'DMA_IT_TC' : '', row.irqHt ? 'DMA_IT_HT' : '', row.irqTe ? 'DMA_IT_TE' : ''].filter(Boolean).join(' | ');
@@ -329,7 +335,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string, after
     return `${setup}    DMA_DeInit(${unit}_Channel${channel});
     DMA_StructInit(&DMA_InitStructure);
     DMA_InitStructure.DMA_PeripheralBaseAddr = ${dmaPeripheralAddress(request)};
-    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)STL_${instance}_DMA_BUFFER_${index};
+    DMA_InitStructure.DMA_MemoryBaseAddr = (uint32_t)(${targets[index]!.buffer});
     DMA_InitStructure.DMA_DIR = ${String(row.direction ?? 'p2m') === 'm2p' ? 'DMA_DIR_PeripheralDST' : 'DMA_DIR_PeripheralSRC'};
     DMA_InitStructure.DMA_BufferSize = ${Math.max(1, Math.min(65535, Number(row.bufferSize ?? 64)))}U;
     DMA_InitStructure.DMA_PeripheralInc = ${row.periphInc ? 'DMA_PeripheralInc_Enable' : 'DMA_PeripheralInc_Disable'};
@@ -1335,7 +1341,7 @@ ${extra ? `${extra}\n` : ''}
     oc${channel}.TIM_OCIdleState = ${String(p[`ch${channel}IdleState`] ?? 'reset') === 'set' ? 'TIM_OCIdleState_Set' : 'TIM_OCIdleState_Reset'};
     oc${channel}.TIM_OCNIdleState = ${String(p[`ch${channel}IdleStateN`] ?? 'reset') === 'set' ? 'TIM_OCNIdleState_Set' : 'TIM_OCNIdleState_Reset'};
     TIM_OC${channel}Init(${instance}, &oc${channel});${force}
-    TIM_OC${channel}PreloadConfig(${instance}, ${p[`ch${channel}Preload`] === false ? 'TIM_OCPreload_Disable' : 'TIM_OCPreload_Enable'});${p[`ch${channel}FastMode`] ? `\n    TIM_OC${channel}FastConfig(${instance}, TIM_OCFast_Enable);` : ''}`;
+    TIM_OC${channel}PreloadConfig(${instance}, ${p[`ch${channel}Preload`] ? 'TIM_OCPreload_Enable' : 'TIM_OCPreload_Disable'});${p[`ch${channel}FastMode`] ? `\n    TIM_OC${channel}FastConfig(${instance}, TIM_OCFast_Enable);` : ''}`;
       }).filter(Boolean).join('\n');
       const encoderCode = encoder !== 'disable'
         ? `    TIM_EncoderInterfaceConfig(${instance}, ${encoder === 'ti1' ? 'TIM_EncoderMode_TI1' : encoder === 'ti2' ? 'TIM_EncoderMode_TI2' : 'TIM_EncoderMode_TI12'}, ${timIcPolarity(p.ch1Polarity)}, ${timIcPolarity(p.ch2Polarity)});`
@@ -1376,7 +1382,7 @@ ${extra ? `${extra}\n` : ''}
       })();
       const dmaSources = (Array.isArray(cfg.dma) ? cfg.dma : [])
         .map((row: any) => {
-          const request = String(row.request ?? '');
+          const request = timerDmaRequest(String(row.request ?? ''), p);
           const cc = /_CH([1-4])$/.exec(request);
           if (cc) return `TIM_DMA_CC${cc[1]}`;
           if (request.endsWith('_UP')) return 'TIM_DMA_Update';
@@ -1412,15 +1418,17 @@ ${gpio}
     TIM_TimeBaseStructure.TIM_CounterMode = ${timCounterMode(p.counterMode)};
     TIM_TimeBaseStructure.TIM_RepetitionCounter = ${Number(p.repetitionCounter ?? 0)}U;
     TIM_TimeBaseInit(${instance}, &TIM_TimeBaseStructure);
+    /* Apply PSC without dispatching a spurious first update interrupt. */
+    TIM_ClearFlag(${instance}, TIM_FLAG_Update);
     TIM_ARRPreloadConfig(${instance}, ${p.autoReloadPreload ? 'ENABLE' : 'DISABLE'});
 ${clockSetup}
 ${itCode}${channelCode}
 ${encoderCode}
 ${breakCode}
-${dmaCode}    TIM_Cmd(${instance}, ENABLE);
 }
 `;
-      add(`stl_tim_${instance}`, f0DmaSource(r, instance, source), `stl_tim_${instance}.h`, `STL_${instance}_Init`);
+      const start = `${dmaCode}    TIM_Cmd(${instance}, ENABLE);`;
+      add(`stl_tim_${instance}`, f0DmaSource(r, instance, source, start), `stl_tim_${instance}.h`, `STL_${instance}_Init`);
     } else if (/^ADC\d*$/.test(instance)) {
       const pins = pinsOf(r, instance);
       const p = cfg.params ?? {};
@@ -1485,7 +1493,10 @@ ${watchdogCode}
       // ADSTART arms an external trigger too. Set up the DMA channel before enabling requests.
       const start = [
         ...adcInterrupts(r).map(it => `    ADC_ITConfig(${adc}, ${it}, ENABLE);`),
-        ...(cfg.dma?.length ? [`    ADC_DMACmd(${adc}, ENABLE);`] : []),
+        ...(cfg.dma?.length ? [
+          `    ADC_DMARequestModeConfig(${adc}, ${cfg.dma.some(d=>d.mode==='circular') ? 'ADC_DMAMode_Circular' : 'ADC_DMAMode_OneShot'});`,
+          `    ADC_DMACmd(${adc}, ENABLE);`,
+        ] : []),
         `    ADC_StartOfConversion(${adc});`,
       ].join('\n');
       add(`stl_adc_${instance}`, f0DmaSource(r, instance, source, start), `stl_adc_${instance}.h`, `STL_${instance}_Init`);

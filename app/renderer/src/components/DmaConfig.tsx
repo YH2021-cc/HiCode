@@ -81,7 +81,7 @@ export default function DmaConfig({ state, busy, scope, onConfig }: Props) {
     if (!spec) return;
     const source = sources.find((x) => x.owner === spec.instance)!;
     const target = slots(spec)[0]!;
-    const word = /^ADC|^DAC|^SAI/.test(spec.request) ? 'halfword' : /SDIO|DCMI/.test(spec.request) ? 'word' : 'byte';
+    const word = /^ADC|^DAC|^SAI|^TIM/.test(spec.request) ? 'halfword' : /SDIO|DCMI/.test(spec.request) ? 'word' : 'byte';
     const row: DmaRow = {
       ...DMA_DEFAULTS,
       request: spec.request,

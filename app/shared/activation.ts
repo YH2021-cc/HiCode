@@ -30,12 +30,18 @@ const timerRoutes: Record<string, string[][]> = {
     ['PA0','PA1','PB10','PB11'], ['PA15','PB3','PB10','PB11'],
   ],
   TIM3: [['PA6','PA7','PB0','PB1'], ['PB4','PB5','PB0','PB1'], ['PC6','PC7','PC8','PC9']],
+  TIM9: [['PA2','PA3'], ['PE5','PE6']],
+  TIM12: [['PC4','PC5'], ['PB12','PB13'], ['PB14','PB15']],
+  TIM15: [['PA2','PA3','','','PB15'], ['PB14','PB15']],
   TIM4: [['PB6','PB7','PB8','PB9'], ['PD12','PD13','PD14','PD15']],
 };
 
 function timerSlot(id: string) {
   const slot = (signal: string) => {
     const key = signal.slice(id.length + 1);
+    // On TIM15 the remap bit selects the main pair only. CH1N is on
+    // PB15 in the default layout, which becomes CH2 with remapping.
+    if (id === 'TIM15' && key === 'BKIN') return -1;
     if (key === 'ETR' && id === 'TIM2') return 0;
     if (key === 'ETR' && id !== 'TIM1') return -1;
     return ['CH1','CH2','CH3','CH4','CH1N','CH2N','CH3N','BKIN','ETR'].indexOf(key);

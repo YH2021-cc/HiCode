@@ -850,6 +850,171 @@ async function compileCurrent(){
   cmake(['--build',buildDir,'--parallel','3'])
 }
 
+async function auditAdcGroups(state,compile=false) {
+  const {deviceId}=state.project
+  const f1=state.project.family==='STM32F1'
+  const port=(s,id='ADC1')=>s.peripherals.find(p=>p.instance===id)
+  const edit=(key,value)=>call('adc-change',{instance:'ADC1',key,value})
+  const enable=(instance,channel)=>call('set-peripheral',{instance,mode:'Enabled',params:{
+    channels:[{channel:String(channel),samplingTime:f1?'6':'56'}],dmaContinuous:true}})
+  const initial=await enable('ADC1',0)
+  await assert.rejects(edit('dmaAccessMode','DMA mode 2'))
+  const count=state.peripherals.filter(p=>p.kind==='adc').length
+  if(count===1){
+    assert.equal(port(initial).adc.common.find(f=>f.key==='commonMode').options.length,1)
+    return count
+  }
+  const slots=db.profiles[db.devices[deviceId.split('/').at(-1)]].routes
+  const assign=instance=>{
+    const [stream,channel]=Object.entries(slots[instance])[0]
+    const dma=[{request:instance,stream,channel,direction:'p2m',mode:'circular',memInc:true,
+      periphDataWidth:'halfword',memDataWidth:'halfword',bufferSize:32,doubleBuffer:!f1}]
+    return call('set-peripheral-config',{instance,patch:{dma}})
+  }
+  await assign('ADC1')
+  await edit('commonMode',f1?'Regular simultaneous':'Dual regular simultaneous')
+  const missing=await call('preview-files')
+  assert.ok(!missing.ok&&missing.error.includes('ADC2'))
+  const second=await enable('ADC2',1)
+  if(f1){
+    assert.equal(port(second,'ADC2').params.commonMode,'regsim')
+    assert.equal(port(second).dma[0].periphDataWidth,'word')
+    assert.equal(port(second).dma[0].memDataWidth,'word')
+    if(compile)await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+    const result=await call('preview-files')
+    assert.ok(result.ok,result.error)
+    const code=result.files.find(f=>f.path.endsWith('/stl_adc.c')).content
+    const main=result.files.find(f=>f.path.endsWith('/main.c')).content
+    assert.ok(main.indexOf('STL_ADC2_Init();')>=0&&main.indexOf('STL_ADC2_Init();')<main.indexOf('STL_ADC1_Init();'))
+    assert.ok(code.includes('ADC_Mode_RegSimult;')&&code.includes('ADC_Mode_Independent;'))
+    assert.ok(code.includes('ADC_ExternalTrigConvCmd(ADC2, ENABLE)'))
+    assert.ok(code.includes('&ADC1->DR')&&code.includes('DMA_PeripheralDataSize_Word'))
+    assert.ok(code.includes('STL_ADC1_DMA_BUFFER[128]'))
+    assert.ok(!code.includes('ADC_SoftwareStartConvCmd(ADC2'))
+    if(compile){
+      await compileCurrent()
+      console.log('ARM GCC OK',deviceId,'2 ADCs shared DMA')
+    }
+    const independent=await call('adc-change',{instance:'ADC2',key:'commonMode',value:'Independent mode'})
+    assert.equal(port(independent).params.commonMode,'independent')
+    assert.equal(port(independent).dma[0].periphDataWidth,'halfword')
+    return count
+  }
+  await assign('ADC2')
+  await assert.rejects(edit('dmaAccessMode','DMA mode 2'),/ADC2/)
+  await call('set-peripheral-config',{instance:'ADC2',patch:{dma:[]}})
+  if(compile)await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  for(let n=2;n<=count;n++){
+    if(n===3){
+      await enable('ADC3',2)
+      await edit('commonMode','Triple regular simultaneous')
+    }
+    for(const mode of [1,2,3]){
+      const live=await edit('dmaAccessMode','DMA mode '+mode)
+      const width=mode===2?'word':'halfword'
+      assert.equal(port(live).dma[0].periphDataWidth,width)
+      assert.equal(port(live).dma[0].memDataWidth,width)
+      assert.equal(port(live).busDma.width,width)
+      assert.equal(port(live,'ADC'+n).busDma.blocked,true)
+      await assert.rejects(assign('ADC2'),/ADC1/)
+      const result=await call('preview-files')
+      assert.ok(result.ok,result.error)
+      const code=result.files.find(f=>f.path.endsWith('/stl_adc.c')).content
+      const main=result.files.find(f=>f.path.endsWith('/main.c')).content
+      assert.equal(code.match(/ADC_CommonInit\(/g)?.length,1)
+      assert.ok(code.includes('ADC_DMAAccessMode_'+mode))
+      assert.ok(code.includes(n===2?'ADC_DualMode_RegSimult':'ADC_TripleMode_RegSimult'))
+      assert.ok(code.includes('ADC_MultiModeDMARequestAfterLastTransferCmd(ENABLE)'))
+      assert.ok(code.includes('&ADC->CDR'))
+      assert.ok(code.includes('STL_ADC1_DMA_BUFFER_2['+(mode===2?128:64)+']'))
+      assert.equal(code.match(/ADC_SoftwareStartConv\(/g)?.length,1)
+      assert.ok(code.includes('ADC_SoftwareStartConv(ADC1)'))
+      for(let i=2;i<=n;i++){
+        const slave=main.indexOf('STL_ADC'+i+'_Init();')
+        assert.ok(slave>=0&&slave<main.indexOf('STL_ADC1_Init();'))
+      }
+      if(compile&&mode===2){
+        await compileCurrent()
+        console.log('ARM GCC OK',deviceId,n+' ADCs shared DMA')
+      }
+    }
+  }
+  const independent=await edit('commonMode','Independent mode')
+  assert.equal(port(independent).params.dmaAccessMode,'disabled')
+  assert.equal(port(independent).dma[0].periphDataWidth,'halfword')
+  const result=await call('preview-files')
+  assert.ok(result.ok,result.error)
+  const code=result.files.find(f=>f.path.endsWith('/stl_adc.c')).content
+  assert.ok(code.includes('&ADC1->DR')&&!code.includes('&ADC->CDR'))
+  assert.equal(code.match(/ADC_SoftwareStartConv\(/g)?.length,count)
+  return count
+}
+
+async function compileDeep(state){
+  const {deviceId,family}=state.project
+  const f1=family==='STM32F1',f0=family==='STM32F0'
+  const enable=(instance,params)=>call('set-peripheral',{instance,mode:'Enabled',params})
+  const available=signal=>state.pins.some(p=>p.candidates.includes(signal))
+  await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  await enable('RTC',{clockSource:'lsi',alarmAEnable:true,alarmAInterrupt:true,
+    ...(f1?{secondInterrupt:true,alarmValue:2345678}:{dataFormat:'bcd',timeHour:21,alarmASubSecondMask:'ss14_5'}),
+    ...(family==='STM32F4'?{alarmBEnable:true,alarmBInterrupt:true,wakeupEnable:true,wakeupInterrupt:true}:{})})
+  await enable('IWDG',{prescaler:16,reload:2047,...(f0?{window:1023}:{})})
+  await enable('WWDG',{prescaler:8,window:96,counter:112})
+  await call('watchdog-change',{instance:'WWDG',key:'ewi',value:'Enabled'})
+  const adc=state.peripherals.find(p=>p.kind==='adc').instance
+  const a=await enable(adc,{analogWatchdog:true,watchdogLow:47,watchdogHigh:3890})
+  const edit=(key,value)=>call('adc-change',{instance:adc,key,value})
+  if(!f0){
+    await edit('nbrOfConversion',2)
+    await edit('injectedCount',3)
+    await edit('injectedSample1',f1?'71.5 Cycles':'144 Cycles')
+    await edit('discontinuous','Enabled')
+  }else await edit('sample0','71.5 Cycles')
+  const event=a.peripherals.find(p=>p.instance===adc).adc.regular.find(f=>f.key==='extTrigger').options.find(o=>o.value==='t1trgo'||o.value==='t1cc1')
+  if(event)await edit('extTrigger',event.text)
+  const dac=state.peripherals.find(p=>p.kind==='dac')?.instance
+  if(dac){
+    await enable(dac,{out1:true,out1Trigger:'t6trgo',out1Wave:'triangle',out1Amplitude:'31'})
+    await enable('TIM6',{prescaler:47,counterPeriod:999,triggerOutput:'update'})
+  }
+  const routes=db.profiles[db.devices[deviceId.split('/').at(-1)]].routes
+  async function addDma(instance,request,direction,group=request){
+    const [stream,channel]=Object.entries(routes[group])[0]
+    const dma=[{request,stream,channel,direction,mode:'circular',memInc:true,periphDataWidth:'halfword',memDataWidth:'halfword',
+      doubleBuffer:family==='STM32F4',bufferSize:32}]
+    await call('set-peripheral-config',{instance,patch:{dma}})
+  }
+  if(dac)await addDma(dac,Object.keys(routes).find(k=>/^DAC.*1$/.test(k)),'m2p')
+  await addDma(adc,Object.keys(routes).find(k=>/^ADC1?$/.test(k)),'p2m')
+  const timer={prescaler:23,counterPeriod:999,triggerOutput:'update',counterMode:'center3',deadTime:22,
+    ...(available('TIM1_CH1')?{ch1Mode:'pwm',ch1Compare:'pwm2',ch1Pulse:250,ch1Complementary:available('TIM1_CH1N')}:{})}
+  await enable('TIM1',timer)
+  if(timer.ch1Mode)await addDma('TIM1','TIM1_CH1','m2p')
+  else{
+    await assert.rejects(addDma('TIM1','TIM1_CH1','m2p'),/启用对应定时器通道/)
+    await addDma('TIM1','TIM1_UP','m2p','TIM1_CH3/UP')
+  }
+  const preview=await call('preview-files')
+  assert.ok(preview.ok,preview.error)
+  const code=preview.files.filter(f=>f.path.endsWith('.c')).map(f=>f.content).join('\n')
+  assert.ok(code.includes('TIM_DMACmd(TIM1, '+(timer.ch1Mode?'TIM_DMA_CC1':'TIM_DMA_Update')+', ENABLE)'))
+  assert.ok(code.includes('TIM1->'+(timer.ch1Mode?'CCR1':'ARR')))
+  for(const name of [adc,'TIM1',...(dac?[f0?dac:'DAC1']:[])]){
+    assert.ok(code.includes('STL_'+name+'_DMA_BUFFER'+(f0?'_0':'')+'[64]'),name+' DMA storage')
+    if(family==='STM32F4')assert.ok(code.includes('STL_'+name+'_DMA_BUFFER_2[64]'),name+' double buffer')
+  }
+  if(f0){
+    assert.ok(code.includes('ADC_DMARequestModeConfig(ADC1, ADC_DMAMode_Circular)'))
+    const tim=preview.files.find(f=>f.path.endsWith('/stl_tim_TIM1.c')).content
+    assert.ok(tim.indexOf('DMA_Cmd(')>=0&&tim.indexOf('DMA_Cmd(')<tim.indexOf('TIM_DMACmd(')&&tim.indexOf('TIM_DMACmd(')<tim.indexOf('TIM_Cmd('))
+  }
+  for(const token of ['TIM_CounterMode_CenterAligned3','WWDG_EnableIT(','IWDG_SetReload(2047U)','RTC_ITConfig(','ADC_AnalogWatchdogThresholdsConfig(',...(dac?['DAC_Cmd(','DAC_DMACmd(']:[])])
+    assert.ok(code.includes(token),token)
+  await compileCurrent()
+  console.log('ARM GCC OK',deviceId,adc,dac??'no DAC','TIM RTC IWDG WWDG')
+}
+
 async function compileSpecial(state){
   await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
   for(const instance of ['SAI1','LTDC','DMA2D']){
@@ -1154,6 +1319,92 @@ async function auditSpi(state,full){
  }
  return counts
 }
+// Generate each timer in isolation so every bonded channel gets a real pin.
+async function auditTimerOutputs(state,timerModel,counts) {
+  const {family}=state.project
+  const bump=k=>counts[k]=(counts[k]??0)+1
+  for(const port of state.peripherals.filter(p=>p.kind==='tim')){
+    const instance=port.instance
+    try {
+      const model=timerModel(state,port)
+      const hasTrgo=model.trigger.some(f=>f.key==='triggerOutput')
+      const center=model.base.find(f=>f.key==='counterMode').options.some(o=>o.value==='center3')
+      const wide=model.base.find(f=>f.key==='counterPeriod').max>65535
+      const mode=Number(instance.slice(3))%3+1
+      const params={prescaler:23,counterPeriod:wide?100000:999,autoReloadPreload:true}
+      if(center)params.counterMode='center'+mode
+      if(hasTrgo)params.triggerOutput='update'
+      if(model.kind==='advanced')Object.assign(params,{deadTime:27,repetitionCounter:5})
+      for(const {n} of model.channels){
+        const ch='ch'+n
+        params[ch+'Mode']='pwm'
+        params[ch+'Compare']=n%2?'pwm2':'pwm1'
+        params[ch+'Pulse']=wide?70000+n:100+n
+        params[ch+'Preload']=true
+      }
+      const live=await call('set-peripheral',{instance,mode:'Enabled',params})
+      const slots=db.profiles[db.devices[state.project.deviceId.split('/').at(-1)]].routes[instance+'_CH1/TRIG']
+      if(slots&&params.ch1Mode){
+        const [stream,channel]=Object.entries(slots)[0]
+        const dma=[{request:instance+'_CH1',stream,channel,mode:'circular',direction:'m2p',memInc:true,
+          periphDataWidth:'halfword',memDataWidth:'halfword',bufferSize:32}]
+        await call('set-peripheral-config',{instance,patch:{dma}})
+      }
+      const result=await call('preview-files')
+      assert.ok(result.ok,result.error)
+      const code=result.files.filter(f=>/stl_tim.*\.c$/i.test(f.path)).map(f=>f.content).join('\n')
+      const check=t=>assert.ok(code.includes(t),instance+' missing '+t)
+      check('TIM_TimeBaseInit('+instance+',')
+      if(slots&&params.ch1Mode){
+        check('TIM_DMACmd('+instance+', TIM_DMA_CC1, ENABLE)')
+        check(instance+'->CCR1')
+        bump('sharedDma')
+      }
+      check('TIM_Prescaler = 23U;')
+      check('TIM_Period = '+params.counterPeriod+'U;')
+      check('TIM_ARRPreloadConfig('+instance+', ENABLE)')
+      if(family==='STM32F0')check('TIM_ClearFlag('+instance+', TIM_FLAG_Update)')
+      if(center)check('TIM_CounterMode_CenterAligned'+mode)
+      if(hasTrgo)check('TIM_TRGOSource_Update')
+      if(model.kind==='advanced')check('TIM_DeadTime = 27')
+      if(family==='STM32F4'&&['TIM9','TIM12'].includes(instance))assert.equal(hasTrgo,false)
+      for(const {n} of model.channels){
+        const pin=live.pins.find(p=>p.signal===instance+'_CH'+n)
+        assert.ok(pin,instance+' CH'+n)
+        check('TIM_OC'+n+'Init('+instance+',')
+        check('TIM_Pulse = '+params['ch'+n+'Pulse']+'U;')
+        check('TIM_OC'+n+'PreloadConfig('+instance+', TIM_OCPreload_Enable)')
+        if(family==='STM32F1'&&/^TIM(9|1[0-7])$/.test(instance)){
+          const remaps={TIM9:['PE5','PE6'],TIM10:['PF6'],TIM11:['PF7'],TIM12:['PB12','PB13'],
+            TIM13:['PF8','PB0'],TIM14:['PF9','PB1'],TIM15:['PB14','PB15'],TIM16:['PA6'],TIM17:['PA7']}
+          assert.equal(code.includes('GPIO_Remap_'+instance+','),remaps[instance].includes(pin.name),instance+' '+pin.name)
+        }
+        bump('channels')
+      }
+      if(slots&&params.ch1Mode){
+        const change=value=>call('timer-change',{instance,key:'ch1Mode',value})
+        const portOf=s=>s.peripherals.find(p=>p.instance===instance)
+        const captured=portOf(await change('Input Capture'))
+        assert.equal(captured.dma[0].direction,'p2m')
+        const disabled=portOf(await change('Disable'))
+        assert.equal(disabled.dma.length,0)
+        assert.ok(!disabled.irqs.some(q=>q.irq.startsWith('DMA')))
+        const [stream,channel]=Object.entries(slots)[0]
+        const dma=[{request:instance+'_TRIG',stream,channel,mode:'normal',direction:'m2p',
+          periphDataWidth:'halfword',memDataWidth:'halfword'}]
+        await call('set-peripheral-config',{instance,patch:{dma}})
+        const trigger=await call('preview-files')
+        assert.ok(trigger.ok,trigger.error)
+        assert.ok(trigger.files.some(f=>f.content.includes('TIM_DMACmd('+instance+', TIM_DMA_Trigger, ENABLE)')&&
+          f.content.includes(instance+'->ARR')))
+        bump('captureAndTrigger')
+      }
+      await call('set-peripheral',{instance,mode:null})
+      bump('timers')
+    } catch(e){throw Error(instance+' '+e.message)}
+  }
+}
+
 async function auditTimer(state,timerModel,full){
   const timers=state.peripherals.filter(p=>/^TIM\d+$/.test(p.instance))
   const signals=new Set(state.pins.flatMap(pin=>pin.candidates))
@@ -1174,7 +1425,7 @@ async function auditTimer(state,timerModel,full){
     }
     assert.equal(model.extra.some(f=>f.key==='breakEnable'),signals.has(id+'_BKIN'))
   }
-  if(full){
+  if(full&&timers.some(p=>p.instance==='TIM1')&&['CH1','CH1N','BKIN','CH2','ETR'].every(s=>signals.has('TIM1_'+s))){
     const instance='TIM1',edit=(key,value)=>call('timer-change',{instance,key,value})
     const pins=s=>s.pins.map(p=>p.signal).filter(sig=>sig?.startsWith('TIM1_')).sort()
     const code=async()=>{
@@ -1197,7 +1448,10 @@ async function auditTimer(state,timerModel,full){
     if(state.project.family==='STM32F1'){
       const live=await call('refresh-state')
       const pin=s=>live.pins.find(p=>p.signal==='TIM1_'+s)?.name
-      assert.deepEqual([pin('CH1'),pin('CH1N'),pin('BKIN')],['PA8','PB13','PB12'])
+      const route=[pin('CH1'),pin('CH1N'),pin('BKIN')].join('/')
+      const remap={'PA8/PB13/PB12':'','PA8/PA7/PA6':'GPIO_PartialRemap_TIM1','PE9/PE8/PE15':'GPIO_FullRemap_TIM1'}
+      assert.ok(Object.hasOwn(remap,route),route)
+      assert.equal((await code()).match(/GPIO_(?:Full|Partial)Remap_TIM1/)?.[0]??'',remap[route])
     }
     const text=await code()
     for(const token of ['TIM_OCMode_PWM2','TIM_OutputNState_Enable','TIM_OCNPolarity_Low','TIM_Break_Enable','TIM_RepetitionCounter = 3','TIM_OPMode_Single','TIM_AutomaticOutput_Disable','TIM_OSSRState_Disable','TIM_BreakPolarity_Low'])assert.ok(text.includes(token),token)
@@ -1205,9 +1459,14 @@ async function auditTimer(state,timerModel,full){
     assert.match(await code(),/TIM_TRGOSource_Update/)
     await edit('breakEnable','Disabled')
     assert.deepEqual(pins(await edit('ch1Mode','PWM Input')),['TIM1_CH1'])
+    await assert.rejects(edit('clockSource','External Clock (ETR)'))
+    await assert.rejects(edit('slaveMode','Gated Mode'))
     assert.match(await code(),/TIM_PWMIConfig\(TIM1,/)
     await edit('ch1Mode','Disable')
-    const pin=state.pins.find(p=>p.candidates.includes('TIM1_CH2'))
+    // A package may list PE11 before PA9. Occupy the *selected* encoder route.
+    const routed=await edit('encoderMode','Encoder TI1 + TI2')
+    const pin=routed.pins.find(p=>p.signal==='TIM1_CH2')
+    await edit('encoderMode','Disable')
     await call('assign',{pin:pin.name,signal:'GPIO_Output'})
     await assert.rejects(edit('encoderMode','Encoder TI1 + TI2'),/冲突/)
     assert.deepEqual(pins(await call('refresh-state')),[])
@@ -1294,6 +1553,15 @@ async function auditAdc(state,full){
        await edit('extTriggerEdge','Both edges')
        const vector=port(live).irqs.find(r=>r.irq.startsWith('ADC'))
        await call('nvic-change',{irq:vector.irq,key:'enabled',value:true})
+     }
+     if(f1&&instance==='ADC3'&&state.peripherals.some(p=>p.instance==='TIM1')){
+       await edit('extTrigger','Timer 1 CC3 event')
+       const hw=await call('preview-files')
+       assert.ok(hw.ok,hw.error)
+       const adc=hw.files.find(f=>/stl_adc.*\.c$/i.test(f.path)).content
+       assert.ok(adc.includes('ADC_ExternalTrigConv_T1_CC3'))
+       assert.doesNotMatch(adc,/ADC_SoftwareStartConvCmd\(ADC3/)
+       await edit('extTrigger',m.regular.find(f=>f.key==='extTrigger').options[0].text)
      }
      const saved=port(await call('open-recent',{path:state.project.path}))
      assert.equal(saved.params.watchdogHigh,3890)
@@ -1446,13 +1714,47 @@ try {
  assert.ok(!process.argv.includes('--quick')||shards===1)
  const buildNetwork=process.argv.includes('--compile-network')
  const buildSpecial=process.argv.includes('--compile-special')
- const selected=devices.filter((d,i)=>i%shards===shard&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ const buildDeep=process.argv.includes('--compile-deep')
+ const deepSet=/STM32F(030F4Px|072CBTx|100ZETx|103C8Tx|103ZETx|107VCTx|401RETx|407ZGTx|429ZITx)$/
+ const adcGroups=process.argv.includes('--adc-groups')
+ const selected=devices.filter((d,i)=>i%shards===shard&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ if(buildDeep&&shards===1)assert.equal(selected.length,9)
  if(buildSpecial)assert.equal(selected.length,1)
  if(buildNetwork&&shards===1)assert.equal(selected.length,5)
  if(shards>1)console.log('CHIPS '+JSON.stringify(selected.map(d=>d.id)))
  for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(adcGroups){
+     const count=await auditAdcGroups(await call('open-device',{deviceId:d.id,packId:d.packId}),
+       process.argv.includes('--compile-groups')&&/STM32F(103C8Tx|103ZETx|407ZGTx|429ZITx)$/.test(d.id))
+     auxCounts['adc'+count]=(auxCounts['adc'+count]??0)+1
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(buildDeep){
+     await compileDeep(await call('open-device',{deviceId:d.id,packId:d.packId}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--timer-outputs')){
+     await auditTimerOutputs(await call('open-device',{deviceId:d.id,packId:d.packId}),timerModel,auxCounts)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--deep')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     await auditRtc(state,true)
+     rtcDevices++
+     watchdogs+=await auditWatchdogs(state,true)
+     dacChannels+=await auditDac(state,true)
+     adcPorts+=await auditAdc(state,true)
+     const [n,c]=await auditTimer(state,timerModel,true)
+     timerPorts+=n
+     timerChannels+=c
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(buildSpecial){
      await compileSpecial(await call('open-device',{deviceId:d.id,packId:d.packId}))
      counts[d.family]=(counts[d.family]??0)+1
@@ -1709,11 +2011,11 @@ try {
    }
    await auditSystem(call,await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true}),systemCounts)
    counts[d.family]=(counts[d.family]??0)+1
-  }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message)}
+  }catch(e){failures.push([d.name,e.message]);console.error(d.name,e.message, e.stack?.split('\n').find(line=>line.includes('audit.mjs:')))}
  }
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
- assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?3:selected.length)
+ assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),process.argv.includes('--quick')?(adcGroups?2:3):selected.length)
  console.log({systemCounts,cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()

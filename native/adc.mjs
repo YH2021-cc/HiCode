@@ -1,3 +1,4 @@
+import {adcGroup} from '../src/core/routes.ts'
 import { ADC_MODES_F1, ADC_MODES_F4, CLOCK_PRESCALERS, RESOLUTIONS, ALIGNMENTS, EOC_SELECTIONS,
   EDGES, TRIGGERS, TRIGGERS_F0, SAMPLE_TIMES, SAMPLE_TIMES_F1, DEFAULTS
 } from '../app/renderer/src/components/adcOptions'
@@ -19,7 +20,7 @@ function triggers(state,id,injected){
     ? f1
       ? third?'t1trgo t1cc4 t4cc3 t8cc2 t8cc4 t5trgo t5cc4':'t1trgo t1cc4 t2trgo t2cc1 t3cc4 t4trgo exti15'
       : 't1trgo t1cc4 t2cc1 t2trgo t3cc2 t3cc4 t4cc1 t4cc2 t4cc3 t4trgo t5cc4 t5trgo t8cc2 t8cc3 t8cc4 exti15'
-    : third?'t3cc1 t2cc3 t8cc1 t8trgo t5cc1 t5cc3':'t1cc1 t1cc2 t1cc3 t2cc2 t3trgo t4cc4 exti11'
+    : third?'t3cc1 t2cc3 t1cc3 t8cc1 t8trgo t5cc1 t5cc3':'t1cc1 t1cc2 t1cc3 t2cc2 t3trgo t4cc4 exti11'
   return [injected?opt('software','Software'):TRIGGERS[0],...keys.split(' ').map(key=>{
     const label=key.startsWith('exti')?'EXTI Line '+key.slice(4):key.replace(/^t(\d+)(.+)$/,(_,t,e)=>'Timer '+t+' '+e.toUpperCase())
     return opt(key,label+(injected?'':' event'))
@@ -40,10 +41,13 @@ function settings(state,port){
     p.scanDirection??='upward'
     p.extTrigger=raw.extTrigger??raw.trigger??raw.externalTrigger??'software'
     p.injectedCount=0
-  }else if(f1)p.clockPrescaler='div'+state.clock.adcDiv
-  else{
+  }else if(f1){
+    p.clockPrescaler='div'+state.clock.adcDiv
+    if(id!=='ADC3')p.commonMode=state.peripherals.find(v=>v.active&&/^ADC[12]$/.test(v.instance))?.params.commonMode??p.commonMode
+  }else{
     const common=state.peripherals.find(v=>v.kind==='adc'&&v.active)?.params
     for(const key of commonKeys)p[key]=common?.[key]??p[key]
+    p.dmaAccessMode=adcGroup(p).access
   }
   const saved=raw.channels?.length?raw.channels:state.pins.filter(pin=>pin.signal?.startsWith(prefix))
     .map(pin=>({channel:pin.signal.slice(prefix.length),samplingTime:'3'}))
@@ -79,7 +83,7 @@ export function adcModel(state,port){
     add(common,'commonMode','Mode','选择独立转换或多个 ADC 协同转换模式。',modes)
     add(common,'clockPrescaler','Clock Prescaler','从 APB2 时钟分频，多个 ADC 共用此设置。',CLOCK_PRESCALERS)
     if(!f1){
-      add(common,'dmaAccessMode','DMA Access Mode','多重模式下的 DMA 数据访问方式。',[opt('disabled','Disabled'),...[1,2,3].map(i=>opt('mode'+i,'DMA mode '+i))])
+      add(common,'dmaAccessMode','DMA Access Mode','多重模式下的 DMA 数据访问方式。',[opt('disabled','Disabled'),...(adcGroup(p).regular?[1,2,3]:[]).map(i=>opt('mode'+i,'DMA mode '+i))])
       add(common,'twoSamplingDelay','Two Sampling Delay','交错模式下相邻采样的时间间隔。',Array.from({length:16},(_,i)=>opt(String(i+5),(i+5)+' Cycles')))
     }
   }
@@ -180,8 +184,15 @@ export function activateAdc(state,payload){
   if(!port||port.kind!=='adc')throw Error('当前芯片不支持此 ADC')
   const {p}=settings(state,port)
   const params={channels:p.channels,nbrOfConversion:p.nbrOfConversion,...payload.params}
+  if(state.project.family==='STM32F1'&&port.instance!=='ADC3')params.commonMode??=p.commonMode
   if(state.project.family==='STM32F4'){
     for(const key of commonKeys)params[key]??=p[key]
+    const group=adcGroup(params)
+    params.dmaAccessMode=group.access
+    if(group.width){
+      const conflict=state.peripherals.find(v=>v.active&&v.instance!=='ADC1'&&group.members.includes(v.instance)&&v.dma?.length)
+      if(conflict)throw Error('请先释放 '+conflict.instance+' 的独立 DMA 请求，再启用 ADC1 公共 DMA')
+    }
   }
   return {...payload,params,routeAdcChannels:true}
 }

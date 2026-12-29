@@ -69,11 +69,15 @@ describe('STM32F1 重映射生成', () => {
     expect(files.get('Core/Src/stl_can.c')).toContain('GPIO_Remap_CAN2');
   });
 
-  it('F100 TIM15/TIM16/TIM17 重映射', async () => {
+  it('F100 TIM12–TIM17 单通道及成组重映射', async () => {
     for (const [id, pins, macro] of [
       ['TIM15', { PB14: { signal: 'TIM15_CH1' }, PB15: { signal: 'TIM15_CH2' } }, 'GPIO_Remap_TIM15'],
-      ['TIM16', { PB8: { signal: 'TIM16_CH1' } }, 'GPIO_Remap_TIM16'],
-      ['TIM17', { PB9: { signal: 'TIM17_CH1' } }, 'GPIO_Remap_TIM17'],
+      ['TIM12', { PB12: { signal: 'TIM12_CH1' } }, 'GPIO_Remap_TIM12'],
+      ['TIM13', { PB0: { signal: 'TIM13_CH1' } }, 'GPIO_Remap_TIM13'],
+      ['TIM14', { PB1: { signal: 'TIM14_CH1' } }, 'GPIO_Remap_TIM14'],
+      ['TIM15', { PB15: { signal: 'TIM15_CH2' } }, 'GPIO_Remap_TIM15'],
+      ['TIM16', { PA6: { signal: 'TIM16_CH1' } }, 'GPIO_Remap_TIM16'],
+      ['TIM17', { PA7: { signal: 'TIM17_CH1' } }, 'GPIO_Remap_TIM17'],
     ] as const) {
       const files = await generate((project) => {
         project.device.id = 'st.stm32f1/STM32F100ZETx';
@@ -84,6 +88,18 @@ describe('STM32F1 重映射生成', () => {
       });
       expect(files.get('Core/Src/stl_tim.c')).toContain(macro);
     }
+  });
+
+  it('F100 默认互补输出与 TIM16/TIM17 默认引脚不设置 AFIO 重映射', async () => {
+    const files = await generate(project => {
+      project.device.id = 'st.stm32f1/STM32F100ZETx';
+      project.device.package = 'LQFP144';
+      if (project.clocks) project.clocks.targets = { SYSCLK: 24_000_000 };
+      project.pins = {PA2:{signal:'TIM15_CH1'},PB15:{signal:'TIM15_CH1N'},
+        PB8:{signal:'TIM16_CH1'},PB9:{signal:'TIM17_CH1'}};
+      project.peripherals = { TIM15:{mode:'Enabled'}, TIM16:{mode:'Enabled'}, TIM17:{mode:'Enabled'} };
+    });
+    expect(files.get('Core/Src/stl_tim.c')).not.toMatch(/GPIO_Remap_TIM1[567]/);
   });
 
   it('F1 XL TIM10–TIM14 重映射', async () => {

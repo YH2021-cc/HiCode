@@ -6,8 +6,8 @@
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 {%- for t in timers %}
-{% if t.dma.length %}extern uint8_t STL_{{ t.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}
+{% for row in t.dma %}{{ row.storage }}
+{% endfor %}
 void STL_{{ t.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[t.instance]) }}
@@ -59,7 +59,7 @@ void STL_{{ t.instance }}_Init(void)
 {% if t.channels > 0 %}
     timeBase.TIM_ClockDivision = TIM_CKD_DIV{{ t.clockDivision }};
 {% endif %}
-    timeBase.TIM_CounterMode = {% if t.counterMode == 'down' %}TIM_CounterMode_Down{% elif t.counterMode == 'center' %}TIM_CounterMode_CenterAligned1{% else %}TIM_CounterMode_Up{% endif %};
+    timeBase.TIM_CounterMode = {% if t.counterMode == 'down' %}TIM_CounterMode_Down{% elif t.counterMode == 'center' or t.counterMode == 'center1' %}TIM_CounterMode_CenterAligned1{% elif t.counterMode == 'center2' %}TIM_CounterMode_CenterAligned2{% elif t.counterMode == 'center3' %}TIM_CounterMode_CenterAligned3{% else %}TIM_CounterMode_Up{% endif %};
 {% if t.advanced %}
     timeBase.TIM_RepetitionCounter = {{ t.params.repetitionCounter or 0 }}U;
 {% endif %}
@@ -149,7 +149,7 @@ void STL_{{ t.instance }}_Init(void)
     TIM_SelectInputTrigger({{ t.instance }}, {% if t.params.triggerSource == 'itr0' %}TIM_TS_ITR0{% elif t.params.triggerSource == 'itr1' %}TIM_TS_ITR1{% elif t.params.triggerSource == 'itr2' %}TIM_TS_ITR2{% elif t.params.triggerSource == 'itr3' %}TIM_TS_ITR3{% elif t.params.triggerSource == 'ti1f_ed' %}TIM_TS_TI1F_ED{% elif t.params.triggerSource == 'ti1fp1' %}TIM_TS_TI1FP1{% elif t.params.triggerSource == 'ti2fp2' %}TIM_TS_TI2FP2{% else %}TIM_TS_ETRF{% endif %});
 {%- endif %}
 
-{%- if t.params.triggerOutput and t.params.triggerOutput != 'disable' %}
+{%- if t.instance != 'TIM9' and t.instance != 'TIM12' and t.params.triggerOutput and t.params.triggerOutput != 'disable' %}
     TIM_SelectOutputTrigger({{ t.instance }}, {% if t.params.triggerOutput == 'enable' %}TIM_TRGOSource_Enable{% elif t.params.triggerOutput == 'update' %}TIM_TRGOSource_Update{% elif t.params.triggerOutput == 'oc1' %}TIM_TRGOSource_OC1{% elif t.params.triggerOutput == 'oc1ref' %}TIM_TRGOSource_OC1Ref{% elif t.params.triggerOutput == 'oc2ref' %}TIM_TRGOSource_OC2Ref{% elif t.params.triggerOutput == 'oc3ref' %}TIM_TRGOSource_OC3Ref{% elif t.params.triggerOutput == 'oc4ref' %}TIM_TRGOSource_OC4Ref{% else %}TIM_TRGOSource_Reset{% endif %});
 {%- endif %}
 {%- if t.channels > 0 and t.params.masterSlaveMode == 'enable' %}
@@ -177,28 +177,26 @@ void STL_{{ t.instance }}_Init(void)
     DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ t.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-    dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
-    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+    dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'byte' %}Byte{% elif d.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'byte' %}Byte{% elif d.memDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
     dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
     dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
     dma.DMA_M2M = DMA_M2M_Disable;
 {% else %}
-    dma.DMA_Channel = DMA_Channel_{{ d.channelNumber or 5 }};
+    dma.DMA_Channel = DMA_Channel_{{ d.channelNumber }};
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ t.instance }}->{% if ev == 'CH1' %}CCR1{% elif ev == 'CH2' %}CCR2{% elif ev == 'CH3' %}CCR3{% elif ev == 'CH4' %}CCR4{% else %}ARR{% endif %};
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ t.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_MemoryToPeripheral{% else %}DMA_DIR_PeripheralToMemory{% endif %};
     dma.DMA_BufferSize = {{ d.bufferSize or 1 }}U;
     dma.DMA_PeripheralInc = DMA_PeripheralInc_Disable;
-    dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
-    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
-    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_HalfWord;
+    dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
+    dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'byte' %}Byte{% elif d.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
+    dma.DMA_MemoryDataSize = DMA_MemoryDataSize_{% if d.memDataWidth == 'byte' %}Byte{% elif d.memDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};
     dma.DMA_Mode = {% if d.mode == 'circular' %}DMA_Mode_Circular{% else %}DMA_Mode_Normal{% endif %};
     dma.DMA_Priority = {% if d.priority == 'veryhigh' %}DMA_Priority_VeryHigh{% elif d.priority == 'high' %}DMA_Priority_High{% elif d.priority == 'medium' %}DMA_Priority_Medium{% else %}DMA_Priority_Low{% endif %};
     {{ dma_f4.fifo(d, '    ') }}

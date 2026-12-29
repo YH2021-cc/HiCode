@@ -7,6 +7,13 @@ import { serialRoles } from '../src/core/serial.js';
 import { checkBusEdit, planActivation, syncTimerPins } from '../app/shared/activation';
 import type { GuiState } from '../app/shared/types';
 
+it('keeps both channels in the same F1 timer remap bank', () => {
+  for (const [id, first, second] of [['TIM9','PA2','PE6'], ['TIM12','PC4','PB13'], ['TIM15','PA2','PB15']] as const) {
+    const pins = new Map([[id+'_CH1',first]]);
+    expect(() => syncTimerPins(id,{},true,pins,new Map<string,string>(pins).set(id+'_CH2', second))).toThrow(/AFIO/);
+  }
+});
+
 it('rejects missing USB and CAN signals and mixed AFIO mappings in saved projects', async () => {
   const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
   p.peripherals = { CAN: { mode: 'Enabled' } };

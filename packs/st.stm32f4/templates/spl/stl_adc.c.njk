@@ -8,8 +8,8 @@
 
 
 {% for a in adcs %}
-{% if a.dma.length %}extern uint8_t STL_{{ a.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}
+{% for row in a.dma %}{{ row.storage }}
+{% endfor %}
 void STL_{{ a.instance }}_Init(void)
 {
     {{ nvic_init.init(nvicByInstance[a.instance]) }}
@@ -33,7 +33,7 @@ void STL_{{ a.instance }}_Init(void)
     GPIO_Init(GPIO{{ g.port }}, &gpio);
 {% endfor %}
 {% endif %}
-{% if family != 'STM32F1' %}
+{% if loop.first %}
     ADC_CommonInitTypeDef common;
 {% endif %}
 
@@ -41,7 +41,7 @@ void STL_{{ a.instance }}_Init(void)
 {% if loop.first %}    ADC_DeInit();
 {% endif %}
 
-{% if family != 'STM32F1' %}
+{% if loop.first %}
     ADC_CommonStructInit(&common);
     common.ADC_Mode = {% if a.params.commonMode == 'dual_regsim_inj' %}ADC_DualMode_RegSimult_InjecSimult{% elif a.params.commonMode == 'dual_regsim_alt' %}ADC_DualMode_RegSimult_AlterTrig{% elif a.params.commonMode == 'dual_inj' %}ADC_DualMode_InjecSimult{% elif a.params.commonMode == 'dual_regsim' %}ADC_DualMode_RegSimult{% elif a.params.commonMode == 'dual_interl' %}ADC_DualMode_Interl{% elif a.params.commonMode == 'dual_alt' %}ADC_DualMode_AlterTrig{% elif a.params.commonMode == 'triple_regsim_inj' %}ADC_TripleMode_RegSimult_InjecSimult{% elif a.params.commonMode == 'triple_regsim_alt' %}ADC_TripleMode_RegSimult_AlterTrig{% elif a.params.commonMode == 'triple_inj' %}ADC_TripleMode_InjecSimult{% elif a.params.commonMode == 'triple_regsim' %}ADC_TripleMode_RegSimult{% elif a.params.commonMode == 'triple_interl' %}ADC_TripleMode_Interl{% elif a.params.commonMode == 'triple_alt' %}ADC_TripleMode_AlterTrig{% else %}ADC_Mode_Independent{% endif %};
     common.ADC_Prescaler = {% if a.params.clockPrescaler == 'div2' %}ADC_Prescaler_Div2{% elif a.params.clockPrescaler == 'div6' %}ADC_Prescaler_Div6{% elif a.params.clockPrescaler == 'div8' %}ADC_Prescaler_Div8{% else %}ADC_Prescaler_Div4{% endif %};
@@ -60,7 +60,7 @@ void STL_{{ a.instance }}_Init(void)
     adc.ADC_ContinuousConvMode = {% if a.params.continuous %}ENABLE{% else %}DISABLE{% endif %};
     adc.ADC_ExternalTrigConv = {{ a.conversion.ext }};
 {% if family != 'STM32F1' %}
-    adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_{{ a.conversion.edge }};
+    adc.ADC_ExternalTrigConvEdge = ADC_ExternalTrigConvEdge_{% if a.groupSlave %}None{% else %}{{ a.conversion.edge }}{% endif %};
 {% endif %}
     adc.ADC_DataAlign = {% if a.params.dataAlign == 'left' %}ADC_DataAlign_Left{% else %}ADC_DataAlign_Right{% endif %};
 {% if family == 'STM32F1' %}
@@ -75,7 +75,11 @@ void STL_{{ a.instance }}_Init(void)
 {% endif %}
 {% else %}
     ADC_EOCOnEachRegularChannelCmd({{ a.instance }}, {% if a.params.eocSelection == 'sequence' %}DISABLE{% else %}ENABLE{% endif %});
+{% if a.commonDma %}
+    ADC_MultiModeDMARequestAfterLastTransferCmd({% if a.params.dmaContinuous %}ENABLE{% else %}DISABLE{% endif %});
+{% elif not a.groupSlave %}
     ADC_DMARequestAfterLastTransferCmd({{ a.instance }}, {% if a.params.dmaContinuous %}ENABLE{% else %}DISABLE{% endif %});
+{% endif %}
 {% endif %}
 {% if a.conversion.temp %}
     ADC_TempSensorVrefintCmd(ENABLE);
@@ -128,13 +132,11 @@ void STL_{{ a.instance }}_Init(void)
     DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
     dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
     dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ a.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = DMA_DIR_PeripheralSRC;
 {% else %}
     dma.DMA_Channel = DMA_Channel_{% if d.channel %}{{ d.channel }}{% elif a.instance == 'ADC3' %}2{% elif a.instance == 'ADC2' %}1{% else %}0{% endif %};
-    dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ a.instance }}->DR;
-    /* TODO: 用户需手动指定 DMA 内存缓冲区 */
+    dma.DMA_PeripheralBaseAddr = (uint32_t)&{% if a.commonDma %}ADC->CDR{% else %}{{ a.instance }}->DR{% endif %};
     dma.DMA_Memory0BaseAddr = (uint32_t)({{ d.buffer or ('STL_' ~ a.instance ~ '_DMA_BUFFER') }});
     dma.DMA_DIR = DMA_DIR_PeripheralToMemory;
 {% endif %}
@@ -156,7 +158,9 @@ void STL_{{ a.instance }}_Init(void)
     DMA_ITConfig({{ d.stream|replace(' ', '_') }}, {{ dmaEvents[d.stream] }}, ENABLE);
 {% endif %}
     DMA_Cmd({{ d.stream|replace(' ', '_') }}, ENABLE);
+{% if not a.commonDma %}
     ADC_DMACmd({{ a.instance }}, ENABLE);
+{% endif %}
 {% endfor %}
 {% endif %}
 
@@ -169,7 +173,7 @@ void STL_{{ a.instance }}_Init(void)
     while (ADC_GetCalibrationStatus({{ a.instance }}) == SET) {
     }
 {% endif %}
-{% if a.conversion.software %}
+{% if a.conversion.software and not a.groupSlave %}
 {% if family == 'STM32F1' %}
     ADC_SoftwareStartConvCmd({{ a.instance }}, ENABLE);
 {% else %}

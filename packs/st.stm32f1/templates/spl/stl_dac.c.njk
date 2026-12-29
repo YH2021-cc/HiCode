@@ -2,15 +2,13 @@
 {% if family == 'STM32F1' %}#include "stm32f10x.h"{% else %}#include "stm32f4xx.h"{% endif %}
 #include "stl_dac.h"
 
-extern uint8_t STL_DAC1_DMA_BUFFER[]; /* user-defined DMA buffer */
-extern uint8_t STL_DAC2_DMA_BUFFER[]; /* user-defined DMA buffer */
 {% import "common/peripheral_nvic.njk" as nvic_init %}
 {% import "common/peripheral_dma.njk" as dma_init %}
 
 
 {% for d in dacs %}
-{% for row in d.dma %}{% if row.declareSecond %}extern uint8_t {{ row.buffer2 }}[]; /* second DMA target */
-{% endif %}{% endfor %}
+{% for row in d.dma %}{{ row.storage }}
+{% endfor %}
 void STL_DAC_Init(void)
 {
     {{ nvic_init.init(nvicByInstance['DAC']) }}
@@ -71,17 +69,15 @@ void STL_DAC_Init(void)
         DMA_StructInit(&dma);
 {% if family == 'STM32F1' %}
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
-        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_MemoryBaseAddr = (uint32_t)({{ row.buffer }});
         dma.DMA_DIR = DMA_DIR_PeripheralDST;
 {% else %}
         dma.DMA_Channel = DMA_Channel_7;
         dma.DMA_PeripheralBaseAddr = (uint32_t)&DAC->{% if row.request == 'DAC2' %}DHR12R2{% else %}DHR12R1{% endif %};
-        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
         dma.DMA_Memory0BaseAddr = (uint32_t)({{ row.buffer }});
         dma.DMA_DIR = DMA_DIR_MemoryToPeripheral;
 {% endif %}
-        dma.DMA_BufferSize = 16U;
+        dma.DMA_BufferSize = {{ row.bufferSize }}U;
         dma.DMA_PeripheralInc = {% if row.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
         dma.DMA_MemoryInc = {% if row.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
         dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if row.periphDataWidth == 'byte' %}Byte{% elif row.periphDataWidth == 'word' %}Word{% else %}HalfWord{% endif %};

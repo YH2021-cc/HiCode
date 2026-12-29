@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { writeFiles } from '../src/codegen/writer.js';
 import { expect, it } from 'vitest';
 import { f0TimerVector } from "../src/codegen/f0.js";
-import { splVector, dmaVectors, routing, vectorNames } from '../src/core/routes.js';
+import { dmaStorage } from '../src/codegen/dmaStorage.js';
+import { splVector, dmaVectors, routing, vectorNames, planDma, requests, timerDmaRequest } from '../src/core/routes.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 import type { DmaConfig } from '../src/core/types.js';
@@ -26,6 +27,50 @@ it('maps every request slot to exactly one NVIC row on every device', () => {
       }
     }
   }
+});
+
+it('exposes every timer event separately on each eligible DMA slot', () => {
+  for (const id of Object.keys(db.devices)) {
+    const profile = routing(id)!;
+    const specs = new Map<string, ReturnType<typeof requests>>();
+    for (const [label, slots] of Object.entries(profile.routes)) {
+      const [timer, suffix] = label.split('_');
+      if (!timer?.startsWith('TIM') || !suffix) continue;
+      if (!specs.has(timer)) specs.set(timer, requests(id, timer));
+      for (const event of suffix.split('/')) {
+        const request = timer + '_' + event;
+        const rows = specs.get(timer)!.filter(s => s.request === request);
+        for (const [stream, channel] of Object.entries(slots)) {
+          const expected = profile.routes[request]?.[stream] ?? channel;
+          if (rows.length !== 1 || rows[0]?.slots[stream] !== expected)
+            throw Error([id, label, stream, expected].join(' '));
+        }
+      }
+    }
+  }
+});
+
+it('resolves legacy timer labels and validates events, channels and capture direction', async () => {
+  const p = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  p.peripherals = {TIM3:{mode:'Enabled',params:{ch1Mode:'input'}}};
+  const dma = {...tx('DMA1 Stream4'),request:'TIM3_CH1/TRIG'};
+  expect(planDma(p,'TIM3',[dma])).toMatchObject([{request:'TIM3_CH1',direction:'p2m',channel:5}]);
+  expect(timerDmaRequest('TIM3_CH1/TRIG',{ch1Mode:'disable'})).toBe('TIM3_TRIG');
+  expect(timerDmaRequest('TIM1_CH1/CH2/CH3',{ch3Mode:'pwm'})).toBe('TIM1_CH3');
+  expect(() => planDma(p,'TIM3',[{...dma,stream:'DMA1 Stream2'}])).toThrow(/不支持/);
+  expect(() => planDma(p,'TIM3',[{...dma,request:'TIM3_CH2',stream:'DMA1 Stream5'}])).toThrow(/启用/);
+  expect(() => planDma(p,'TIM3',[dma,{...dma,request:'TIM3_TRIG'}])).toThrow(/已分配/);
+});
+
+it('sizes independent DMA buffers in bytes and preserves application addresses', () => {
+  const row = {doubleBuffer:true,bufferSize:33,memDataWidth:'byte',periphDataWidth:'word'};
+  const storage = dmaStorage(row,'TEST',1);
+  expect(storage.storage).toContain('TEST[132]');
+  expect(storage.storage).toContain('TEST_2[132]');
+  const custom = dmaStorage({...row,buffer:'0x20003000U',buffer2:'my_buffer'},'TEST',1);
+  expect(custom.buffer).toBe('0x20003000U');
+  expect(custom.storage).toBe('extern uint8_t my_buffer[];');
+  for (const bufferSize of [-1,0,1.5,65536]) expect(() => dmaStorage({bufferSize},'TEST',1)).toThrow();
 });
 
 it('keeps an explicit off setting across DMA edits and removes the last released vector', async () => {

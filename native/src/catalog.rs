@@ -102,18 +102,46 @@ pub fn routes(chip: &str, instance: &str) -> Vec<V> {
                 };
             let width = if req.starts_with("DCMI") || req.starts_with("SDIO_") {
                 "word"
-            } else if ["ADC", "DAC", "SAI"].iter().any(|k| req.starts_with(k)) {
+            } else if ["ADC", "DAC", "SAI", "TIM"]
+                .iter()
+                .any(|k| req.starts_with(k))
+            {
                 "halfword"
             } else {
                 "byte"
             };
-            result.push(json!({"periphDataWidth":width,"memDataWidth":width,"request":req,"stream":stream,"channel":channel,"direction":direction,"priority":"low","mode":"normal","memInc":true,"periphInc":false}))
+            let mut row = json!({"periphDataWidth":width,"memDataWidth":width,"request":req,"stream":stream,"channel":channel,"direction":direction,"priority":"low","mode":"normal","memInc":true,"periphInc":false});
+            if key.starts_with("TIM") {
+                // One physical slot may serve multiple independent timer events.
+                if let Some((_, events)) = req.split_once('_') {
+                    for event in events.split('/') {
+                        row["request"] = json!(format!("{key}_{event}"));
+                        if let Some(direct) = profile
+                            .routes
+                            .get(&format!("{key}_{event}"))
+                            .and_then(|slots| slots.get(stream))
+                        {
+                            row["channel"] = json!(direct);
+                        } else {
+                            row["channel"] = json!(channel);
+                        }
+                        if !result.contains(&row) {
+                            result.push(row.clone());
+                        }
+                    }
+                }
+            } else {
+                result.push(row);
+            }
         }
     }
     result
 }
 pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
     let id = txt(&p["instance"]);
+    if p["busDma"]["blocked"] == true {
+        return vec![];
+    }
     let params = &p["params"];
     let chip = txt(&state["project"]["deviceId"]);
     let occupied = arr(&state["peripherals"])
@@ -143,7 +171,7 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
         }
         let allowed = if id == "SAI1" {
             req == "SAI1_A"
-        } else if id.starts_with("TIM") && req.contains("_CH") && !req.contains('/') {
+        } else if id.starts_with("TIM") && req.contains("_CH") {
             let n = req.rsplit_once("_CH").unwrap().1;
             !matches!(
                 txt(&params[format!("ch{n}Mode")]),
@@ -174,6 +202,13 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
         };
         if allowed {
             let mut row = row.clone();
+            if id.starts_with("TIM") {
+                if let Some((_, n)) = req.rsplit_once("_CH") {
+                    if matches!(txt(&params[format!("ch{n}Mode")]), "input" | "pwmi") {
+                        row["direction"] = json!("p2m");
+                    }
+                }
+            }
             if id == "SAI1" && params["direction"] == "rx" {
                 row["direction"] = json!("p2m")
             }
@@ -214,6 +249,13 @@ mod tests {
             super::json!([{"active":true,"dma":[{"request":"OTHER","stream":rx[0]["stream"]}]}]);
         assert!(super::available(&s, &p, routes(chip, "USART1")).is_empty());
         assert_eq!(routes(chip, "ADC1")[0]["memDataWidth"], "halfword");
+        let master = super::json!({"instance":"ADC1","busDma":{"width":"word"}});
+        let rows = super::available(&super::V::Null, &master, routes("STM32F407ZGTx", "ADC1"));
+        assert_eq!(rows[0]["memDataWidth"], "word");
+        let slave = super::json!({"instance":"ADC2","busDma":{"blocked":true}});
+        assert!(
+            super::available(&super::V::Null, &slave, routes("STM32F407ZGTx", "ADC2")).is_empty()
+        );
         let bus = super::json!({"instance":"SPI1","busDma":{"width":"halfword","suffix":"_RX"}});
         let rows = super::available(&super::V::Null, &bus, routes(chip, "SPI1"));
         assert_eq!(rows.len(), 1);
@@ -221,7 +263,24 @@ mod tests {
         assert_eq!(rows[0]["memDataWidth"], "halfword");
         let t = super::json!({"instance":"TIM3","params":{"ch1Mode":"pwm"}});
         let channels = super::available(&super::V::Null, &t, routes(chip, "TIM3"));
-        assert!(channels.iter().any(|d| d["request"] == "TIM3_CH1/TRIG"));
+        let ch = channels
+            .iter()
+            .find(|d| d["request"] == "TIM3_CH1")
+            .unwrap();
+        assert_eq!(ch["direction"], "m2p");
+        assert_eq!(ch["periphDataWidth"], "halfword");
+        assert!(
+            channels
+                .iter()
+                .any(|d| d["request"] == "TIM3_TRIG" && d["stream"] == ch["stream"])
+        );
+        assert!(channels.iter().all(|d| !txt(&d["request"]).contains('/')));
+        let capture = super::json!({"instance":"TIM3","params":{"ch1Mode":"input"}});
+        let rows = super::available(&super::V::Null, &capture, routes(chip, "TIM3"));
+        assert!(
+            rows.iter()
+                .any(|d| d["request"] == "TIM3_CH1" && d["direction"] == "p2m")
+        );
         assert!(!channels.iter().any(|d| d["request"] == "TIM3_CH3"));
     }
     #[test]

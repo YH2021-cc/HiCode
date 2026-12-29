@@ -125,6 +125,7 @@ export default function AdcPanel({
     : peripheral.instance === 'ADC3'
       ? [
           { value: 'software', label: 'Regular Conversion launched by software' },
+          ...(timerAvailable('TIM1') ? [{ value: 't1cc3', label: 'Timer 1 CC3 event' }] : []),
           ...(timerAvailable('TIM3') ? [{ value: 't3cc1', label: 'Timer 3 CC1 event' }] : []),
           ...(timerAvailable('TIM2') ? [{ value: 't2cc3', label: 'Timer 2 CC3 event' }] : []),
           ...(timerAvailable('TIM8')
@@ -281,7 +282,7 @@ export default function AdcPanel({
                     { value: 'mode2', label: 'DMA mode 2' },
                     { value: 'mode3', label: 'DMA mode 3' },
                   ]}
-                  disabled={!enabled}
+                  disabled={!enabled || !/_(regsim|interl)/.test(String(params.commonMode))}
                   onChange={(value) => setValue('dmaAccessMode', value)}
                 />
               </div>

@@ -1,3 +1,4 @@
+import { dmaStorage } from './dmaStorage.js';
 import { renderEth } from './eth.js';
 import { sdioClocks, sdioSettings } from '../core/sdio.js';
 import { tscIrq } from '../core/tsc.js';
@@ -14,7 +15,7 @@ import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { deviceFs, otgBoard } from './f1Usb.js';
 import { withMdkMemory } from './mdk-memory.js';
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
-import {routing,splVector} from '../core/routes.js';
+import {adcGroup,routing,splVector,timerDmaRequest} from '../core/routes.js';
 import { extraModules } from './spl-extra.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
@@ -103,6 +104,8 @@ export interface UartPinModel {
 }
 
 interface AdcModel {
+  groupSlave: boolean;
+  commonDma: boolean;
   conversion: ReturnType<typeof adcSettings>;
   instance: string;
   params: Record<string, unknown>;
@@ -655,9 +658,22 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     };
   });
 
-  const adcs: AdcModel[] = Object.entries(r.file.peripherals ?? {})
-    .filter(([instance, cfg]) => /^ADC\d+$/.test(instance) && cfg.mode === 'Enabled')
-    .map(([instance, cfg]) => {
+  const adcEntries = Object.entries(r.file.peripherals ?? {})
+    .filter(([instance, cfg]) => /^ADC\d+$/.test(instance) && cfg.mode === 'Enabled');
+  const isF1Adc = r.device.family === 'STM32F1';
+  const sharedAdc = adcEntries.find(([id, cfg]) =>
+    (!isF1Adc || id !== 'ADC3') && adcGroup(cfg.params).members.length)?.[1].params;
+  const group = adcGroup(sharedAdc);
+  for (const member of group.members) {
+    if (!adcEntries.some(([id]) => id === member)) throw new GenerateError('多重 ADC 模式需要先启用 ' + member);
+  }
+  // Each Init enables its ADC and may software-start it. Arm the slaves before the master.
+  if (group.regular) adcEntries.sort(([a], [b]) => Number(a === 'ADC1') - Number(b === 'ADC1'));
+  const adcs: AdcModel[] = adcEntries.map(([instance, cfg]) => {
+      const groupSlave = group.regular && instance !== 'ADC1' && group.members.includes(instance);
+      const commonDma = !!group.width && instance === 'ADC1';
+      if (group.width && groupSlave && cfg.dma?.length)
+        throw new GenerateError('请释放 ' + instance + ' 的独立 DMA，多重 ADC 公共数据使用 ADC1 请求');
       const adcDmaStream = Array.isArray(cfg.dma) ? String((cfg.dma[0] as unknown as Record<string, unknown>)?.stream ?? '') : '';
       const adcDmaMatch = adcDmaStream.match(/^(DMA\d+) (Channel|Stream)(\d+)$/);
       const adcDmaController = adcDmaMatch?.[1] ?? '';
@@ -672,8 +688,17 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
       const adcPins = r.pins.filter((pin) => pin.signal.startsWith(`${instance}_IN`));
       return {
         instance,
-        params: cfg.params ?? {},
-        conversion: adcSettings(cfg.params ?? {}, r.device.family.startsWith('STM32F1')),
+        groupSlave,
+        commonDma,
+        params: {
+          ...cfg.params,
+          ...(sharedAdc && {commonMode:sharedAdc.commonMode, clockPrescaler:sharedAdc.clockPrescaler,
+            twoSamplingDelay:sharedAdc.twoSamplingDelay}),
+          dmaAccessMode: group.access,
+        },
+        conversion: adcSettings(isF1Adc && group.members.length
+          ? { ...cfg.params, commonMode: instance === 'ADC1' ? sharedAdc?.commonMode : 'independent' }
+          : cfg.params ?? {}, isF1Adc),
         irqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && !String(irq.irq).startsWith('DMA'))),
         dmaIrqEnabled: Boolean(cfg.irqs?.some((irq) => irq.enabled && String(irq.irq).startsWith('DMA'))),
         irqSources: (() => {
@@ -689,8 +714,10 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
         pins: adcPins.map(toGpioPin),
         gpioGroups: gpioGroups(adcPins.map(toGpioPin)),
         dma: Array.isArray(cfg.dma)
-        ? (cfg.dma as unknown[]).map((row) => {
-            const item = row as Record<string, unknown>;
+        ? cfg.dma.map((row) => {
+            const item = commonDma
+              ? { ...row, periphInc:false, periphDataWidth:group.width, memDataWidth:group.width }
+              : row;
             return {
               request: String(item.request ?? ''),
               channel: Number(item.channel) || 0,
@@ -709,8 +736,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              bufferSize: Number(item.bufferSize ?? 16) || 16,
+              ...dmaStorage({...item}, 'STL_' + instance + '_DMA_BUFFER', 16),
               doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
@@ -764,11 +790,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer || 'STL_' + item.request + '_DMA_BUFFER'),
-              buffer2: String(item.buffer2 || 'STL_' + item.request + '_DMA_BUFFER_2'),
-              bufferSize: Number(item.bufferSize) || undefined,
+              ...dmaStorage(item, item.request === 'DAC2' ? 'STL_DAC2_DMA_BUFFER' : 'STL_DAC1_DMA_BUFFER', 16),
               doubleBuffer: Boolean(item.doubleBuffer),
-              declareSecond: item.doubleBuffer && !item.buffer2,
             };
           })
         : [],
@@ -1198,8 +1221,8 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     throw new GenerateError('当前 F1 型号没有 DMA2，请把 DMA2 请求改为 DMA1 通道');
   }
 
-const f1TimerRemap = (instance: string, pinNames: string[]): string => {
-  const has = (name: string) => pinNames.includes(name);
+const f1TimerRemap = (instance: string, pins: { name: string; signal: string }[]): string => {
+  const has = (name: string) => pins.some(pin => pin.name === name);
   if (instance === 'TIM1') {
     if (['PE7', 'PE8', 'PE9', 'PE10', 'PE11', 'PE12', 'PE13', 'PE14', 'PE15'].some(has)) return 'GPIO_FullRemap_TIM1';
     if (['PA6', 'PA7', 'PB0', 'PB1'].some(has)) return 'GPIO_PartialRemap_TIM1';
@@ -1214,15 +1237,15 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     if (has('PB4') || has('PB5')) return 'GPIO_PartialRemap_TIM3';
   }
   if (instance === 'TIM4' && ['PD12','PD13','PD14','PD15'].some(has)) return 'GPIO_Remap_TIM4';
-  if (instance === 'TIM9' && has('PE5') && has('PE6')) return 'GPIO_Remap_TIM9';
+  if (instance === 'TIM9' && (has('PE5') || has('PE6'))) return 'GPIO_Remap_TIM9';
   if (instance === 'TIM10' && has('PF6')) return 'GPIO_Remap_TIM10';
   if (instance === 'TIM11' && has('PF7')) return 'GPIO_Remap_TIM11';
-  if (instance === 'TIM12' && has('PB12') && has('PB13')) return 'GPIO_Remap_TIM12';
-  if (instance === 'TIM13' && has('PF8')) return 'GPIO_Remap_TIM13';
-  if (instance === 'TIM14' && has('PF9')) return 'GPIO_Remap_TIM14';
-  if (instance === 'TIM15' && has('PB14') && has('PB15')) return 'GPIO_Remap_TIM15';
-  if (instance === 'TIM16' && has('PB8')) return 'GPIO_Remap_TIM16';
-  if (instance === 'TIM17' && has('PB9')) return 'GPIO_Remap_TIM17';
+  if (instance === 'TIM12' && (has('PB12') || has('PB13'))) return 'GPIO_Remap_TIM12';
+  if (instance === 'TIM13' && (has('PF8') || has('PB0'))) return 'GPIO_Remap_TIM13';
+  if (instance === 'TIM14' && (has('PF9') || has('PB1'))) return 'GPIO_Remap_TIM14';
+  if (instance === 'TIM15' && (has('PB14') || pins.some(pin => pin.name === 'PB15' && pin.signal === 'TIM15_CH2'))) return 'GPIO_Remap_TIM15';
+  if (instance === 'TIM16' && has('PA6')) return 'GPIO_Remap_TIM16';
+  if (instance === 'TIM17' && has('PA7')) return 'GPIO_Remap_TIM17';
   return '';
 };
 
@@ -1231,7 +1254,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
     .map(([instance, cfg]) => {
       const dev = r.device.peripherals.find((p) => p.instance === instance);
       const number = Number(instance.replace('TIM', ''));
-      const remap = f1TimerRemap(instance, r.pins.filter((pin) => pin.signal.startsWith(`${instance}_`)).map((pin) => pin.name));
+      const remap = r.device.family === 'STM32F1' ? f1TimerRemap(instance, r.pins.filter(pin => pin.signal.startsWith(`${instance}_`))) : '';
       const dacRemap = (r.device.id.split('/')[1] ?? '').startsWith('STM32F100') &&
         r.device.memory.flash / 1024 >= 256 &&
         Boolean(r.file.peripherals?.DAC?.params?.tim67DacDmaRemap);
@@ -1329,9 +1352,9 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
         ),
         clearDacUnderrun: false,
         dma: Array.isArray(cfg.dma)
-          ? (cfg.dma as unknown[]).map((row) => {
+          ? (cfg.dma as unknown[]).map((row, index) => {
               const item = row as Record<string, unknown>;
-              const request = String(item.request ?? '');
+              const request = timerDmaRequest(String(item.request ?? ''), params);
               return {
                 request,
                 channel: request.replace(new RegExp(`^${instance}_`), ''),
@@ -1351,9 +1374,7 @@ const f1TimerRemap = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              buffer: String(item.buffer ?? '0x20000000'),
-              buffer2: String(item.buffer2 ?? '0x20001000'),
-              bufferSize: Number(item.bufferSize) || undefined,
+              ...dmaStorage(item, 'STL_' + instance + '_DMA_BUFFER' + (index ? '_ROW' + index : ''), 1),
               doubleBuffer: Boolean(item.doubleBuffer),
               };
             })

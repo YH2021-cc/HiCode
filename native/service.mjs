@@ -14,6 +14,7 @@ import {dacModel,dacChange} from './dac.mjs'
 import {i2cModel,i2cChange} from './i2c.mjs'
 import {busDma} from '../src/core/spi.ts'
 import {spiModel,spiChange} from './spi.mjs'
+import {adcGroup,timerDmaRequest} from '../src/core/routes.ts'
 import {timerModel,timerChange} from './timer.mjs'
 import {activateAdc,adcChange,adcModel} from './adc.mjs'
 import {vectors,vectorChange} from './nvic.mjs'
@@ -314,8 +315,16 @@ async function serve(){
           p.spi=spiModel(result,p)
           p.busDma=busDma(p.instance,p.params)
         }
-        for(const p of result.peripherals)if(p.kind==='tim'&&p.active)p.timer=timerModel(result,p)
-        for(const p of result.peripherals)if(p.kind==='adc'&&p.active)p.adc=adcModel(result,p)
+        for(const p of result.peripherals)if(p.kind==='tim'&&p.active){
+          if(p.dma)p.dma=p.dma.map(d=>({...d,request:timerDmaRequest(d.request,p.params)}))
+          p.timer=timerModel(result,p)
+        }
+        for(const p of result.peripherals)if(p.kind==='adc'&&p.active){
+          p.adc=adcModel(result,p)
+          const group=adcGroup(p.params)
+          if(group.width&&group.members.includes(p.instance))
+            p.busDma={width:group.width,blocked:p.instance!=='ADC1'}
+        }
         for(const p of result.peripherals)if(p.kind==='serial'&&p.active)p.serial=serialModel(result,p)
         for(const p of result.peripherals)if(p.kind==='can'&&p.active)p.can=canModel(result,p)
         usb=usbPages(result)
