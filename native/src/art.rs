@@ -272,8 +272,8 @@ impl Rail {
         self.position(target).map(|y| {
             let marker = div()
                 .absolute()
-                .left(px(if rail { 8. } else { 0. }))
-                .right(px(if rail { 8. } else { 0. }))
+                .left(px(if rail { 12. } else { 0. }))
+                .right(px(if rail { 20. } else { 0. }))
                 .top(px(y))
                 .h(px(34.))
                 .rounded_md()

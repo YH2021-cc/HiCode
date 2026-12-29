@@ -39,13 +39,13 @@ pub fn system_label(field: &V) -> Stateful<Div> {
 }
 
 pub fn parameter_card(name: impl Into<SharedString>, detail: &str) -> Div {
-    card().gap_3().min_w_0().flex_shrink_0().child(
+    card().p(px(18.)).gap_3().min_w_0().flex_shrink_0().child(
         row()
             .pb_3()
             .border_b_1()
             .border_color(rgb(LINE))
             .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
-            .child(title(name))
+            .child(title(name).text_size(px(15.)))
             .child(gap())
             .child(note(detail.to_owned())),
     )
@@ -67,8 +67,12 @@ impl HiCode {
             col().gap_1().child(
                 row()
                     .gap_1()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
                     .child(label.clone())
-                    .child(note("ⓘ").text_color(rgb(BLUE)))
+                    .when(!key.is_empty(), |s| {
+                        s.child(note("ⓘ").text_color(rgb(MUTED)))
+                    })
                     .id(SharedString::from(format!("help-{op}-{help_id}-{label}")))
                     .tooltip({
                         let tip = f["hint"].as_str().unwrap_or_else(|| hint(key)).to_owned();
@@ -117,7 +121,7 @@ impl HiCode {
             if dropdown {
                 control = control.child(gap()).child(icon("down", 14.))
             }
-            let mut line = row().gap_1().child(
+            let mut line = row().gap_0().child(
                 div()
                     .flex_1()
                     .min_w_0()
@@ -126,7 +130,7 @@ impl HiCode {
             );
             if key == "baudRate" {
                 let mut steps = col().gap_0();
-                for (id, delta, text) in [("inc", 100, "+"), ("dec", -100, "−")] {
+                for (id, delta, text) in [("inc", 100, "▲"), ("dec", -100, "▼")] {
                     let next =
                         (f["value"].as_i64().unwrap_or(115200) + delta).clamp(1200, 10500000);
                     steps = steps.child(
@@ -142,6 +146,10 @@ impl HiCode {
                         )
                         .w(px(28.))
                         .h(px(18.))
+                        .text_size(px(9.))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(rgb(LINE))
                         .px_0()
                         .bg(rgb(BG))
                         .line_height(px(16.)),

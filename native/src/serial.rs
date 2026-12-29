@@ -69,16 +69,13 @@ impl HiCode {
         if !arr(&model["specific"]).is_empty() {
             panel = panel.child(self.parameter_group("Mode Parameters", &model["specific"], op, cx))
         }
-        col().flex_1().min_h_0().child(panel)
+        self.control_enter(col().flex_1().min_h_0().child(panel))
     }
 
     pub fn constants(&self, p: &V, cx: &mut Cx) -> Div {
         let constants = arr(&p["constants"]);
         let update = |rows: Vec<V>| json!({"instance":self.id,"patch":{"constants":rows}});
-        let mut panel = scroll(format!("constants-{}", self.id))
-            .p_4()
-            .bg(rgb(WHITE))
-            .rounded_lg();
+        let mut panel = scroll(format!("constants-{}", self.id)).p_4().gap_3();
         if constants.is_empty() {
             panel = panel.child(note("No user constants are defined."))
         }
@@ -129,15 +126,24 @@ impl HiCode {
         }
         let mut next = constants.to_vec();
         next.push(json!({"name":"","value":""}));
-        col()
-            .flex_1()
-            .min_h_0()
-            .child(panel.child(row().child(self.button(
-                "add-constant",
-                "+ Add Constant",
-                true,
-                Action::Request("set-peripheral-config", update(next)),
-                cx,
-            ))))
+        self.control_enter(
+            col().flex_1().min_h_0().child(
+                panel.child(
+                    row().child(
+                        self.button(
+                            "add-constant",
+                            "Add Constant",
+                            false,
+                            Action::Request("set-peripheral-config", update(next)),
+                            cx,
+                        )
+                        .bg(rgb(WHITE))
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .px_4(),
+                    ),
+                ),
+            ),
+        )
     }
 }

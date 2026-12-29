@@ -184,6 +184,7 @@ impl HiCode {
             }
             count += 1;
         }
+        let group_count = groups.len();
         let mut list = scroll("external-memory-pins").gap_0();
         for (name, pins) in groups {
             let key = format!("gpio:{}:{name}", self.id);
@@ -246,12 +247,20 @@ impl HiCode {
             }
             list = list.child(rows);
         }
-        card()
+        let table_height = (count as f32 * 36.
+            + if group == 2 {
+                0.
+            } else {
+                group_count as f32 * 34.
+            })
+            + 36.;
+        col()
             .min_h_0()
             .flex_1()
             .child(
                 row()
-                    .child(div().flex_1().child(self.field(
+                    .flex_shrink_0()
+                    .child(div().child(self.field(
                         "GPIO Settings",
                         json!(GROUPS[group]),
                         arr(&json!(GROUPS)).to_vec(),
@@ -263,24 +272,38 @@ impl HiCode {
                     .child(note(format!("{} pins", count))),
             )
             .child(
-                cells(
-                    &[
-                        "Pin Name",
-                        "Signal on Pin",
-                        "GPIO output level",
-                        "GPIO mode",
-                        "GPIO Pull-up/Pull-down",
-                        "Maximum output speed",
-                        "User Label",
-                        "Modified",
-                    ]
-                    .map(str::to_owned),
-                )
-                .h(px(34.))
-                .text_size(px(12.))
-                .bg(rgb(BG)),
+                col()
+                    .gap_0()
+                    .min_h_0()
+                    .h(px(table_height))
+                    .bg(rgb(WHITE))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .child(
+                        cells(
+                            &[
+                                "Pin Name",
+                                "Signal on Pin",
+                                "GPIO output level",
+                                "GPIO mode",
+                                "GPIO Pull-up/Pull-down",
+                                "Maximum output speed",
+                                "User Label",
+                                "Modified",
+                            ]
+                            .map(str::to_owned),
+                        )
+                        .h(px(34.))
+                        .text_size(px(12.))
+                        .bg(rgb(BG)),
+                    )
+                    .child(list),
             )
-            .child(list)
+            .child(
+                note("点击引脚行可编辑 GPIO 输出电平、模式、上下拉、速度与标签。").flex_shrink_0(),
+            )
     }
 
     pub fn memory_dialog(&self, cx: &mut Cx) -> Option<Div> {
@@ -413,7 +436,7 @@ impl View {
         pane.relative().top(px(5. * (1. - t))).opacity(t)
     }
     pub fn moving(&mut self) -> bool {
-        if self.arrival.elapsed().as_millis() < 215 {
+        if self.arrival.elapsed().as_millis() < 225 {
             return true;
         }
         if self.pin.is_empty() {

@@ -6,9 +6,13 @@ impl HiCode {
     pub fn system_gate(&self, id: &str) -> Option<bool> {
         let active = match id {
             "RCC" => true,
-            "GPIO" => arr(&self.state["pins"])
-                .iter()
-                .any(|p| txt(&p["signal"]).starts_with("GPIO_") || p["extiMode"].is_string()),
+            "GPIO" => arr(&self.state["pins"]).iter().any(|p| {
+                p["extiMode"].is_string()
+                    || !txt(&p["signal"]).is_empty()
+                        && !["SYS_", "RCC_", "DEBUG_", "Debug_"]
+                            .iter()
+                            .any(|k| txt(&p["signal"]).starts_with(k))
+            }),
             "EXTI" => arr(&self.state["pins"])
                 .iter()
                 .any(|p| p["extiMode"].is_string()),

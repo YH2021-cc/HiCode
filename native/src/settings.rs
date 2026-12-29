@@ -43,6 +43,26 @@ impl HiCode {
                 None
             },
         };
+        if op == "memory-group" {
+            return row()
+                .w(px(230.))
+                .on_children_prepainted(move |bounds, _, _| anchor.set(bounds.last().copied()))
+                .child(
+                    self.button(
+                        format!("field{field_key}"),
+                        show(&value),
+                        false,
+                        Action::Edit(edit),
+                        cx,
+                    )
+                    .w_full()
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .justify_start()
+                    .child(gap())
+                    .child(icon("down", 14.)),
+                );
+        }
         row()
             .on_children_prepainted(move |bounds, _, _| anchor.set(bounds.last().copied()))
             .px_2()
@@ -219,6 +239,18 @@ impl HiCode {
             .justify_center()
             .child(panel.relative().top(px(6. * (1. - enter))).opacity(enter))
     }
+    pub fn control_enter(&self, pane: Div) -> Div {
+        let t = art::ease(
+            self.memory_view.arrival.elapsed().as_secs_f32() / 0.22,
+            0.,
+            0.,
+            0.58,
+            1.,
+        );
+        pane.relative()
+            .top(px(4. * (1. - t)))
+            .opacity(0.35 + 0.65 * t)
+    }
     pub fn params(&self, w: &Window, cx: &mut Cx) -> Div {
         let content = self.parameter_page(w, cx);
         if self.system_gate(&self.id) == Some(false) {
@@ -252,7 +284,7 @@ impl HiCode {
         let i2c = p["kind"] == "i2c";
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
-        let mut header = row();
+        let mut header = row().gap_3().flex_shrink_0();
         if p["special"].is_array()
             || p["system"].is_array()
             || matches!(self.id.as_str(), "GPIO" | "DMA")
@@ -349,13 +381,21 @@ impl HiCode {
         {
             header = header.child(note("Disabled · Enable in the sidebar"));
         }
-        header = header.child(self.primary("done", "Done", Action::Go(Page::Chip), cx));
+        header = header.child(
+            self.primary("done", "Done", Action::Go(Page::Chip), cx)
+                .w(px(78.)),
+        );
         let mut body = col()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .p_5()
-            .gap_4()
+            .py_5()
+            .px(px(if f32::from(w.viewport_size().width) >= 1250. {
+                34.
+            } else {
+                16.
+            }))
+            .gap(px(18.))
             .child(header);
         if matches!(self.id.as_str(), "FreeRTOS" | "LVGL") {
             if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] != true
@@ -436,17 +476,34 @@ impl HiCode {
             }
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
-        let available = f32::from(w.viewport_size().width) - 270.;
-        let reset_below = serial && available < sections.len() as f32 * 134. + 178.;
-        let tab_width = ((available - if serial && !reset_below { 178. } else { 12. })
-            / sections.len() as f32)
-            .clamp(126., 155.);
-        let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
+        let vw = f32::from(w.viewport_size().width);
+        let available = vw - pin_widths(w).0 - if vw >= 1250. { 68. } else { 32. };
+        let widths: Vec<f32> = sections
+            .iter()
+            .map(|(_, label)| match *label {
+                "Parameter Settings" => 140.,
+                "User Constants" => 120.,
+                "NVIC Settings" => 106.,
+                "DMA Settings" => 108.,
+                "GPIO Settings" => 110.,
+                other => (other.len() as f32 * 7. + 26.).max(95.),
+            })
+            .collect();
+        let reset_below = serial && available < widths.iter().sum::<f32>() + 168.;
+        let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32)
+            .clamp(0., (widths.len() - 1) as f32);
+        let index = offset.floor() as usize;
+        let fraction = offset - index as f32;
+        let start = widths[..index].iter().sum::<f32>() + fraction * widths[index];
+        let width =
+            widths[index] + fraction * (widths[(index + 1).min(widths.len() - 1)] - widths[index]);
         let mut tabs = row()
             .relative()
             .gap_0()
             .bg(rgb(WHITE))
-            .p_1()
+            .p(px(5.))
+            .border_b_1()
+            .border_color(rgb(LINE))
             .rounded_lg()
             .flex_1()
             .min_w_0()
@@ -455,10 +512,10 @@ impl HiCode {
             .child(
                 div()
                     .absolute()
-                    .top(px(4.))
-                    .left(px(4. + offset * tab_width))
+                    .top(px(5.))
+                    .left(px(5. + start))
                     .h(px(34.))
-                    .w(px(tab_width))
+                    .w(px(width))
                     .rounded_md()
                     .bg(rgb(TINT)),
             );
@@ -471,9 +528,11 @@ impl HiCode {
                     Action::Tab(i),
                     cx,
                 )
-                .w(px(tab_width))
+                .w(px(widths[i]))
+                .flex_shrink_0()
                 .px_1()
-                .text_size(px(if tab_width < 140. { 12. } else { 13. }))
+                .text_size(px(13.))
+                .when(self.tab == i, |s| s.font_weight(FontWeight::SEMIBOLD))
                 .bg(transparent_black()),
             )
         }
@@ -815,22 +874,163 @@ impl HiCode {
                 content = content.child(note("No configurable parameters for this mode."))
             }
         } else if pane == 1 {
-            return body.child(self.vectors(Some(&self.id), cx));
+            return body.child(self.control_enter(self.vectors(Some(&self.id), cx)));
         } else {
-            for i in 0..arr(&p["dma"]).len() {
-                content = content.child(self.dma_fields(p, i, cx));
-            }
-            if arr(&p["dma"]).is_empty() {
-                content = content.child(note("No DMA request assigned"))
-            }
-            if p["active"] == true {
-                content = content.child(title("Add DMA Request"));
-                for route in catalog::available(&self.state, p, routes) {
-                    content = content.child(self.dma_add(p, route, cx));
-                }
-            }
+            return body.child(self.control_enter(self.peripheral_dma(p, routes, cx)));
         }
         body.child(content)
+    }
+
+    fn peripheral_dma(&self, p: &V, routes: Vec<V>, cx: &mut Cx) -> Div {
+        let rows = arr(&p["dma"]);
+        let choices = catalog::available(&self.state, p, routes);
+        let adding = self.dma_slot == "@choose";
+        let selected = rows
+            .iter()
+            .position(|d| d["stream"] == self.dma_slot)
+            .unwrap_or(0);
+        let mut bar = row()
+            .p_3()
+            .flex_shrink_0()
+            .rounded_lg()
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(WHITE))
+            .child(title("DMA Requests").text_size(px(15.)))
+            .child(
+                note(format!("{} assigned", rows.len()))
+                    .bg(rgb(TINT))
+                    .rounded_md()
+                    .px_2()
+                    .py_1(),
+            )
+            .child(gap());
+        if rows.is_empty() || adding {
+            bar = bar.child(
+                note("Delete")
+                    .p_2()
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .rounded_md()
+                    .opacity(0.55),
+            );
+        } else {
+            let mut next = rows.to_vec();
+            next.remove(selected);
+            bar = bar.child(
+                self.button(
+                    "delete-request",
+                    "Delete",
+                    false,
+                    Action::Request(
+                        "set-peripheral-config",
+                        json!({"instance":self.id,"patch":{"dma":next}}),
+                    ),
+                    cx,
+                )
+                .border_1()
+                .border_color(rgb(LINE)),
+            );
+        }
+        if p["active"] == true && (!choices.is_empty() || adding) {
+            bar = bar.child(self.primary(
+                "add-request",
+                if adding { "Cancel" } else { "+  Add" },
+                Action::DmaSlot(if adding {
+                    String::new()
+                } else {
+                    "@choose".into()
+                }),
+                cx,
+            ));
+        } else {
+            bar = bar.child(note("+  Add").p_2().bg(rgb(TINT)).rounded_md());
+        }
+        let cells = |values: [String; 4]| {
+            values.into_iter().fold(row().w_full().px_4(), |r, v| {
+                r.child(div().flex_1().min_w_0().truncate().child(v))
+            })
+        };
+        let mut table = col()
+            .gap_0()
+            .rounded_lg()
+            .bg(rgb(WHITE))
+            .border_1()
+            .border_color(rgb(LINE))
+            .overflow_hidden()
+            .flex_shrink_0()
+            .child(
+                cells(
+                    [
+                        "DMA Request",
+                        if self.state["project"]["family"] == "STM32F4" {
+                            "Stream"
+                        } else {
+                            "Channel"
+                        },
+                        "Direction",
+                        "Priority",
+                    ]
+                    .map(str::to_owned),
+                )
+                .h(px(42.))
+                .bg(rgb(BG))
+                .text_color(rgb(MUTED)),
+            );
+        for (i, d) in rows.iter().enumerate() {
+            let direction = match txt(&d["direction"]) {
+                "p2m" => "Peripheral to Memory",
+                "m2p" => "Memory to Peripheral",
+                v => v,
+            };
+            table = table.child(
+                self.button(
+                    format!("dma-line-{i}"),
+                    "",
+                    !adding && i == selected,
+                    Action::DmaSlot(show(&d["stream"])),
+                    cx,
+                )
+                .px_0()
+                .w_full()
+                .h(px(40.))
+                .child(cells([
+                    show(&d["request"]),
+                    show(&d["stream"]),
+                    direction.into(),
+                    show(&d["priority"]),
+                ])),
+            );
+        }
+        if adding {
+            let mut options = col().gap_1().p_2();
+            for route in choices {
+                options = options.child(self.dma_add(p, route, cx));
+            }
+            table = table.child(options);
+        } else if rows.is_empty() {
+            table = table.child(
+                col()
+                    .h(px(180.))
+                    .items_center()
+                    .justify_center()
+                    .child(title("No requests assigned").text_size(px(15.)))
+                    .child(note(if p["active"] != true {
+                        "Enable the peripheral in the sidebar."
+                    } else if choices.is_empty() {
+                        "No available DMA routes."
+                    } else {
+                        "Select Add to assign a request."
+                    })),
+            );
+        }
+        let mut list = scroll(format!("peripheral-dma-{}", self.id))
+            .gap_4()
+            .child(table);
+        if !adding && !rows.is_empty() {
+            list = list.child(self.dma_fields(p, selected, cx));
+        }
+        col().flex_1().min_h_0().gap_4().child(bar).child(list)
     }
 
     pub fn dma_add(&self, p: &V, route: V, cx: &mut Cx) -> Stateful<Div> {
@@ -885,16 +1085,20 @@ impl HiCode {
                 cx,
             ));
         }
-        let mut content = card().flex_shrink_0().child(header.child(self.button(
-            format!("remove-dma{i}"),
-            "Remove",
-            false,
-            Action::Request(
-                "set-peripheral-config",
-                json!({"instance":id,"patch":{"dma":remaining}}),
-            ),
-            cx,
-        )));
+        let mut content = card()
+            .flex_shrink_0()
+            .child(header.when(self.id == "DMA", |s| {
+                s.child(self.button(
+                    format!("remove-dma{i}"),
+                    "Remove",
+                    false,
+                    Action::Request(
+                        "set-peripheral-config",
+                        json!({"instance":id,"patch":{"dma":remaining}}),
+                    ),
+                    cx,
+                ))
+            }));
         let mut slots = vec![d["stream"].clone()];
         let chip = txt(&self.state["project"]["deviceId"]);
         for route in catalog::routes(chip, id) {

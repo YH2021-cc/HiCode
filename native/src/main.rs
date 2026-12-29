@@ -317,7 +317,7 @@ impl HiCode {
         if self.busy.is_some() {
             return;
         }
-        if self.id == "DMA" && op == "set-peripheral-config" {
+        if op == "set-peripheral-config" && v["patch"]["dma"].is_array() {
             let previous = if v["instance"] == "MEMTOMEM" {
                 &self.state["dmaMemory"]
             } else {
@@ -1240,7 +1240,7 @@ impl HiCode {
             });
         let primary = key.starts_with("primary:");
         let glyph = match key.as_str() {
-            "package-view" | "nav0" | "resume" => Some("cpu"),
+            "package-view" | "pinout" | "nav0" | "resume" => Some("cpu"),
             "nav1" => Some("clock"),
             "nav2" => Some("code"),
             "home" => Some("home"),

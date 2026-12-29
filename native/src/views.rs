@@ -214,7 +214,7 @@ impl HiCode {
         hits
     }
     pub fn chip(&self, w: &Window, cx: &mut Cx) -> Div {
-        let mut side = scroll("peripherals").gap_1().px_2();
+        let mut side = scroll("peripherals").gap_1().pl_3().pr_5();
         let mut groups = std::collections::BTreeMap::<(u8, &str, &str), Vec<&V>>::new();
         let mut stacks = vec![];
         for id in ["FreeRTOS", "LVGL"] {
@@ -357,7 +357,8 @@ impl HiCode {
                         cx,
                     )
                     .justify_start()
-                    .pl(px(30.))
+                    .pl(px(35.))
+                    .when(self.id == id, |s| s.font_weight(FontWeight::SEMIBOLD))
                     .bg(transparent_black())
                     .flex_1()
                     .truncate(),

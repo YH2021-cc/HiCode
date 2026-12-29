@@ -151,6 +151,7 @@ impl HiCode {
                 detail.push_str(txt(&req["name"]));
             }
         }
+        let scoped = only.is_some() && !rtos;
         let mut line = row()
             .px_3()
             .py_2()
@@ -203,17 +204,20 @@ impl HiCode {
             "enabled",
             on,
             !core && !fixed && r["forced"] != true,
-            64.,
+            if scoped { 84. } else { 64. },
             cx,
         ));
         let (a, b) = limits(&self.state);
         let uses = rtos && a >= 5 && n["usesRtos"][irq] == true;
-        for (key, max, width) in [("preempt", a, 144.), ("sub", b, 110.)] {
+        for (key, max, width) in [
+            ("preempt", a, if scoped { 198. } else { 144. }),
+            ("sub", b, if scoped { 198. } else { 110. }),
+        ] {
             if key == "sub" && f0 {
                 continue;
             }
             let current = r[key].as_u64().unwrap_or(0).min(max as u64);
-            let c = cell(width);
+            let c = cell(width).when(scoped, |s| s.px(px(26.)));
             line = line.child(if fixed {
                 c.child(note("—"))
             } else if !on || max == 0 {
@@ -224,7 +228,11 @@ impl HiCode {
                         .h(px(34.))
                         .rounded_md()
                         .bg(rgb(BG))
-                        .child(note(current.to_string())),
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .child(note(current.to_string()))
+                        .child(gap())
+                        .child(icon("down", 13.)),
                 )
             } else {
                 let min = if key == "preempt" && uses { 5 } else { 0 };
@@ -414,6 +422,7 @@ impl HiCode {
             }
             body = body.child(tools)
         }
+        let scoped = only.is_some() && !rtos;
         let mut heading = row()
             .px_3()
             .py_3()
@@ -437,15 +446,19 @@ impl HiCode {
                 .child(label("Init sequence", 114.))
         } else {
             heading = heading
-                .child(label("Enable", 64.))
-                .child(label("Preemption Priority", 144.));
+                .child(label("Enable", if scoped { 84. } else { 64. }))
+                .child(label(
+                    "Preemption Priority",
+                    if scoped { 198. } else { 144. },
+                ));
             if !f0 {
-                heading = heading.child(label("Sub Priority", 110.))
+                heading = heading.child(label("Sub Priority", if scoped { 198. } else { 110. }))
             }
             if rtos {
                 heading = heading.child(label("Uses FreeRTOS functions", 166.))
             }
         }
+        let visible_rows = rows.len().max(1);
         let mut list = scroll(format!(
             "vector-list-{}-{}-{}-{}",
             self.id, code, query, v.filter
@@ -493,6 +506,11 @@ impl HiCode {
                 }
                 list = list.child(bar)
             }
+        }
+        if only.is_some() {
+            list = list
+                .flex_grow(0.)
+                .flex_basis(px(46. + visible_rows as f32 * 57.));
         }
         body.child(list)
     }
