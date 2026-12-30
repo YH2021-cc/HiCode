@@ -628,7 +628,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
         : '',
       dmaIrqFlag: (() => { const m = dmaStream.match(/^(DMA\d+) (?:Channel|Stream)(\d+)$/); if (!m) return ''; return r.device.family.startsWith('STM32F1') ? `${m[1]}_IT_TC${m[2]}` : `DMA_IT_TCIF${m[2]}`; })(),
       dma: Array.isArray(cfg?.dma)
-        ? (cfg.dma as unknown[]).map((row) => {
+        ? (cfg.dma as unknown[]).map((row, index) => {
             const item = row as Record<string, unknown>;
             return {
               request: String(item.request ?? ''),
@@ -648,10 +648,9 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              ...(r.device.family === 'STM32F4'
-                ? dmaStorage(item, 'STL_' + u.instance + (item.direction === 'm2p' ? '_TX' : '_RX') + '_DMA_BUFFER', 64, 1)
-                : {buffer:String(item.buffer ?? '0x20000000'), buffer2:String(item.buffer2 ?? '0x20001000'),
-                  bufferSize:Number(item.bufferSize) || undefined}),
+              ...dmaStorage(item, r.device.family === 'STM32F4'
+                ? 'STL_' + u.instance + (item.direction === 'm2p' ? '_TX' : '_RX') + '_DMA_BUFFER'
+                : 'STL_' + u.instance + '_DMA_BUFFER' + (index ? '_' + index : ''), 64, 1),
               doubleBuffer: Boolean(item.doubleBuffer),
             };
           })
@@ -935,10 +934,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
     const base = 'STL_' + name + '_DMA_BUFFER';
     bus.dma = bus.dma.map((row, index) => {
       const first = index ? base + '_' + index : base;
-      const second = base + '_' + (bus.dma.length + index);
-      if (r.device.family === 'STM32F4') return {...row,...dmaStorage({...row}, first, 16, 1)};
-      return { ...row, buffer: row.buffer || first, buffer2: row.buffer2 || second,
-        declare: !row.buffer, declareSecond: row.doubleBuffer && !row.buffer2 };
+      return {...row,...dmaStorage({...row}, first, 16, 1)};
     });
   }
 
@@ -986,13 +982,7 @@ const f1RemapFor = (instance: string, pinNames: string[]): string => {
               fifoThreshold: String(item.fifoThreshold ?? 'full'),
               periphBurst: String(item.periphBurst ?? 'single'),
               memBurst: String(item.memBurst ?? 'single'),
-              declare: !item.buffer,
-              buffer: String(item.buffer || 'STL_' + instance + '_DMA_BUFFER' + (index ? '_' + index : '')),
-              declareSecond: item.doubleBuffer && !item.buffer2,
-              buffer2: String(item.buffer2 || 'STL_' + instance + '_DMA_BUFFER_' + (rows.length + index)),
-              bufferSize: Number(item.bufferSize) || undefined,
-              ...(r.device.family === 'STM32F4' ? dmaStorage(item,
-                'STL_' + instance + '_DMA_BUFFER' + (index ? '_' + index : ''), 16, 1) : {}),
+              ...dmaStorage(item, 'STL_' + instance + '_DMA_BUFFER' + (index ? '_' + index : ''), 16, 1),
               doubleBuffer: Boolean(item.doubleBuffer),
             };
           })

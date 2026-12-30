@@ -75,6 +75,8 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 ## 验证边界
 
+- 运行 `node native/engine.mjs` 后可分别执行 `node native/audit.mjs` 的专项检查。使用 `--complex-serial` 检查各串口模式和方向切换，`--complex-wire` 检查 I²C、SPI 和 I²S，`--complex-network` 检查 CAN、USB、SDIO 和 ETH，`--complex-analog` 检查 ADC、DAC 和定时器输出，`--complex-timers` 逐项验证封装支持的编码器、外部时钟、刹车和互补输出，`--complex-aux` 检查 RTC、SAI、TSC、COMP、IRTIM 和 HDMI CEC。每次指定一个专项，可用 `--devices=STM32F103C8Tx,STM32F407ZGTx` 限定型号。
+- `node native/audit.mjs --bus-storage` 检查通信 DMA 缓冲区、工程回读和生成代码。追加 `--compile-storage --quick` 可为三个系列的代表型号实际构建和链接工程，需要已安装的 SPL、ARM GCC、CMake 和 Ninja。
 - 先运行 `node native/engine.mjs`，再运行 `node native/audit.mjs --core-peripherals`。该专项逐型号检查 IWDG、WWDG、CRC、RCC、SYS、GPIO、EXTI、SysTick、DMA 和 NVIC，覆盖参数边界、工程回读、中断联动及标准库代码预览。加 `--quick` 可先检查 F072CB、F103C8 和 F407ZG。该命令只测试工程服务，窗口布局和动画需单独验证。
 - `node native/engine.mjs` 后运行 `node native/audit.mjs --system-only`，可在临时工程内逐芯片检查系统配置、调试引脚冲突、EXTI、GPIO、F4 专用参数与代码预览。该检查验证配置数据和工程回读，不包含窗口逐帧对比或实板验证。
 - -Verify 包括 Rust 单元测试、通过 Rust 子进程接口保存并回读三个系列的样例工程，以及 native/audit.mjs 的 340 型号建项、时钟图生成和 main.c 预览检查。另由 Rust 检查 340 个型号的默认时钟字段及输出频率有效性。

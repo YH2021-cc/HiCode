@@ -2,8 +2,9 @@
 #include "stm32f10x.h"
 #include "stl_uart.h"
 
-{% for u in uarts %}{% if u.dma.length %}extern uint8_t STL_{{ u.instance }}_DMA_BUFFER[]; /* user-defined DMA buffer */
-{% endif %}{% endfor %}{% if uarts.length %}
+{% for u in uarts %}{% for d in u.dma %}
+{{ d.storage }}
+{% endfor %}{% endfor %}{% if uarts.length %}
 #include <stdio.h>
 {% endif %}
 {% import "common/peripheral_nvic.njk" as nvic_init %}
@@ -90,10 +91,9 @@ void STL_{{ u.funcPrefix }}_Init(void)
         DMA_DeInit({{ d.stream|replace(' ', '_') }});
         DMA_StructInit(&dma);
         dma.DMA_PeripheralBaseAddr = (uint32_t)&{{ u.instance }}->DR;
-        /* TODO: 用户需手动指定 DMA 内存缓冲区 */
-        dma.DMA_MemoryBaseAddr = (uint32_t)STL_{{ u.instance }}_DMA_BUFFER;
+        dma.DMA_MemoryBaseAddr = (uint32_t)({{ d.buffer }});
         dma.DMA_DIR = {% if d.direction == 'm2p' %}DMA_DIR_PeripheralDST{% else %}DMA_DIR_PeripheralSRC{% endif %};
-        dma.DMA_BufferSize = 64U;
+        dma.DMA_BufferSize = {{ d.bufferSize }}U;
         dma.DMA_PeripheralInc = {% if d.periphInc %}DMA_PeripheralInc_Enable{% else %}DMA_PeripheralInc_Disable{% endif %};
         dma.DMA_MemoryInc = {% if d.memInc %}DMA_MemoryInc_Enable{% else %}DMA_MemoryInc_Disable{% endif %};
         dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_{% if d.periphDataWidth == 'word' %}Word{% elif d.periphDataWidth == 'halfword' %}HalfWord{% else %}Byte{% endif %};

@@ -216,7 +216,7 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
     expect(i2c.get('Core/Src/stl_i2c.c')).toContain('DMA_MemoryDataSize_Byte');
   });
 
-  it('F1 DMA 模板包含内存缓冲区声明', async () => {
+  it('F1 SPI 和 I2C 默认生成可覆盖的对齐 DMA 缓冲区', async () => {
     const files = await generate((project) => {
       project.pins = {
         PA5: { signal: 'SPI1_SCK' },
@@ -232,8 +232,29 @@ describe('STM32F1 SDIO / FSMC 生成', () => {
     });
     const spi = files.get('Core/Src/stl_spi.c') ?? '';
     const i2c = files.get('Core/Src/stl_i2c.c') ?? '';
-    expect(spi).toContain('extern uint8_t STL_SPI1_DMA_BUFFER[]');
-    expect(i2c).toContain('extern uint8_t STL_I2C1_DMA_BUFFER[]');
+    expect(spi).toContain('uint8_t STL_SPI1_DMA_BUFFER[16] __attribute__((weak, aligned(4)))');
+    expect(i2c).toContain('uint8_t STL_I2C1_DMA_BUFFER[16] __attribute__((weak, aligned(4)))');
+  });
+
+  it('F1 USART 收发 DMA 使用独立缓冲区并保留传输数量', async () => {
+    const files = await generate((project) => {
+      project.pins = { PA9: { signal: 'USART1_TX' }, PA10: { signal: 'USART1_RX' } };
+      project.peripherals = {
+        USART1: {
+          mode: 'Asynchronous', params: { dataDirection: 'rx_tx' },
+          dma: [
+            { request: 'USART1_RX', stream: 'DMA1 Channel5', direction: 'p2m', bufferSize: 23 },
+            { request: 'USART1_TX', stream: 'DMA1 Channel4', direction: 'm2p', bufferSize: 47 },
+          ],
+        },
+      };
+    });
+    const uart = files.get('Core/Src/stl_uart.c') ?? '';
+    for (const [symbol, count] of [['STL_USART1_DMA_BUFFER', 23], ['STL_USART1_DMA_BUFFER_1', 47]]) {
+      expect(uart).toContain(`uint8_t ${symbol}[${count}] __attribute__((weak, aligned(4)))`);
+      expect(uart).toContain(`dma.DMA_MemoryBaseAddr = (uint32_t)(${symbol});`);
+      expect(uart).toContain(`dma.DMA_BufferSize = ${count}U;`);
+    }
   });
 
   it('定时器通道全部 disable 时不生成 OC 初始化', async () => {

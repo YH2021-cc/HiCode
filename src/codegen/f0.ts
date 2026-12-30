@@ -311,8 +311,7 @@ function f0DmaSource(r: ResolvedProject, instance: string, source: string, after
   if (rows.length === 0) return afterDma ? source.replace(/\n}\s*$/, '\n' + afterDma + '\n}\n') : source;
   const targets = rows.map((row, index) => {
     const name = `STL_${instance}_DMA_BUFFER_${index}`;
-    if (/^(ADC|DAC|TIM)\d*$/.test(instance)) return dmaStorage(row, name, 64, 1);
-    return {buffer:name, storage:`extern uint8_t ${name}[]; /* user-defined DMA buffer */`};
+    return dmaStorage(row, name, 64, 1);
   });
   const buffers = targets.map(t => t.storage).join('\n');
   const inits = rows.map((row, index) => {
