@@ -32,7 +32,7 @@ function read(f,edit,list=[]){
   }
   const num=Number(edit.value)
   if(!String(edit.value).trim()||!Number.isFinite(num)||num<f.min||num>f.max||
-     !(f.textInput?Number.isInteger(num*1000):Number.isInteger(num)))
+     !(f.textInput?Number(num.toFixed(3))===num:Number.isInteger(num)))
     throw Error(f.label+' 范围 '+f.min+' – '+f.max)
   return num
 }
@@ -70,9 +70,11 @@ function rcc(state,edit){
       const {className,children}=node.props
       if(node.type==='summary'||className==='rcc-strip'){
         groups.push({title:text(node),fields:[],foldable:node.type==='summary'})
-      }else if(className==='rcc-pin'||node.type==='p'){
-        const row=className==='rcc-pin'?children.map(text).join('    '):text(node)
-        groups.at(-1).fields.push({label:'',key:'',value:row})
+      }else if(className==='rcc-pin'){
+        const [pin,signal,status]=children.map(text)
+        groups.at(-1).fields.push({pin,signal,status,conflict:children[2].props.className==='rcc-conflict'})
+      }else if(node.type==='p'){
+        groups.at(-1).fields.push({label:'',key:'',value:text(node)})
       }else if(className==='rcc-field'){
         const items=nodes(children)
         const control=items.find(x=>['input','select','output'].includes(x.type))

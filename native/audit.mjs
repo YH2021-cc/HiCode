@@ -569,6 +569,11 @@ async function auditCrc(state){
  assert.equal(crc.includes('CRC_SetInitRegister(42U)'),f0)
  assert.equal(crc.includes('CRC_ReverseInputData_8bits'),f0)
  assert.equal(crc.includes('CRC_ReverseOutputDataCmd(ENABLE)'),f0)
+ if(process.argv.includes('--core-peripherals')){
+   const restored=fields(await call('open-recent',{path:state.project.path}))
+   if(custom)assert.equal(restored.find(f=>f.key==='polynomial').value,32773)
+   if(f0)assert.equal(restored.find(f=>f.key==='initial').value,42)
+ }
  if(id.includes('STM32F072CBTx')){
    const saved=await call('open-recent',{path:state.project.path})
    assert.equal(fields(saved).find(f=>f.key==='polynomial').value,32773)
@@ -1860,6 +1865,16 @@ try {
  for(const d of selected){
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--core-peripherals')){
+     const fresh=()=>call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true})
+     crcProgrammable+=await auditCrc(await fresh())
+     crcDevices++
+     watchdogs+=await auditWatchdogs(await fresh(),true)
+     await auditSystem(call,await fresh(),systemCounts)
+     await auditStageOne(await fresh(),auxCounts)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(process.argv.includes('--stage-one')){
      await auditStageOne(await call('open-device',{deviceId:d.id,packId:d.packId}),auxCounts)
      counts[d.family]=(counts[d.family]??0)+1

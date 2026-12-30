@@ -57,6 +57,28 @@ impl HiCode {
     }
 
     fn system_row(&self, field: &V, cx: &mut Cx) -> Div {
+        if field["pin"].is_string() {
+            return row()
+                .min_h(px(41.))
+                .flex_shrink_0()
+                .border_t_1()
+                .border_color(rgb(LINE))
+                .gap(px(10.))
+                .px_3()
+                .child(
+                    div()
+                        .w(relative(0.18))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(show(&field["pin"])),
+                )
+                .child(div().w(relative(0.35)).child(show(&field["signal"])))
+                .child(
+                    div()
+                        .flex_1()
+                        .when(field["conflict"] == true, |s| s.text_color(rgb(0xc53b49)))
+                        .child(show(&field["status"])),
+                );
+        }
         let label = txt(&field["label"]);
         if label.is_empty() {
             return note(show(&field["value"])).py_2();
@@ -67,7 +89,12 @@ impl HiCode {
             .min_h(px(48.))
             .border_b_1()
             .border_color(rgb(LINE));
-        line = line.child(controls::system_label(field).w(relative(0.38)).pr_2());
+        if self.id == "RCC" {
+            line = line.px_3().hover(|s| s.bg(rgb(0xf5f8fd)));
+            line = line.child(controls::system_label(field).flex_1().min_w_0());
+        } else {
+            line = line.child(controls::system_label(field).w(relative(0.38)).pr_2());
+        }
         if field["toggle"] == true {
             let on = field["value"] == "Enabled";
             let elapsed = self
@@ -113,8 +140,10 @@ impl HiCode {
         }
         line.child(
             self.parameter_field(field, "system-change", None, cx)
-                .flex_1()
-                .min_w_0(),
+                .when(self.id == "RCC", |s| {
+                    s.w(relative(0.42)).min_w(px(200.)).flex_shrink_0()
+                })
+                .when(self.id != "RCC", |s| s.flex_1().min_w_0()),
         )
     }
 
@@ -178,7 +207,8 @@ impl HiCode {
                     if fold {
                         rows = rows
                             .h(px(progress * 48. * arr(&g["fields"]).len() as f32))
-                            .overflow_hidden();
+                            .overflow_hidden()
+                            .opacity(progress);
                     }
                     panel = panel.child(rows);
                     content = content.child(if index == 0 {
@@ -188,7 +218,7 @@ impl HiCode {
                     });
                     if index == 0 {
                         if let Some(tabs) = tabs.take() {
-                            content = content.child(tabs);
+                            content = content.child(title("Configuration")).child(tabs);
                         }
                     }
                 }

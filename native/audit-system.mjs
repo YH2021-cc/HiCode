@@ -21,6 +21,20 @@ export async function auditSystem(call,state,counts){
     await edit('RCC',css.key,css.value)
   }
   if(pages.length===3){
+    const voltage='0/VDD voltage (V)'
+    const original=pages[0].flatMap(g=>g.fields).find(f=>f.key===voltage).value
+    const changed=await edit('RCC',voltage,'2.002')
+    assert.equal(changed.rcc.vdd,2.002)
+    await assert.rejects(edit('RCC',voltage,'2.0021'))
+    await assert.rejects(edit('RCC',voltage,'3.601'))
+    await edit('RCC',voltage,original)
+    const pins=pages[2][1].fields.filter(f=>f.pin)
+    assert.equal(pages[2][1].title,'GPIO Settings · '+pins.length)
+    for(const f of pins){
+      assert.match(f.signal,/^RCC_/)
+      assert.ok(f.status)
+      assert.equal(f.conflict,f.status.startsWith('In use'))
+    }
     const s=await edit('RCC','0/HSI Calibration Value',17)
     assert.equal(s.rcc.hsiTrim,17)
     await edit('RCC','0/HSI Calibration Value',16)

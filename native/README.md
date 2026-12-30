@@ -75,6 +75,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 ## 验证边界
 
+- 先运行 `node native/engine.mjs`，再运行 `node native/audit.mjs --core-peripherals`。该专项逐型号检查 IWDG、WWDG、CRC、RCC、SYS、GPIO、EXTI、SysTick、DMA 和 NVIC，覆盖参数边界、工程回读、中断联动及标准库代码预览。加 `--quick` 可先检查 F072CB、F103C8 和 F407ZG。该命令只测试工程服务，窗口布局和动画需单独验证。
 - `node native/engine.mjs` 后运行 `node native/audit.mjs --system-only`，可在临时工程内逐芯片检查系统配置、调试引脚冲突、EXTI、GPIO、F4 专用参数与代码预览。该检查验证配置数据和工程回读，不包含窗口逐帧对比或实板验证。
 - -Verify 包括 Rust 单元测试、通过 Rust 子进程接口保存并回读三个系列的样例工程，以及 native/audit.mjs 的 340 型号建项、时钟图生成和 main.c 预览检查。另由 Rust 检查 340 个型号的默认时钟字段及输出频率有效性。
 - 每款芯片均验证两个看门狗的启停、参数模型、WWDG 提前唤醒和中断代码。代表型号另测参数边界、优先级回读、NVIC 联动与 F0 窗口初始化顺序。

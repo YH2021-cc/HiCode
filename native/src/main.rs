@@ -760,6 +760,25 @@ impl HiCode {
                     let Some(value) = e.values.get(index).cloned() else {
                         return;
                     };
+                    if e.path.starts_with("/patch/dma/") && e.path.ends_with("/stream") {
+                        let routes = catalog::routes(
+                            txt(&self.state["project"]["deviceId"]),
+                            txt(&e.payload["instance"]),
+                        );
+                        if let Some(row) = e.payload.pointer_mut(e.path.trim_end_matches("/stream"))
+                        {
+                            let Some(route) = routes
+                                .iter()
+                                .find(|r| r["stream"] == value && r["request"] == row["request"])
+                            else {
+                                return;
+                            };
+                            row["channel"] = route["channel"].clone();
+                            if let Some(obj) = row.as_object_mut() {
+                                obj.remove("remap");
+                            }
+                        }
+                    }
                     if value == false && e.path.ends_with("/useFifo") {
                         if let Some(row) =
                             e.payload.pointer_mut(e.path.trim_end_matches("/useFifo"))
@@ -948,6 +967,15 @@ impl HiCode {
                 }
             }
             Action::Edit(e) => {
+                if e.path.starts_with("/patch/dma/") {
+                    if let Some((base, _)) = e.path.rsplit_once('/') {
+                        if let Some(slot) =
+                            e.payload.pointer(base).and_then(|r| r["stream"].as_str())
+                        {
+                            self.dma_slot = slot.to_owned();
+                        }
+                    }
+                }
                 self.cursor = Default::default();
                 if e.inline_field() {
                     self.cursor.select(Target::Field, 0, e.input.len());
@@ -966,6 +994,16 @@ impl HiCode {
             Action::Cancel => self.edit = None,
             Action::Commit => {
                 if let Some(e) = self.edit.clone() {
+                    // RCC's original blur handler deliberately emits no patch for an unchanged number.
+                    if e.op == "system-change"
+                        && e.values.is_empty()
+                        && e.payload["value"]
+                            .as_f64()
+                            .is_some_and(|old| e.input.trim().parse::<f64>().ok() == Some(old))
+                    {
+                        self.edit = None;
+                        return;
+                    }
                     if !e.values.is_empty() {
                         sounds::play(sounds::Cue::Option);
                         self.act(Action::Choose(self.preview));
@@ -1266,7 +1304,10 @@ impl HiCode {
         };
         let sound = sounds::button(&key, &a);
         // The moving tab marker already paints the selection under the button.
-        let marker_selected = selected && matches!(&a, Action::ParameterTab(..));
+        let marker_selected = selected
+            && (matches!(&a, Action::ParameterTab(..))
+                || key.starts_with("dma-tab-")
+                || key.starts_with("nvic-tab-"));
         let progress = self.hover_progress(&key);
         let press_key = key.clone();
         let press = self

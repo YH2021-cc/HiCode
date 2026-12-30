@@ -1,5 +1,29 @@
 use super::*;
 
+fn remove_dma_request((owner, index): (&V, usize)) -> V {
+    let mut next = arr(&owner["dma"]).to_vec();
+    next.remove(index);
+    json!({"instance":owner["instance"],"patch":{"dma":next}})
+}
+
+fn dma_label(path: &str, value: &V) -> String {
+    if path.starts_with("/patch/dma/") {
+        match txt(value) {
+            "p2m" => return "Peripheral to Memory".into(),
+            "m2p" => return "Memory to Peripheral".into(),
+            "m2m" => return "Memory to Memory".into(),
+            "veryhigh" => return "Very High".into(),
+            "low" | "medium" | "high" => {
+                let mut v = show(value);
+                v[..1].make_ascii_uppercase();
+                return v;
+            }
+            _ => {}
+        }
+    }
+    show(value)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TabMarker {
     x: f32,
@@ -39,6 +63,18 @@ fn tab_layout(widths: &[f32], available: f32) -> Vec<TabMarker> {
 #[cfg(test)]
 mod tests {
     use super::{TabMarker, tab_layout};
+    #[test]
+    fn dma_filtered_deletion_preserves_other_controllers() {
+        let p = super::json!({"instance":"TIM1","dma":[
+            {"stream":"DMA1 Channel2","request":"TIM1_UP"},
+            {"stream":"DMA2 Channel1","request":"TIM1_CH1"}
+        ]});
+        let filtered = [(&p, 1)];
+        let patch = super::remove_dma_request(filtered[0]);
+        assert_eq!(patch["instance"], "TIM1");
+        assert_eq!(patch["patch"]["dma"], super::json!([p["dma"][0]]));
+        assert_eq!(super::arr(&p["dma"]).len(), 2);
+    }
     #[test]
     fn tab_marker_crosses_unequal_tabs_without_pulsing() {
         let positions = tab_layout(&[140., 120., 110., 110., 110.], 700.);
@@ -109,6 +145,32 @@ impl HiCode {
                 None
             },
         };
+        if label.is_empty() && path.starts_with("/patch/dma/") {
+            let id = txt(&edit.payload["instance"]);
+            return row()
+                .flex_1()
+                .min_w_0()
+                .on_children_prepainted(move |bounds, _, _| anchor.set(bounds.last().copied()))
+                .child(
+                    self.button(
+                        format!("dma-cell-{id}-{path}"),
+                        dma_label(path, &value),
+                        false,
+                        Action::Edit(edit),
+                        cx,
+                    )
+                    .w_full()
+                    .min_w_0()
+                    .px_2()
+                    .gap_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .bg(rgb(WHITE))
+                    .child(gap())
+                    .child(icon("down", 13.)),
+                );
+        }
         if op == "memory-group" {
             return row()
                 .w(px(230.))
@@ -281,7 +343,7 @@ impl HiCode {
                     } else {
                         INK
                     }))
-                    .child(show(val))
+                    .child(dma_label(&e.path, val))
                     .on_hover(cx.listener(move |this, inside: &bool, _, cx| {
                         if *inside {
                             this.preview = i;
@@ -1085,12 +1147,27 @@ impl HiCode {
     }
 
     fn peripheral_dma(&self, p: &V, routes: Vec<V>, cx: &mut Cx) -> Div {
-        let rows = arr(&p["dma"]);
-        let choices = catalog::available(&self.state, p, routes);
+        let rows = (0..arr(&p["dma"]).len()).map(|i| (p, i)).collect();
+        let choices = catalog::available(&self.state, p, routes)
+            .into_iter()
+            .map(|d| (p, d))
+            .collect();
+        self.dma_table(rows, choices, p["active"] == true, &self.id, cx)
+    }
+
+    // Keep the owner's original index even when only one DMA controller is visible.
+    pub fn dma_table(
+        &self,
+        rows: Vec<(&V, usize)>,
+        choices: Vec<(&V, V)>,
+        active: bool,
+        scope: &str,
+        cx: &mut Cx,
+    ) -> Div {
         let adding = self.dma_slot == "@choose";
         let selected = rows
             .iter()
-            .position(|d| d["stream"] == self.dma_slot)
+            .position(|(p, i)| p["dma"][*i]["stream"] == self.dma_slot)
             .unwrap_or(0);
         let mut bar = row()
             .p_3()
@@ -1118,32 +1195,38 @@ impl HiCode {
                     .opacity(0.55),
             );
         } else {
-            let mut next = rows.to_vec();
-            next.remove(selected);
             bar = bar.child(
                 self.button(
                     "delete-request",
                     "Delete",
                     false,
-                    Action::Request(
-                        "set-peripheral-config",
-                        json!({"instance":self.id,"patch":{"dma":next}}),
-                    ),
+                    Action::Request("set-peripheral-config", remove_dma_request(rows[selected])),
                     cx,
                 )
                 .border_1()
                 .border_color(rgb(LINE)),
             );
         }
-        if p["active"] == true && (!choices.is_empty() || adding) {
+        if active && (!choices.is_empty() || adding) {
             bar = bar.child(self.primary(
                 "add-request",
                 if adding { "Cancel" } else { "+  Add" },
-                Action::DmaSlot(if adding {
-                    String::new()
+                if let Some((owner, route)) =
+                    choices.first().filter(|_| scope == "MemToMem" && !adding)
+                {
+                    let mut next = arr(&owner["dma"]).to_vec();
+                    next.push(route.clone());
+                    Action::Request(
+                        "set-peripheral-config",
+                        json!({"instance":"MEMTOMEM","patch":{"dma":next}}),
+                    )
                 } else {
-                    "@choose".into()
-                }),
+                    Action::DmaSlot(if adding {
+                        String::new()
+                    } else {
+                        "@choose".into()
+                    })
+                },
                 cx,
             ));
         } else {
@@ -1180,34 +1263,113 @@ impl HiCode {
                 .bg(rgb(BG))
                 .text_color(rgb(MUTED)),
             );
-        for (i, d) in rows.iter().enumerate() {
-            let direction = match txt(&d["direction"]) {
-                "p2m" => "Peripheral to Memory",
-                "m2p" => "Memory to Peripheral",
-                v => v,
+        for (i, (owner, index)) in rows.iter().enumerate() {
+            let d = &owner["dma"][*index];
+            let id = txt(&owner["instance"]);
+            let memory = id == "MEMTOMEM";
+            let req = txt(&d["request"]);
+            let mut slots = vec![d["stream"].clone()];
+            let chip = txt(&self.state["project"]["deviceId"]);
+            for route in catalog::routes(chip, id) {
+                if route["request"] != req || slots.contains(&route["stream"]) {
+                    continue;
+                }
+                if self.id == "DMA"
+                    && !memory
+                    && txt(&route["stream"]).split_whitespace().next()
+                        != txt(&d["stream"]).split_whitespace().next()
+                {
+                    continue;
+                }
+                if arr(&self.state["peripherals"])
+                    .iter()
+                    .filter(|v| v["active"] == true)
+                    .flat_map(|v| arr(&v["dma"]))
+                    .chain(arr(&self.state["dmaMemory"]))
+                    .any(|row| row["stream"] == route["stream"])
+                {
+                    continue;
+                }
+                if chip.contains("STM32F100")
+                    && matches!(req, "DAC1" | "DAC2" | "TIM6_UP" | "TIM7_UP")
+                {
+                    continue;
+                }
+                slots.push(route["stream"].clone());
+            }
+            let mut line = row()
+                .w_full()
+                .px_4()
+                .h(px(48.))
+                .flex_shrink_0()
+                .when(!adding && selected == i, |s| s.bg(rgb(TINT)));
+            let caption = if self.state["project"]["family"] == "STM32F4"
+                && !memory
+                && d["channel"].is_number()
+            {
+                format!("{req}  ·  CH{}", show(&d["channel"]))
+            } else {
+                req.to_owned()
             };
-            table = table.child(
+            line = line.child(
                 self.button(
                     format!("dma-line-{i}"),
-                    "",
+                    caption,
                     !adding && i == selected,
                     Action::DmaSlot(show(&d["stream"])),
                     cx,
                 )
+                .flex_1()
+                .min_w_0()
                 .px_0()
-                .w_full()
-                .h(px(40.))
-                .child(cells([
-                    show(&d["request"]),
-                    show(&d["stream"]),
-                    direction.into(),
-                    show(&d["priority"]),
-                ])),
+                .justify_start(),
             );
+            for (key, options) in [
+                ("stream", slots),
+                (
+                    "direction",
+                    if id.starts_with("TIM") {
+                        vec![json!("m2p"), json!("p2m")]
+                    } else {
+                        vec![]
+                    },
+                ),
+                (
+                    "priority",
+                    vec![
+                        json!("low"),
+                        json!("medium"),
+                        json!("high"),
+                        json!("veryhigh"),
+                    ],
+                ),
+            ] {
+                let path = format!("/patch/dma/{index}/{key}");
+                if options.len() <= 1 {
+                    line = line.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(dma_label(&path, &d[key])),
+                    );
+                } else {
+                    line = line.child(self.field(
+                        "",
+                        d[key].clone(),
+                        options,
+                        "set-peripheral-config",
+                        json!({"instance":id,"patch":{"dma":owner["dma"]}}),
+                        &path,
+                        cx,
+                    ));
+                }
+            }
+            table = table.child(line);
         }
         if adding {
             let mut options = col().gap_1().p_2();
-            for route in choices {
+            for (p, route) in choices {
                 options = options.child(self.dma_add(p, route, cx));
             }
             table = table.child(options);
@@ -1218,7 +1380,7 @@ impl HiCode {
                     .items_center()
                     .justify_center()
                     .child(title("No requests assigned").text_size(px(15.)))
-                    .child(note(if p["active"] != true {
+                    .child(note(if !active {
                         "Enable the peripheral in the sidebar."
                     } else if choices.is_empty() {
                         "No available DMA routes."
@@ -1227,11 +1389,12 @@ impl HiCode {
                     })),
             );
         }
-        let mut list = scroll(format!("peripheral-dma-{}", self.id))
+        let mut list = scroll(format!("peripheral-dma-{scope}-{adding}"))
             .gap_4()
             .child(table);
         if !adding && !rows.is_empty() {
-            list = list.child(self.dma_fields(p, selected, cx));
+            let (owner, index) = rows[selected];
+            list = list.child(self.dma_fields(owner, index, cx));
         }
         col().flex_1().min_h_0().gap_4().child(bar).child(list)
     }
@@ -1271,8 +1434,6 @@ impl HiCode {
         let sdio = id == "SDIO";
         let camera = id == "DCMI";
         let req = txt(&d["request"]);
-        let mut remaining = arr(&p["dma"]).to_vec();
-        remaining.remove(i);
         let mut header = row()
             .child(title(
                 if memory { "Memory to Memory" } else { req }.to_owned(),
@@ -1288,50 +1449,8 @@ impl HiCode {
                 cx,
             ));
         }
-        let mut content = card()
-            .flex_shrink_0()
-            .child(header.when(self.id == "DMA", |s| {
-                s.child(self.button(
-                    format!("remove-dma{i}"),
-                    "Remove",
-                    false,
-                    Action::Request(
-                        "set-peripheral-config",
-                        json!({"instance":id,"patch":{"dma":remaining}}),
-                    ),
-                    cx,
-                ))
-            }));
-        let mut slots = vec![d["stream"].clone()];
-        let chip = txt(&self.state["project"]["deviceId"]);
-        for route in catalog::routes(chip, id) {
-            if route["request"] != req || slots.contains(&route["stream"]) {
-                continue;
-            }
-            if self.id == "DMA"
-                && !memory
-                && txt(&route["stream"]).split_whitespace().next()
-                    != txt(&d["stream"]).split_whitespace().next()
-            {
-                continue;
-            }
-            if arr(&self.state["peripherals"])
-                .iter()
-                .filter(|v| v["active"] == true)
-                .flat_map(|v| arr(&v["dma"]))
-                .chain(arr(&self.state["dmaMemory"]))
-                .any(|row| row["stream"] == route["stream"])
-            {
-                continue;
-            }
-            if chip.contains("STM32F100") && matches!(req, "DAC1" | "DAC2" | "TIM6_UP" | "TIM7_UP")
-            {
-                continue;
-            }
-            slots.push(route["stream"].clone());
-        }
+        let mut content = card().flex_shrink_0().child(header);
         let mut fields = vec![
-            ("priority", json!(["low", "medium", "high", "veryhigh"])),
             ("mode", json!(["normal", "circular"])),
             ("memInc", json!([true, false])),
             ("periphInc", json!([false, true])),
@@ -1351,7 +1470,7 @@ impl HiCode {
         } else if sdio || camera {
             fields.retain(|(key, _)| *key != "periphInc");
             if sdio && txt(&d["stream"]).contains("Stream") {
-                fields[1].1 = json!(["normal", "circular", "peripheral"]);
+                fields[0].1 = json!(["normal", "circular", "peripheral"]);
             }
             content = content.child(note("Peripheral / Memory · Word (32-bit)"));
         } else if !req.starts_with("DCMI") {
@@ -1380,9 +1499,6 @@ impl HiCode {
                     fields.push((key, json!(["single", "inc4", "inc8", "inc16"])))
                 }
             }
-        }
-        if slots.len() > 1 {
-            fields.insert(0, ("stream", json!(slots)));
         }
         if d["doubleBuffer"] == true && !memory {
             fields.push(("buffer2", json!([])));
@@ -1538,6 +1654,9 @@ impl HiCode {
 
 impl Edit {
     pub fn inline_field(&self) -> bool {
+        if self.op == "system-change" {
+            return self.values.is_empty() && self.anchor.get().is_some();
+        }
         if self.op == "constant-draft" || self.path.starts_with("/patch/constants/") {
             return self.anchor.get().is_some();
         }
