@@ -108,6 +108,66 @@ impl HiCode {
             0.58,
             1.,
         );
+        if e.inline_field()
+            && let Some(bounds) = e.anchor.get()
+        {
+            let width = f32::from(bounds.size.width).min(f32::from(w.viewport_size().width) - 16.);
+            let x = f32::from(bounds.left()).clamp(
+                8.,
+                (f32::from(w.viewport_size().width) - width - 8.).max(8.),
+            );
+            let y = f32::from(bounds.top()).clamp(8., f32::from(w.viewport_size().height) - 46.);
+            let valid = !e.is_num
+                || e.input
+                    .parse::<u64>()
+                    .is_ok_and(|v| e.bounds.is_none_or(|(a, b)| (a..=b).contains(&v)));
+            let mut editor = col()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(width))
+                .gap_1()
+                .occlude()
+                .child(
+                    self.textbox(Target::Field, "", cx)
+                        .w_full()
+                        .h(px(36.))
+                        .border_color(rgb(if valid { BLUE } else { 0xc53b49 })),
+                );
+            if !valid {
+                let hint = e.bounds.map_or_else(
+                    || "请输入非负整数".to_owned(),
+                    |(min, max)| format!("允许范围  {min} – {max}"),
+                );
+                editor = editor.child(
+                    note(hint)
+                        .absolute()
+                        .top(px(if y + 72. > f32::from(w.viewport_size().height) {
+                            -32.
+                        } else {
+                            39.
+                        }))
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .shadow_sm()
+                        .bg(rgb(WHITE))
+                        .text_color(rgb(0xc53b49)),
+                );
+            }
+            return div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .child(div().absolute().inset_0().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.act(Action::Commit);
+                        cx.notify();
+                    }),
+                ))
+                .child(editor.opacity(0.7 + 0.3 * enter));
+        }
         if !e.values.is_empty() {
             let size = w.viewport_size();
             let (vw, vh) = (f32::from(size.width), f32::from(size.height));
@@ -1289,5 +1349,25 @@ impl HiCode {
                 .child(col().flex_1().min_w_0().child(sinks).child(rcc)),
         );
         col().flex_1().min_h_0().child(panel)
+    }
+}
+
+impl Edit {
+    pub fn inline_field(&self) -> bool {
+        if self.op == "constant-draft" || self.path.starts_with("/patch/constants/") {
+            return self.anchor.get().is_some();
+        }
+        self.is_num
+            && self.values.is_empty()
+            && self.anchor.get().is_some()
+            && matches!(
+                self.op,
+                "adc-change"
+                    | "dac-change"
+                    | "timer-change"
+                    | "can-change"
+                    | "i2c-change"
+                    | "spi-change"
+            )
     }
 }

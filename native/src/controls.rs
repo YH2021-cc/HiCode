@@ -190,6 +190,38 @@ impl HiCode {
         }
         entry
     }
+    pub fn spl_options(&self, fields: &[V], op: &'static str, wide: bool, cx: &mut Cx) -> Div {
+        let key = format!("spl:{}", self.id);
+        let (open, t) = self.group_state(&key);
+        let mut section = col().gap_0().flex_shrink_0().child(
+            self.button(
+                key.clone(),
+                "Advanced SPL Settings",
+                false,
+                Action::Group(key),
+                cx,
+            )
+            .w_full()
+            .h(px(42.))
+            .justify_start()
+            .bg(rgb(WHITE))
+            .border_1()
+            .border_color(rgb(LINE))
+            .child(gap())
+            .child(icon(if open { "minus" } else { "plus" }, 14.)),
+        );
+        if t > 0. {
+            let body = self.field_card("Standard Peripheral Library", fields, op, wide, cx);
+            let mut frame = div().overflow_hidden().flex_shrink_0().opacity(t);
+            if t < 1. {
+                frame = frame.h(px((90.
+                    + fields.len().div_ceil(if wide { 2 } else { 1 }) as f32 * 76.)
+                    * t));
+            }
+            section = section.child(frame.child(body));
+        }
+        section
+    }
     pub fn field_card(
         &self,
         title: &str,

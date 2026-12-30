@@ -3,7 +3,7 @@ use super::*;
 
 fn cells(items: &[String]) -> Div {
     // Give the long GPIO mode, pull and speed columns more space than the pin number.
-    let weights = [0.075, 0.108, 0.117, 0.18, 0.175, 0.15, 0.12, 0.075];
+    let weights = [0.075, 0.125, 0.117, 0.165, 0.168, 0.16, 0.115, 0.075];
     items
         .iter()
         .enumerate()
@@ -269,37 +269,51 @@ impl HiCode {
                         "",
                         cx,
                     )))
-                    .child(note(format!("{} pins", count))),
+                    .child(note(format!(
+                        "{} {}",
+                        count,
+                        if count == 1 { "pin" } else { "pins" }
+                    ))),
             )
             .child(
-                col()
-                    .gap_0()
+                div()
+                    .id("gpio-columns")
+                    .overflow_x_scroll()
                     .min_h_0()
                     .h(px(table_height))
-                    .bg(rgb(WHITE))
-                    .border_1()
-                    .border_color(rgb(LINE))
-                    .rounded_lg()
-                    .overflow_hidden()
                     .child(
-                        cells(
-                            &[
-                                "Pin Name",
-                                "Signal on Pin",
-                                "GPIO output level",
-                                "GPIO mode",
-                                "GPIO Pull-up/Pull-down",
-                                "Maximum output speed",
-                                "User Label",
-                                "Modified",
-                            ]
-                            .map(str::to_owned),
-                        )
-                        .h(px(34.))
-                        .text_size(px(12.))
-                        .bg(rgb(BG)),
-                    )
-                    .child(list),
+                        col()
+                            .min_w(px(960.))
+                            .w_full()
+                            .h_full()
+                            .gap_0()
+                            .min_h_0()
+                            .bg(rgb(WHITE))
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .rounded_lg()
+                            .overflow_hidden()
+                            .child(
+                                cells(
+                                    &[
+                                        "Pin Name",
+                                        "Signal on Pin",
+                                        "GPIO output level",
+                                        "GPIO mode",
+                                        "GPIO Pull-up/Pull-down",
+                                        "Maximum output speed",
+                                        "User Label",
+                                        "Modified",
+                                    ]
+                                    .map(str::to_owned),
+                                )
+                                .h(px(34.))
+                                .flex_shrink_0()
+                                .text_size(px(11.))
+                                .bg(rgb(BG)),
+                            )
+                            .child(list),
+                    ),
             )
             .child(
                 note("点击引脚行可编辑 GPIO 输出电平、模式、上下拉、速度与标签。").flex_shrink_0(),
@@ -519,7 +533,13 @@ fn mode_key(p: &V) -> &'static str {
 }
 fn describe(key: &str, p: &V, f1: bool) -> String {
     if let Some(fixed) = peripherals::fixed_gpio(p, key, f1) {
-        return fixed.into();
+        return match (key, fixed) {
+            ("otype", "Open Drain") => "Alternate Function Open Drain",
+            ("otype", "Push Pull") => "Alternate Function Push Pull",
+            ("pull", "None") => "No pull-up and no pull-down",
+            _ => fixed,
+        }
+        .into();
     }
     let value = match key {
         "mode" => {

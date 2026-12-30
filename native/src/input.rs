@@ -50,7 +50,7 @@ impl Cursor {
             (s.len(), s.len())
         }
     }
-    fn select(&mut self, t: Target, a: usize, b: usize) {
+    pub(super) fn select(&mut self, t: Target, a: usize, b: usize) {
         self.owner = Some(t);
         self.anchor = a;
         self.caret = b;

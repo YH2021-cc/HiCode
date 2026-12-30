@@ -213,6 +213,7 @@ struct HiCode {
     id: String,
     pin: String,
     tab: usize,
+    constant_draft: V,
     dma_slot: String,
     files: Vec<V>,
     file: usize,
@@ -283,6 +284,7 @@ impl HiCode {
             id: String::new(),
             pin: String::new(),
             tab: 0,
+            constant_draft: json!({"name":"","value":""}),
             dma_slot: String::new(),
             files: vec![],
             file: 0,
@@ -513,6 +515,16 @@ impl HiCode {
                                             *time = Instant::now();
                                         }
                                     }
+                                    if op == "set-peripheral-config"
+                                        && !txt(&self.constant_draft["name"]).is_empty()
+                                        && arr(&data["peripherals"]).iter().any(|p| {
+                                            p["instance"] == self.id
+                                                && arr(&p["constants"]).last()
+                                                    == Some(&self.constant_draft)
+                                        })
+                                    {
+                                        self.constant_draft = json!({"name":"","value":""});
+                                    }
                                     self.state = data.take();
                                     if matches!(op, "open-device" | "open-recent") {
                                         let pins = arr(&self.state["pins"]);
@@ -650,6 +662,7 @@ impl HiCode {
     }
     fn go(&mut self, p: Page) {
         self.last_tab = self.offset();
+        self.constant_draft = json!({"name":"","value":""});
         self.page = p;
         self.content_start = Instant::now();
         self.picker = Default::default();
@@ -924,6 +937,9 @@ impl HiCode {
             }
             Action::Edit(e) => {
                 self.cursor = Default::default();
+                if e.inline_field() {
+                    self.cursor.select(Target::Field, 0, e.input.len());
+                }
                 self.dropdown.position(None);
                 self.preview = e
                     .values
@@ -961,6 +977,11 @@ impl HiCode {
         }
     }
     fn apply(&mut self, mut e: Edit, val: V) {
+        if e.op == "constant-draft" {
+            self.constant_draft[e.path.as_str()] = val;
+            self.edit = None;
+            return;
+        }
         if e.op == "update-project" && e.path == "/toolchain" {
             self.edit = None;
             self.send(
@@ -1176,6 +1197,7 @@ impl HiCode {
     }
     fn group_state(&self, name: &str) -> (bool, f32) {
         if !self.query.is_empty()
+            && !name.starts_with("spl:")
             && !name.starts_with("timer:")
             && !name.starts_with("rcc:")
             && !name.starts_with("gpio:")
@@ -1184,7 +1206,7 @@ impl HiCode {
         }
         if let Some(&(open, start, from)) = self.expanded.get(name) {
             let seconds = start.elapsed().as_secs_f32();
-            let t = match (name.starts_with("timer:"), open) {
+            let t = match (name.starts_with("timer:") || name.starts_with("spl:"), open) {
                 (true, true) => art::ease(seconds / 0.21, 0., 0., 0.58, 1.),
                 (true, false) => art::ease(seconds / 0.22, 0.25, 0.1, 0.25, 1.),
                 _ => art::ease(seconds / 0.23, 0.25, 0.1, 0.25, 1.),

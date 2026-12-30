@@ -40,10 +40,20 @@ impl HiCode {
                 .flat_map(|k| arr(&model[*k]))
                 .cloned()
                 .collect();
-            if !fields.iter().any(|f| f["key"] == "ssOutput") {
+            if self.state["project"]["family"] != "STM32F0"
+                && !fields.iter().any(|f| f["key"] == "ssOutput")
+            {
                 fields.push(json!({"key":"ssOutput","label":"NSS Output","disabled":true,"value":"Disabled","hint":"仅硬件 NSS 主机模式可用。"}));
             }
             for f in &mut fields {
+                if f["label"] == "Actual Baud Rate" {
+                    if let Some(rate) = txt(&f["value"])
+                        .strip_suffix(" MBits/s")
+                        .and_then(|v| v.parse::<u32>().ok())
+                    {
+                        f["value"] = json!(format!("{rate}.0 MBits/s"));
+                    }
+                }
                 if f["key"] == "crc" {
                     f["label"] = json!("CRC Enable");
                 }
@@ -82,10 +92,24 @@ impl HiCode {
             }
             let calculated = master
                 .iter()
-                .position(|f| f["label"] == "Calculated Clock Speed")
+                .position(|f| {
+                    matches!(
+                        txt(&f["label"]),
+                        "Calculated Clock Speed" | "Timing Register"
+                    )
+                })
                 .map(|i| master.remove(i));
             let mut slave = arr(&model["basic"]).to_vec();
             slave.extend_from_slice(arr(&model["advanced"]));
+            for field in &mut slave {
+                let label = match txt(&field["key"]) {
+                    "addressingMode" => "Primary Address Length selection",
+                    "ownAddress1" => "Primary slave address",
+                    "generalCall" => "General Call address detection",
+                    _ => continue,
+                };
+                field["label"] = json!(label);
+            }
             order_fields(
                 &mut slave,
                 &[
@@ -115,6 +139,13 @@ impl HiCode {
                 } else {
                     list = list.child(first).child(second);
                 }
+            }
+            if self.state["project"]["family"] == "STM32F0" {
+                if let Some(field) = calculated {
+                    slave.insert(0, field);
+                }
+                list = list.child(self.spl_options(&slave, op, wide, cx));
+                return self.control_enter(col().flex_1().min_h_0().child(list));
             }
             if !slave.is_empty() {
                 list = list.child(self.field_card("Slave Features", &slave, op, wide, cx));
@@ -157,53 +188,110 @@ impl HiCode {
         let constants = arr(&p["constants"]);
         let update = |rows: Vec<V>| json!({"instance":self.id,"patch":{"constants":rows}});
         let mut panel = scroll(format!("constants-{}", self.id)).p_4().gap_3();
-        if constants.is_empty() {
-            panel = panel.child(note("No user constants are defined."))
+        let draft = matches!(txt(&p["kind"]), "adc" | "dac");
+        if draft {
+            panel = panel
+                .bg(rgb(WHITE))
+                .rounded_lg()
+                .border_1()
+                .border_color(rgb(LINE))
+                .flex_grow(0.)
+                .flex_basis(px(34. + (constants.len() + 1) as f32 * 46.));
+        } else if constants.is_empty() {
+            panel = panel.child(note("No user constants are defined."));
         }
-        for (i, r) in constants.iter().enumerate() {
-            let mut line = row();
-            for (k, label) in [("name", "Name"), ("value", "Value")] {
-                let path = format!("/patch/constants/{i}/{k}");
+        for (i, r) in constants
+            .iter()
+            .chain(draft.then_some(&self.constant_draft))
+            .enumerate()
+        {
+            let adding = i == constants.len();
+            let mut line = row().flex_shrink_0();
+            for (key, label) in [("name", "Name"), ("value", "Value")] {
+                let anchor = std::rc::Rc::new(std::cell::Cell::new(None));
                 let edit = Edit {
-                    anchor: Default::default(),
+                    anchor: anchor.clone(),
                     label: label.into(),
-                    input: show(&r[k]),
+                    input: show(&r[key]),
                     values: vec![],
-                    op: "set-peripheral-config",
+                    op: if adding {
+                        "constant-draft"
+                    } else {
+                        "set-peripheral-config"
+                    },
                     payload: update(constants.to_vec()),
-                    path,
+                    path: if adding {
+                        key.into()
+                    } else {
+                        format!("/patch/constants/{i}/{key}")
+                    },
                     is_num: false,
                     bounds: None,
                 };
+                let empty = txt(&r[key]).is_empty();
                 line = line.child(
-                    self.button(
-                        format!("constant-{k}-{i}"),
-                        if txt(&r[k]).is_empty() {
-                            label.to_owned()
-                        } else {
-                            show(&r[k])
-                        },
-                        false,
-                        Action::Edit(edit),
-                        cx,
-                    )
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .justify_start()
-                    .border_1()
-                    .border_color(rgb(LINE)),
-                )
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .on_children_prepainted(move |b, _, _| anchor.set(b.last().copied()))
+                        .child(
+                            self.button(
+                                format!("constant-{key}-{i}"),
+                                if empty {
+                                    label.to_owned()
+                                } else {
+                                    show(&r[key])
+                                },
+                                false,
+                                Action::Edit(edit),
+                                cx,
+                            )
+                            .w_full()
+                            .truncate()
+                            .justify_start()
+                            .text_color(rgb(if empty { MUTED } else { INK }))
+                            .border_1()
+                            .border_color(rgb(LINE)),
+                        ),
+                );
             }
             let mut next = constants.to_vec();
-            next.remove(i);
-            panel = panel.child(line.child(self.button(
-                format!("forget-constant{i}"),
-                "",
-                false,
-                Action::Request("set-peripheral-config", update(next)),
-                cx,
-            )))
+            if adding && txt(&r["name"]).trim().is_empty() {
+                line = line.child(
+                    note("Add")
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .opacity(0.6),
+                );
+            } else {
+                if adding {
+                    next.push(r.clone());
+                } else {
+                    next.remove(i);
+                }
+                line = line.child(
+                    self.button(
+                        if adding {
+                            "add-constant".to_owned()
+                        } else {
+                            format!("forget-constant{i}")
+                        },
+                        if adding { "Add" } else { "" },
+                        false,
+                        Action::Request("set-peripheral-config", update(next)),
+                        cx,
+                    )
+                    .border_1()
+                    .border_color(rgb(LINE)),
+                );
+            }
+            panel = panel.child(line);
+        }
+        if draft {
+            return self.control_enter(col().flex_1().min_h_0().child(panel));
         }
         let mut next = constants.to_vec();
         next.push(json!({"name":"","value":""}));
