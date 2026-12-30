@@ -30,6 +30,7 @@ pub fn button(key: &str, action: &Action) -> Cue {
     }
     match action {
         Action::Tab(_)
+        | Action::ParameterTab(..)
         | Action::Go(_)
         | Action::PinTab(_)
         | Action::Section(_)

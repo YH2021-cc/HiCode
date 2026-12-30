@@ -145,6 +145,7 @@ enum Action {
     Select(String),
     Pin(String),
     Tab(usize),
+    ParameterTab(usize, (f32, f32)),
     File(usize),
     ProjectFolders(Vec<String>),
     ProjectDir,
@@ -227,6 +228,7 @@ struct HiCode {
     irq_view: interrupts::View,
     tab_start: Instant,
     tab_from: f32,
+    marker_from: Option<(f32, f32)>,
     list: bool,
     edit: Option<Edit>,
     started: Instant,
@@ -298,6 +300,7 @@ impl HiCode {
             irq_view: Default::default(),
             tab_start: Instant::now(),
             tab_from: 0.,
+            marker_from: None,
             list: false,
             edit: None,
             started: Instant::now(),
@@ -683,6 +686,7 @@ impl HiCode {
         self.dma_slot.clear();
         self.tab = 0;
         self.tab_from = 0.;
+        self.marker_from = None;
         self.edit = None;
         self.hover.clear();
         if p == Page::Clock {
@@ -866,6 +870,12 @@ impl HiCode {
                     })
                     .unwrap_or_default()
             }
+            Action::ParameterTab(i, marker) => {
+                if self.tab != i {
+                    self.marker_from = Some(marker);
+                    self.act(Action::Tab(i));
+                }
+            }
             Action::Tab(i) => {
                 self.tab_from = Self::tween(self.tab_start, self.tab_from, self.tab as f32);
                 self.memory_view.arrival = Instant::now();
@@ -918,6 +928,7 @@ impl HiCode {
                     self.memory_view.arrival = Instant::now();
                     self.tab = 0;
                     self.tab_from = 0.;
+                    self.marker_from = None;
                 }
                 self.section = (
                     i,

@@ -1,4 +1,28 @@
 use super::*;
+
+// Animate the same two CSS properties as the original tab strip. A jump over
+// multiple tabs must not pick up intermediate button widths.
+fn tab_marker(widths: &[f32], index: usize, from: Option<(f32, f32)>, t: f32) -> (f32, f32) {
+    let i = if index < widths.len() { index } else { 0 };
+    let x = widths[..i].iter().sum::<f32>();
+    let width = widths[i];
+    let (left, w) = from.unwrap_or((x, width));
+    (left + (x - left) * t, w + (width - w) * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_marker;
+    #[test]
+    fn tab_marker_crosses_unequal_tabs_without_pulsing() {
+        let widths = [140., 120., 110., 110., 110.];
+        let mid = tab_marker(&widths, 4, Some((0., 140.)), 0.5);
+        assert_eq!(mid, (240., 125.));
+        assert_eq!(tab_marker(&widths, 1, Some(mid), 0.), mid);
+        assert_eq!(tab_marker(&widths, 1, Some(mid), 1.), (140., 120.));
+        assert_eq!(tab_marker(&widths, 3, None, 0.), (370., 110.));
+    }
+}
 fn choices(v: V) -> Vec<V> {
     arr(&v).to_vec()
 }
@@ -501,7 +525,7 @@ impl HiCode {
         {
             sections.push((2, "GPIO Settings"))
         }
-        if dma || camera {
+        if dma || camera || spi || i2c || dac {
             sections.push((3, "DMA Settings"))
         }
         if camera || serial || adc || dac || timer || spi || i2c || sdio {
@@ -540,13 +564,12 @@ impl HiCode {
             })
             .collect();
         let reset_below = serial && available < widths.iter().sum::<f32>() + 168.;
-        let offset = Self::tween(self.tab_start, self.tab_from, self.tab as f32)
-            .clamp(0., (widths.len() - 1) as f32);
-        let index = offset.floor() as usize;
-        let fraction = offset - index as f32;
-        let start = widths[..index].iter().sum::<f32>() + fraction * widths[index];
-        let width =
-            widths[index] + fraction * (widths[(index + 1).min(widths.len() - 1)] - widths[index]);
+        let (start, width) = tab_marker(
+            &widths,
+            self.tab,
+            self.marker_from,
+            art::glide(self.tab_start.elapsed().as_secs_f32()),
+        );
         let mut tabs = row()
             .relative()
             .gap_0()
@@ -575,7 +598,7 @@ impl HiCode {
                     format!("param{i}"),
                     *label,
                     self.tab == i,
-                    Action::Tab(i),
+                    Action::ParameterTab(i, (start, width)),
                     cx,
                 )
                 .w(px(widths[i]))
@@ -624,7 +647,7 @@ impl HiCode {
             }
         }
         if pane == 2 && !camera && !memory {
-            return body.child(self.memory_view.arrive(self.memory_gpio(cx)));
+            return body.child(self.control_enter(self.memory_gpio(cx)));
         }
         if p["special"].is_array() && pane == 0 {
             return body.child(self.memory_view.arrive(self.extra_parameters(p, cx)));
