@@ -5,9 +5,9 @@ const OP: &str = "timer-change";
 
 impl HiCode {
     fn timer_grid(&self, fields: &[V], columns: usize, cx: &mut Cx) -> Div {
-        let mut grid = col().gap_3().min_w_0().flex_shrink_0();
+        let mut grid = col().gap(px(12.5)).min_w_0().flex_shrink_0();
         for fields in fields.chunks(columns) {
-            let mut line = div().flex().gap_4().min_w_0().flex_shrink_0();
+            let mut line = div().flex().gap(px(20.)).min_w_0().flex_shrink_0();
             for i in 0..columns {
                 let mut cell = div().flex_1().min_w_0();
                 if let Some(field) = fields.get(i) {
@@ -69,7 +69,9 @@ impl HiCode {
                 .child(head);
             if fraction > 0. {
                 let mut body = col()
-                    .p_4()
+                    .px(px(18.))
+                    .pt(px(14.))
+                    .pb(px(21.))
                     .gap_3()
                     .flex_shrink_0()
                     .border_t_1()

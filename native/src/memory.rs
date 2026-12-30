@@ -2,25 +2,24 @@ use super::controls::parameter_card;
 use super::*;
 
 fn cells(items: &[String]) -> Div {
-    // Give the long GPIO mode, pull and speed columns more space than the pin number.
-    let weights = [0.075, 0.125, 0.117, 0.165, 0.168, 0.16, 0.115, 0.075];
+    if items.len() != 8 {
+        return items.iter().fold(row().w_full().gap_0().px_2(), |r, s| {
+            r.child(div().flex_1().min_w_0().pr_1().truncate().child(s.clone()))
+        });
+    }
+    // Match the original GPIO grid: two fixed ends and six fractional tracks.
+    let tracks = [1.1, 0.8, 1.1, 1.45, 0.9, 0.9];
     items
         .iter()
         .enumerate()
-        .fold(row().w_full().gap_0().px_2(), |r, (i, s)| {
-            let width = if items.len() == 8 {
-                weights[i]
-            } else {
-                1. / items.len() as f32
+        .fold(row().w_full().px(px(10.)), |r, (i, s)| {
+            let cell = div().min_w_0().truncate();
+            let cell = match i {
+                0 => cell.w(px(72.)).flex_shrink_0(),
+                7 => cell.w(px(58.)).flex_shrink_0().text_center(),
+                _ => cell.flex_1().flex_grow(tracks[i - 1]),
             };
-            r.child(
-                div()
-                    .w(relative(width))
-                    .min_w_0()
-                    .pr_1()
-                    .truncate()
-                    .child(s.clone()),
-            )
+            r.child(cell.child(s.clone()))
         })
 }
 
@@ -160,6 +159,9 @@ impl HiCode {
     }
 
     pub fn memory_gpio(&self, cx: &mut Cx) -> Div {
+        const ROW: f32 = 33.;
+        const GROUP: f32 = 31.;
+        const HEAD: f32 = 32.;
         let group = self.memory_view.group;
         let f1 = self.state["project"]["family"] == "STM32F1";
         let mut groups: Vec<(&str, Vec<&V>)> = Vec::new();
@@ -197,17 +199,19 @@ impl HiCode {
                 list = list.child(
                     self.button(
                         key.clone(),
-                        format!(
-                            "{}  {}    {}",
-                            if open { "⌄" } else { "›" },
-                            name,
-                            pins.len()
-                        ),
+                        format!("{}  {}", if open { "⌄" } else { "›" }, name),
                         false,
                         Action::Group(key),
                         cx,
                     )
                     .justify_start()
+                    .h(px(GROUP))
+                    .rounded_none()
+                    .border_t_1()
+                    .border_color(rgb(LINE))
+                    .text_size(px(11.5))
+                    .child(gap())
+                    .child(note(pins.len().to_string()))
                     .bg(rgb(BG))
                     .w_full()
                     .flex_shrink_0(),
@@ -215,7 +219,7 @@ impl HiCode {
             }
             let mut rows = col()
                 .gap_0()
-                .h(px(t * 36. * pins.len() as f32))
+                .h(px(t * ROW * pins.len() as f32))
                 .overflow_hidden()
                 .flex_shrink_0();
             for p in pins {
@@ -230,9 +234,12 @@ impl HiCode {
                     )
                     .px_0()
                     .w_full()
-                    .h(px(36.))
+                    .h(px(ROW))
+                    .rounded_none()
+                    .border_t_1()
+                    .border_color(rgb(LINE))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(px(11.5))
                     .child(cells(&[
                         name,
                         show(&p["signal"]),
@@ -247,14 +254,16 @@ impl HiCode {
             }
             list = list.child(rows);
         }
-        let table_height = (count as f32 * 36.
+        let table_height = (count as f32 * ROW
             + if group == 2 {
                 0.
             } else {
-                group_count as f32 * 34.
+                group_count as f32 * GROUP
             })
-            + 36.;
+            + HEAD
+            + 2.;
         col()
+            .gap(px(22.))
             .min_h_0()
             .flex_1()
             .child(
@@ -283,7 +292,7 @@ impl HiCode {
                     .h(px(table_height))
                     .child(
                         col()
-                            .min_w(px(960.))
+                            .min_w(px(860.))
                             .w_full()
                             .h_full()
                             .gap_0()
@@ -307,16 +316,13 @@ impl HiCode {
                                     ]
                                     .map(str::to_owned),
                                 )
-                                .h(px(34.))
+                                .h(px(HEAD))
                                 .flex_shrink_0()
-                                .text_size(px(11.))
+                                .text_size(px(11.5))
                                 .bg(rgb(BG)),
                             )
                             .child(list),
                     ),
-            )
-            .child(
-                note("点击引脚行可编辑 GPIO 输出电平、模式、上下拉、速度与标签。").flex_shrink_0(),
             )
     }
 

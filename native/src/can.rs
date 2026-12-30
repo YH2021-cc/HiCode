@@ -92,14 +92,15 @@ impl HiCode {
             .rounded_md()
             .overflow_hidden();
         for pair in arr(&m["summary"]).chunks(2) {
-            let mut line = row().gap_px();
+            let mut line = row().gap_px().flex_1().min_h_0();
             for v in pair {
                 line = line.child(
                     col()
                         .gap_0()
                         .flex_1()
                         .min_w_0()
-                        .p_2()
+                        .px_2()
+                        .py(px(6.))
                         .bg(rgb(BG))
                         .child(note(show(&v[0]).to_uppercase()).text_size(px(11.)))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(show(&v[1]))),
@@ -107,7 +108,7 @@ impl HiCode {
             }
             stats = stats.child(line)
         }
-        let mut bar = row().gap_0().h(px(9.)).rounded_md().overflow_hidden();
+        let mut bar = row().gap_0().h(px(10.)).rounded_md().overflow_hidden();
         let mut legend = row().flex_wrap().gap_3();
         let labels = [
             "Sync · 1T".to_owned(),
@@ -124,27 +125,33 @@ impl HiCode {
                     .child(note(labels[i].clone())),
             );
         }
-        panel.child(stats).child(
-            card()
-                .gap_1()
-                .p_2()
-                .child(
-                    row()
-                        .flex_wrap()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Bit time composition"),
-                        )
-                        .child(gap())
-                        .child(note(format!(
-                            "1 + {} + {} Time Quantum",
-                            m["bs1"], m["bs2"]
-                        ))),
-                )
-                .child(bar)
-                .child(legend),
-        )
+        panel
+            .pb(px(16.))
+            .child(stats.mt(px(6.)).h(px(105.)).flex_shrink_0())
+            .child(
+                card()
+                    .mt(px(-2.))
+                    .min_h(px(71.))
+                    .gap_1()
+                    .px(px(10.))
+                    .py(px(9.))
+                    .child(
+                        row()
+                            .flex_wrap()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Bit time composition"),
+                            )
+                            .child(gap())
+                            .child(note(format!(
+                                "1 + {} + {} Time Quantum",
+                                m["bs1"], m["bs2"]
+                            ))),
+                    )
+                    .child(bar)
+                    .child(legend),
+            )
     }
 
     fn filters(&self, m: &V, wide: bool, cx: &mut Cx) -> Div {

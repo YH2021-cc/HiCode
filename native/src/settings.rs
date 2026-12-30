@@ -4,7 +4,7 @@ use super::*;
 // multiple tabs must not pick up intermediate button widths.
 fn tab_marker(widths: &[f32], index: usize, from: Option<(f32, f32)>, t: f32) -> (f32, f32) {
     let i = if index < widths.len() { index } else { 0 };
-    let x = widths[..i].iter().sum::<f32>();
+    let x = widths[..i].iter().sum::<f32>() + 4. * i as f32;
     let width = widths[i];
     let (left, w) = from.unwrap_or((x, width));
     (left + (x - left) * t, w + (width - w) * t)
@@ -17,10 +17,10 @@ mod tests {
     fn tab_marker_crosses_unequal_tabs_without_pulsing() {
         let widths = [140., 120., 110., 110., 110.];
         let mid = tab_marker(&widths, 4, Some((0., 140.)), 0.5);
-        assert_eq!(mid, (240., 125.));
+        assert_eq!(mid, (248., 125.));
         assert_eq!(tab_marker(&widths, 1, Some(mid), 0.), mid);
-        assert_eq!(tab_marker(&widths, 1, Some(mid), 1.), (140., 120.));
-        assert_eq!(tab_marker(&widths, 3, None, 0.), (370., 110.));
+        assert_eq!(tab_marker(&widths, 1, Some(mid), 1.), (144., 120.));
+        assert_eq!(tab_marker(&widths, 3, None, 0.), (382., 110.));
     }
 }
 fn choices(v: V) -> Vec<V> {
@@ -393,20 +393,26 @@ impl HiCode {
             header = header
                 .child(
                     self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
+                        .px(px(6.))
+                        .w(px(77.64))
                         .bg(transparent_black()),
                 )
                 .child(icon("right", 14.))
                 .child(
                     row()
-                        .size(px(42.))
-                        .rounded_lg()
-                        .bg(rgb(TINT))
+                        .size(px(43.))
+                        .rounded(px(12.))
+                        .bg(rgb(0xe6eeff))
                         .justify_center()
                         .child(icon("cpu", 22.)),
                 )
         }
         header = header
-            .child(title(self.id.clone()).text_size(px(21.)))
+            .child(
+                title(self.id.clone())
+                    .text_size(px(22.))
+                    .font_weight(FontWeight::BOLD),
+            )
             .child(
                 note(if serial {
                     "Serial Communication".into()
@@ -440,7 +446,8 @@ impl HiCode {
                 })
                 .bg(rgb(WHITE))
                 .px_2()
-                .py_1()
+                .py(px(3.))
+                .line_height(px(16.))
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(LINE)),
@@ -456,20 +463,27 @@ impl HiCode {
         }
         header = header.child(
             self.primary("done", "Done", Action::Go(Page::Chip), cx)
-                .w(px(78.)),
+                .w(px(78.))
+                .h(px(36.4))
+                .text_size(px(14.))
+                .bg(rgb(0x265fff))
+                .rounded(px(8.)),
         );
         let mut body = col()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .py_5()
+            .font_family("Segoe UI")
+            .bg(rgb(0xf5f8fd))
+            .pt(px(18.))
+            .pb_5()
             .px(px(if f32::from(w.viewport_size().width) >= 1250. {
                 34.
             } else {
                 16.
             }))
-            .gap(px(18.))
-            .child(header);
+            .gap(px(16.))
+            .child(header.mb(px(3.)).mr(px(-10.)));
         if matches!(self.id.as_str(), "FreeRTOS" | "LVGL") {
             if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] != true
             {
@@ -550,20 +564,33 @@ impl HiCode {
         }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let vw = f32::from(w.viewport_size().width);
-        let available = vw - pin_widths(w).0 - if vw >= 1250. { 68. } else { 32. };
+        // The original editor reserves a scrollbar gutter below the fixed header.
+        let gutter = 7.;
+        body = body.pr(px(if vw >= 1250. {
+            34. + gutter
+        } else {
+            16. + gutter
+        }));
+        let available = vw - pin_widths(w).0 - gutter - if vw >= 1250. { 68. } else { 32. };
         let wide_editor = vw - pin_widths(w).0 >= 760.;
         let widths: Vec<f32> = sections
             .iter()
-            .map(|(_, label)| match *label {
-                "Parameter Settings" => 140.,
-                "User Constants" => 120.,
-                "NVIC Settings" => 110.,
-                "DMA Settings" => 110.,
-                "GPIO Settings" => 110.,
-                other => (other.len() as f32 * 7. + 26.).max(95.),
+            .enumerate()
+            .map(|(i, (_, label))| {
+                // Segoe UI 13px button widths including the horizontal padding.
+                let (normal, selected) = match *label {
+                    "Parameter Settings" => (136., 140.34),
+                    "User Constants" => (112.44, 115.),
+                    "NVIC Settings" => (105.55, 109.),
+                    "DMA Settings" => (105.45, 109.),
+                    "GPIO Settings" => (105.65, 109.),
+                    other => return (other.len() as f32 * 7. + 26.).max(95.),
+                };
+                if i == self.tab { selected } else { normal }
             })
             .collect();
-        let reset_below = serial && available < widths.iter().sum::<f32>() + 168.;
+        let reset_below =
+            serial && available < widths.iter().sum::<f32>() + 4. * widths.len() as f32 + 168.;
         let (start, width) = tab_marker(
             &widths,
             self.tab,
@@ -572,12 +599,13 @@ impl HiCode {
         );
         let mut tabs = row()
             .relative()
-            .gap_0()
+            .gap_1()
             .bg(rgb(WHITE))
             .p(px(5.))
+            .h(px(46.4))
             .border_b_1()
             .border_color(rgb(LINE))
-            .rounded_lg()
+            .rounded(px(11.))
             .flex_1()
             .min_w_0()
             .id("parameter-tabs")
@@ -585,11 +613,11 @@ impl HiCode {
             .child(
                 div()
                     .absolute()
-                    .top(px(5.))
+                    .top(px(5.3))
                     .left(px(5. + start))
-                    .h(px(34.))
+                    .h(px(35.))
                     .w(px(width))
-                    .rounded_md()
+                    .rounded(px(8.))
                     .bg(rgb(TINT)),
             );
         for (i, (_, label)) in sections.iter().enumerate() {
@@ -602,6 +630,7 @@ impl HiCode {
                     cx,
                 )
                 .w(px(widths[i]))
+                .h(px(35.))
                 .flex_shrink_0()
                 .px_1()
                 .text_size(px(13.))

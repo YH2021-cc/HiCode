@@ -1262,6 +1262,8 @@ impl HiCode {
             _ => None,
         };
         let sound = sounds::button(&key, &a);
+        // The moving tab marker already paints the selection under the button.
+        let marker_selected = selected && matches!(&a, Action::ParameterTab(..));
         let progress = self.hover_progress(&key);
         let press_key = key.clone();
         let press = self
@@ -1337,7 +1339,11 @@ impl HiCode {
                     .inset_0()
                     .rounded_md()
                     .bg(rgba(0x356bff19))
-                    .opacity(if primary { 0. } else { progress }),
+                    .opacity(if primary || marker_selected {
+                        0.
+                    } else {
+                        progress
+                    }),
             )
             .child(
                 div()

@@ -39,16 +39,27 @@ pub fn system_label(field: &V) -> Stateful<Div> {
 }
 
 pub fn parameter_card(name: impl Into<SharedString>, detail: &str) -> Div {
-    card().p(px(18.)).gap_3().min_w_0().flex_shrink_0().child(
-        row()
-            .pb_3()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
-            .child(title(name).text_size(px(15.)))
-            .child(gap())
-            .child(note(detail.to_owned())),
-    )
+    card()
+        .rounded(px(14.))
+        .text_color(rgb(0x15294a))
+        .px(px(18.))
+        .pt_0()
+        .pb(px(22.))
+        .gap(px(12.5))
+        .min_w_0()
+        .flex_shrink_0()
+        .child(
+            row()
+                .h(px(52.))
+                .flex_shrink_0()
+                .mb(px(3.))
+                .border_b_1()
+                .border_color(rgb(LINE))
+                .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
+                .child(title(name).text_size(px(15.)))
+                .child(gap())
+                .child(note(detail.to_owned())),
+        )
 }
 impl HiCode {
     pub fn parameter_field(
@@ -64,8 +75,11 @@ impl HiCode {
         let mut entry = if op == "system-change" {
             col()
         } else {
-            col().gap_1().child(
+            col().gap(px(6.)).child(
                 row()
+                    .h(px(19.5))
+                    .line_height(px(19.5))
+                    .text_color(rgb(0x455d82))
                     .gap_1()
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
@@ -83,9 +97,9 @@ impl HiCode {
         if f["disabled"] == true || (key == "dmaAccessMode" && arr(&f["options"]).len() == 1) {
             return entry.child(
                 row()
-                    .h(px(36.))
-                    .px_3()
-                    .rounded_md()
+                    .h(px(35.))
+                    .px(px(10.))
+                    .rounded(px(8.))
                     .border_1()
                     .border_color(rgb(LINE))
                     .bg(rgb(BG))
@@ -98,8 +112,9 @@ impl HiCode {
         if key.is_empty() && op == "spi-change" && label == "Actual Baud Rate" {
             return entry.child(
                 col()
+                    .h(px(48.5))
                     .items_center()
-                    .gap_1()
+                    .gap_2()
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
@@ -144,9 +159,12 @@ impl HiCode {
                 .justify_start()
                 .w_full()
                 .min_w_0()
-                .h(px(36.))
+                .h(px(35.))
+                .rounded(px(8.))
+                .px(px(10.))
+                .text_color(rgb(0x172741))
                 .border_1()
-                .border_color(rgb(LINE));
+                .border_color(rgb(0xd7e0ee));
             if dropdown {
                 control = control.child(gap()).child(icon("down", 14.))
             }
@@ -235,7 +253,7 @@ impl HiCode {
         let mut card = parameter_card(title.to_owned(), &detail);
         let cols = if wide && count > 1 { 2 } else { 1 };
         for chunk in fields.chunks(cols) {
-            let mut line = div().flex().gap_4().min_w_0().flex_shrink_0();
+            let mut line = div().flex().gap(px(20.)).min_w_0().flex_shrink_0();
             for i in 0..cols {
                 let mut cell = div().flex_1().min_w_0();
                 if let Some(f) = chunk.get(i) {
