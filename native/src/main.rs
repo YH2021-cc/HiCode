@@ -1183,7 +1183,12 @@ impl HiCode {
             return (true, 1.);
         }
         if let Some(&(open, start, from)) = self.expanded.get(name) {
-            let t = art::ease(start.elapsed().as_secs_f32() / 0.23, 0.25, 0.1, 0.25, 1.);
+            let seconds = start.elapsed().as_secs_f32();
+            let t = match (name.starts_with("timer:"), open) {
+                (true, true) => art::ease(seconds / 0.21, 0., 0., 0.58, 1.),
+                (true, false) => art::ease(seconds / 0.22, 0.25, 0.1, 0.25, 1.),
+                _ => art::ease(seconds / 0.23, 0.25, 0.1, 0.25, 1.),
+            };
             let to = if open { 1. } else { 0. };
             (open, from + (to - from) * t)
         } else if name.starts_with("rcc:")

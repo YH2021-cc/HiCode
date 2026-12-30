@@ -349,19 +349,8 @@ impl HiCode {
                     "Independent Watchdog".into()
                 } else if self.id == "WWDG" {
                     "Window Watchdog".into()
-                } else if dac {
-                    "Digital-to-Analog Converter".into()
-                } else if i2c {
-                    "Inter-Integrated Circuit".into()
-                } else if spi {
-                    "Serial Peripheral Interface".into()
-                } else if timer && p["timer"].is_object() {
-                    match txt(&p["timer"]["kind"]) {
-                        "advanced" => "Advanced Timer",
-                        "basic" => "Basic Timer",
-                        _ => "General Timer",
-                    }
-                    .into()
+                } else if p["kind"] == "can" {
+                    "Controller Area Network".into()
                 } else {
                     show(&self.state["project"]["packageName"])
                 })
@@ -478,13 +467,14 @@ impl HiCode {
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let vw = f32::from(w.viewport_size().width);
         let available = vw - pin_widths(w).0 - if vw >= 1250. { 68. } else { 32. };
+        let wide_editor = vw - pin_widths(w).0 >= 760.;
         let widths: Vec<f32> = sections
             .iter()
             .map(|(_, label)| match *label {
                 "Parameter Settings" => 140.,
                 "User Constants" => 120.,
-                "NVIC Settings" => 106.,
-                "DMA Settings" => 108.,
+                "NVIC Settings" => 110.,
+                "DMA Settings" => 110.,
                 "GPIO Settings" => 110.,
                 other => (other.len() as f32 * 7. + 26.).max(95.),
             })
@@ -671,38 +661,7 @@ impl HiCode {
         }
         if dac && p["dac"].is_object() {
             if pane == 0 {
-                let m = &p["dac"];
-                let mut list = scroll(format!("dac-{}", self.id)).gap_4();
-                let group = |key: &str, title, cx: &mut Cx| {
-                    (!arr(&m[key]).is_empty())
-                        .then(|| self.parameter_group(title, &m[key], "dac-change", cx))
-                };
-                let first = group("out1", "Channel 1 · PA4", cx);
-                let second = group("out2", "Channel 2 · PA5", cx);
-                let mut common = group("common", "Trigger & Routing", cx);
-                if available > 690. {
-                    // Keep the channel positions stable, using the shorter
-                    // column for routing when only one output is active.
-                    let mut left = col().flex_1().min_w_0().gap_4().children(first);
-                    let mut right = col().flex_1().min_w_0().gap_4().children(second);
-                    if arr(&m["out2"]).len() <= 1 {
-                        right = right.children(common.take());
-                    } else if arr(&m["out1"]).len() <= 1 {
-                        left = left.children(common.take());
-                    }
-                    list = list.child(
-                        div()
-                            .flex()
-                            .gap_4()
-                            .flex_shrink_0()
-                            .child(left)
-                            .child(right),
-                    );
-                } else {
-                    list = list.children(first).children(second);
-                }
-                list = list.children(common);
-                return body.child(col().flex_1().min_h_0().child(list));
+                return body.child(self.dac_parameters(&p["dac"], wide_editor, cx));
             }
             if pane == 4 {
                 return body.child(self.constants(p, cx));
@@ -712,7 +671,7 @@ impl HiCode {
             return body.child(self.communication_parameters(
                 &p["i2c"],
                 "i2c-change",
-                available > 690.,
+                wide_editor,
                 cx,
             ));
         }
@@ -721,7 +680,7 @@ impl HiCode {
                 return body.child(self.communication_parameters(
                     &p["spi"],
                     "spi-change",
-                    available > 690.,
+                    wide_editor,
                     cx,
                 ));
             }
@@ -730,11 +689,11 @@ impl HiCode {
             }
         }
         if timer && p["timer"].is_object() && pane == 0 {
-            return body.child(self.timer_parameters(p, available, cx));
+            return body.child(self.timer_parameters(p, available, wide_editor, cx));
         }
         if adc && p["active"] == true {
             if pane == 0 {
-                return body.child(self.adc_parameters(&p["adc"], available + 40. >= 760., cx));
+                return body.child(self.adc_parameters(&p["adc"], wide_editor, cx));
             }
             if pane == 4 {
                 return body.child(self.constants(p, cx));
@@ -770,7 +729,7 @@ impl HiCode {
                 return body.child(content);
             }
             if p["can"].is_object() {
-                return body.child(self.can_parameters(&p["can"], available + 40. >= 760., cx));
+                return body.child(self.can_parameters(&p["can"], wide_editor, cx));
             }
             let pages = arr(&self.state["nativeUsb"][&self.id]);
             if !pages.is_empty() {

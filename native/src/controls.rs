@@ -80,6 +80,35 @@ impl HiCode {
                     }),
             )
         };
+        if f["disabled"] == true || (key == "dmaAccessMode" && arr(&f["options"]).len() == 1) {
+            return entry.child(
+                row()
+                    .h(px(36.))
+                    .px_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .bg(rgb(BG))
+                    .text_color(rgb(MUTED))
+                    .child(show(&f["value"]))
+                    .child(gap())
+                    .child(icon("down", 14.)),
+            );
+        }
+        if key.is_empty() && op == "spi-change" && label == "Actual Baud Rate" {
+            return entry.child(
+                col()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(BLUE))
+                            .child(show(&f["value"])),
+                    )
+                    .child(note(show(&f["hint"]))),
+            );
+        }
         if key.is_empty() {
             entry = entry.child(
                 row()
@@ -161,6 +190,32 @@ impl HiCode {
         }
         entry
     }
+    pub fn field_card(
+        &self,
+        title: &str,
+        fields: &[V],
+        op: &'static str,
+        wide: bool,
+        cx: &mut Cx,
+    ) -> Div {
+        let count = fields.len();
+        let detail = format!("{count:02} field{}", if count == 1 { "" } else { "s" });
+        let mut card = parameter_card(title.to_owned(), &detail);
+        let cols = if wide && count > 1 { 2 } else { 1 };
+        for chunk in fields.chunks(cols) {
+            let mut line = div().flex().gap_4().min_w_0().flex_shrink_0();
+            for i in 0..cols {
+                let mut cell = div().flex_1().min_w_0();
+                if let Some(f) = chunk.get(i) {
+                    cell = cell.child(self.parameter_field(f, op, None, cx));
+                }
+                line = line.child(cell);
+            }
+            card = card.child(line);
+        }
+        card
+    }
+
     pub fn parameter_group(
         &self,
         name: impl Into<SharedString>,

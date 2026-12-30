@@ -34,17 +34,98 @@ impl HiCode {
         wide: bool,
         cx: &mut Cx,
     ) -> Div {
-        let mode = self.parameter_group("Mode", &model["mode"], op, cx);
-        let basic = self.parameter_group(
-            if op == "i2c-change" {
-                "Address Settings"
+        if op == "spi-change" && model["mode"][0]["key"] == "spiMode" {
+            let mut fields: Vec<V> = ["mode", "basic", "advanced"]
+                .iter()
+                .flat_map(|k| arr(&model[*k]))
+                .cloned()
+                .collect();
+            if !fields.iter().any(|f| f["key"] == "ssOutput") {
+                fields.push(json!({"key":"ssOutput","label":"NSS Output","disabled":true,"value":"Disabled","hint":"仅硬件 NSS 主机模式可用。"}));
+            }
+            for f in &mut fields {
+                if f["key"] == "crc" {
+                    f["label"] = json!("CRC Enable");
+                }
+            }
+            order_fields(
+                &mut fields,
+                &[
+                    "spiMode",
+                    "oneWireRx",
+                    "dataSize",
+                    "cpol",
+                    "cpha",
+                    "nss",
+                    "baudRatePrescaler",
+                    "",
+                    "firstBit",
+                    "crc",
+                    "crcPolynomial",
+                    "tiMode",
+                    "ssOutput",
+                ],
+            );
+            let panel = self.field_card("SPI Configuration", &fields, op, wide, cx);
+            return self.control_enter(
+                col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll(format!("spi-{}", self.id)).child(panel)),
+            );
+        }
+        if op == "i2c-change" {
+            let mut mode = arr(&model["mode"]).to_vec();
+            let mut master = mode.split_off(mode.len().min(1));
+            if let Some(f) = mode.first_mut() {
+                f["label"] = json!("I2C Mode");
+            }
+            let calculated = master
+                .iter()
+                .position(|f| f["label"] == "Calculated Clock Speed")
+                .map(|i| master.remove(i));
+            let mut slave = arr(&model["basic"]).to_vec();
+            slave.extend_from_slice(arr(&model["advanced"]));
+            order_fields(
+                &mut slave,
+                &[
+                    "noStretch",
+                    "addressingMode",
+                    "dualAddress",
+                    "ownAddress1",
+                    "ownAddress2",
+                    "generalCall",
+                ],
+            );
+            let first = self.field_card("I2C Configuration", &mode, op, false, cx);
+            let mut list = scroll(format!("i2c-{}", self.id)).gap_4();
+            if master.is_empty() {
+                list = list.child(first);
             } else {
-                "Basic Parameters"
-            },
-            &model["basic"],
-            op,
-            cx,
-        );
+                let second = self.field_card("Master Features", &master, op, false, cx);
+                if wide {
+                    list = list.child(
+                        div()
+                            .flex()
+                            .gap_4()
+                            .flex_shrink_0()
+                            .child(first.flex_1())
+                            .child(second.flex_1()),
+                    );
+                } else {
+                    list = list.child(first).child(second);
+                }
+            }
+            if !slave.is_empty() {
+                list = list.child(self.field_card("Slave Features", &slave, op, wide, cx));
+            }
+            if let Some(field) = calculated {
+                list = list.child(self.parameter_field(&field, op, None, cx).flex_shrink_0());
+            }
+            return self.control_enter(col().flex_1().min_h_0().child(list));
+        }
+        let mode = self.parameter_group("Mode", &model["mode"], op, cx);
+        let basic = self.parameter_group("Basic Parameters", &model["basic"], op, cx);
         let advanced = self.parameter_group("Advanced Parameters", &model["advanced"], op, cx);
         let mut panel = scroll(format!("serial-{}", self.id)).gap_4();
         if wide {
@@ -146,4 +227,13 @@ impl HiCode {
             ),
         )
     }
+}
+
+fn order_fields(fields: &mut [V], order: &[&str]) {
+    fields.sort_by_key(|f| {
+        order
+            .iter()
+            .position(|k| *k == txt(&f["key"]))
+            .unwrap_or(order.len())
+    });
 }

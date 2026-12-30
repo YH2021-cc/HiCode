@@ -96,7 +96,7 @@ impl HiCode {
             for v in pair {
                 line = line.child(
                     col()
-                        .gap_1()
+                        .gap_0()
                         .flex_1()
                         .min_w_0()
                         .p_2()
@@ -107,7 +107,7 @@ impl HiCode {
             }
             stats = stats.child(line)
         }
-        let mut bar = row().gap_0().h(px(10.)).rounded_md().overflow_hidden();
+        let mut bar = row().gap_0().h(px(9.)).rounded_md().overflow_hidden();
         let mut legend = row().flex_wrap().gap_3();
         let labels = [
             "Sync · 1T".to_owned(),
@@ -126,7 +126,8 @@ impl HiCode {
         }
         panel.child(stats).child(
             card()
-                .p_3()
+                .gap_1()
+                .p_2()
                 .child(
                     row()
                         .flex_wrap()
@@ -298,7 +299,7 @@ impl HiCode {
         if !arr(&m["filters"]).is_empty() {
             panel = panel.child(self.filters(m, wide, cx))
         }
-        col().flex_1().min_h_0().child(panel)
+        self.control_enter(col().flex_1().min_h_0().child(panel))
     }
 }
 

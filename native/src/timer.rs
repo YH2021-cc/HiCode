@@ -20,19 +20,11 @@ impl HiCode {
         grid
     }
 
-    pub fn timer_parameters(&self, p: &V, width: f32, cx: &mut Cx) -> Div {
+    pub fn timer_parameters(&self, p: &V, width: f32, wide: bool, cx: &mut Cx) -> Div {
         let model = &p["timer"];
-        let cols = if width >= 970. {
-            3
-        } else if width >= 600. {
-            2
-        } else {
-            1
-        };
-        let mut list = scroll(format!("tim-{}", self.id)).gap_4();
-        if let Some(metrics) = peripherals::metrics(&self.state, &self.id, &p["params"]) {
-            list = list.child(metrics)
-        }
+        let cols = if wide { 2 } else { 1 };
+        let mut list = scroll(format!("tim-{}", self.id)).gap(px(28.));
+
         for (key, name, detail) in [
             ("base", "Time Base", "Counter and Time Base"),
             (
@@ -56,7 +48,7 @@ impl HiCode {
                 .px_4()
                 .justify_start()
                 .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
-                .child(title(name))
+                .child(title(name).text_size(px(15.)))
                 .when(width > 555., |el| el.child(note(detail)))
                 .child(gap())
                 .child(
@@ -130,6 +122,9 @@ impl HiCode {
             }
             list = list.child(section)
         }
-        col().flex_1().min_h_0().child(list)
+        if let Some(metrics) = peripherals::metrics(&self.state, &self.id, &p["params"]) {
+            list = list.child(metrics);
+        }
+        self.control_enter(col().flex_1().min_h_0().child(list))
     }
 }
