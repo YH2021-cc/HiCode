@@ -100,16 +100,33 @@ impl HiCode {
                         .flex_1()
                         .min_w_0()
                         .px_2()
-                        .py(px(6.))
-                        .bg(rgb(BG))
-                        .child(note(show(&v[0]).to_uppercase()).text_size(px(11.)))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(show(&v[1]))),
+                        .py(px(7.))
+                        .gap(px(3.))
+                        .bg(rgb(0xf3f6fb))
+                        .child(
+                            note(show(&v[0]).to_uppercase())
+                                .line_height(px(16.))
+                                .text_color(rgb(0x7c8aa0)),
+                        )
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(14.))
+                                .line_height(px(18.4))
+                                .child(show(&v[1])),
+                        ),
                 );
             }
             stats = stats.child(line)
         }
-        let mut bar = row().gap_0().h(px(10.)).rounded_md().overflow_hidden();
-        let mut legend = row().flex_wrap().gap_3();
+        let mut bar = row()
+            .gap_0()
+            .h(px(10.))
+            .border_1()
+            .border_color(rgb(LINE))
+            .rounded(px(5.))
+            .overflow_hidden();
+        let mut legend = row().line_height(px(16.)).flex_wrap().gap_3();
         let labels = [
             "Sync · 1T".to_owned(),
             format!("BS1 · {}T", m["bs1"]),
@@ -121,18 +138,18 @@ impl HiCode {
             legend = legend.child(
                 row()
                     .gap_1()
-                    .child(div().size(px(7.)).rounded_sm().bg(rgb(color)))
-                    .child(note(labels[i].clone())),
+                    .child(div().size(px(6.)).rounded_sm().bg(rgb(color)))
+                    .child(note(labels[i].clone()).text_color(rgb(0x7c8aa0))),
             );
         }
         panel
             .pb(px(16.))
-            .child(stats.mt(px(6.)).h(px(105.)).flex_shrink_0())
+            .child(stats.mt(px(7.)).h(px(105.4)).flex_shrink_0())
             .child(
                 card()
                     .mt(px(-2.))
-                    .min_h(px(71.))
-                    .gap_1()
+                    .min_h(px(71.2))
+                    .gap(px(6.))
                     .px(px(10.))
                     .py(px(9.))
                     .child(
@@ -140,14 +157,17 @@ impl HiCode {
                             .flex_wrap()
                             .child(
                                 div()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(10.5))
+                                    .line_height(px(13.6))
+                                    .font_weight(FontWeight::BOLD)
                                     .child("Bit time composition"),
                             )
                             .child(gap())
-                            .child(note(format!(
-                                "1 + {} + {} Time Quantum",
-                                m["bs1"], m["bs2"]
-                            ))),
+                            .child(
+                                note(format!("1 + {} + {} Time Quantum", m["bs1"], m["bs2"]))
+                                    .text_size(px(8.))
+                                    .text_color(rgb(0x7c8aa0)),
+                            ),
                     )
                     .child(bar)
                     .child(legend),

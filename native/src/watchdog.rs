@@ -5,7 +5,38 @@ const OP: &str = "watchdog-change";
 
 impl HiCode {
     pub fn watchdog_parameters(&self, model: &V, wide: bool, cx: &mut Cx) -> Div {
-        let settings = self.parameter_group("Basic Parameters", &model["basic"], OP, cx);
+        let mut fields = arr(&model["basic"]).to_vec();
+        let independent = model["independent"] == true;
+        let order = [
+            "prescaler",
+            "reload",
+            "window",
+            "counter",
+            "ewi",
+            "ewiPreempt",
+            "ewiSub",
+        ];
+        fields.sort_by_key(|f| {
+            order
+                .iter()
+                .position(|k| f["key"] == *k)
+                .unwrap_or(order.len())
+        });
+        if let Some(clock) = arr(&model["timing"]).first() {
+            fields.insert(0, clock.clone());
+        }
+        let timeout = txt(&model["timeout"])
+            .trim_end_matches(" ms")
+            .parse::<f64>()
+            .map(|t| format!("{t:.2} ms"))
+            .unwrap_or_else(|_| show(&model["timeout"]));
+        let formula = if independent {
+            "Timeout ((reload + 1) × Prescaler / LSI)"
+        } else {
+            "Timeout (4096 × prescaler × (counter − 0x3F) / PCLK1)"
+        };
+        fields.push(json!({"label":formula,"value":timeout}));
+        let settings = self.field_card("Parameters", &fields, OP, wide, cx);
         let mut timing = parameter_card(
             "Timing",
             if model["independent"] == true {
@@ -66,18 +97,21 @@ impl HiCode {
                     .child(gap())
                     .child(note(format!("Reset at {}", txt(&model["timeout"])))),
             );
-        let layout = div().flex().gap_4().min_w_0().flex_shrink_0();
-        let timing = timing.child(window);
-        let layout = if wide {
-            layout
-                .child(settings.flex_1().min_w_0())
-                .child(timing.flex_1().min_w_0())
-        } else {
-            layout.flex_col().child(settings).child(timing)
-        };
-        col()
-            .flex_1()
-            .min_h_0()
-            .child(scroll(format!("watchdog-{}", self.id)).child(layout))
+        let mut list = scroll(format!("watchdog-{}", self.id))
+            .gap_4()
+            .child(settings);
+        // Keep the SPL refresh-window diagram and early-wakeup interrupt controls accessible.
+        let key = format!("spl:timing:{}", self.id);
+        let (open, t) = self.group_state(&key);
+        list = list.child(
+            self.button(key.clone(), "Refresh timing", false, Action::Group(key), cx)
+                .justify_start()
+                .bg(transparent_black())
+                .child(icon(if open { "minus" } else { "plus" }, 14.)),
+        );
+        if t > 0. {
+            list = list.child(timing.child(window).opacity(t));
+        }
+        self.control_enter(col().flex_1().min_h_0().child(list))
     }
 }

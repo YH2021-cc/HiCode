@@ -3,6 +3,9 @@ use gpui::prelude::FluentBuilder;
 
 const OP: &str = "timer-change";
 
+fn grid_height(rows: usize) -> f32 {
+    rows as f32 * 60.5 + rows.saturating_sub(1) as f32 * 12.5
+}
 impl HiCode {
     fn timer_grid(&self, fields: &[V], columns: usize, cx: &mut Cx) -> Div {
         let mut grid = col().gap(px(12.5)).min_w_0().flex_shrink_0();
@@ -41,26 +44,34 @@ impl HiCode {
             }
             let id = format!("timer:{}:{key}", self.id);
             let (open, fraction) = self.group_state(&id);
+            let fade = self.expanded.get(&id).map_or(1., |(_, start, _)| {
+                art::ease(start.elapsed().as_secs_f32() / 0.21, 0., 0., 0.58, 1.)
+            });
             let head = self
                 .button(id.clone(), "", false, Action::Group(id), cx)
                 .w_full()
                 .h(px(52.))
                 .px_4()
+                .gap(px(9.))
+                .text_color(rgb(0x15294a))
                 .justify_start()
-                .child(div().w(px(3.)).h(px(16.)).rounded_full().bg(rgb(BLUE)))
+                .child(div().w(px(3.)).h(px(15.)).rounded_full().bg(rgb(BLUE)))
                 .child(title(name).text_size(px(15.)))
-                .when(width > 555., |el| el.child(note(detail)))
+                .when(width > 555., |el| {
+                    el.child(note(detail).text_size(px(10.5)))
+                })
                 .child(gap())
                 .child(
                     row()
-                        .size(px(26.))
+                        .size(px(24.))
                         .flex_shrink_0()
-                        .rounded_md()
-                        .bg(rgb(TINT))
+                        .rounded(px(7.))
+                        .bg(rgb(0xedf3ff))
                         .justify_center()
                         .child(icon(if open { "minus" } else { "plus" }, 14.)),
                 );
             let mut section = card()
+                .rounded(px(14.))
                 .p_0()
                 .gap_0()
                 .min_w_0()
@@ -76,10 +87,11 @@ impl HiCode {
                     .flex_shrink_0()
                     .border_t_1()
                     .border_color(rgb(LINE));
-                let mut height = 32.;
+                // Include the body padding and divider once, then only the gaps between rows.
+                let mut height = 36.;
                 if key == "channels" {
                     let per_row = if cols > 1 && fields.len() > 1 { 2 } else { 1 };
-                    for chunk in fields.chunks(per_row) {
+                    for (index, chunk) in fields.chunks(per_row).enumerate() {
                         let mut line = div().flex().gap_3().min_w_0().flex_shrink_0().items_start();
                         let mut rows = 0;
                         for ch in chunk {
@@ -106,19 +118,21 @@ impl HiCode {
                                 .child(self.timer_grid(options, subcols, cx).p_3().bg(rgb(BG)));
                             line = line.child(panel);
                         }
-                        height += rows as f32 * 76. + 78.;
+                        height += 62. + grid_height(rows) + if index > 0 { 12. } else { 0. };
                         body = body.child(line);
                     }
                 } else {
-                    height += fields.len().div_ceil(cols) as f32 * 76.;
+                    height += grid_height(fields.len().div_ceil(cols));
                     body = body.child(self.timer_grid(fields, cols, cx));
                 }
                 section = section.child(
                     div()
                         .overflow_hidden()
                         .flex_shrink_0()
-                        .when(fraction < 1., |d| d.h(px(height * fraction)))
-                        .opacity(fraction)
+                        .when(fraction < 1., |d| {
+                            d.h(px(height * fraction * if open { fade } else { 1. }))
+                        })
+                        .opacity(fade)
                         .child(body),
                 )
             }

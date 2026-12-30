@@ -149,7 +149,11 @@ impl HiCode {
                 input: value.clone(),
                 values,
                 op,
-                payload: json!({"instance":self.id,"key":key,"value":f["value"],"index":index}),
+                payload: if op == "usb-edit" {
+                    json!({"id":self.id,"key":key,"value":f["value"]})
+                } else {
+                    json!({"instance":self.id,"key":key,"value":f["value"],"index":index})
+                },
                 path: "/value".into(),
                 is_num: !dropdown && f["textInput"] != true,
                 bounds: f["min"].as_u64().zip(f["max"].as_u64()),
@@ -175,6 +179,11 @@ impl HiCode {
                     .on_children_prepainted(move |bounds, _, _| capture.set(bounds.last().copied()))
                     .child(control),
             );
+            if op == "watchdog-change" && matches!(key, "window" | "reload" | "counter") {
+                if let Some(value) = f["value"].as_u64() {
+                    line = line.child(note(format!("0x{value:X}")).ml_2());
+                }
+            }
             if key == "baudRate" {
                 let mut steps = col().gap_0();
                 for (id, delta, text) in [("inc", 100, "▲"), ("dec", -100, "▼")] {

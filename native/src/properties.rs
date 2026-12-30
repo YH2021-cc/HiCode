@@ -7,6 +7,46 @@ impl Render for Hint {
     }
 }
 impl HiCode {
+    pub fn usb_hardware(&self, page: &V, wide: bool, cx: &mut Cx) -> Option<Div> {
+        let mut groups: Vec<(String, Vec<V>)> = Vec::new();
+        for item in arr(&page["rows"]) {
+            if let Some(title) = item["title"].as_str() {
+                groups.push((title.to_owned(), Vec::new()));
+                continue;
+            }
+            // Rich rows (examples, tables and action buttons) use the full property renderer.
+            if !item["label"].is_string() || item["value"].is_null() {
+                return None;
+            }
+            let mut field = item.clone();
+            field["hint"] = item["tip"].clone();
+            field["options"] = V::Array(
+                arr(&item["values"])
+                    .iter()
+                    .map(|v| json!({"text":v}))
+                    .collect(),
+            );
+            field["textInput"] = json!(item["value"].is_string());
+            groups.last_mut()?.1.push(field);
+        }
+        if groups.is_empty() {
+            return None;
+        }
+        let mut list = scroll(format!("usb-hardware-{}", self.id)).gap_4();
+        for chunk in groups.chunks(if wide { 2 } else { 1 }) {
+            let mut line = div().flex().gap_4().flex_shrink_0().min_w_0();
+            for (name, fields) in chunk {
+                line = line.child(
+                    self.field_card(name, fields, "usb-edit", false, cx)
+                        .min_w_0()
+                        .flex_1(),
+                );
+            }
+            list = list.child(line);
+        }
+        Some(self.control_enter(col().flex_1().min_h_0().child(list)))
+    }
+
     pub fn property_view(&self, pages: &[V], op: &'static str, cx: &mut Cx) -> Div {
         let index = self.section.0.min(pages.len() - 1);
         let y = Self::tween(self.section.2, self.section.1, index as f32);
@@ -112,7 +152,9 @@ impl HiCode {
                                         .active(|s| s.opacity(0.7))
                                         .child("复制代码")
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            if this.busy.is_none() { crate::sounds::play(crate::sounds::Cue::Option); }
+                                            if this.busy.is_none() {
+                                                crate::sounds::play(crate::sounds::Cue::Option);
+                                            }
                                             cx.write_to_clipboard(ClipboardItem::new_string(
                                                 snippet.clone(),
                                             ));
@@ -175,6 +217,9 @@ impl HiCode {
                     )
                 }
             }
+        }
+        if op == "usb-edit" && pages.len() == 1 {
+            return self.control_enter(col().min_h_0().flex_1().child(panel));
         }
         div()
             .flex()

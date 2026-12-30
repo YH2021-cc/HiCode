@@ -388,6 +388,7 @@ impl HiCode {
             || spi
             || i2c
             || p["kind"] == "can"
+            || p["kind"] == "usb"
             || self.id == "NVIC"
         {
             header = header
@@ -431,10 +432,8 @@ impl HiCode {
                         _ => "Consumer Electronics Control",
                     }
                     .into()
-                } else if crc {
-                    "Cyclic Redundancy Check".into()
-                } else if rtc {
-                    "Real-Time Clock".into()
+                } else if crc || rtc {
+                    show(&self.state["project"]["packageName"])
                 } else if self.id == "IWDG" {
                     "Independent Watchdog".into()
                 } else if self.id == "WWDG" {
@@ -513,16 +512,17 @@ impl HiCode {
             sections.push((5, "Touch Channels"));
         }
         if rtc {
-            sections = vec![(0, "Clock & Time"), (5, "Alarms")];
+            sections = vec![(0, "Clock and Time Base"), (5, "Alarm")];
             if self.state["project"]["family"] != "STM32F1" {
                 sections.push((6, "Wakeup / Timestamp"));
             }
-            sections.push((7, "Output & Calibration"));
+            sections.push((7, "Output and Calibration"));
+            sections.push((1, "Interrupts / NVIC"));
         }
         if camera || serial || adc || dac || p["kind"] == "i2s" || p["kind"] == "usb" {
             sections.push((4, "User Constants"))
         }
-        if !crc && self.id != "IWDG" && self.id != "IRTIM" {
+        if !rtc && !crc && self.id != "IWDG" && self.id != "IRTIM" {
             sections.push((1, "NVIC Settings"));
         }
         if !crc
@@ -562,6 +562,15 @@ impl HiCode {
                 sections.push((2, "GPIO Settings"));
             }
         }
+        let usb_pages = arr(&self.state["nativeUsb"][&self.id]);
+        if p["kind"] == "usb" {
+            for (i, page) in usb_pages.iter().enumerate() {
+                let label = txt(&page["label"]);
+                if label.ends_with("使用帮助") {
+                    sections.push((10 + i, label));
+                }
+            }
+        }
         let pane = sections.get(self.tab).map(|t| t.0).unwrap_or(0);
         let vw = f32::from(w.viewport_size().width);
         // The original editor reserves a scrollbar gutter below the fixed header.
@@ -572,6 +581,17 @@ impl HiCode {
             16. + gutter
         }));
         let available = vw - pin_widths(w).0 - gutter - if vw >= 1250. { 68. } else { 32. };
+        if watchdog && p["watchdog"].is_object() && self.tab == 0 {
+            let mut page =
+                body.child(self.watchdog_parameters(&p["watchdog"], available > 690., cx));
+            if self.id == "WWDG" {
+                page = page.child(
+                    self.button("wwdg-nvic", "NVIC Settings", false, Action::Tab(1), cx)
+                        .justify_start(),
+                );
+            }
+            return page;
+        }
         let wide_editor = vw - pin_widths(w).0 >= 760.;
         let widths: Vec<f32> = sections
             .iter()
@@ -751,6 +771,35 @@ impl HiCode {
             ));
         }
         if crc && p["crc"].is_array() {
+            if self.state["project"]["family"] != "STM32F0"
+                && arr(&p["crc"])
+                    .iter()
+                    .all(|g| arr(&g["fields"]).iter().all(|f| !f["key"].is_string()))
+            {
+                let key = "spl:crc".to_owned();
+                let (open, t) = self.group_state(&key);
+                body = body.child(
+                    self.button(
+                        key.clone(),
+                        "No additional parameters.",
+                        false,
+                        Action::Group(key),
+                        cx,
+                    )
+                    .px_0()
+                    .justify_start()
+                    .bg(transparent_black())
+                    .text_color(rgb(MUTED))
+                    .child(icon(if open { "minus" } else { "plus" }, 14.)),
+                );
+                if t == 0. {
+                    return body;
+                }
+                return body.child(
+                    self.parameter_columns(&p["crc"], "crc-change", pane, available > 690., cx)
+                        .opacity(t),
+                );
+            }
             return body.child(self.parameter_columns(
                 &p["crc"],
                 "crc-change",
@@ -758,6 +807,42 @@ impl HiCode {
                 available > 690.,
                 cx,
             ));
+        }
+        if rtc
+            && pane == 0
+            && self.state["project"]["family"] == "STM32F1"
+            && p["rtc"]["0"].is_array()
+        {
+            let groups = arr(&p["rtc"]["0"]);
+            let mut primary = Vec::new();
+            let mut extra = Vec::new();
+            for group in groups {
+                for f in arr(&group["fields"]) {
+                    match txt(&f["key"]) {
+                        "clockSource" | "prescaler" => {
+                            let mut field = f.clone();
+                            field["label"] = if f["key"] == "clockSource" {
+                                json!("Clock Source")
+                            } else {
+                                json!("Prescaler (20-bit PRL)")
+                            };
+                            primary.push(field);
+                        }
+                        _ => extra.push(f.clone()),
+                    }
+                }
+            }
+            let mut list = scroll("rtc-base").gap_4().child(self.field_card(
+                "Clock and Time Base",
+                &primary,
+                "rtc-change",
+                false,
+                cx,
+            ));
+            if !extra.is_empty() {
+                list = list.child(self.spl_options(&extra, "rtc-change", available > 690., cx));
+            }
+            return body.child(self.control_enter(col().flex_1().min_h_0().child(list)));
         }
         if rtc && pane != 1 && p["rtc"].is_object() {
             return body.child(self.parameter_columns(
@@ -768,9 +853,7 @@ impl HiCode {
                 cx,
             ));
         }
-        if watchdog && pane == 0 && p["watchdog"].is_object() {
-            return body.child(self.watchdog_parameters(&p["watchdog"], available > 690., cx));
-        }
+
         if dac && p["dac"].is_object() {
             if pane == 0 {
                 return body.child(self.dac_parameters(&p["dac"], wide_editor, cx));
@@ -811,6 +894,13 @@ impl HiCode {
                 return body.child(self.constants(p, cx));
             }
         }
+        if p["kind"] == "usb" && pane >= 10 {
+            return body.child(self.property_view(
+                &usb_pages[pane - 10..=pane - 10],
+                "usb-edit",
+                cx,
+            ));
+        }
         if pane == 4 && p["kind"] == "usb" {
             return body.child(self.constants(p, cx));
         }
@@ -843,9 +933,31 @@ impl HiCode {
             if p["can"].is_object() {
                 return body.child(self.can_parameters(&p["can"], wide_editor, cx));
             }
-            let pages = arr(&self.state["nativeUsb"][&self.id]);
-            if !pages.is_empty() {
-                return body.child(self.property_view(pages, "usb-edit", cx));
+            if !usb_pages.is_empty() {
+                if self.section.0 == 0
+                    && let Some(hardware) = self.usb_hardware(&usb_pages[0], wide_editor, cx)
+                {
+                    let mut container = col().flex_1().min_h_0().child(hardware);
+                    if let Some(i) = usb_pages.iter().position(|page| {
+                        matches!(
+                            txt(&page["label"]),
+                            "Device Descriptor" | "Class Parameters" | "Host Class"
+                        )
+                    }) {
+                        container = container.child(
+                            self.button(
+                                "usb-stack",
+                                "USB Stack Settings",
+                                false,
+                                Action::Section(i),
+                                cx,
+                            )
+                            .justify_start(),
+                        );
+                    }
+                    return body.child(container);
+                }
+                return body.child(self.property_view(usb_pages, "usb-edit", cx));
             }
             if !arr(&p["modes"]).is_empty() {
                 content = content.child(self.field(

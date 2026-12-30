@@ -1217,7 +1217,9 @@ impl HiCode {
         }
         if let Some(&(open, start, from)) = self.expanded.get(name) {
             let seconds = start.elapsed().as_secs_f32();
-            let t = match (name.starts_with("timer:") || name.starts_with("spl:"), open) {
+            // Timer details animate the clipping height separately from the body fade.
+            let t = match (name.starts_with("spl:"), open) {
+                _ if name.starts_with("timer:") => art::ease(seconds / 0.22, 0.25, 0.1, 0.25, 1.),
                 (true, true) => art::ease(seconds / 0.21, 0., 0., 0.58, 1.),
                 (true, false) => art::ease(seconds / 0.22, 0.25, 0.1, 0.25, 1.),
                 _ => art::ease(seconds / 0.23, 0.25, 0.1, 0.25, 1.),
@@ -1339,7 +1341,7 @@ impl HiCode {
                     .inset_0()
                     .rounded_md()
                     .bg(rgba(0x356bff19))
-                    .opacity(if primary || marker_selected {
+                    .opacity(if primary || marker_selected || key.starts_with("timer:") {
                         0.
                     } else {
                         progress
