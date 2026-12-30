@@ -16,6 +16,7 @@ mod peripherals;
 mod picker;
 mod project;
 mod properties;
+mod rtc;
 use input::Target;
 mod serial;
 mod settings;
@@ -145,7 +146,7 @@ enum Action {
     Select(String),
     Pin(String),
     Tab(usize),
-    ParameterTab(usize, (f32, f32)),
+    ParameterTab(usize, settings::TabMarker),
     File(usize),
     ProjectFolders(Vec<String>),
     ProjectDir,
@@ -228,7 +229,7 @@ struct HiCode {
     irq_view: interrupts::View,
     tab_start: Instant,
     tab_from: f32,
-    marker_from: Option<(f32, f32)>,
+    marker_from: Option<settings::TabMarker>,
     list: bool,
     edit: Option<Edit>,
     started: Instant,

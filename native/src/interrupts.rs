@@ -123,6 +123,69 @@ impl HiCode {
                 .child(icon("down", 14.)),
             )
     }
+    fn priority_control(
+        &self,
+        r: &V,
+        key: &str,
+        max: u32,
+        on: bool,
+        uses_rtos: bool,
+        cx: &mut Cx,
+    ) -> Div {
+        let irq = txt(&r["irq"]);
+        let current = r[key].as_u64().unwrap_or(0).min(max as u64);
+        if !on || max == 0 {
+            return row()
+                .w_full()
+                .px_3()
+                .h(px(34.))
+                .rounded_md()
+                .bg(rgb(BG))
+                .border_1()
+                .border_color(rgb(LINE))
+                .child(note(current.to_string()))
+                .child(gap())
+                .child(icon("down", 13.));
+        }
+        let min = if key == "preempt" && uses_rtos { 5 } else { 0 };
+        self.irq_choice(
+            &format!("{irq}-{key}"),
+            json!(current),
+            (min..=max).map(|n| json!(n)).collect(),
+            json!({"irq":irq,"key":key,"value":current}),
+            cx,
+        )
+    }
+
+    pub(super) fn rtc_alarm_priority(&self, cx: &mut Cx) -> Option<Div> {
+        let family = txt(&self.state["project"]["family"]);
+        let irq = match family {
+            "STM32F0" => "RTC_IRQn",
+            "STM32F1" => "RTCAlarm_IRQn",
+            _ => "RTC_Alarm_IRQn",
+        };
+        let vector = arr(&self.state["nativeVectors"])
+            .iter()
+            .find(|v| v["irq"] == irq)?;
+        let (pre, sub) = limits(&self.state);
+        let uses = pre >= 5
+            && self.state["project"]["middlewareConfig"]["freertos"]["enabled"] == true
+            && self.state["nvic"]["usesRtos"][irq] == true;
+        let mut fields = row().gap_4();
+        for (label, key, max) in [("Preemption", "preempt", pre), ("Sub Priority", "sub", sub)] {
+            if key == "sub" && family == "STM32F0" {
+                continue;
+            }
+            fields = fields.child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(note(label))
+                    .child(self.priority_control(vector, key, max, enabled(vector), uses, cx)),
+            );
+        }
+        Some(controls::parameter_card("Interrupt Priority", irq).child(fields))
+    }
     fn vector_row(
         &self,
         r: &V,
@@ -216,33 +279,11 @@ impl HiCode {
             if key == "sub" && f0 {
                 continue;
             }
-            let current = r[key].as_u64().unwrap_or(0).min(max as u64);
             let c = cell(width).when(scoped, |s| s.px(px(26.)));
             line = line.child(if fixed {
                 c.child(note("—"))
-            } else if !on || max == 0 {
-                c.child(
-                    row()
-                        .w_full()
-                        .px_3()
-                        .h(px(34.))
-                        .rounded_md()
-                        .bg(rgb(BG))
-                        .border_1()
-                        .border_color(rgb(LINE))
-                        .child(note(current.to_string()))
-                        .child(gap())
-                        .child(icon("down", 13.)),
-                )
             } else {
-                let min = if key == "preempt" && uses { 5 } else { 0 };
-                c.child(self.irq_choice(
-                    &format!("{irq}-{key}"),
-                    json!(current),
-                    (min..=max).map(|n| json!(n)).collect(),
-                    json!({"irq":irq,"key":key,"value":current}),
-                    cx,
-                ))
+                c.child(self.priority_control(r, key, max, on, uses, cx))
             });
         }
         if rtos {

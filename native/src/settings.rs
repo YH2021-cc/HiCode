@@ -1,26 +1,68 @@
 use super::*;
 
-// Animate the same two CSS properties as the original tab strip. A jump over
-// multiple tabs must not pick up intermediate button widths.
-fn tab_marker(widths: &[f32], index: usize, from: Option<(f32, f32)>, t: f32) -> (f32, f32) {
-    let i = if index < widths.len() { index } else { 0 };
-    let x = widths[..i].iter().sum::<f32>() + 4. * i as f32;
-    let width = widths[i];
-    let (left, w) = from.unwrap_or((x, width));
-    (left + (x - left) * t, w + (width - w) * t)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct TabMarker {
+    x: f32,
+    y: f32,
+    width: f32,
+}
+
+impl TabMarker {
+    fn animate(self, from: Option<Self>, t: f32) -> Self {
+        let start = from.unwrap_or(self);
+        let lerp = |a: f32, b: f32| a + (b - a) * t;
+        Self {
+            x: lerp(start.x, self.x),
+            y: lerp(start.y, self.y),
+            width: lerp(start.width, self.width),
+        }
+    }
+}
+
+// Both the hit areas and the marker use these positions, including after a resize.
+fn tab_layout(widths: &[f32], available: f32) -> Vec<TabMarker> {
+    let (mut x, mut y) = (0., 0.);
+    widths
+        .iter()
+        .map(|&width| {
+            if x > 0. && x + width > available {
+                x = 0.;
+                y += 39.;
+            }
+            let item = TabMarker { x, y, width };
+            x += width + 4.;
+            item
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::tab_marker;
+    use super::{TabMarker, tab_layout};
     #[test]
     fn tab_marker_crosses_unequal_tabs_without_pulsing() {
-        let widths = [140., 120., 110., 110., 110.];
-        let mid = tab_marker(&widths, 4, Some((0., 140.)), 0.5);
-        assert_eq!(mid, (248., 125.));
-        assert_eq!(tab_marker(&widths, 1, Some(mid), 0.), mid);
-        assert_eq!(tab_marker(&widths, 1, Some(mid), 1.), (144., 120.));
-        assert_eq!(tab_marker(&widths, 3, None, 0.), (382., 110.));
+        let positions = tab_layout(&[140., 120., 110., 110., 110.], 700.);
+        let mid = positions[4].animate(Some(positions[0]), 0.5);
+        assert_eq!(
+            mid,
+            TabMarker {
+                x: 248.,
+                y: 0.,
+                width: 125.
+            }
+        );
+        assert_eq!(positions[1].animate(Some(mid), 0.), mid);
+        assert_eq!(positions[1].animate(Some(mid), 1.), positions[1]);
+        assert_eq!(positions[3].animate(None, 0.).x, 382.);
+    }
+    #[test]
+    fn wrapped_marker_tracks_both_axes_and_reverses() {
+        let items = tab_layout(&[140., 120., 110., 110.], 264.);
+        assert_eq!((items[1].x, items[1].y), (144., 0.));
+        assert_eq!((items[2].x, items[2].y), (0., 39.));
+        let mid = items[2].animate(Some(items[1]), 0.5);
+        assert_eq!((mid.x, mid.y), (72., 19.5));
+        assert_eq!(items[1].animate(Some(mid), 0.), mid);
     }
 }
 fn choices(v: V) -> Vec<V> {
@@ -511,13 +553,9 @@ impl HiCode {
         if touch {
             sections.push((5, "Touch Channels"));
         }
+        let family = txt(&self.state["project"]["family"]);
         if rtc {
-            sections = vec![(0, "Clock and Time Base"), (5, "Alarm")];
-            if self.state["project"]["family"] != "STM32F1" {
-                sections.push((6, "Wakeup / Timestamp"));
-            }
-            sections.push((7, "Output and Calibration"));
-            sections.push((1, "Interrupts / NVIC"));
+            sections = rtc::sections(family);
         }
         if camera || serial || adc || dac || p["kind"] == "i2s" || p["kind"] == "usb" {
             sections.push((4, "User Constants"))
@@ -593,10 +631,29 @@ impl HiCode {
             return page;
         }
         let wide_editor = vw - pin_widths(w).0 >= 760.;
+        let badges: Vec<_> = sections
+            .iter()
+            .map(|(pane, _)| {
+                if rtc {
+                    rtc::badge(p, *pane)
+                } else {
+                    String::new()
+                }
+            })
+            .collect();
         let widths: Vec<f32> = sections
             .iter()
             .enumerate()
             .map(|(i, (_, label))| {
+                if rtc {
+                    let base = label.chars().count() as f32 * 6.8 + 26.;
+                    return base
+                        + if badges[i].is_empty() {
+                            0.
+                        } else {
+                            badges[i].len() as f32 * 6.5 + 12.
+                        };
+                }
                 // Segoe UI 13px button widths including the horizontal padding.
                 let (normal, selected) = match *label {
                     "Parameter Settings" => (136., 140.34),
@@ -611,18 +668,18 @@ impl HiCode {
             .collect();
         let reset_below =
             serial && available < widths.iter().sum::<f32>() + 4. * widths.len() as f32 + 168.;
-        let (start, width) = tab_marker(
-            &widths,
-            self.tab,
+        let positions = tab_layout(&widths, available - 10.);
+        let marker = positions.get(self.tab).unwrap_or(&positions[0]).animate(
             self.marker_from,
             art::glide(self.tab_start.elapsed().as_secs_f32()),
         );
+        let bottom = positions.last().unwrap().y;
         let mut tabs = row()
             .relative()
-            .gap_1()
+            .gap_0()
             .bg(rgb(WHITE))
             .p(px(5.))
-            .h(px(46.4))
+            .h(px(46.4 + bottom))
             .border_b_1()
             .border_color(rgb(LINE))
             .rounded(px(11.))
@@ -633,10 +690,10 @@ impl HiCode {
             .child(
                 div()
                     .absolute()
-                    .top(px(5.3))
-                    .left(px(5. + start))
+                    .top(px(5.3 + marker.y))
+                    .left(px(5. + marker.x))
                     .h(px(35.))
-                    .w(px(width))
+                    .w(px(marker.width))
                     .rounded(px(8.))
                     .bg(rgb(TINT)),
             );
@@ -646,9 +703,15 @@ impl HiCode {
                     format!("param{i}"),
                     *label,
                     self.tab == i,
-                    Action::ParameterTab(i, (start, width)),
+                    Action::ParameterTab(i, marker),
                     cx,
                 )
+                .absolute()
+                .left(px(5. + positions[i].x))
+                .top(px(5. + positions[i].y))
+                .when(!badges[i].is_empty(), |tab| {
+                    tab.child(note(badges[i].clone()).text_size(px(10.)))
+                })
                 .w(px(widths[i]))
                 .h(px(35.))
                 .flex_shrink_0()
@@ -808,52 +871,9 @@ impl HiCode {
                 cx,
             ));
         }
-        if rtc
-            && pane == 0
-            && self.state["project"]["family"] == "STM32F1"
-            && p["rtc"]["0"].is_array()
-        {
-            let groups = arr(&p["rtc"]["0"]);
-            let mut primary = Vec::new();
-            let mut extra = Vec::new();
-            for group in groups {
-                for f in arr(&group["fields"]) {
-                    match txt(&f["key"]) {
-                        "clockSource" | "prescaler" => {
-                            let mut field = f.clone();
-                            field["label"] = if f["key"] == "clockSource" {
-                                json!("Clock Source")
-                            } else {
-                                json!("Prescaler (20-bit PRL)")
-                            };
-                            primary.push(field);
-                        }
-                        _ => extra.push(f.clone()),
-                    }
-                }
-            }
-            let mut list = scroll("rtc-base").gap_4().child(self.field_card(
-                "Clock and Time Base",
-                &primary,
-                "rtc-change",
-                false,
-                cx,
-            ));
-            if !extra.is_empty() {
-                list = list.child(self.spl_options(&extra, "rtc-change", available > 690., cx));
-            }
-            return body.child(self.control_enter(col().flex_1().min_h_0().child(list)));
-        }
         if rtc && pane != 1 && p["rtc"].is_object() {
-            return body.child(self.parameter_columns(
-                &p["rtc"][pane.to_string()],
-                "rtc-change",
-                pane,
-                available > 690.,
-                cx,
-            ));
+            return body.child(self.rtc_panel(p, pane, available > 690., cx));
         }
-
         if dac && p["dac"].is_object() {
             if pane == 0 {
                 return body.child(self.dac_parameters(&p["dac"], wide_editor, cx));
@@ -1532,6 +1552,9 @@ impl Edit {
                     | "can-change"
                     | "i2c-change"
                     | "spi-change"
+                    | "rtc-change"
+                    | "watchdog-change"
+                    | "crc-change"
             )
     }
 }

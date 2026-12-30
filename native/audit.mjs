@@ -1882,6 +1882,12 @@ try {
      counts[d.family]=(counts[d.family]??0)+1
      continue
    }
+   if(process.argv.includes('--rtc')){
+     await auditRtc(await call('open-device',{deviceId:d.id,packId:d.packId}),true)
+     rtcDevices++
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(process.argv.includes('--deep')){
      const state=await call('open-device',{deviceId:d.id,packId:d.packId})
      await auditRtc(state,true)
