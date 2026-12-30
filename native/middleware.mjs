@@ -106,7 +106,7 @@ export function editor(state,id,installed,dirs=[]){
    for(const k of [...Object.keys(ranges),...Object.keys(config).filter(k=>typeof config[k]==='boolean'&&!['enabled','cmsisV2','checkStackOverflow'].includes(k))]){
      const label=labels[k]??k.replace(/[A-Z]/g,m=>'_'+m).toUpperCase()
      field(k,label,config[k],null,TIPS[label],(c,v)=>{
-       if(ranges[k]&&(v<ranges[k][0]||v>ranges[k][1]))throw Error(label+' 范围 '+ranges[k].join(' – '))
+       if(ranges[k]&&(!Number.isInteger(v)||v<ranges[k][0]||v>ranges[k][1]))throw Error(label+' 范围 '+ranges[k].join(' – '))
        c[k]=v
      })
    }
@@ -141,6 +141,10 @@ export function editor(state,id,installed,dirs=[]){
          field(k+'/'+i+'/'+col,col,String(entry[col]??''),choices[col],null,(c,v)=>{
            if(col===def.columns[0]&&(!/^[A-Za-z_]\w*$/.test(v)||c[k].some((t,j)=>i!==j&&t[col]===v)))throw Error('请使用不重复的 C 标识符')
            if(['Stack Size (Words)','Queue Size','Period','Max Count','Initial Count'].includes(col)&&(!/^\d+$/.test(v)||Number(v)<(col==='Initial Count'?0:1)))throw Error('请输入有效的计数值')
+           if(k==='countingSemaphores'){
+             const next={...c[k][i],[col]:v}
+             if(Number(next['Initial Count'])>Number(next['Max Count']))throw Error('初始计数不能超过最大计数')
+           }
            c[k][i][col]=v
          })
        }

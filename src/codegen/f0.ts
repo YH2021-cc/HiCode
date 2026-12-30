@@ -958,6 +958,10 @@ add_executable(\${PROJECT_NAME}
     ${usb ? '${USB_SOURCES}' : ''}
     ${structure === 'current' ? '${BSP_SOURCES}' : ''}
 )
+${r.file.middleware?.lvgl?.enabled ? `file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL/src/*.c")
+target_sources(\${PROJECT_NAME} PRIVATE \${LVGL_SOURCES})
+target_include_directories(\${PROJECT_NAME} PRIVATE Middlewares/LVGL)
+target_compile_definitions(\${PROJECT_NAME} PRIVATE LV_CONF_INCLUDE_SIMPLE)` : ''}
 target_include_directories(\${PROJECT_NAME} PRIVATE
     Core/Inc
     ${structure === 'current' ? 'BSP BSP/Board Interfaces Components App/Inc' : ''}

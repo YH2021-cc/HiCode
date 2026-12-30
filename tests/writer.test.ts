@@ -87,3 +87,14 @@ describe('ADC initialization order on disk', () => {
     }
   });
 });
+
+it('refreshes only unmodified FreeRTOS stubs when switching APIs', () => {
+  const region = (body: string) => `/* USER CODE BEGIN 7 */\n${body}\n/* USER CODE END 7 */`;
+  const old = region('/* Infinite loop */ while (1) { osDelay(1); }');
+  const fresh = old.replace('osDelay', 'vTaskDelay');
+  expect(mergeUserRegions(fresh, old, true)).toBe(fresh);
+  expect(mergeUserRegions(old, fresh, true)).toBe(old);
+  expect(mergeUserRegions(fresh, old)).toBe(old);
+  expect(mergeUserRegions(fresh, region('run_application();'), true)).toBe(region('run_application();'));
+  expect(mergeUserRegions(region('(void)xTimer;'), region('(void)argument;'), true)).toBe(region('(void)xTimer;'));
+});

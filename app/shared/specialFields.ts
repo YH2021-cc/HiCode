@@ -54,7 +54,7 @@ export function specialFields(id: string, state: GuiState, params: Record<string
         ],
         'argb8888',
       ),
-      num('outputOffset', 'Output Offset', 0, 0, 65535),
+      num('outputOffset', 'Output Offset', 0, 0, 16383),
       num('outputAddress', 'Output Address', 0x20000000, 0, 0xffffffff),
       num('foregroundAddress', 'Foreground Address', 0x20000000, 0, 0xffffffff),
       num('backgroundAddress', 'Background Address', 0x20000000, 0, 0xffffffff),

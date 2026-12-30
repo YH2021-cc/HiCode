@@ -2026,6 +2026,142 @@ try {
   if(onlyDevices&&!onlyDevices.includes(d.id.split('/').at(-1)))continue
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--compile-memory')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+     for(const {instance} of state.peripherals.filter(p=>/^(FSMC|FMC|DCMI)$/.test(p.instance))){
+       const live=await call('set-peripheral',{instance,mode:'Enabled'})
+       await compileCurrent()
+       console.log('ARM GCC OK',d.id,instance)
+       if(instance==='DCMI'){
+         const dma=[{request:'DCMI',stream:'DMA2 Stream7',channel:1,direction:'p2m',priority:'high',mode:'circular',doubleBuffer:true,memInc:true,memDataWidth:'word',periphDataWidth:'word'}]
+         await call('set-peripheral-config',{instance,patch:{dma}})
+         await call('nvic-change',{irq:'DMA2_Stream7_IRQn',key:'enabled',value:true})
+         await compileCurrent()
+         console.log('ARM GCC OK',d.id,'DCMI DMA double buffer')
+       }
+       await call('set-peripheral',{instance,mode:null})
+       if(instance==='DCMI')continue
+       for(const b of live.peripherals.find(p=>p.instance===instance).memory.filter(b=>/SDRAM1|NAND2|_CF/.test(b.id))){
+         for(const value of ['Enabled','Disabled']){
+           await call('memory-change',{instance,key:b.bank.key,value})
+           if(value==='Enabled'){await compileCurrent();console.log('ARM GCC OK',d.id,b.id)}
+         }
+       }
+     }
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--middleware-matrix')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     const compile=process.argv.includes('--build-middleware')
+     if(compile)await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+     const toggle=(id,value)=>call('middleware-toggle',{id,value})
+     const edit=(key,value,id='FreeRTOS')=>call('middleware-edit',{id,key,value})
+     await toggle('FreeRTOS',true)
+     for(const value of [0,1.5,1000001])await assert.rejects(edit('tickRate',value))
+     await edit('tickRate',500)
+     for(const k of ['tasks','queues','timers','countingSemaphores','binarySemaphores','mutexes','recursiveMutexes','events'])await edit(k+'-add')
+     await edit('tasks/1/Task Name','sampleTask')
+     await assert.rejects(edit('tasks/1/Task Name','defaultTask'))
+     await edit('queues/0/Queue Size','12')
+     await assert.rejects(edit('countingSemaphores/0/Initial Count','3'))
+     await edit('countingSemaphores/0/Initial Count','2')
+     await assert.rejects(edit('countingSemaphores/0/Max Count','1'))
+     await toggle('LVGL',true)
+     const rows=(await call('middleware-pages',{id:'LVGL'})).flatMap(p=>p.rows)
+     assert.ok(rows.length>100)
+     const dir=rows.find(r=>r.key?.startsWith('dir/'))
+     if(dir){
+       await edit(dir.key,dir.value==='Enabled'?'Disabled':'Enabled','LVGL')
+       await edit(dir.key,dir.value,'LVGL')
+     }
+     const cmsis=d.family!=='STM32F0'
+     if(!cmsis)await assert.rejects(edit('cmsisV2','CMSIS-RTOS v2'))
+     for(const api of cmsis?[true,false]:[false]){
+       if(cmsis)await edit('cmsisV2',api?'CMSIS-RTOS v2':'FreeRTOS native')
+       const depth=api?'32':'8'
+       await edit('LV_COLOR_DEPTH',depth,'LVGL')
+       const saved=await call('open-recent',{path:state.project.path})
+       assert.equal(saved.project.rtosMode,api?'cmsis-rtos-v2':'freertos')
+       const preview=await call('preview-files')
+       assert.ok(preview.ok,preview.error)
+       const src=name=>preview.files.find(f=>f.path.endsWith('/'+name))?.content??''
+       assert.ok(/^#define\s+configTICK_RATE_HZ\s+500U\b/m.test(src('FreeRTOSConfig.h')),'tickRate')
+       assert.ok(new RegExp('^\\s*#define\\s+LV_COLOR_DEPTH\\s+'+depth+'\\b','m').test(src('lv_conf.h')),'depth')
+       const code=src('freertos.c')
+       assert.ok(code.includes('sampleTask')&&code.includes(api?'osThreadNew(':'xTaskCreate('),'task')
+       assert.ok(code.includes(api?'osSemaphoreNew(':'xSemaphoreCreateCounting(2U, 2U)'),'semaphore')
+       assert.ok(code.includes(api?'osMessageQueueNew(':'xQueueCreate(12U,'),'queue')
+       if(compile){await compileCurrent();console.log('ARM GCC OK',d.id,api?'CMSIS':'native','LVGL',depth)}
+     }
+     await toggle('LVGL',false)
+     await toggle('FreeRTOS',false)
+     const off=await call('preview-files')
+     assert.ok(off.ok&&!off.files.some(f=>/\/(lv_conf.h|freertos.c|FreeRTOSConfig.h)$/.test(f.path)))
+     console.log('MIDDLEWARE',JSON.stringify({id:d.id,cmsis,rows:rows.length}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--clock-matrix')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     const diagram=await call('clock-layout')
+     assert.ok(diagram.svg.includes('f1arr')&&diagram.labels.length>10)
+     const change=async(name,value)=>call('clock-change',{index:(await call('clock-layout')).controls.findIndex(c=>c.name===name),value})
+     const tick=diagram.controls.find(c=>c.name==='tickDiv')
+     assert.equal((await change('tickDiv',tick.values.at(-1))).clockOverrides.tickDiv,8)
+     await call('clock-undo')
+     const half=(await change('ahbDiv','/2')).clock
+     assert.equal(half.hclk,half.sysclk/2)
+     assert.equal((await call('clock-undo')).clock.hclk,state.clock.hclk)
+     const hz=state.clock.hclk/2
+     const changed=await call('target-hclk',{hz})
+     assert.equal(changed.clock.hclk,hz)
+     await assert.rejects(call('target-hclk',{hz:999999999}),/HCLK/)
+     const saved=await call('open-recent',{path:state.project.path})
+     assert.equal(saved.clock.hclk,hz)
+     for(const n of [1,2])if(saved.clock['pclk'+n])assert.equal(saved.clock['pclk'+n],hz/saved.clock['apb'+n+'Div'])
+     const rtc=await call('set-peripheral',{instance:'RTC',mode:'Enabled',params:{clockSource:'lsi'}})
+     assert.equal(rtc.nativeClock.rtcSource,'lsi')
+     const preview=await call('preview-files')
+     assert.ok(preview.ok,preview.error)
+     assert.match(preview.files.find(f=>f.path.endsWith('/stl_system_config.c')).content,/RCC_/)
+     assert.match(preview.files.filter(f=>/stl_(rtc|system_config)\.c$/.test(f.path)).map(f=>f.content).join(''),/RTC\w*Source_LSI/)
+     if(d.family!=='STM32F0'){
+       const source=preview.files.find(f=>f.path.endsWith('/stl_rtc.c'))
+       assert.ok(source&&!source.content.includes('_exti.h'),'RTC without EXTI must not depend on the EXTI driver')
+     }
+     const emitted=preview.files.map(f=>f.content).join('\n').match(/(?:STL_HCLK_HZ\s+|SystemCoreClock\s*=\s*)(\d+)U/)
+     assert.equal(Number(emitted?.[1]),hz,d.id+' generated HCLK')
+     const hasLse=state.pins.some(pin=>pin.candidates.includes('RCC_OSC32_IN'))
+     const selectLse=()=>call('set-peripheral',{instance:'RTC',mode:'Enabled',params:{clockSource:'lse'}})
+     if(hasLse){
+       assert.equal((await selectLse()).nativeClock.rtcSource,'lse')
+       const changedRtc=await call('preview-files')
+       assert.ok(changedRtc.ok,changedRtc.error)
+       assert.ok(changedRtc.files.some(f=>/RTC\w*Source_LSE/.test(f.content)),'RTC LSE')
+     }else{
+       await assert.rejects(selectLse(),/不支持 LSE/)
+       assert.equal((await call('refresh-state')).nativeClock.rtcSource,'lsi')
+     }
+     if(process.argv.includes('--build-clock')){
+       await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+       await compileCurrent()
+       console.log('ARM GCC OK',d.id,'HCLK',hz,'RTC',hasLse?'LSE':'LSI')
+     }
+     console.log('CLOCK',JSON.stringify({id:d.id,hz,hasLse,controls:diagram.controls.length}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--special-matrix')){
+     const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     const memory={},special={}
+     await auditMemory(call,state,memory)
+     if(d.family==='STM32F4')await auditSystem(call,await call('open-device',{deviceId:d.id,packId:d.packId,initializePins:true}),special)
+     console.log('SPECIAL',JSON.stringify({id:d.id,memory,special}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(process.argv.includes('--complex-timers')){
      const state=await call('open-device',{deviceId:d.id,packId:d.packId})
      console.log('TIMERS',JSON.stringify({id:d.id,...await auditTimerModes(state,timerModel)}))

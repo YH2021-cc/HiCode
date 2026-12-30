@@ -124,6 +124,20 @@ export async function auditSystem(call,state,counts){
       assert.equal(saved.special.find(f=>f.key===key).value,value)
       if(instance==='CRYP')assert.equal(saved.params.mode,'cbc')
     }
+    if(instance==='DMA2D'){
+      for(const [key,value] of Object.entries({outputOffset:16384,clutSize:0,bgClutSize:257,pixels:16384,lines:65536}))
+        await assert.rejects(edit(instance,key,value))
+      for(const [key,value] of Object.entries({outputOffset:16383,clutEnable:'Enabled',bgClutEnable:'Enabled',
+        clutSize:256,bgClutSize:1,fgAlpha:128,bgAlpha:64,pixels:320,lines:480}))await edit(instance,key,value)
+      const saved=get(await call('open-recent',{path:state.project.path}),instance)
+      assert.equal(saved.params.clutSize,256)
+      const preview=await call('preview-files')
+      assert.ok(preview.ok,preview.error)
+      const code=preview.files.find(f=>f.path.endsWith('/stl_dma2d.c')).content
+      for(const token of ['DMA2D_M2M_BLEND','OutputOffset = 16383U','FG_CLUT_SIZE = 255U','BG_CLUT_SIZE = 0U',
+        'FGPFC_ALPHA_VALUE = 128U','BGPFC_ALPHA_VALUE = 64U','PixelPerLine = 320U','NumberOfLine = 480U',
+        'FGPFC_ALPHA_MODE = COMBINE_ALPHA_VALUE','BGPFC_ALPHA_MODE = COMBINE_ALPHA_VALUE'])assert.ok(code.includes(token),token)
+    }
     if(instance==='LTDC'||instance==='SAI1'){
       const pin=port.route.linked[0]
       assert.ok(pin,instance+' GPIO')

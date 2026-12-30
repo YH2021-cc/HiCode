@@ -1,7 +1,9 @@
 /* HiCode generated file: Core/Src/stl_rtc.c */
 #include "stm32f4xx.h"
 #include "stm32f4xx_rtc.h"
+{% if rtc.exti %}
 #include "stm32f4xx_exti.h"
+{% endif %}
 #include "stm32f4xx_pwr.h"
 #include "stl_rtc.h"
 {% import "common/peripheral_nvic.njk" as nvic_init %}

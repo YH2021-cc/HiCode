@@ -31,6 +31,7 @@ export async function auditMemory(call,state,counts) {
       a=await change('Frame Start Code','0xAB')
       assert.equal(a.objectConfigs.DCMI.params.frameStartCode,171)
       const embedded=await preview('dcmi')
+      assert.doesNotMatch(embedded,/stm32f4xx_dma\.h|DMA_InitTypeDef/)
       assert.match(embedded,/FrameStartCode = 171U/)
       assert.doesNotMatch(embedded,/void DCMI_IRQHandler/)
       const modes=v.camera.groups[0].fields[0].options

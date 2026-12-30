@@ -37,6 +37,8 @@ function gpioSetup(r: ResolvedProject, prefix: string, af: string): { clocks: st
 
 export function renderF4Dma2d(r: ResolvedProject): string {
   const p = r.file.peripherals?.DMA2D?.params ?? {};
+  const bounded = (value: unknown, min: number, max: number) =>
+    Math.min(max, Math.max(min, Math.trunc(Number(value)) || min));
   const mode = String(p.mode ?? 'm2m') === 'm2m-pfc'
     ? 'DMA2D_M2M_PFC'
     : String(p.mode) === 'm2m-blend'
@@ -60,7 +62,7 @@ void STL_DMA2D_Init(void)
     init.DMA2D_Mode = ${mode};
     init.DMA2D_CMode = ${color};
     init.DMA2D_OutputMemoryAdd = ${Number(p.outputAddress ?? 0x20000000)}U;
-    init.DMA2D_OutputOffset = ${Number(p.outputOffset ?? 0)}U;
+    init.DMA2D_OutputOffset = ${bounded(p.outputOffset, 0, 16383)}U;
     init.DMA2D_NumberOfLine = ${Number(p.lines ?? 1)}U;
     init.DMA2D_PixelPerLine = ${Number(p.pixels ?? 1)}U;
     init.DMA2D_OutputAlpha = ${Number(p.alpha ?? 255)}U;
@@ -74,8 +76,10 @@ void STL_DMA2D_Init(void)
         fg.DMA2D_FGPFC_ALPHA_VALUE = ${Number(p.fgAlpha ?? 255)}U;
         if (${p.clutEnable ? '1' : '0'}) {
             fg.DMA2D_FGCMAR = ${Number(p.clutAddress ?? 0x20000000)}U;
-            fg.DMA2D_FG_CLUT_SIZE = ${Number(p.clutSize ?? 16)}U;
+            /* CS stores the number of palette entries minus one. */
+            fg.DMA2D_FG_CLUT_SIZE = ${bounded(p.clutSize ?? 16, 1, 256) - 1}U;
         }
+        if (fg.DMA2D_FGPFC_ALPHA_VALUE != 255U) fg.DMA2D_FGPFC_ALPHA_MODE = COMBINE_ALPHA_VALUE;
         DMA2D_FGConfig(&fg);
         DMA2D_BG_StructInit(&bg);
         bg.DMA2D_BGMA = ${Number(p.backgroundAddress ?? 0x20000000)}U;
@@ -83,8 +87,9 @@ void STL_DMA2D_Init(void)
         bg.DMA2D_BGPFC_ALPHA_VALUE = ${Number(p.bgAlpha ?? 255)}U;
         if (${p.bgClutEnable ? '1' : '0'}) {
             bg.DMA2D_BGCMAR = ${Number(p.bgClutAddress ?? 0x20000000)}U;
-            bg.DMA2D_BG_CLUT_SIZE = ${Number(p.bgClutSize ?? 16)}U;
+            bg.DMA2D_BG_CLUT_SIZE = ${bounded(p.bgClutSize ?? 16, 1, 256) - 1}U;
         }
+        if (bg.DMA2D_BGPFC_ALPHA_VALUE != 255U) bg.DMA2D_BGPFC_ALPHA_MODE = COMBINE_ALPHA_VALUE;
         DMA2D_BGConfig(&bg);
     }
     /* Call DMA2D_StartTransfer() after configuring valid application buffers. */

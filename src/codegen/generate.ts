@@ -1600,7 +1600,7 @@ const f1TimerRemap = (instance: string, pins: { name: string; signal: string }[]
   }
   if (r.file.peripherals?.DCMI?.mode) {
     splSources.push('stm32f4xx_dcmi.c');
-    if ((r.file.peripherals.DCMI.dma?.length ?? 0) > 0) splSources.push('stm32f4xx_dma.c');
+    if (r.file.peripherals.DCMI.dma?.length || r.file.peripherals.DCMI.params?.useDma) splSources.push('stm32f4xx_dma.c');
   }
   if (r.file.peripherals?.DMA2D?.mode) splSources.push('stm32f4xx_dma2d.c');
   if (r.file.peripherals?.SAI1?.mode) splSources.push('stm32f4xx_sai.c');
@@ -2763,7 +2763,7 @@ void DMA2_Stream${streamNo}_IRQHandler(void)
   return `/* HiCode generated STM32F4 DCMI initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_dcmi.h"
-#include "stm32f4xx_dma.h"
+${useDma ? '#include "stm32f4xx_dma.h"' : ''}
 #include "stl_dcmi.h"
 ${useDma&&!base?`static volatile uint32_t dcmiBuffer[${words}];`:''}
 ${useDma&&dbl&&!second?`static volatile uint32_t dcmiBuffer2[${words}];`:''}
@@ -2808,7 +2808,7 @@ ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
         ${r.file.nvic?.initEnabled?.DCMI_IRQn===false || r.file.nvic?.order?.includes('DCMI_IRQn')?'':`NVIC_SetPriority(DCMI_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ${irq?.preempt??0}, ${irq?.sub??0}));
         NVIC_EnableIRQ(DCMI_IRQn);`}
     }
-    if (${useDma ? '1' : '0'}) {
+${useDma ? `    {
         DMA_InitTypeDef DMA_InitStructure;
         RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
         DMA_StructInit(&DMA_InitStructure);
@@ -2835,7 +2835,7 @@ ${!embedded && p.jpeg ? '    DCMI_JPEGCmd(ENABLE);\n' : ''}
             ${r.file.nvic?.initEnabled?.[dmaIrqName] === false || r.file.nvic?.order?.includes(dmaIrqName) ? '' : 'NVIC_SetPriority(' + dmaIrqName + ', NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ' + (dmaIrqConfig?.preempt ?? 0) + ', ' + (dmaIrqConfig?.sub ?? 0) + ')); NVIC_EnableIRQ(' + dmaIrqName + ');'}
         }
         DMA_Cmd(DMA2_Stream${streamNo}, ENABLE);
-    }
+    }` : ''}
     DCMI_Cmd(ENABLE);
     DCMI_CaptureCmd(ENABLE);
 }
@@ -3308,6 +3308,38 @@ ${signature}
  return { header, source: '\n#include "'+driver+'_dma.h"\n#include "'+driver+'_rcc.h"\n'+blocks.join('\n') };
 }
 
+function appendLvglConfig(r: ResolvedProject, extras: RenderExtras, files: GeneratedFile[]) {
+  const lvgl = r.file.middleware?.lvgl;
+  if (lvgl?.enabled) {
+    const options = { ...lvgl.options };
+    if (['true', '1'].includes(String(options.LV_USE_GPU_STM32_DMA2D)) &&
+        !r.device.peripherals.some(p => p.instance === 'DMA2D')) {
+      throw new GenerateError('当前芯片不支持 DMA2D，请关闭 LV_USE_GPU_STM32_DMA2D 后重新生成。');
+    }
+    if (lvgl.memKB) options.LV_MEM_SIZE ??= lvgl.memKB * 1024;
+    if (lvgl.colorDepth && options.LV_COLOR_FORMAT_DEFAULT === undefined) {
+      options.LV_COLOR_DEPTH ??= lvgl.colorDepth;
+    }
+    const fallback = `#ifndef LV_CONF_H
+#define LV_CONF_H
+
+#define LV_COLOR_DEPTH ${options.LV_COLOR_DEPTH ?? lvgl.colorDepth ?? 16}
+#define LV_MEM_SIZE ${options.LV_MEM_SIZE ?? (lvgl.memKB ? lvgl.memKB * 1024 : 48 * 1024)}
+#define LV_USE_LOG ${options.LV_USE_LOG === true ? 1 : 0}
+#define LV_USE_ASSERT_NULL ${options.LV_USE_ASSERT_NULL === false ? 0 : 1}
+#define LV_USE_ASSERT_MALLOC ${options.LV_USE_ASSERT_MALLOC === false ? 0 : 1}
+
+#endif /* LV_CONF_H */
+`;
+    const content = extras.lvglTemplate ? renderLvglConf(extras.lvglTemplate, options) : fallback;
+    files.push({
+      path: 'Core/Inc/lv_conf.h',
+      ownership: 'generated',
+      content: `/* HiCode generated file: Core/Inc/lv_conf.h — from lv_conf_template.h of ${lvgl.version} */\n${content}`,
+    });
+  }
+}
+
 function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   if (!adapter) {
@@ -3317,7 +3349,11 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
   }
   expandGlobalIrqSources(r);
   const backend = getCodegenBackend(adapter.codegenBackend);
-  if (backend) return backend.render(r);
+  if (backend) {
+    const files = backend.render(r);
+    appendLvglConfig(r, extras, files);
+    return files;
+  }
   const model = buildModel(r);
   const env = new nunjucks.Environment(
     new nunjucks.FileSystemLoader(r.templatesRoot, { noCache: true }),
@@ -3652,35 +3688,7 @@ ${(freertos.userConstants ?? []).filter((item) => item.name).map((item) => `#def
     });
   }
 
-  const lvgl = r.file.middleware?.lvgl;
-  if (lvgl?.enabled) {
-    const options = { ...lvgl.options };
-    if (['true', '1'].includes(String(options.LV_USE_GPU_STM32_DMA2D)) &&
-        !r.device.peripherals.some(p => p.instance === 'DMA2D')) {
-      throw new GenerateError('当前芯片不支持 DMA2D，请关闭 LV_USE_GPU_STM32_DMA2D 后重新生成。');
-    }
-    if (lvgl.memKB) options.LV_MEM_SIZE ??= lvgl.memKB * 1024;
-    if (lvgl.colorDepth && options.LV_COLOR_FORMAT_DEFAULT === undefined) {
-      options.LV_COLOR_DEPTH ??= lvgl.colorDepth;
-    }
-    const fallback = `#ifndef LV_CONF_H
-#define LV_CONF_H
-
-#define LV_COLOR_DEPTH ${options.LV_COLOR_DEPTH ?? lvgl.colorDepth ?? 16}
-#define LV_MEM_SIZE ${options.LV_MEM_SIZE ?? (lvgl.memKB ? lvgl.memKB * 1024 : 48 * 1024)}
-#define LV_USE_LOG ${options.LV_USE_LOG === true ? 1 : 0}
-#define LV_USE_ASSERT_NULL ${options.LV_USE_ASSERT_NULL === false ? 0 : 1}
-#define LV_USE_ASSERT_MALLOC ${options.LV_USE_ASSERT_MALLOC === false ? 0 : 1}
-
-#endif /* LV_CONF_H */
-`;
-    const content = extras.lvglTemplate ? renderLvglConf(extras.lvglTemplate, options) : fallback;
-    files.push({
-      path: 'Core/Inc/lv_conf.h',
-      ownership: 'generated',
-      content: `/* HiCode generated file: Core/Inc/lv_conf.h — from lv_conf_template.h of ${lvgl.version} */\n${content}`,
-    });
-  }
+  appendLvglConfig(r, extras, files);
 
   for (const file of files) {
     if (!/^Core\/(Inc|Src)\//.test(file.path) || !/\.(c|h)$/.test(file.path)) continue;
