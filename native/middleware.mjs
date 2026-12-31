@@ -73,6 +73,7 @@ export function editor(state,id,installed,dirs=[]){
        const tip=[p.tip,unitOf(p.n),reason].filter(Boolean).join(' · ')
        if(reason)rows.push({label:p.n,value:current[p.n],tip})
        else field(p.n,p.n,current[p.n],p.o,tip,(c,v)=>{
+         if(p.n==='LV_MEM_SIZE'&&(!Number.isSafeInteger(v)||v<=0||v>0xffffffff))throw Error('LVGL 内存池大小必须是正整数字节数')
          if(lvglValueEquals(v,defaults[p.n]))delete c.options[p.n]
          else c.options[p.n]=v
        })

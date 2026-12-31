@@ -1,3 +1,4 @@
+import { checkTickOwner, tickVector } from '../core/rtosTick.js';
 import { dmaStorage } from './dmaStorage.js';
 import { renderEth } from './eth.js';
 import { sdioClocks, sdioSettings } from '../core/sdio.js';
@@ -1565,7 +1566,7 @@ const f1TimerRemap = (instance: string, pins: { name: string; signal: string }[]
 
   if (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode && !splSources.includes('stm32f10x_pwr.c')) splSources.push('stm32f10x_pwr.c');
   if (exti.length > 0 || r.file.peripherals?.ETH?.irqs?.some(i=>i.enabled&&i.irq==='ETH_WKUP_IRQn') || rtc?.exti || r.file.peripherals?.USB?.mode || (isF1Device && r.file.peripherals?.USB_OTG_FS?.mode)) splSources.push(isF1Device ? 'stm32f10x_exti.c' : 'stm32f4xx_exti.c');
-  if (timers.length > 0) {
+  if (timers.length > 0 || (r.file.middleware?.freertos?.enabled && r.file.middleware.freertos.tickSource?.startsWith('TIM'))) {
     splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.c' : 'stm32f4xx_tim.c');
     if (timers.some((t) => t.dma.length > 0)) {
       splSources.push(r.device.family.startsWith('STM32F1') ? 'stm32f10x_dma.c' : 'stm32f4xx_dma.c');
@@ -1746,10 +1747,7 @@ const f1TimerRemap = (instance: string, pins: { name: string; signal: string }[]
       vectorTable: sys.vectorTable === 'flash' ? 'FLASH' : 'RAM',
       vectorOffset: sys.vectorOffset,
       systick: {
-        enabled: Boolean(sys.systick?.enabled) && !(
-          r.file.middleware?.freertos?.enabled &&
-          String(r.file.middleware.freertos.tickSource ?? 'systick') === 'systick'
-        ),
+        enabled: Boolean(sys.systick?.enabled) && !r.file.middleware?.freertos?.enabled,
         freq: Math.max(1, Number(sys.systick?.freq) || 1000),
         preempt: Number(sys.systick?.preempt) || 0,
         sub: Number(sys.systick?.sub) || 0,
@@ -2121,7 +2119,8 @@ function timerTickInfo(r: ResolvedProject, timer: string, tickRate: number) {
   const pclk = bus === 'APB2' ? r.clock.pclk2 : r.clock.pclk1;
   const divider = bus === 'APB2' ? Number(r.clock.apb2Div ?? 1) : Number(r.clock.apb1Div ?? 1);
   const timerHz = divider > 1 ? pclk * 2 : pclk;
-  const irq = peripheral?.irq?.[0] ?? `${timer}_IRQn`;
+  const irq = tickVector(r.device.id, timer);
+  if (tickRate * 2 > timerHz) throw new GenerateError(timer + ' 时钟过低，请降低 FreeRTOS Tick Rate 或调整 APB 分频。');
   const tickHz = Math.max(1, tickRate);
   let ticks = Math.max(2, Math.round(timerHz / tickHz));
   let prescaler = 0;
@@ -2136,6 +2135,7 @@ function timerTickInfo(r: ResolvedProject, timer: string, tickRate: number) {
     rccFunction: bus === 'APB2' ? 'RCC_APB2PeriphClockCmd' : 'RCC_APB1PeriphClockCmd',
     rccMacro: bus === 'APB2' ? `RCC_APB2Periph_${timer}` : `RCC_APB1Periph_${timer}`,
     prescaler,
+    cyclesPerCount: (prescaler + 1) * (divider > 1 ? divider / 2 : 1),
     period: Math.max(1, Math.min(0xffff, ticks - 1)),
     irqHandler: irq.replace(/_IRQn$/, '_IRQHandler'),
   };
@@ -2161,7 +2161,7 @@ void vPortSetupTimerInterrupt(void)
     }
     TIM_ClearITPendingBit(${timer}, TIM_IT_Update);
     TIM_ITConfig(${timer}, TIM_IT_Update, ENABLE);
-    NVIC_SetPriority(${info.irq}, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY);
+    NVIC_SetPriority(${info.irq}, configLIBRARY_LOWEST_INTERRUPT_PRIORITY);
     NVIC_EnableIRQ(${info.irq});
     TIM_Cmd(${timer}, ENABLE);
 }
@@ -2468,7 +2468,14 @@ ${weakSection}
 
 function renderFreeRtos(r: ResolvedProject): { header: string; source: string } {
   const fr = r.file.middleware?.freertos;
-  if (!fr?.cmsisV2) return renderFreeRtosNative(r);
+  if (!fr?.cmsisV2) {
+    const native = renderFreeRtosNative(r);
+    if (fr?.tickSource && fr.tickSource !== 'systick') {
+      const driver = r.device.family.startsWith('STM32F1') ? 'stm32f10x' : 'stm32f4xx';
+      native.source += `\n#include "${driver}_tim.h"\n` + renderTimerTickSource(r, fr.tickSource, fr.tickRate ?? 1000);
+    }
+    return native;
+  }
   const configuredTasks = (fr?.tasks ?? []) as Array<Record<string, unknown>>;
   const defaultTask: Record<string, unknown> = { 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask', 'Code Generation': 'Default', Parameter: 'NULL', Allocation: 'Dynamic', 'Buffer Name': 'NULL', 'Control Block Name': 'NULL' };
   const tasks = configuredTasks.some((row) => String(row['Task Name'] ?? '').toLowerCase() === 'defaulttask')
@@ -3185,6 +3192,17 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
  const file=structuredClone(input.file);
+ checkTickOwner(file);
+ const rtos = file.middleware?.freertos;
+ if (rtos?.enabled) {
+   const rate = rtos.tickRate ?? 1000;
+   if (!Number.isInteger(rate) || rate < 1 || rate > 1000000)
+     throw new GenerateError('FreeRTOS Tick Rate 必须是 1 到 1000000 Hz 的整数。');
+   if (rate * 2 > input.clock.hclk)
+     throw new GenerateError('FreeRTOS 时基每个 Tick 至少需要两个 HCLK 周期，请降低 Tick Rate 或提高 HCLK。');
+   if ((rtos.tickSource ?? 'systick') === 'systick' && Math.floor(input.clock.hclk / rate) > 0x1000000)
+     throw new GenerateError('FreeRTOS 时基超出 SysTick 的 24 位重装范围，请提高 Tick Rate 或改用定时器。');
+ }
  for(const id of ['COMP1','COMP2','HDMI_CEC','CEC'])syncAuxIrq(file,id);
  const touch=file.peripherals?.TSC??file.peripherals?.TOUCHSENSING;
  if(touch?.mode==='Enabled')touch.irqs=[tscIrq(touch)];
@@ -3560,6 +3578,9 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
   if (freertos?.enabled) {
     if (freertos.timers?.length) freertos.useTimers = true;
     const generated = renderFreeRtos(r);
+    // CMSIS reports configCPU_CLOCK_HZ, so both counts and intervals must use HCLK cycles.
+    const tickTimer = freertos.tickSource && freertos.tickSource !== 'systick'
+      ? timerTickInfo(r, freertos.tickSource, freertos.tickRate) : null;
     // The F4 SPL ships CMSIS 4. Expose the CMSIS-RTOS2 subset using its core intrinsics.
     if (freertos.cmsisV2 && r.device.family.startsWith('STM32F4')) {
       files.push(
@@ -3586,7 +3607,25 @@ uint32_t OS_Tick_GetOverflow(void);
       ...(freertos.cmsisV2 ? [{
         path: 'Core/Src/stl_os_tick.c',
         ownership: 'generated' as const,
-        content: `/* HiCode generated file: Core/Src/stl_os_tick.c */\n#include \"${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}\"\n#include \"os_tick.h\"\n\nuint32_t OS_Tick_GetInterval(void)\n{\n    return ${String(freertos.tickSource ?? 'systick') === 'systick' ? 'SysTick->LOAD + 1U' : `${String(freertos.tickSource)}->ARR + 1U`};\n}\n\nuint32_t OS_Tick_GetCount(void)\n{\n    return ${String(freertos.tickSource ?? 'systick') === 'systick' ? 'SysTick->VAL' : `${String(freertos.tickSource)}->CNT`};\n}\n\nuint32_t OS_Tick_GetOverflow(void)\n{\n    return ${String(freertos.tickSource ?? 'systick') === 'systick' ? '(SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U' : `(${String(freertos.tickSource)}->SR & TIM_SR_UIF) ? 1U : 0U`};\n}\n`,
+        content: `/* HiCode generated file: Core/Src/stl_os_tick.c */
+#include "${r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h'}"
+#include "os_tick.h"
+
+uint32_t OS_Tick_GetInterval(void)
+{
+    return ${tickTimer ? `(${tickTimer.timer}->ARR + 1U) * ${tickTimer.cyclesPerCount}U` : 'SysTick->LOAD + 1U'};
+}
+
+uint32_t OS_Tick_GetCount(void)
+{
+    return ${tickTimer ? `${tickTimer.timer}->CNT * ${tickTimer.cyclesPerCount}U` : 'SysTick->LOAD - SysTick->VAL'};
+}
+
+uint32_t OS_Tick_GetOverflow(void)
+{
+    return ${tickTimer ? `(${tickTimer.timer}->SR & TIM_SR_UIF) ? 1U : 0U` : '(SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ? 1U : 0U'};
+}
+`,
       }] : []),
     );
   }
@@ -3644,7 +3683,7 @@ ${cmsis ? '' : String(freertos.tickSource ?? 'systick') === 'systick' ? '#define
 #define configUSE_PREEMPTION                     ${freertos.options?.usePreemption === 'Disabled' ? 0 : 1}
 #define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                      ${freertos.useTickHook ? 1 : 0}
-#define configCPU_CLOCK_HZ                       ${r.clock.sysclk}U
+#define configCPU_CLOCK_HZ                       ${r.clock.hclk}U
 #define configPRIO_BITS                          4
 #define configLIBRARY_LOWEST_INTERRUPT_PRIORITY  15
 #define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 5

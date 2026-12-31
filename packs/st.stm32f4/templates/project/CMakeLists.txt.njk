@@ -162,6 +162,7 @@ set(STL_LVGL "${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL")
 if(EXISTS "${STL_LVGL}/src")
     file(GLOB_RECURSE STL_LVGL_SOURCES "${STL_LVGL}/src/*.c")
     target_sources(${PROJECT_NAME} PRIVATE ${STL_LVGL_SOURCES})
+    set_source_files_properties(${STL_LVGL_SOURCES} PROPERTIES COMPILE_OPTIONS "-Os;-ffunction-sections;-fdata-sections")
     target_include_directories(${PROJECT_NAME} PRIVATE "${STL_LVGL}")
 endif()
 {% endif %}

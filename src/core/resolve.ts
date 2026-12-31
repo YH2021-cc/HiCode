@@ -163,6 +163,31 @@ export async function resolveProject(
 
   const diagnostics: Diagnostic[] = [];
 
+  const fr = project.middleware?.freertos;
+  const lv = project.middleware?.lvgl;
+  // Smallest combined ARM GCC audit profile with live LVGL entry points exceeds 32 KiB.
+  if (fr?.enabled && lv?.enabled && device.memory.flash <= 32 * 1024) {
+    diagnostics.push({
+      severity: 'warning', code: 'MIDDLEWARE_FLASH_BUDGET',
+      message: `芯片 Flash 仅 ${device.memory.flash / 1024} KiB。FreeRTOS 与 LVGL 同时使用时，包含图形初始化的多外设测试工程超出此容量。请核对实际链接占用，必要时裁剪功能或更换型号。`,
+      subjects: [],
+    });
+  }
+  const internalPool = !['1','true'].includes(String(lv?.options?.LV_MEM_CUSTOM));
+  const lvBytes = lv?.enabled && internalPool
+    ? Number(lv.options?.LV_MEM_SIZE ?? ((lv.memKB ?? 48) * 1024)) : 0;
+  const heapScheme = String(fr?.options?.heapScheme ?? 'heap_4');
+  const kernelHeap = fr?.enabled && fr.options?.useFwPackHeap !== 'Disabled' && /^heap_[124]$/.test(heapScheme)
+    ? Number(fr.heapSize ?? (device.family === 'STM32F0' ? Math.min(15360, device.memory.ram / 2) : 15360)) : 0;
+  const reserve = parseInt(project.toolchain.heapSize ?? '0x200', 16) + parseInt(project.toolchain.stackSize ?? '0x400', 16);
+  if ((kernelHeap || lvBytes) && kernelHeap + lvBytes + reserve >= device.memory.ram) {
+    diagnostics.push({
+      severity: 'warning', code: 'MIDDLEWARE_RAM_BUDGET',
+      message: `RAM 可能不足。FreeRTOS 堆 ${kernelHeap} B、LVGL 内存池 ${lvBytes} B、工程堆栈预留 ${reserve} B，合计 ${kernelHeap + lvBytes + reserve} B，芯片 RAM ${device.memory.ram} B。还需为全局变量和显示缓冲留出空间，请核对链接结果。`,
+      subjects: [],
+    });
+  }
+
   const clockSpec = pack.clocks.get(device.clock);
   if (!clockSpec) throw new ResolveError(`时钟描述未找到: ${device.clock}`);
 

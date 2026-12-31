@@ -1,3 +1,4 @@
+import { checkTickOwner } from '../../src/core/rtosTick.js';
 import { oscillatorRoute, setDebugPins, setExtiLine, type LineChange } from '../shared/systemPins';
 import { cameraMode } from '../../src/core/camera.js';
 import { checkEthEdit } from '../../src/core/eth.js';
@@ -1626,7 +1627,8 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
             (project.middleware?.freertos?.cmsisV2 ?? project.middleware?.rtos !== 'freertos'),
           version: project.middleware?.freertos?.version ?? '202406.05 LTS',
           tickSource: project.middleware?.freertos?.tickSource ?? 'systick',
-          heapSize: project.middleware?.freertos?.heapSize ?? 15360,
+          heapSize: project.middleware?.freertos?.heapSize ?? (resolved.device.family === 'STM32F0'
+            ? Math.min(15360, Math.floor(resolved.device.memory.ram / 2)) : 15360),
           tickRate: project.middleware?.freertos?.tickRate ?? 1000,
           maxPriorities: project.middleware?.freertos?.maxPriorities ?? 7,
           cmsisStackSize: project.middleware?.freertos?.cmsisStackSize ?? 1024,
@@ -3641,6 +3643,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}) };
       nextFree.cmsisV2 = !project.device.id.includes('STM32F0') && (nextFree.cmsisV2 ?? previous.rtos !== 'freertos');
       const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
+      checkTickOwner({ ...project, middleware: { freertos: nextFree } });
       project.middleware = {
         ...previous,
         ...patch.middleware,
@@ -4001,6 +4004,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       }
       try {
         checkUsbPads(project);
+        checkTickOwner(project);
         const state = await getState();
         await saveProject();
         return state;
@@ -4039,6 +4043,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       }else{
         const cfg=project.peripherals?.[instance];
         if(!cfg)throw new Error('请先启用该外设');
+        if(patch.irqs)checkTickOwner({...project,peripherals:{...project.peripherals,[instance]:{...cfg,irqs:patch.irqs}}});
         if(patch.constants)cfg.constants=patch.constants;
         if(patch.nvic)cfg.nvic=patch.nvic;
         if(instance==='RTC' && patch.irqs) normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);

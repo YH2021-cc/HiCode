@@ -129,3 +129,13 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - `node native/audit.mjs --resource-pairs` 对适用型号按两种顺序尝试启用共享硬件的外设，检查引脚回读、外设列表和 F0 收发 DMA 重映射。
 
 DEEP 和 MIXED 记录的 flash 为 ELF 的 text + data，ram 为 data + bss，单位为字节。数值用于观察链接占用，不能替代运行时栈深度和堆峰值测量。
+
+### FreeRTOS 与 LVGL 组合工程检查
+
+在仓库根目录执行 `node native/engine.mjs` 后运行以下命令。实际编译需要安装两个中间件、对应的 SPL 包、CMake、Ninja 和 Arm GNU 工具链。
+
+- `node native/audit.mjs --tick-budget` 逐型号检查时基切换、双向定时器冲突、HCLK 分频和内存预警。
+- `node native/audit.mjs --rtos-build` 为每款芯片生成 USART1、ADC、TIM3、FreeRTOS 和 LVGL 工程。默认用 TIM1 或 TIM2 作为系统时基。可加 `--rtos-systick` 测试 AHB 二分频下的 SysTick，或用 `--devices=STM32F407ZGTx --rtos-timer=TIM8` 指定型号和时基。
+- 可选 `--reuse-lvgl` 仅在同一次检查内复用同一 SDK、相同编译选项、宏、源文件列表和 lv_conf.h 对应的 LVGL 目标文件。每个型号重新编译应用、SPL 和内核并独立链接。
+
+RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 KiB，其余使用 15 KiB 和 48 KiB。F0 或 RAM 小于 32 KiB 时使用原生 API，其余使用 CMSIS-RTOS v2。链接器保留 lv_init、lv_timer_handler、lv_tick_inc，避免未引用的图形库被裁剪。RTOS 行的 flash 和 ram 以字节记录链接区域使用量。容量超限会输出 overflow=true 并继续检查后续型号，需单独统计。链接通过后还会检查 ELF 中的调度器、图形库和时基符号。可加 `--cmsis-only` 复查 CMSIS 配置的型号，链接时会保留 osKernelGetSysTimerCount 并检查计时接口。实际应用还需测量任务栈、动态分配和显示缓冲区占用。

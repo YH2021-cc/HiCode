@@ -295,7 +295,7 @@ async function serve(){
         if(entries.length)result=await handlers.get('mg:assign-many')({},{entries})
       }
       const fr=payload?.middleware?.freertos
-      if(middlewareId==='FreeRTOS'&&fr.enabled&&fr.tickSource==='systick'&&result.sys?.systick?.enabled){
+      if(middlewareId==='FreeRTOS'&&fr.enabled&&result.sys?.systick?.enabled){
         result=await handlers.get('mg:set-sys')({}, {systick:{...result.sys.systick,enabled:false,delay:false,interrupt:false}})
       }
       if(result?.project?.deviceId && result.clock){

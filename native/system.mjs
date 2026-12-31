@@ -135,7 +135,7 @@ function tick(state,edit){
   }
   if(!edit)return fields
   if(!patch)throw Error('当前 SysTick 选项不可用')
-  if(patch.systick.enabled&&rt.enabled&&rt.tickSource==='systick')throw Error('FreeRTOS 正在使用 SysTick，请先切换系统时基。')
+  if(patch.systick.enabled&&rt.enabled)throw Error('FreeRTOS 已管理系统时基，请在 FreeRTOS 配置中选择 Tick Source。')
   return ['set-sys',patch]
 }
 

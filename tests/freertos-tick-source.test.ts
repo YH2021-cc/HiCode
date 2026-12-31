@@ -46,7 +46,14 @@ describe('FreeRTOS 系统时基', () => {
     expect(config).toMatch(/#define INCLUDE_xTaskAbortDelay\s+1/);
     expect(config).toMatch(/#define configKERNEL_PROVIDED_STATIC_MEMORY\s+1/);
     expect(config).not.toContain('#define xPortSysTickHandler');
-    expect(files.find(f => f.path.endsWith('/stl_os_tick.c'))?.content).toContain('SysTick->LOAD');
+    expect(files.find(f => f.path.endsWith('/stl_os_tick.c'))?.content).toContain('SysTick->LOAD - SysTick->VAL');
+    resolved.file.middleware!.freertos!.tickSource = 'TIM2';
+    resolved.clock.apb1Div = 4;
+    resolved.clock.pclk1 = 18000000;
+    const timer = renderProject(resolved).find(f => f.path.endsWith('/stl_os_tick.c'))!.content;
+    expect(timer).toContain('TIM2->CNT * 2U');
+    expect(timer).toContain('(TIM2->ARR + 1U) * 2U');
+    project.middleware.freertos!.tickSource = 'systick';
     project.middleware.freertos!.cmsisV2 = false;
     const native = renderProject(await resolveProject(project, { packsRoot: 'packs' }));
     expect(native.find(f => f.path.endsWith('/FreeRTOSConfig.h'))?.content)
@@ -69,4 +76,43 @@ it('uses project LVGL memory settings with a vendor template and honors explicit
     expect(config).toContain('#define LV_COLOR_DEPTH 16');
     expect(config).toContain('#define LV_MEM_SIZE ' + (explicit ? 8192 : 16384));
   }
+});
+
+it('reserves the timer and its update vector when FreeRTOS uses an advanced timer', async () => {
+  const project = await projectForF0();
+  const fr = project.middleware!.freertos!;
+  fr.tickSource = 'TIM1';
+  fr.heapSize = 9216;
+  const resolved = await resolveProject(project, { packsRoot: 'packs' });
+  const files = renderProject(resolved);
+  const source = files.find(f => f.path.endsWith('/freertos.c'))!.content;
+  expect(source).toContain('TIM1_BRK_UP_TRG_COM_IRQHandler');
+  expect(source).toContain('configLIBRARY_LOWEST_INTERRUPT_PRIORITY');
+  expect(files.find(f => f.path.endsWith('/FreeRTOSConfig.h'))!.content).toMatch(/configTOTAL_HEAP_SIZE\s+9216U/);
+  resolved.file.peripherals!.TIM1 = { mode: 'Enabled' };
+  expect(() => renderProject(resolved)).toThrow(/时基冲突/);
+});
+
+it('uses HCLK for kernel ticks and rejects SysTick reload overflow', async () => {
+  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  project.middleware = { freertos: { enabled: true, tickSource: 'systick', tickRate: 1000, cmsisV2: false } };
+  const resolved = await resolveProject(project, { packsRoot: 'packs' });
+  resolved.clock.hclk = 36000000;
+  expect(renderProject(resolved).find(f => f.path.endsWith('/FreeRTOSConfig.h'))!.content).toMatch(/configCPU_CLOCK_HZ\s+36000000U/);
+  resolved.file.middleware!.freertos!.tickRate = 1;
+  expect(() => renderProject(resolved)).toThrow(/24 位/);
+  resolved.clock.hclk = 100000;
+  resolved.file.middleware!.freertos!.tickRate = 100000;
+  expect(() => renderProject(resolved)).toThrow(/两个 HCLK/);
+});
+
+it('reports internal memory pools above RAM without charging external LVGL allocations', async () => {
+  const project = await projectForF0();
+  project.middleware!.freertos!.heapSize = 4096;
+  project.middleware!.lvgl = { enabled: true, options: { LV_MEM_SIZE: 16384 } };
+  const warning = async () => (await resolveProject(project, { packsRoot: 'packs' })).diagnostics
+    .some(d => d.code === 'MIDDLEWARE_RAM_BUDGET');
+  expect(await warning()).toBe(true);
+  project.middleware!.lvgl.options!.LV_MEM_CUSTOM = true;
+  expect(await warning()).toBe(false);
 });

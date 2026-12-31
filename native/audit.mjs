@@ -5,7 +5,7 @@ import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 import {spawn,execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
+import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
@@ -1164,6 +1164,129 @@ async function auditResourcePairs(state){
   console.log('PAIRS',JSON.stringify({id,pairs,absent}))
 }
 
+async function auditTickBudget(d,state){
+  const timer=state.peripherals.some(p=>p.instance==='TIM1')?'TIM1':'TIM2'
+  const edit=(key,value,id='FreeRTOS')=>call('middleware-edit',{id,key,value})
+  const sys=value=>call('system-change',{instance:'SysTick',key:'enabled',value})
+  const io=mode=>call('set-peripheral',{instance:timer,mode})
+  const old=await sys(true)
+  assert.ok(old.sys.systick.enabled)
+  await call('middleware-toggle',{id:'FreeRTOS',value:true})
+  const tree=await call('clock-layout')
+  const divided=await call('clock-change',{index:tree.controls.findIndex(c=>c.name==='ahbDiv'),value:'/2'})
+  assert.equal(divided.clock.hclk,divided.clock.sysclk/2)
+  assert.ok(!divided.sys.systick.enabled)
+  await assert.rejects(sys(true),/FreeRTOS/)
+  await io('Enabled')
+  await assert.rejects(edit('tickSource',timer),/时基冲突/)
+  await io(null)
+  await edit('tickSource',timer)
+  await assert.rejects(io('Enabled'),/时基冲突/)
+  await assert.rejects(sys(true),/FreeRTOS/)
+  await call('middleware-toggle',{id:'LVGL',value:true})
+  await assert.rejects(edit('LV_MEM_SIZE',-1,'LVGL'),/正整数/)
+  const over=await edit('LV_MEM_SIZE',d.ramKB*1024,'LVGL')
+  assert.ok(over.diagnostics.some(x=>x.code==='MIDDLEWARE_RAM_BUDGET'))
+  await edit('LV_MEM_SIZE',8192,'LVGL')
+  await edit('heapSize',4096)
+  const saved=await call('open-recent',{path:state.project.path})
+  assert.equal(saved.project.middlewareConfig.freertos.tickSource,timer)
+  assert.equal(saved.diagnostics.some(x=>x.code==='MIDDLEWARE_FLASH_BUDGET'),d.flashKB<=32)
+  assert.equal(saved.diagnostics.some(x=>x.code==='MIDDLEWARE_RAM_BUDGET'),d.ramKB*1024<=13824)
+  for(const clock of [timer,'systick']){
+    if(clock==='systick')await edit('tickSource',clock)
+    const view=await call('preview-files')
+    assert.ok(view.ok,view.error)
+    const src=name=>view.files.find(f=>f.path.endsWith('/'+name)).content
+    const header=src('FreeRTOSConfig.h')
+    assert.ok(/configTOTAL_HEAP_SIZE\s+.*4096U/.test(header))
+    assert.equal(Number(header.match(/configCPU_CLOCK_HZ\s+(\d+)/)?.[1]),saved.clock.hclk)
+    assert.equal(src('freertos.c').includes('void vPortSetupTimerInterrupt(void)'),clock!=='systick')
+    assert.ok(!src('stl_system_config.c').includes('SysTick_Config('))
+  }
+  await io('Enabled')
+  console.log('TICK',JSON.stringify({id:d.id,hclk:saved.clock.hclk,timer}))
+}
+
+async function compileRtos(call,d,state){
+  const id=d.id
+  const enable=instance=>call('set-peripheral',{instance,mode:instance==='USART1'?'Asynchronous':'Enabled'})
+  const edit=(key,value,which='FreeRTOS')=>call('middleware-edit',{id:which,key,value})
+  const systick=process.argv.includes('--rtos-systick')
+  const override=process.argv.find(v=>v.startsWith('--rtos-timer='))?.split('=')[1]
+  const tick=systick?'systick':override??(state.peripherals.some(p=>p.instance==='TIM1')?'TIM1':'TIM2')
+  const adc=state.peripherals.find(p=>p.kind==='adc').instance
+  await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+  await enable('USART1')
+  await enable(adc)
+  await enable('TIM3')
+  await call('middleware-toggle',{id:'FreeRTOS',value:true})
+  await assert.rejects(edit('tickSource','TIM3'),/时基冲突/)
+  await edit('tickSource',tick)
+  if(systick){
+    const tree=await call('clock-layout')
+    await call('clock-change',{index:tree.controls.findIndex(c=>c.name==='ahbDiv'),value:'/2'})
+  }else await assert.rejects(enable(tick),/时基冲突/)
+  await call('middleware-toggle',{id:'LVGL',value:true})
+  const small=d.ramKB<96
+  if(small){
+    await edit('heapSize',4096)
+    await edit('LV_MEM_SIZE',8192,'LVGL')
+  }
+  const cmsis=d.family!=='STM32F0'&&d.ramKB>=32
+  if(d.family!=='STM32F0')await edit('cmsisV2',cmsis?'CMSIS-RTOS v2':'FreeRTOS native')
+  const saved=await call('open-recent',{path:state.project.path})
+  assert.equal(saved.project.middlewareConfig.freertos.tickSource,tick)
+  if(!systick)assert.ok(!saved.peripherals.find(p=>p.instance===tick).active)
+  const gen=await call('generate')
+  assert.ok(gen.ok,gen.error)
+  const root=gen.outDir
+  const src=await readFile(join(root,'Core/Src/freertos.c'),'utf8')
+  const irq=systick?'SysTick_IRQn':src.includes('NVIC_EnableIRQ((IRQn_Type)17)')?'TIM6_IRQn':src.match(/NVIC_EnableIRQ\((TIM\w+_IRQn)\)/)?.[1]
+  assert.ok(irq&&(systick||src.includes('void vPortSetupTimerInterrupt(void)')),'missing tick setup')
+  if(tick==='TIM1')assert.ok(irq.includes('_UP_'),irq)
+  const cfg=await readFile(join(root,'Core/Inc/FreeRTOSConfig.h'),'utf8')
+  assert.equal(Number(cfg.match(/configCPU_CLOCK_HZ\s+(\d+)/)?.[1]),saved.clock.hclk)
+  const lv=await readFile(join(root,'Core/Inc/lv_conf.h'),'utf8')
+  assert.ok(cfg.split('\n').some(l=>l.includes('configTOTAL_HEAP_SIZE')&&l.includes(String(small?4096:15360))),'heap')
+  assert.ok(lv.split('\n').some(l=>l.includes('define LV_MEM_SIZE')&&l.includes(small?'8192':'48')),'pool')
+  const dir=join(root,'build-rtos')
+  const cmake=args=>execFileSync('cmake',args,{encoding:'utf8',windowsHide:true,timeout:600000,maxBuffer:32*1024*1024})
+  const flags='-Wl,--print-memory-usage,-u,lv_init,-u,lv_timer_handler,-u,lv_tick_inc'+(cmsis?',-u,osKernelGetSysTimerCount':'')
+  const cache=process.argv.includes('--reuse-lvgl')
+  const hook=join(temp,'lv-objects.cmake')
+  if(cache)await writeFile(hook,await readFile('native/audit-lvgl.cmake'))
+  cmake(['-S',root,'-B',dir,'-G','Ninja','-DCMAKE_EXE_LINKER_FLAGS='+flags,
+    ...(cache?['-DCMAKE_PROJECT_INCLUDE='+hook.replaceAll('\\','/'),'--no-warn-unused-cli','-DCMAKE_NINJA_FORCE_RESPONSE_FILE=ON']:[])])
+  let output,overflow=false
+  try{output=cmake(['--build',dir,'--parallel','3'])}
+  catch(e){
+    output=e.stdout||''
+    if(!/overflowed by/.test(output)||/undefined reference|multiple definition|fatal error|\.c:\d+:\d+: error:/.test(output))
+      throw Error(output.split('\n').filter(l=>/error:|undefined reference|multiple definition|FAILED/.test(l)).slice(0,6).join('\n')||e.message)
+    overflow=true
+  }
+  const manifest=await readFile(join(dir,'lv-cache.txt'),'utf8').catch(()=>null)
+  if(cache&&manifest){
+    const [path,...objects]=manifest.trim().split(/\r?\n/)
+    assert.ok(objects.length>0)
+    await writeFile(path,'set(cached '+objects.map(f=>JSON.stringify(f)).join(' ')+')')
+  }
+  const usage=name=>{
+    const m=output.match(new RegExp('(?:^|\\n)\\s*'+name+':\\s+([\\d.]+)\\s+([KMG]?)B'))
+    assert.ok(m,'no '+name+' usage: '+output.slice(-340))
+    return Math.round(Number(m[1])*1024**['','K','M','G'].indexOf(m[2]))
+  }
+  const flash=usage('FLASH'),ram=usage('RAM')
+  if(!overflow){
+    const elf=(await readdir(dir)).find(n=>n.endsWith('.elf'))
+    const nm=execFileSync('arm-none-eabi-nm',[join(dir,elf)],{windowsHide:true,encoding:'utf8'})
+    for(const sym of ['lv_init','lv_timer_handler','lv_tick_inc','vTaskStartScheduler',...(cmsis?['osKernelGetSysTimerCount','OS_Tick_GetCount']:[]),...(systick?['SysTick_Handler']:['vPortSetupTimerInterrupt',irq.replace('IRQn','IRQHandler')])])
+      assert.ok(nm.split(/\r?\n/).some(line=>line.endsWith(' T '+sym)),sym+' missing in ELF '+nm.split(/\r?\n/).filter(line=>line.includes(sym)).join(','))
+  }
+  console.log('RTOS',JSON.stringify({id,adc,irq,small,cmsis,flash,ram,flashKB:d.flashKB,ramKB:d.ramKB,overflow}))
+}
+
 async function compileMixed(state){
   const {deviceId,path,family}=state.project
   const profile=db.profiles[db.devices[deviceId.split('/').at(-1)]]
@@ -2181,7 +2304,8 @@ try {
  const deepSet=/STM32F(030F4Px|072CBTx|100ZETx|103C8Tx|103ZETx|107VCTx|401RETx|407ZGTx|429ZITx)$/
  const adcGroups=process.argv.includes('--adc-groups')
  const buildStage=process.argv.includes('--stage-one')&&process.argv.includes('--compile-stage')
- const selected=devices.filter((d,i)=>i%shards===shard&&(!buildStage||/STM32F(072CBTx|103C8Tx|407ZGTx|429ZITx)$/.test(d.id))&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ const cmsisOnly=process.argv.includes('--cmsis-only')
+ const selected=devices.filter((d,i)=>(!cmsisOnly||(d.family!=='STM32F0'&&d.ramKB>=32))&&(process.argv.includes('--rtos-build')?Math.floor(i*shards/devices.length):i%shards)===shard&&(!buildStage||/STM32F(072CBTx|103C8Tx|407ZGTx|429ZITx)$/.test(d.id))&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
  if(buildDeep&&shards===1)assert.equal(selected.length,9)
  if(buildSpecial)assert.equal(selected.length,1)
  if(buildNetwork&&shards===1)assert.equal(selected.length,5)
@@ -2382,6 +2506,16 @@ try {
      const count=await auditAdcGroups(await call('open-device',{deviceId:d.id,packId:d.packId}),
        process.argv.includes('--compile-groups')&&/STM32F(103C8Tx|103ZETx|407ZGTx|429ZITx)$/.test(d.id))
      auxCounts['adc'+count]=(auxCounts['adc'+count]??0)+1
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--tick-budget')){
+     await auditTickBudget(d,await call('open-device',{deviceId:d.id,packId:d.packId}))
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
+   if(process.argv.includes('--rtos-build')){
+     await compileRtos(call,d,await call('open-device',{deviceId:d.id,packId:d.packId}))
      counts[d.family]=(counts[d.family]??0)+1
      continue
    }
@@ -2718,7 +2852,7 @@ try {
  }
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
- assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),onlyDevices?onlyDevices.length:process.argv.includes('--quick')?(adcGroups?2:3):selected.length)
+ assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),onlyDevices?onlyDevices.length:process.argv.includes('--quick')?(cmsisOnly?1:adcGroups?2:3):selected.length)
  console.log({systemCounts,cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()

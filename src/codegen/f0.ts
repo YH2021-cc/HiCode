@@ -1,3 +1,4 @@
+import { tickVector } from '../core/rtosTick.js';
 import { timerDmaRequest } from '../core/routes.js';
 import { dmaStorage } from './dmaStorage.js';
 import { touchSource } from './tsc.js';
@@ -486,7 +487,7 @@ function renderConfig(r: ResolvedProject): string {
   }
   const tick = r.file.sys?.systick,
     rtos = r.file.middleware?.freertos;
-  if (tick?.enabled && !(rtos?.enabled && (rtos.tickSource ?? 'systick') === 'systick')) {
+  if (tick?.enabled && !rtos?.enabled) {
     emit(
       'SysTick_Config(SystemCoreClock / ' +
         (o.tickDiv === 8 ? '8U / ' : '') +
@@ -646,7 +647,10 @@ function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number):
   const pclk = r.clock.pclk1;
   const divider = r.clock.apb1Div;
   const timerHz = divider > 1 ? pclk * 2 : pclk;
-  const irq = peripheral?.irq?.[0] ?? `${timer}_IRQn`;
+  const irq = tickVector(r.device.id, timer);
+  // The SPL F030x8 CMSIS header omits the TIM6 name at vector 17.
+  const irqNumber = irq === 'TIM6_IRQn' && /STM32F030[CR]8/.test(r.device.id) ? '(IRQn_Type)17' : irq;
+  if (tickRate * 2 > timerHz) throw new Error(timer + ' 时钟过低，请降低 FreeRTOS Tick Rate 或调整 APB 分频。');
   const tickHz = Math.max(1, tickRate);
   let ticks = Math.max(2, Math.round(timerHz / tickHz));
   let prescaler = 0;
@@ -675,8 +679,8 @@ void vPortSetupTimerInterrupt(void)
     }
     TIM_ClearITPendingBit(${timer}, TIM_IT_Update);
     TIM_ITConfig(${timer}, TIM_IT_Update, ENABLE);
-    NVIC_SetPriority(${irq}, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY);
-    NVIC_EnableIRQ(${irq});
+    NVIC_SetPriority(${irqNumber}, configLIBRARY_LOWEST_INTERRUPT_PRIORITY);
+    NVIC_EnableIRQ(${irqNumber});
     TIM_Cmd(${timer}, ENABLE);
 }
 
@@ -838,7 +842,7 @@ ${timerTick}
 #define CMSIS_device_header "stm32f0xx.h"
 #define xPortPendSVHandler                      PendSV_Handler
 #define vPortSVCHandler                         SVC_Handler
-${tickSource === 'systick' ? '#define xPortSysTickHandler                     SysTick_Handler' : ''}
+${tickSource === 'systick' ? '#define xPortSysTickHandler                     SysTick_Handler' : '#define SysTick_Handler                         xPortSysTickHandler'}
 #define configUSE_PREEMPTION                    1
 #define configUSE_IDLE_HOOK                     ${freertos?.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                     ${freertos?.useTickHook ? 1 : 0}
@@ -851,7 +855,7 @@ ${tickSource === 'systick' ? '#define xPortSysTickHandler                     Sy
 #define configTICK_RATE_HZ                      ${Math.max(1, Number(freertos?.tickRate ?? 1000))}U
 #define configMAX_PRIORITIES                    ${Math.max(5, Number(freertos?.maxPriorities ?? 7))}U
 #define configMINIMAL_STACK_SIZE                ${Math.max(64, Number(freertos?.minimalStackSize ?? 128))}U
-#define configTOTAL_HEAP_SIZE                   ${Math.min(Math.max(2048, Number(freertos?.heapSize ?? 15360)), Math.max(2048, Math.floor(r.device.memory.ram / 2)))}U
+#define configTOTAL_HEAP_SIZE                   ${freertos?.heapSize ?? Math.min(15360, Math.floor(r.device.memory.ram / 2))}U
 #define configMAX_TASK_NAME_LEN                 ${Math.max(8, Number(freertos?.maxTaskNameLen ?? 16))}U
 #define configUSE_16_BIT_TICKS                  0
 #define configENABLE_MPU                        0
@@ -891,7 +895,7 @@ uint32_t OS_Tick_GetInterval(void)
 
 uint32_t OS_Tick_GetCount(void)
 {
-    return SysTick->VAL;
+    return SysTick->LOAD - SysTick->VAL;
 }
 
 uint32_t OS_Tick_GetOverflow(void)
@@ -960,6 +964,7 @@ add_executable(\${PROJECT_NAME}
 )
 ${r.file.middleware?.lvgl?.enabled ? `file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/LVGL/src/*.c")
 target_sources(\${PROJECT_NAME} PRIVATE \${LVGL_SOURCES})
+set_source_files_properties(\${LVGL_SOURCES} PROPERTIES COMPILE_OPTIONS "-Os;-ffunction-sections;-fdata-sections")
 target_include_directories(\${PROJECT_NAME} PRIVATE Middlewares/LVGL)
 target_compile_definitions(\${PROJECT_NAME} PRIVATE LV_CONF_INCLUDE_SIMPLE)` : ''}
 target_include_directories(\${PROJECT_NAME} PRIVATE
@@ -2140,7 +2145,8 @@ export function f0VendorFiles(r: ResolvedProject): VendorFile[] {
   const startupFile = f0StartupFile(r.device.id);
   const startupFrom = join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/${startupDir}/${startupFile}`);
   const files: VendorFile[] = [
-    { path: startupFile, from: startupFrom, content: patchF0Startup(f0TimerVector(readFileSync(startupFrom, 'utf8'), r.device.id, f0Irqs(r).some(x=>x.irq==='TIM6_IRQn')), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
+    { path: startupFile, from: startupFrom, content: patchF0Startup(f0TimerVector(readFileSync(startupFrom, 'utf8'), r.device.id, f0Irqs(r).some(x=>x.irq==='TIM6_IRQn') ||
+      Boolean(r.file.middleware?.freertos?.enabled && r.file.middleware.freertos.tickSource === 'TIM6')), r.file.toolchain.heapSize, r.file.toolchain.stackSize) },
     { path: 'Drivers/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c', from: join(sdk, 'Libraries/CMSIS/Device/ST/STM32F0xx/Source/Templates/system_stm32f0xx.c') },
     ...['Include/stm32f0xx.h', 'Include/system_stm32f0xx.h'].map((name) => ({ path: `Drivers/CMSIS/Device/ST/STM32F0xx/${name}`, from: join(sdk, `Libraries/CMSIS/Device/ST/STM32F0xx/${name}`) })),
     ...readdirSync(join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src')).map((name) => ({ path: `Drivers/STM32F0xx_StdPeriph_Driver/src/${name}`, from: join(sdk, 'Libraries/STM32F0xx_StdPeriph_Driver/src', name) })),
