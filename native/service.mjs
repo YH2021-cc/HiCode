@@ -129,6 +129,7 @@ function attachRoutes(state){
   })
 }
 const directoryCache=new Map()
+let lastPackageKey
 async function serve(){
   for await (const line of input){
     let reply
@@ -140,7 +141,7 @@ async function serve(){
         lockedHz=payload.enabled?state.clock.hclk:0
         action='clock-layout'
       }
-      if(!clockEdit&&!['clock-layout','refresh-state','info','preview-files'].includes(action)){
+      if(!clockEdit&&!['open-recent','clock-layout','refresh-state','info','preview-files'].includes(action)){
         lockedHz=0
         history=[]
       }
@@ -333,8 +334,17 @@ async function serve(){
         result.peripherals=attachRoutes(result)
         diagram=null
       }
-      if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1')
-        result.packageArt=drawing(result)
+      if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1'){
+        // The GPUI client retains the previous image until an updated SVG is available.
+        const {deviceId,deviceName,packageName,family}=result.project
+        const key=JSON.stringify([deviceId,deviceName,packageName,family,result.packagePins,
+          result.pins.map(p=>[p.name,p.index,p.signal,p.extiMode,p.label])])
+        if(key!==lastPackageKey || action==='open-device' || action==='open-recent'){
+          result.packageArt=drawing(result)
+          lastPackageKey=key
+        }
+      }
+      if(action==='open-recent'){lockedHz=0;history=[]}
       reply={result}
     }catch(e){reply={error:String(e.message||e)}}
     process.stdout.write(JSON.stringify(reply)+'\n')

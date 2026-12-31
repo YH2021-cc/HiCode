@@ -151,3 +151,10 @@ RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 Ki
 - `--compile-network`、`--compile-memory` 或 `--compile-special` 可以加 `--with-rtos` 做外设与 FreeRTOS 组合实编。
 
 极限分频和内存配置用于生成器与编译器回归，运行时需另行确认实际 Tick 误差、任务创建和可用堆空间。
+
+### 窗口与工程兼容性回归
+
+- `node native/audit-compat.mjs` 在临时目录内逐份打开 workspace 下的工程副本、预览、保存与重开。检查旧版引脚名、UTF-8 BOM、SDK 自动选择、错误工程隔离与连续刷新。单独统计无法在当前器件库解析的型号。
+- 运行 `node native/engine.mjs` 和 `pwsh -NoProfile -File native/gnu.ps1 build --locked --features ui-audit`。在同一 PowerShell 会话设置 `$env:MGCODE_WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())`，指定一个尚不存在的测试目录。
+- 运行 `& .\native\target\debug\hicode-gpui.exe --ui-audit --deep | Out-Null`。测试程序使用真实 GPUI 窗口，在内部派发操作并记录每帧的视图状态。加 `--narrow` 检查 980×640，省略 `--deep` 快速检查主页、芯片、外设入口、中间件、时钟及代码预览。每轮使用新的测试目录。
+- 使用 `node native/audit-frames.mjs "$env:MGCODE_WORKSPACE/frames.jsonl" --deep` 验证记录。快速检查省略最后的 `--deep`。记录的是渲染时状态与时间，不含截图和硬件实测。完成后移除当前会话的环境变量并用 `native/build.ps1` 重新构建普通版。

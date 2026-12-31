@@ -16,7 +16,7 @@ import { checkBusEdit, checkUsbPads, planActivation, syncTimerPins } from '../sh
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { readFile, writeFile, readdir, stat, cp, mkdir, mkdtemp, copyFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, stat, cp, mkdir, mkdtemp, copyFile, rm, rename } from 'node:fs/promises';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -995,7 +995,14 @@ async function saveProject(): Promise<void> {
   const projectName = safeFolderName(project.name);
   const target = path.join(outputDir, `${projectName}.mgproj`);
   await mkdir(outputDir, { recursive: true });
-  await writeFile(target, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+  const staging = await mkdtemp(path.join(outputDir, '.hicode-save-'));
+  const pending = path.join(staging, 'project.tmp');
+  try {
+    await writeFile(pending, JSON.stringify(project, null, 2) + '\n', 'utf8');
+    await rename(pending, target);
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  }
   if (target !== projectPath) {
     const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
     ctx = { project, projectPath: target };
@@ -1003,21 +1010,60 @@ async function saveProject(): Promise<void> {
   }
 }
 
+async function readRecent(file: string): Promise<ProjectFile> {
+  const text = await readFile(file, 'utf8');
+  let project: ProjectFile;
+  try {
+    project = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('工程文件无法解析，请检查文件是否完整。');
+  }
+  if (project?.schema !== 'mgcode.project/v1' || typeof project.name !== 'string' ||
+      !project.name.trim() || typeof project.device?.id !== 'string' ||
+      typeof project.device.pack !== 'string' || !project.toolchain) {
+    throw new Error('工程格式不受支持或缺少必要字段。');
+  }
+  return project;
+}
+
 async function openRecent(projectFile: string): Promise<GuiState> {
   let file = projectFile;
-  let project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
-  const canonical = path.join(projectRootOf(project, file), `${safeFolderName(project.name)}.mgproj`);
-  if (canonical !== file && existsSync(canonical)) {
+  let project = await readRecent(file);
+  const canonical = path.join(projectRootOf(project, file), safeFolderName(project.name) + '.mgproj');
+  if (!sameProjectPath(canonical, file) && existsSync(canonical)) {
+    const candidate = await readRecent(canonical);
+    if (candidate.device.id !== project.device.id) throw new Error('同名工程的芯片型号不同，请直接选择目标工程文件。');
     file = canonical;
-    project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
+    project = candidate;
   }
-  if (!project.sdk?.path) project.sdk = { ...project.sdk, path: await defaultSdkPath() };
-  if (!sameProjectPath(file, projectFile) && path.resolve(projectFile).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`)) {
-    await rm(projectFile, { force: true }).catch(() => undefined);
+  const packId = project.device.pack.split('@')[0]!;
+  const device = (await loadPack(path.join(packsRoot, packId))).devices.get(project.device.id);
+  if (!device) throw new Error('当前器件库不支持 ' + project.device.id + '，原工程已保留。');
+  if (!project.sdk?.path) {
+    const adapter = project.sdk?.adapter || device.sdk?.adapter || 'st-spl-' + device.family.slice(-2).toLowerCase();
+    project.sdk = { ...project.sdk, adapter, path: await defaultSdkPath(device.family, adapter) };
   }
+  const pins = project.pins ?? {};
+  const pkg = device.packages.find(p => p.name === project.device.package);
+  for (const [legacy, cfg] of Object.entries(pins)) {
+    const name = legacy.trim().replace(/\/OSC_(?:IN|OUT)$/, '');
+    if (name === legacy || !pkg?.pins.some(p => p.name === name) || pkg.pins.some(p => p.name === legacy)) continue;
+    if (Object.hasOwn(pins, name)) throw new Error('旧工程引脚重复，请核对 ' + legacy + ' 和 ' + name);
+    pins[name] = cfg;
+    delete pins[legacy];
+  }
+  const resolved = await resolveProject(project, { packsRoot });
+  const previous = { ctx, lastState, lastGeneratedFiles };
   ctx = { project, projectPath: file };
   lastGeneratedFiles = [];
-  return getState();
+  try {
+    const state = await getState(resolved);
+    pinHistory.length = 0;
+    return state;
+  } catch (err) {
+    ({ ctx, lastState, lastGeneratedFiles } = previous);
+    throw err;
+  }
 }
 
 function requireContext(): ProjectContext {

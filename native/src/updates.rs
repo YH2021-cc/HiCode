@@ -65,6 +65,11 @@ impl Panel {
     pub fn available(&self) -> bool {
         self.data["available"] == true && self.error.is_empty()
     }
+    #[cfg(feature = "ui-audit")]
+    pub fn show_offline(&mut self) {
+        self.open = true;
+        self.start = Instant::now();
+    }
     pub fn close(&mut self) {
         if self.open && self.busy != Some("restart") {
             self.closing.get_or_insert_with(Instant::now);

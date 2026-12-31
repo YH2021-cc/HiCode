@@ -12,6 +12,62 @@ impl Asset for PackageImage {
         async move { source.to_image_data(renderer).ok() }
     }
 }
+// GPUI caches both the decoded bitmap and a texture. Keep at most the current
+// and incoming image for a changing diagram, and retire them independently.
+#[derive(Default)]
+pub struct Diagram {
+    source: Option<Arc<Image>>,
+    pub image: Option<Arc<RenderImage>>,
+    pending: bool,
+    queued: Option<Arc<Image>>,
+}
+impl Diagram {
+    pub fn set(&mut self, svg: &str, cx: &mut App) {
+        let next = picture(svg.as_bytes().to_vec());
+        // Finish the in-flight raster before starting the latest revision.
+        // Otherwise rapid pin edits can keep the first image blank indefinitely.
+        if self.pending {
+            self.queued = (self.source.as_ref() != Some(&next)).then_some(next);
+            return;
+        }
+        self.start(next, cx);
+    }
+    fn start(&mut self, next: Arc<Image>, cx: &mut App) {
+        if self.source.as_ref() == Some(&next) {
+            return;
+        }
+        if let Some(old) = self.source.replace(next) {
+            cx.remove_asset::<PackageImage>(&old);
+        }
+        self.pending = true;
+    }
+    pub fn clear(&mut self, w: &mut Window, cx: &mut App) {
+        if let Some(old) = self.source.take() {
+            cx.remove_asset::<PackageImage>(&old);
+        }
+        if let Some(old) = self.image.take() {
+            cx.drop_image(old, Some(w));
+        }
+        self.pending = false;
+        self.queued = None;
+    }
+    pub fn load(&mut self, w: &mut Window, cx: &mut App) {
+        if self.pending
+            && let Some(source) = &self.source
+            && let Some(image) = w.use_asset::<PackageImage>(source, cx)
+        {
+            self.pending = false;
+            if let Some(old) = self.image.take() {
+                cx.drop_image(old, Some(w));
+            }
+            self.image = image;
+            if let Some(next) = self.queued.take() {
+                self.start(next, cx);
+                w.request_animation_frame();
+            }
+        }
+    }
+}
 pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
@@ -84,6 +140,13 @@ pub fn ease(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
 }
 pub fn glide(t: f32) -> f32 {
     ease(t / 0.305, 0.32, 0.08, 0.22, 1.)
+}
+pub fn press(seconds: f32) -> f32 {
+    if seconds < 0.075 {
+        1. - (1. - seconds / 0.075).powi(2)
+    } else {
+        (1. - (seconds - 0.075) / 0.16).max(0.).powi(2)
+    }
 }
 pub fn switch(t: f32) -> f32 {
     ease(t / 0.32, 0.24, 0.84, 0.26, 1.24)
@@ -158,8 +221,19 @@ impl HiCode {
                 * Self::tween(self.zoom_start, self.zoom_from, self.zoom);
         let (width, height) = (scale * pkg.width, scale * pkg.height);
         let mut drawing = div().relative().w(px(width)).h(px(height)).flex_shrink_0();
-        if let Some(art) = &self.drawing {
+        if let Some(art) = &self.drawing.image {
             drawing = drawing.child(img(art.clone()).size_full())
+        } else {
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(note(if self.drawing.pending {
+                    "正在绘制芯片封装…"
+                } else {
+                    "封装图不可用，请切换到引脚列表"
+                }));
         }
         for (i, p) in pins.iter().enumerate() {
             if p["io"] != true {
@@ -215,9 +289,12 @@ impl HiCode {
 }
 #[cfg(test)]
 mod tests {
-    use super::{Package, glide, switch};
+    use super::{Package, glide, press, switch};
     #[test]
     fn motion() {
+        assert_eq!(press(0.), 0.);
+        assert_eq!(press(0.075), 1.);
+        assert_eq!(press(0.24), 0.);
         assert_eq!(glide(0.), 0.);
         assert_eq!(glide(0.305), 1.);
         assert!(switch(0.22) > 1.);

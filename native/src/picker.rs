@@ -272,89 +272,109 @@ impl HiCode {
                 .bg(transparent_black()),
             )
         }
-        let mut list = scroll(format!(
-            "devices-{}-{}-{}-{:?}-{}",
-            p.family, p.package, self.query, p.sort, p.reverse
-        ))
-        .relative()
-        .gap_0();
-        let top = rows
-            .iter()
-            .position(|d| d["id"] == selected)
-            .map(|i| i as f32 * 57.);
-        if let Some(y) = p.highlight.position(top) {
-            list = list.child(
-                div()
-                    .absolute()
-                    .top(px(y))
-                    .left_0()
-                    .right_0()
-                    .h(px(57.))
-                    .rounded_lg()
-                    .bg(rgb(0xedf3ff)),
+        let y = p.highlight.position(
+            rows.iter()
+                .position(|d| d["id"] == selected)
+                .map(|i| i as f32 * 57.),
+        );
+        let list = if rows.is_empty() {
+            col()
+                .flex_1()
+                .child(
+                    row()
+                        .justify_center()
+                        .mt_6()
+                        .child(note("没有匹配的芯片"))
+                        .child(self.button(
+                            "clear-filters",
+                            "清除筛选",
+                            true,
+                            Action::ClearFilters,
+                            cx,
+                        )),
+                )
+                .into_any_element()
+        } else {
+            let key = format!(
+                "devices-{}-{}-{}-{:?}-{}",
+                p.family, p.package, self.query, p.sort, p.reverse
             );
-        }
-        for d in &rows {
-            let id = txt(&d["id"]).to_owned();
-            let chosen = id == selected;
-            let open = self.open(d);
-            let color = if chosen { BLUE } else { INK };
-            list = list.child(
-                row()
-                    .id(SharedString::from(id.clone()))
-                    .cursor_pointer()
-                    .gap_0()
-                    .px(px(18.))
-                    .h(px(57.))
-                    .flex_shrink_0()
-                    .border_b_1()
-                    .border_color(rgb(0xedf1f8))
-                    .hover(|s| s.bg(rgba(0x356bff0d)))
-                    .text_color(rgb(0x4d6687))
-                    .child(
-                        row()
-                            .gap_3()
-                            .w(px(widths[0]))
-                            .text_color(rgb(color))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(icon("cpu", 16.).text_color(rgb(if chosen {
-                                BLUE
-                            } else {
-                                0x7290b8
-                            })))
-                            .child(show(&d["name"])),
-                    )
-                    .child(div().w(px(widths[1])).child(package(d)))
-                    .child(div().w(px(widths[2])).child(format!("{} KB", d["flashKB"])))
-                    .child(div().w(px(widths[3])).child(format!("{} KB", d["ramKB"])))
-                    .when(chosen, |r| {
-                        r.child(icon("check", 16.).text_color(rgb(BLUE)))
-                    })
-                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                        sounds::play(sounds::Cue::Option);
-                        this.picker.selected = id.clone();
-                        if e.click_count() == 2 {
-                            this.act(open.clone())
-                        }
-                        cx.notify()
-                    })),
-            );
-        }
-        if rows.is_empty() {
-            list = list.child(
-                row()
-                    .justify_center()
-                    .mt_6()
-                    .child(note("没有匹配的芯片"))
-                    .child(self.button(
-                        "clear-filters",
-                        "清除筛选",
-                        true,
-                        Action::ClearFilters,
-                        cx,
-                    )),
+            let selected = selected.to_owned();
+            uniform_list(
+                SharedString::from(key),
+                rows.len(),
+                cx.processor(move |this, range: std::ops::Range<usize>, _w, cx| {
+                    let rows = this.picker.rows(arr(&this.info["devices"]), &this.query);
+                    let mut result = Vec::new();
+                    for i in range {
+                        let d = rows[i];
+                        let id = txt(&d["id"]).to_owned();
+                        let chosen = id == selected;
+                        let open = this.open(d);
+                        let color = if chosen { BLUE } else { INK };
+                        result.push(
+                            row()
+                                .id(SharedString::from(id.clone()))
+                                .cursor_pointer()
+                                .relative()
+                                .overflow_hidden()
+                                .when_some(y, |r, top| {
+                                    r.child(
+                                        div()
+                                            .absolute()
+                                            .left_0()
+                                            .right_0()
+                                            .top(px(top - i as f32 * 57.))
+                                            .h(px(57.))
+                                            .rounded_lg()
+                                            .bg(rgb(0xedf3ff)),
+                                    )
+                                })
+                                .gap_0()
+                                .px(px(18.))
+                                .h(px(57.))
+                                .flex_shrink_0()
+                                .border_b_1()
+                                .border_color(rgb(0xedf1f8))
+                                .hover(|s| s.bg(rgba(0x356bff0d)))
+                                .text_color(rgb(0x4d6687))
+                                .child(
+                                    row()
+                                        .gap_3()
+                                        .w(px(widths[0]))
+                                        .text_color(rgb(color))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(icon("cpu", 16.).text_color(rgb(if chosen {
+                                            BLUE
+                                        } else {
+                                            0x7290b8
+                                        })))
+                                        .child(show(&d["name"])),
+                                )
+                                .child(div().w(px(widths[1])).child(package(d)))
+                                .child(div().w(px(widths[2])).child(format!("{} KB", d["flashKB"])))
+                                .child(div().w(px(widths[3])).child(format!("{} KB", d["ramKB"])))
+                                .when(chosen, |r| {
+                                    r.child(icon("check", 16.).text_color(rgb(BLUE)))
+                                })
+                                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                                    sounds::play(sounds::Cue::Option);
+                                    this.picker.selected = id.clone();
+                                    if e.click_count() == 2 {
+                                        this.act(open.clone())
+                                    }
+                                    cx.notify()
+                                })),
+                        );
+                    }
+                    result
+                }),
             )
-        }
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .into_any_element()
+        };
         let mut foot = row()
             .gap_4()
             .flex_shrink_0()

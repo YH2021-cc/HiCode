@@ -24,6 +24,8 @@ mod sounds;
 mod system;
 mod timer;
 mod tree;
+#[cfg(feature = "ui-audit")]
+mod ui_audit;
 mod updates;
 mod views;
 mod watchdog;
@@ -173,6 +175,8 @@ struct Edit {
     bounds: Option<(u64, u64)>,
 }
 struct HiCode {
+    #[cfg(feature = "ui-audit")]
+    audit: Option<ui_audit::Audit>,
     engine: Worker,
     pending_route: Option<String>,
     routes_toggled: bool,
@@ -181,8 +185,7 @@ struct HiCode {
     busy: Option<&'static str>,
     focus: FocusHandle,
     info: V,
-    drawing: Option<std::sync::Arc<RenderImage>>,
-    pending_picture: Option<std::sync::Arc<Image>>,
+    drawing: art::Diagram,
     props_scroll: ScrollHandle,
     list_rail: art::Rail,
     rail: art::Rail,
@@ -245,6 +248,8 @@ impl HiCode {
         let focus = cx.focus_handle();
         focus.focus(w, cx);
         let mut s = Self {
+            #[cfg(feature = "ui-audit")]
+            audit: ui_audit::Audit::new(),
             engine: Worker::new(),
             busy: None,
             pending_route: None,
@@ -253,8 +258,7 @@ impl HiCode {
             switching: None,
             focus,
             info: V::Null,
-            drawing: None,
-            pending_picture: None,
+            drawing: Default::default(),
             props_scroll: ScrollHandle::new(),
             list_rail: Default::default(),
             rail: Default::default(),
@@ -361,8 +365,10 @@ impl HiCode {
             self.status = "服务未连接，请重新启动".into()
         }
     }
-    fn poll(&mut self, w: &mut Window) {
+    fn poll(&mut self, w: &mut Window, cx: &mut App) {
         self.library.tick();
+        self.hover
+            .retain(|_, (inside, start, _)| *inside || start.elapsed().as_millis() < 200);
         if self.page == Page::Devices
             && self
                 .picker
@@ -386,7 +392,7 @@ impl HiCode {
                         }
                         Ok(mut data) => match op {
                             "middleware-pages" => self.state["nativeMiddleware"] = data,
-                            "clock-layout" | "clock-lock" => self.tree.load(data),
+                            "clock-layout" | "clock-lock" => self.tree.load(data, cx),
                             "info" => {
                                 self.info = data;
                                 if let Some(path) =
@@ -468,6 +474,7 @@ impl HiCode {
                                         self.system_gates.clear();
                                         self.pin.clear();
                                         self.id.clear();
+                                        self.tree.wires.clear(w, cx);
                                         self.tree = Default::default();
                                         self.zoom = 1.;
                                         self.list = false;
@@ -486,10 +493,9 @@ impl HiCode {
                                         if data["project"]["deviceId"]
                                             != self.state["project"]["deviceId"]
                                         {
-                                            self.drawing = None;
+                                            self.drawing.clear(w, cx);
                                         }
-                                        self.pending_picture =
-                                            Some(art::picture(bytes.as_bytes().to_vec()))
+                                        self.drawing.set(bytes, cx)
                                     }
                                     if op == "can-change" {
                                         self.update_can(&data);
@@ -1314,14 +1320,7 @@ impl HiCode {
             .pressed
             .as_ref()
             .filter(|(k, _)| k == &key)
-            .map_or(0., |(_, t)| {
-                let time = t.elapsed().as_secs_f32();
-                if time < 0.075 {
-                    1. - (1. - time / 0.075).powi(2)
-                } else {
-                    (1. - (time - 0.075) / 0.16).max(0.).powi(2)
-                }
-            });
+            .map_or(0., |(_, t)| art::press(t.elapsed().as_secs_f32()));
         let primary = key.starts_with("primary:");
         let glyph = match key.as_str() {
             "package-view" | "pinout" | "nav0" | "resume" => Some("cpu"),
@@ -1469,17 +1468,17 @@ impl HiCode {
 }
 impl Render for HiCode {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
-        self.poll(w);
+        self.poll(w, cx);
+        #[cfg(feature = "ui-audit")]
+        if let Some(mut audit) = self.audit.take() {
+            audit.step(self, w, cx);
+            self.audit = Some(audit);
+        }
         if self.updates.poll(w) {
             cx.quit();
         }
-        // Only swap the displayed package once the next SVG has rasterized.
-        if let Some(source) = &self.pending_picture
-            && let Some(image) = w.use_asset::<art::PackageImage>(source, cx)
-        {
-            self.drawing = image;
-            self.pending_picture = None;
-        }
+        self.drawing.load(w, cx);
+        self.tree.wires.load(w, cx);
         let active = !matches!(self.page, Page::Home | Page::Devices);
         let mut header = row()
             .h(px(65.))
@@ -1794,6 +1793,12 @@ fn main() {
             })
             .detach();
             let bounds = Bounds::centered(None, size(px(1500.), px(940.)), cx);
+            #[cfg(feature = "ui-audit")]
+            let bounds = if std::env::args().any(|s| s == "--narrow") {
+                Bounds::centered(None, size(px(980.), px(640.)), cx)
+            } else {
+                bounds
+            };
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(980.), px(640.))),

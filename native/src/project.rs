@@ -6,6 +6,10 @@ struct Directory {
     dirs: BTreeMap<String, Directory>,
     files: BTreeMap<String, usize>,
 }
+enum ProjectRow {
+    Folder(String, String, bool, f32),
+    File(String, usize, f32),
+}
 impl Directory {
     fn folders(&self, parent: &str, keys: &mut Vec<String>) {
         for (name, sub) in &self.dirs {
@@ -191,8 +195,7 @@ impl HiCode {
         })
         .detach();
     }
-    fn files_in(&self, dir: &Directory, parent: &str, depth: f32, cx: &mut Cx) -> Div {
-        let mut list = col().gap_0().flex_shrink_0();
+    fn file_rows(&self, dir: &Directory, parent: &str, depth: f32, rows: &mut Vec<ProjectRow>) {
         let mut dirs = dir.dirs.iter().collect::<Vec<_>>();
         dirs.sort_by_key(|(name, _)| match name.as_str() {
             "Core" => 0,
@@ -205,12 +208,25 @@ impl HiCode {
         for (name, sub) in dirs {
             let key = format!("project:{parent}{name}/");
             let open = !self.folded.contains(&key);
-            list = list.child(
+
+            rows.push(ProjectRow::Folder(name.clone(), key, open, depth));
+            if open {
+                self.file_rows(sub, &format!("{parent}{name}/"), depth + 1., rows)
+            }
+        }
+        for (name, i) in &dir.files {
+            rows.push(ProjectRow::File(name.clone(), *i, depth));
+        }
+    }
+    fn project_row(&self, entry: &ProjectRow, cx: &mut Cx) -> Stateful<Div> {
+        match entry {
+            ProjectRow::Folder(name, key, open, depth) => {
+                let open = *open;
                 self.button(
                     key.clone(),
                     format!("{}   {name}", if open { "⌄" } else { "›" }),
                     false,
-                    Action::Fold(key),
+                    Action::Fold(key.clone()),
                     cx,
                 )
                 .justify_start()
@@ -219,15 +235,10 @@ impl HiCode {
                 .bg(transparent_black())
                 .pl(px(8. + depth * 14.))
                 .text_color(rgb(BLUE))
-                .truncate(),
-            );
-            if open {
-                list = list.child(self.files_in(sub, &format!("{parent}{name}/"), depth + 1., cx))
+                .truncate()
             }
-        }
-        for (name, i) in &dir.files {
-            let (kind, color) = badge(txt(&self.files[*i]["path"]));
-            list = list.child(
+            ProjectRow::File(name, i, depth) => {
+                let (kind, color) = badge(txt(&self.files[*i]["path"]));
                 self.button(
                     format!("file{i}"),
                     "",
@@ -250,10 +261,9 @@ impl HiCode {
                         .rounded_sm()
                         .flex_shrink_0(),
                 )
-                .overflow_hidden(),
-            );
+                .overflow_hidden()
+            }
         }
-        list
     }
     fn source_view(&self, cx: &mut Cx) -> Div {
         let mut dir = Directory::default();
@@ -409,7 +419,12 @@ impl HiCode {
                         .bg(rgb(TINT)),
                 )
             });
-        let tree = scroll("project-files")
+        let mut entries = Vec::new();
+        self.file_rows(&dir, "", 0., &mut entries);
+        let tree = div()
+            .flex_1()
+            .h_full()
+            .min_h_0()
             .max_w(px(300.))
             .bg(rgb(BG))
             .rounded_lg()
@@ -417,7 +432,18 @@ impl HiCode {
             .pr_2()
             .border_r_1()
             .border_color(rgb(LINE))
-            .child(self.files_in(&dir, "", 0., cx));
+            .child(
+                uniform_list(
+                    "project-files",
+                    entries.len(),
+                    cx.processor(move |this, range: std::ops::Range<usize>, _w, cx| {
+                        range
+                            .map(|i| this.project_row(&entries[i], cx))
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .size_full(),
+            );
         let fade = art::ease(
             (self.content_start.elapsed().as_secs_f32() / 0.2).min(1.),
             0.,

@@ -735,6 +735,10 @@ impl HiCode {
             self.marker_from,
             art::glide(self.tab_start.elapsed().as_secs_f32()),
         );
+        #[cfg(feature = "ui-audit")]
+        if let Some(audit) = &self.audit {
+            audit.tabs.set(Some((sections.len(), marker)));
+        }
         let bottom = positions.last().unwrap().y;
         let mut tabs = row()
             .relative()

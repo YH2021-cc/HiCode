@@ -2,7 +2,7 @@ use super::*;
 use gpui::prelude::FluentBuilder;
 pub struct Tree {
     scene: V,
-    wires: Option<std::sync::Arc<Image>>,
+    pub wires: art::Diagram,
     pub start: Instant,
     from: f32,
     scale: f32,
@@ -11,7 +11,7 @@ impl Default for Tree {
     fn default() -> Self {
         Self {
             scene: V::Null,
-            wires: None,
+            wires: Default::default(),
             start: Instant::now(),
             from: 1.,
             scale: 1.,
@@ -19,9 +19,9 @@ impl Default for Tree {
     }
 }
 impl Tree {
-    pub fn load(&mut self, mut scene: V) {
+    pub fn load(&mut self, mut scene: V, cx: &mut App) {
         if let V::String(svg) = scene["svg"].take() {
-            self.wires = Some(art::picture(svg.into_bytes()))
+            self.wires.set(&svg, cx)
         }
         self.scene = scene
     }
@@ -143,7 +143,7 @@ impl HiCode {
                 cx,
             ))
             .child(self.button("plus", "", false, Action::Zoom(0.1), cx));
-        let Some(image) = &self.tree.wires else {
+        let Some(image) = &self.tree.wires.image else {
             return page.child(bar).child(note("正在载入时钟树…"));
         };
         let scene = &self.tree.scene;
