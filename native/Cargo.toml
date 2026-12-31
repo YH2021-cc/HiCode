@@ -6,6 +6,7 @@ publish = false
 
 [features]
 ui-audit = []
+dpi-audit = ["ui-audit", "gpui/test-support"]
 
 [dependencies]
 gpui = { version = "=0.3.0", default-features = false }

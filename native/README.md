@@ -171,3 +171,22 @@ node native/audit-catalog.mjs "$env:MGCODE_WORKSPACE" 340
 同一进程按器件库顺序打开各型号，访问该型号全部外设入口，验证封装、引脚标签、GPIO 开关、时钟、工程预览、导航、悬停与按压的渲染状态。外设入口快速巡检只停留一个渲染周期，深入切换参数标签请使用三款代表型号的 `--deep`。输出目录中 pid 为测试进程号，frames.jsonl 为帧记录，catalog.csv 为逐芯片统计。首图耗时由打开工程开始，包含加载器件库、工程服务响应与封装图准备时间，单位为毫秒。
 
 可在独立会话设置 HICODE_AUDIT_LIMIT 限制数量，或设置 HICODE_AUDIT_DEVICE 为完整器件 ID 复测单款，随后将校验命令末尾的数量同步改为预期值。设置 HICODE_AUDIT_STALL 为指定器件 ID 可在从预览返回芯片页时注入 410 毫秒停顿，检查导航是否仍有中间帧。测试完毕后关闭该会话，重新构建普通版。
+
+### 多 DPI 深度巡检与稳定性测试
+
+在仓库根目录的独立 PowerShell 7 会话执行。资源采样脚本等待新目录中的进程号，独立跟踪窗口与工程服务。测试窗口需要保持可绘制状态。
+
+```powershell
+node native/engine.mjs
+pwsh -NoProfile -File native/gnu.ps1 build --locked --features dpi-audit -j 5
+$env:MGCODE_WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$env:HICODE_SOAK_SECONDS = '7210'
+$monitor = Start-Job -FilePath (Resolve-Path native/audit-resources.ps1) -ArgumentList $env:MGCODE_WORKSPACE
+& .\native\target\debug\hicode-gpui.exe --ui-audit --catalog --deep --dpi | Out-Null
+Receive-Job $monitor -Wait -AutoRemoveJob
+node native/audit-depth.mjs $env:MGCODE_WORKSPACE 340 7200
+```
+
+首轮遍历全部型号，后续循环在达到目标有效秒数后完成当前工程再退出。超过一秒的帧间隔计入墙钟时间并从有效时长扣除。省略 HICODE_SOAK_SECONDS 可只执行一轮。HICODE_AUDIT_DEVICE 可用逗号分隔多个完整 ID。使用 GPUI 的测试缩放接口，按型号轮换 100%、125%、150%、175%、200% 和五档逻辑窗口尺寸，不调整 Windows 设置。每个型号每轮只取一组尺寸与缩放。
+
+深度模式遍历当前配置实际呈现的属性标签、分组和字段编辑器，打开后取消编辑。侧栏按钮的统计包含重复渲染，仅用于排查空白页。检查控件水平边界、动画中间值和服务错误，不枚举每种参数值，也不代替多台显示器上的实际拖动测试。资源日志中的内存以字节计，deep.csv 保存逐型号结果。

@@ -71,7 +71,13 @@ fn show(v: &V) -> String {
     }
 }
 fn pin_widths(w: &Window) -> (f32, f32) {
-    let width = f32::from(w.viewport_size().width);
+    panel_widths(f32::from(w.viewport_size().width))
+}
+fn panel_widths(width: f32) -> (f32, f32) {
+    if width < 980. {
+        let t = ((width - 800.) / 180.).clamp(0., 1.);
+        return (170. + 40. * t, 230. + 48. * t);
+    }
     (
         (width * 0.171).clamp(210., 270.),
         (width * 0.213).clamp(278., 350.),
@@ -730,6 +736,8 @@ impl HiCode {
     }
     fn load_middleware(&mut self) {
         if self.state["project"]["middlewareConfig"][self.id.to_lowercase()]["enabled"] == true {
+            // Never render the previous middleware's rows while this request is in flight.
+            self.state["nativeMiddleware"] = V::Null;
             self.send("middleware-pages", json!({"id":self.id}))
         }
     }
@@ -1329,6 +1337,13 @@ impl HiCode {
         cx: &mut Cx,
     ) -> Stateful<Div> {
         let key = key.into();
+        #[cfg(feature = "ui-audit")]
+        if self.page == Page::Params
+            && self.edit.is_none()
+            && let Some(audit) = &self.audit
+        {
+            audit.observe(&a);
+        }
         let tip = match key.as_str() {
             "updates" => Some("检查更新".to_owned()),
             "update-available" => Some(self.updates.tip()),
@@ -1508,6 +1523,8 @@ impl Render for HiCode {
         self.drawing.load(w, cx);
         self.tree.wires.load(w, cx);
         let active = !matches!(self.page, Page::Home | Page::Devices);
+        let vw = f32::from(w.viewport_size().width);
+        let nav_width = ((vw - 480.) / 3.).clamp(98., 125.);
         let mut header = row()
             .h(px(65.))
             .pl(px(20.))
@@ -1532,7 +1549,7 @@ impl Render for HiCode {
             );
         if active {
             // Balance the wider window controls without overlapping them on narrow windows.
-            let spacer = if self.updates.available() { 134. } else { 98. };
+            let spacer = (vw - 900.).clamp(0., if self.updates.available() { 134. } else { 98. });
             header = header
                 .child(
                     div()
@@ -1556,7 +1573,8 @@ impl Render for HiCode {
                         Action::Go(p),
                         cx,
                     )
-                    .w(px(125.))
+                    .w(px(nav_width))
+                    .px(px(4.))
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(if self.nav() == i as f32 { BLUE } else { INK })),
@@ -1568,8 +1586,8 @@ impl Render for HiCode {
                         div()
                             .absolute()
                             .bottom_0()
-                            .left(px(125. * self.offset() + 14.5))
-                            .w(px(96.))
+                            .left(px(nav_width * self.offset() + 14.5))
+                            .w(px(nav_width - 29.))
                             .h(px(3.))
                             .rounded_full()
                             .bg(rgb(BLUE)),
@@ -1820,7 +1838,15 @@ fn main() {
                 }
             })
             .detach();
-            let bounds = Bounds::centered(None, size(px(1500.), px(940.)), cx);
+            let work = cx
+                .primary_display()
+                .map(|d| d.visible_bounds().size)
+                .unwrap_or(size(px(1500.), px(940.)));
+            let bounds = Bounds::centered(
+                None,
+                size(work.width.min(px(1500.)), work.height.min(px(940.))),
+                cx,
+            );
             #[cfg(feature = "ui-audit")]
             let bounds = if std::env::args().any(|s| s == "--narrow") {
                 Bounds::centered(None, size(px(980.), px(640.)), cx)
@@ -1829,7 +1855,7 @@ fn main() {
             };
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(980.), px(640.))),
+                window_min_size: Some(size(px(800.), px(480.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("HiCode 2.0 · GPUI".into()),
                     appears_transparent: true,

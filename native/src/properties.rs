@@ -194,7 +194,7 @@ impl HiCode {
                     row()
                         .px_2()
                         .min_h(px(42.))
-                        .child(div().w(px(210.)).child(label.clone()))
+                        .child(div().w(px(210.)).max_w(relative(0.48)).child(label.clone()))
                         .child(
                             div()
                                 .flex_1()
@@ -229,7 +229,8 @@ impl HiCode {
             .child(
                 scroll("property-nav")
                     .flex_none()
-                    .w(px(218.))
+                    .w(relative(0.3))
+                    .max_w(px(218.))
                     .bg(rgb(WHITE))
                     .rounded_lg()
                     .p_2()

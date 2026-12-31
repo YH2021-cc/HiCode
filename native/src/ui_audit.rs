@@ -5,8 +5,18 @@ pub struct Audit {
     steps: VecDeque<String>,
     pub tabs: std::cell::Cell<Option<(usize, settings::TabMarker)>>,
     deep: bool,
+    controls: std::cell::RefCell<Vec<Edit>>,
+    count: std::cell::Cell<usize>,
+    extra: std::cell::RefCell<Vec<String>>,
+    probes: Vec<Edit>,
+    soak: u64,
+    round: usize,
+    #[cfg(feature = "dpi-audit")]
+    scale: f32,
     catalog: bool,
     started: Instant,
+    last_frame: Instant,
+    paused: std::time::Duration,
     current: String,
     since: Instant,
     frames: usize,
@@ -75,8 +85,21 @@ impl Audit {
             steps.push_back("catalog".into());
         }
         Some(Self {
+            controls: Default::default(),
+            count: Default::default(),
+            extra: Default::default(),
+            probes: Vec::new(),
+            round: 0,
+            soak: std::env::var("HICODE_SOAK_SECONDS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            #[cfg(feature = "dpi-audit")]
+            scale: 1.,
             catalog,
             started: Instant::now(),
+            last_frame: Instant::now(),
+            paused: Default::default(),
             steps,
             tabs: Default::default(),
             deep: std::env::args().any(|s| s == "--deep"),
@@ -86,12 +109,63 @@ impl Audit {
             file,
         })
     }
+    pub fn observe(&self, a: &Action) {
+        if !self.catalog || !self.deep {
+            return;
+        }
+        self.count.set(self.count.get() + 1);
+        match a {
+            Action::Edit(e) => self.controls.borrow_mut().push(e.clone()),
+            Action::Section(i) => self.extra.borrow_mut().push(format!("group {i}")),
+            Action::Tab(i) => self.extra.borrow_mut().push(format!("direct {i}")),
+            _ => {}
+        }
+    }
     pub fn step(&mut self, ui: &mut HiCode, w: &mut Window, cx: &mut Cx) {
+        #[cfg(feature = "dpi-audit")]
+        if (w.scale_factor() - self.scale).abs() > 0.001 && std::env::args().any(|s| s == "--dpi") {
+            w.set_scale_factor(self.scale);
+        }
+        // A hidden or suspended Windows surface may stop receiving frames.
+        // Preserve the wall clock trace, exclude long gaps from active test time.
+        let now = Instant::now();
+        let gap = now.duration_since(std::mem::replace(&mut self.last_frame, now));
+        if gap > std::time::Duration::from_secs(1) {
+            self.paused += gap;
+            self.since += gap.min(now.duration_since(self.since));
+        }
+        let active = self.started.elapsed().saturating_sub(self.paused);
         let dt = self.since.elapsed().as_millis();
+        let controls = self.controls.take();
+        let count = self.count.replace(0);
+        let extra = self.extra.take();
+        let inspecting = self.current.starts_with("port ")
+            || self.current.starts_with("tab ")
+            || self.current.starts_with("direct ")
+            || self.current.starts_with("group ")
+            || self.current.starts_with("section ")
+            || matches!(self.current.as_str(), "FreeRTOS" | "LVGL");
+        let waiting_for_rows = matches!(self.current.as_str(), "FreeRTOS" | "LVGL")
+            && self.catalog
+            && self.deep
+            && extra.is_empty();
+        let page_ready =
+            inspecting && !waiting_for_rows && ui.busy.is_none() && ui.page == Page::Params;
+        let info = if page_ready {
+            Some(
+                json!({"tabs":self.tabs.get().map(|t|t.0),"buttons":count,"edits":controls.len(),"extra":extra,"section":ui.section.0}),
+            )
+        } else {
+            None
+        };
         self.frames += 1;
         let size = w.viewport_size();
         let sample = json!({
-            "elapsed": self.started.elapsed().as_millis(),
+            "round":self.round,"scale":w.scale_factor(),"info":info,
+            "animation":art::glide(ui.tab_start.elapsed().as_secs_f32()),
+            "anchor":ui.edit.as_ref().and_then(|e|e.anchor.get()).map(|r|[f32::from(r.left()),f32::from(r.top()),f32::from(r.size.width),f32::from(r.size.height)]),
+            "field":ui.edit.as_ref().map(|e|json!([e.label,e.values.len(),ui.edit_start.elapsed().as_millis()])),
+            "elapsed": self.started.elapsed().as_millis(),"active":active.as_millis(),
             "device":ui.state["project"]["deviceId"],"package":ui.state["project"]["packageName"],
             "pinTab": HiCode::tween(ui.pin_tab_start,ui.pin_from,ui.pin_tab as f32),
             "files": ui.files.len(), "pin": ui.pin,
@@ -110,7 +184,8 @@ impl Audit {
             return;
         }
         w.request_animation_frame();
-        if ui.busy.is_some()
+        if waiting_for_rows
+            || ui.busy.is_some()
             || (self.current.starts_with("open ") && ui.drawing.image.is_none())
             || (self.current == "clock" && ui.tree.wires.image.is_none())
         {
@@ -125,7 +200,14 @@ impl Audit {
                 "electrical" | "gate" | "clock" | "code" | "chip" | "hover" | "press" => 340,
                 "options" | "preview" | "list" | "pin" | "ports" | "dropdown" | "highlight"
                 | "cancel" => 90,
-                _ if fast => 0,
+                _ if fast
+                    || inspecting
+                    || self.current.starts_with("edit ")
+                    || self.current == "end-edit"
+                    || self.current.starts_with("on ") =>
+                {
+                    0
+                }
                 _ => 75,
             };
             let in_motion = match self.current.as_str() {
@@ -155,10 +237,41 @@ impl Audit {
                 }
             }
         }
-        if self.deep && matches!(self.current.as_str(), "FreeRTOS" | "LVGL") {
+        if self.catalog && self.deep && page_ready {
+            if self.current.starts_with("port ")
+                || self.current.starts_with("tab ")
+                || matches!(self.current.as_str(), "FreeRTOS" | "LVGL")
+            {
+                let mut seen = std::collections::HashSet::new();
+                for name in extra.into_iter().rev() {
+                    if name != format!("direct {}", ui.tab)
+                        && name != format!("group {}", ui.section.0)
+                        && seen.insert(name.clone())
+                    {
+                        self.steps.push_front(name)
+                    }
+                }
+            }
+            self.probes = controls;
+            if !self.probes.is_empty() {
+                self.steps.push_front("end-edit".into());
+                for i in (0..self.probes.len()).rev() {
+                    self.steps.push_front(format!("edit {i}"))
+                }
+            }
+        }
+        if !self.catalog && self.deep && matches!(self.current.as_str(), "FreeRTOS" | "LVGL") {
             for i in (1..arr(&ui.state["nativeMiddleware"]).len()).rev() {
                 self.steps.push_front(format!("section {i}"));
             }
+        }
+        // Finish the first matrix, then stop between projects once the soak has elapsed.
+        if self.round > 0 && self.current == "press" && active.as_secs() >= self.soak {
+            self.steps.clear();
+        }
+        if self.catalog && self.steps.is_empty() && active.as_secs() < self.soak {
+            self.round += 1;
+            self.steps.push_back("catalog".into());
         }
         let Some(step) = self.steps.pop_front() else {
             writeln!(self.file, "{{\"done\":true}}").unwrap();
@@ -166,6 +279,24 @@ impl Audit {
             return;
         };
         match step.as_str() {
+            "end-edit" => ui.act(Action::Cancel),
+            s if s.starts_with("edit ") => {
+                ui.act(Action::Cancel);
+                let e = self.probes[s[5..].parse::<usize>().unwrap()].clone();
+                ui.act(Action::Edit(e));
+            }
+            s if s.starts_with("group ") => ui.act(Action::Section(s[6..].parse().unwrap())),
+            s if s.starts_with("direct ") => ui.act(Action::Tab(s[7..].parse().unwrap())),
+            #[cfg(feature = "dpi-audit")]
+            s if s.starts_with("dpi ") => {
+                let values = s[4..]
+                    .split_whitespace()
+                    .map(|v| v.parse::<f32>().unwrap())
+                    .collect::<Vec<_>>();
+                self.scale = values[0];
+                w.resize(gpui::size(px(values[1]), px(values[2])));
+                w.set_scale_factor(self.scale);
+            }
             "catalog" => {
                 let devices = arr(&ui.info["devices"]);
                 assert!(!devices.is_empty());
@@ -173,13 +304,29 @@ impl Audit {
                     .ok()
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(devices.len());
-                for d in devices
+                for (index, d) in devices
                     .iter()
                     .filter(|d| {
-                        std::env::var("HICODE_AUDIT_DEVICE").map_or(true, |id| d["id"] == id)
+                        std::env::var("HICODE_AUDIT_DEVICE")
+                            .map_or(true, |ids| ids.split(',').any(|id| d["id"] == id))
                     })
                     .take(limit)
+                    .enumerate()
                 {
+                    #[cfg(not(feature = "dpi-audit"))]
+                    let _ = index;
+                    #[cfg(feature = "dpi-audit")]
+                    if std::env::args().any(|s| s == "--dpi") {
+                        let modes = [
+                            "1 1500 850",
+                            "1.25 1228 690",
+                            "1.5 1024 576",
+                            "1.75 900 510",
+                            "2 800 480",
+                        ];
+                        self.steps
+                            .push_back(format!("dpi {}", modes[(index + self.round) % 5]));
+                    }
                     self.steps.push_back(format!("open {}", txt(&d["id"])));
                     for action in [
                         "list",
@@ -200,6 +347,11 @@ impl Audit {
                         "hover",
                         "press",
                     ] {
+                        if action == "clock" && self.deep {
+                            for item in ["rtos", "FreeRTOS", "lv", "LVGL"] {
+                                self.steps.push_back(item.into());
+                            }
+                        }
                         self.steps.push_back(action.into());
                     }
                 }
@@ -248,7 +400,7 @@ impl Audit {
                 json!({"instance":"USART1","mode":"Asynchronous"}),
             ),
             "ports" => {
-                if self.deep {
+                if self.deep && !self.catalog {
                     ui.send("set-peripheral", json!({"instance":"USART1","mode":null}));
                 }
                 for p in arr(&ui.state["peripherals"]).iter().rev() {

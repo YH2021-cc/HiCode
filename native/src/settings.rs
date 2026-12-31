@@ -207,6 +207,7 @@ impl HiCode {
                     } else {
                         210.
                     }))
+                    .max_w(relative(0.48))
                     .truncate()
                     .child(label.to_owned()),
             )
@@ -318,7 +319,7 @@ impl HiCode {
             let y = if below + h <= vh - 6. {
                 below
             } else {
-                (y - h - 5.).max(6.)
+                (y - h - 5.).clamp(6., vh - h - 6.)
             };
             let mut list = col()
                 .gap_0()
@@ -472,8 +473,20 @@ impl HiCode {
         let i2c = p["kind"] == "i2c";
         let spi = matches!(txt(&p["kind"]), "spi" | "i2s");
         let timer = p["kind"] == "tim";
-        let mut header = row().gap_3().flex_shrink_0();
-        if p["special"].is_array()
+        let compact_header = f32::from(w.viewport_size().width) - pin_widths(w).0 < 820.;
+        let mut header = row()
+            .gap_3()
+            .when(compact_header, |s| s.gap_1())
+            .flex_shrink_0();
+        if compact_header {
+            header = header
+                .child(
+                    self.button("pinout", "Pinout", false, Action::Go(Page::Chip), cx)
+                        .px(px(4.))
+                        .w(px(72.)),
+                )
+                .child(icon("right", 14.));
+        } else if p["special"].is_array()
             || p["system"].is_array()
             || matches!(self.id.as_str(), "GPIO" | "DMA")
             || camera
@@ -551,6 +564,7 @@ impl HiCode {
                 .px_2()
                 .py(px(3.))
                 .line_height(px(16.))
+                .when(compact_header, |s| s.min_w_0().truncate())
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(LINE)),
@@ -562,7 +576,11 @@ impl HiCode {
                 && self.id != "EXTI"
                 && p["active"] != true)
         {
-            header = header.child(note("Disabled · Enable in the sidebar"));
+            header = header.child(note(if compact_header {
+                "Disabled"
+            } else {
+                "Disabled · Enable in the sidebar"
+            }));
         }
         header = header.child(
             self.primary("done", "Done", Action::Go(Page::Chip), cx)

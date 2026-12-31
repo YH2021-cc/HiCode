@@ -65,18 +65,19 @@ impl HiCode {
                 )
             }
         }
+        let compact = f32::from(w.viewport_size().width) < 980.;
         let mut content = col()
             .gap_0()
             .w_full()
             .max_w(px(1120.))
             .flex_shrink_0()
-            .px(px(38.))
+            .px(px(if compact { 16. } else { 38. }))
             .my(px(f32::from(w.viewport_size().height) * 0.06));
         let hero = row()
             .h(px(288.))
             .flex_shrink_0()
-            .pl(px(52.))
-            .pr(px(62.))
+            .pl(px(if compact { 24. } else { 52. }))
+            .pr(px(if compact { 24. } else { 62. }))
             .rounded(px(19.))
             .border_1()
             .border_color(rgb(0xe0e7f3))
@@ -486,16 +487,21 @@ impl HiCode {
                     .h(px(30.))
                     .text_color(rgb(if list { BLUE } else { MUTED })),
             );
+        let (left_width, right_width) = pin_widths(w);
+        let center_width = f32::from(w.viewport_size().width) - left_width - right_width;
         let toolbar = row()
             .h(px(58.))
             .flex_shrink_0()
             .border_b_1()
             .border_color(rgb(LINE))
-            .px_5()
+            .px(px(if center_width < 490. { 8. } else { 20. }))
             .bg(rgb(WHITE))
             .child(tabs)
             .child(gap())
-            .child(self.textbox(Target::Pin, "搜索引脚或信号", cx).w(px(224.)))
+            .child(
+                self.textbox(Target::Pin, "搜索引脚或信号", cx)
+                    .w(px((center_width - 274.).clamp(122., 224.))),
+            )
             .child(self.button("undo", "", false, Action::Request("undo-pin", V::Null), cx));
         let mut stage = col().relative().gap_0().flex_1().min_w_0().child(toolbar);
         let mut popup = None;
