@@ -1,3 +1,4 @@
+import { includeMdkLvgl } from '../src/codegen/mdk-user.js';
 import { expect, it } from 'vitest';
 import { loadPack } from '../src/core/pack.js';
 import { resolveProject } from '../src/core/resolve.js';
@@ -29,6 +30,10 @@ it.each(['STM32F030C6Tx', 'STM32F103ZETx', 'STM32F407IEHx'])('uses actual memory
   const pack = 'st.stm32f' + chip[6];
   const { memory } = (await loadPack('packs/' + pack)).devices.get(pack + '/' + chip)!;
   const xml = (await generate(chip, {}, true))('Project.uvprojx');
+  const core = chip[6] === '1' ? '3' : chip[6];
+  expect(xml).toContain('<AdsCpuType>"Cortex-M' + core + '"</AdsCpuType>');
+  expect(xml.includes('FPU2')).toBe(core === '4');
+  expect(xml).toContain('<RvdsVP>' + (core === '4' ? 2 : 0) + '</RvdsVP>');
   for (const [tag, bytes] of Object.entries({ IRAM: memory.ram, IROM: memory.flash, OCR_RVCT4: memory.flash, OCR_RVCT9: memory.ram })) {
     const region = xml.split('<' + tag + '>')[1]?.split('</' + tag + '>')[0];
     expect(Number(region?.match(/<Size>([^<]+)/)?.[1])).toBe(bytes);
@@ -105,4 +110,14 @@ it('selects the F4 SPL device header for LVGL 8 DMA2D and rejects unsupported pa
     .toContain('#define LV_GPU_DMA2D_CMSIS_INCLUDE "stm32f4xx.h"');
   await expect(generate('STM32F103ZETx', {}, false, { lvgl: { enabled: true, options } }))
     .rejects.toThrow('不支持 DMA2D');
+});
+
+it.each(['STM32F072CBTx', 'STM32F103ZETx', 'STM32F407ZGTx'])('lists LVGL sources and resolves lv_conf.h in Keil on %s', async chip => {
+  const raw = (await generate(chip, {}, true, { lvgl: { enabled: true } }))('Project.uvprojx');
+  const xml = includeMdkLvgl(raw, ['lvgl.h', 'src/core/lv_obj.c', 'examples/main.c']);
+  expect(xml).toContain('..\\Middlewares\\LVGL\\src\\core\\lv_obj.c');
+  expect(xml).not.toContain('examples\\main.c');
+  expect(xml).toMatch(/<Define>[^<]*LV_CONF_INCLUDE_SIMPLE<\/Define>/);
+  expect(xml).toMatch(/<IncludePath>[^<]*\.\.\\Middlewares\\LVGL[;<]/);
+  expect(() => includeMdkLvgl(raw, [])).toThrow(/LVGL/);
 });

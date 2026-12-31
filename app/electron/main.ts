@@ -28,7 +28,7 @@ import { renderProject } from '../../src/codegen/generate.js';
 import { filterConfIncludes, planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
 import { installFirmwareArchive } from '../../src/codegen/firmware-install.js';
-import { augmentMdkUserSources } from '../../src/codegen/mdk-user.js';
+import { includeMdkLvgl } from '../../src/codegen/mdk-user.js';
 import { flash as flashDevice } from '../../src/toolchain/flash.js';
 import { requestsForInstance } from '../shared/dma.js';
 import type { ProjectFile, ResolvedProject } from '../../src/core/types.js';
@@ -3436,10 +3436,13 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
       }
       const generated = renderProject(resolved, { lvglTemplate });
+      const lvFiles = lvConfig?.enabled ? await listLvglFiles(lvSourceDir, lvConfig.dirs) : [];
+      const mdk = generated.find(file => file.path === 'MDK-ARM/Project.uvprojx');
+      if (mdk && lvConfig?.enabled && lvFiles.length) mdk.content = includeMdkLvgl(mdk.content, lvFiles);
       const files: PreviewFile[] = generated.map((file) => ({ path: file.path.replaceAll('\\', '/'), content: file.content, source: 'generated' }));
       if (lvConfig?.enabled && existsSync(lvSourceDir)) {
         const seen = new Set(files.map((file) => file.path));
-        for (const rel of await listLvglFiles(lvSourceDir, lvConfig.dirs)) {
+        for (const rel of lvFiles) {
           const previewPath = `Middlewares/LVGL/${rel}`;
           if (!seen.has(previewPath)) {
             files.push({ path: previewPath, source: 'lvgl' as const });
@@ -4192,6 +4195,8 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         if (missing) return { ok: false, error: `FreeRTOS ${frVersion} 缺少 ${missing}，请先在包管理器中安装完整版本` };
       }
       const files = renderProject(resolved, { lvglTemplate });
+      const mdk = files.find(file => file.path === 'MDK-ARM/Project.uvprojx');
+      if (mdk && lvConfig?.enabled) mdk.content = includeMdkLvgl(mdk.content, await listLvglFiles(lvSourceDir, lvConfig.dirs));
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
       await saveProject();

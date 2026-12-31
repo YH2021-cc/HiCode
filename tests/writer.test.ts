@@ -98,3 +98,21 @@ it('refreshes only unmodified FreeRTOS stubs when switching APIs', () => {
   expect(mergeUserRegions(fresh, region('run_application();'), true)).toBe(region('run_application();'));
   expect(mergeUserRegions(region('(void)xTimer;'), region('(void)argument;'), true)).toBe(region('(void)xTimer;'));
 });
+
+it('leaves user callbacks and whitespace intact across repeated writes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hicode-repeat-'));
+  try {
+    const path = 'Core/Src/main.c';
+    const content = '/* USER CODE BEGIN 0 */\n/* USER CODE END 0 */';
+    const files = [{ path, ownership: 'managed' as const, content }];
+    await writeFiles(root, files);
+    const body = '\r\nvoid STL_EXTI_Line1_Callback(void) { }  \r\n\r\n\r\n';
+    const edited = content.replace('\n', body) + '\n';
+    await writeFile(join(root, path), edited);
+    await writeFiles(root, files);
+    await writeFiles(root, files);
+    expect(await readFile(join(root, path), 'utf8')).toBe(edited);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

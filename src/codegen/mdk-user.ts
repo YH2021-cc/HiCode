@@ -85,3 +85,16 @@ export function augmentMdkUserSources(xml: string, projectRoot: string, includeU
   }
   return result;
 }
+
+// Use the incoming SDK inventory, never stale files from a previous generation.
+export function includeMdkLvgl(xml: string, files: string[]): string {
+  const sources = files.filter(f => /^src\/.*\.c$/i.test(f))
+    .map(f => 'Middlewares\\LVGL\\' + f.replaceAll('/', '\\'));
+  if (!sources.length) throw new Error('LVGL 缺少 src 源文件，请重新安装中间件。');
+  return xml.replace('</Groups>', () => group('LVGL', sources, '..\\') + '\n      </Groups>')
+    .replace(/<Define>([^<]*)<\/Define>/, '<Define>$1,LV_CONF_INCLUDE_SIMPLE</Define>')
+    .replace(/<IncludePath>([^<]*)<\/IncludePath>/g, (_, current: string) => {
+      const dirs = new Set([...current.split(';').filter(Boolean), '..\\Middlewares\\LVGL']);
+      return '<IncludePath>' + [...dirs].join(';') + '</IncludePath>';
+    });
+}

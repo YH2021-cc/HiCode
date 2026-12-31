@@ -139,3 +139,15 @@ DEEP 和 MIXED 记录的 flash 为 ELF 的 text + data，ram 为 data + bss，�
 - 可选 `--reuse-lvgl` 仅在同一次检查内复用同一 SDK、相同编译选项、宏、源文件列表和 lv_conf.h 对应的 LVGL 目标文件。每个型号重新编译应用、SPL 和内核并独立链接。
 
 RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 KiB，其余使用 15 KiB 和 48 KiB。F0 或 RAM 小于 32 KiB 时使用原生 API，其余使用 CMSIS-RTOS v2。链接器保留 lv_init、lv_timer_handler、lv_tick_inc，避免未引用的图形库被裁剪。RTOS 行的 flash 和 ram 以字节记录链接区域使用量。容量超限会输出 overflow=true 并继续检查后续型号，需单独统计。链接通过后还会检查 ELF 中的调度器、图形库和时基符号。可加 `--cmsis-only` 复查 CMSIS 配置的型号，链接时会保留 osKernelGetSysTimerCount 并检查计时接口。实际应用还需测量任务栈、动态分配和显示缓冲区占用。
+
+### 双工具链与极限时钟检查
+
+先运行 `node native/engine.mjs`。在 PowerShell 中用 `$env:UV4_EXE` 指向已安装的 Keil UV4.exe。以下命令使用临时工作区，默认遍历设备库。可加 `--devices=STM32F407ZGTx` 只检查一个型号，或用 `--quick` 抽测 F072、F103、F407。
+
+- `node native/audit.mjs --dual` 使用 USART1、ADC、TIM3 与 RTC。Flash 至少 32 KiB 且 RAM 至少 8 KiB 的工程再启用 FreeRTOS。检查重开、修改波特率和切换工具链后的用户区与独立文件，实际构建 Keil AXF 和 GCC ELF。Keil 的成功和警告均检查日志、程序大小及产物。
+- `--dual --repeat-only` 增加 EXTI 回调、连续空行和 CRLF 字节保留断言，跳过编译。`--dual --with-lvgl` 在适用型号上加入 LVGL 及 lv_init 调用，要求足够的 Flash 和 RAM。
+- `--limits` 检查 HSE 边界与越界、HCLK 上限、AHB /512、APB /16、SysTick 和每个可选定时器的时基占用及生成预览。
+- `--edge-build` 在 12 MHz 晶振和最大分频下实编。使用 TIM3、RTC，在满足上述容量条件时加入 FreeRTOS 任务、队列、软件定时器、信号量、互斥锁和事件组。默认 GCC，加 `--edge-mdk` 可改用 Keil。
+- `--compile-network`、`--compile-memory` 或 `--compile-special` 可以加 `--with-rtos` 做外设与 FreeRTOS 组合实编。
+
+极限分频和内存配置用于生成器与编译器回归，运行时需另行确认实际 Tick 误差、任务创建和可用堆空间。

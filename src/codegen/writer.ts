@@ -341,6 +341,9 @@ export async function writeFiles(
 
     // DMA sources and handlers live in separate files. dmaInterrupts already filters disabled events.
     let content = /^Core\/.*\.c$/i.test(rel) ? formatGeneratedC(annotateInterruptClears(file.content)) : file.content;
+    // Normalize generated text before merging so user-owned code stays byte-for-byte intact.
+    content = stripBlankLines(stripGeneratedInterrupts(content));
+    if (/\.[ch]$/i.test(rel) && content && !content.endsWith('\n')) content += '\n';
     let status: FileStatusKind = previous === null ? 'added' : 'unchanged';
 
     if (previous !== null && opts.keepUser !== false && /^Core\//.test(rel) && /\.(c|h)$/.test(rel)) {
@@ -351,9 +354,6 @@ export async function writeFiles(
       }
     }
 
-    content = stripGeneratedInterrupts(content);
-    content = stripBlankLines(content);
-
     if (previous !== null && previous === content) {
       manifest.files[rel] = { owner: file.ownership, hash: sha256(content) };
       statuses.push({ path: rel, status: 'unchanged', kind: 'app' });
@@ -362,7 +362,7 @@ export async function writeFiles(
 
     if (status === 'unchanged') status = 'modified';
 
-    if (previous !== null && ((recordedHash && previousHash !== recordedHash) || opts.backupAll)) {
+    if (!opts.check && previous !== null && (previousHash !== recordedHash || opts.backupAll)) {
       // 用户改过这个文件：先备份再覆盖
       const backupPath = join(backupDir, rel);
       await mkdir(dirname(backupPath), { recursive: true });

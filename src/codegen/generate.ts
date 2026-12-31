@@ -1770,10 +1770,10 @@ const f1TimerRemap = (instance: string, pins: { name: string; signal: string }[]
         rcc.css || ['hse','xt1','pll2','pll3','pll3div2'].includes(rcc.mco) || r.file.peripherals?.RTC?.params?.clockSource === 'hse',
       source: r.clock.source,
       inputHz: r.clock.inputHz,
-      sysclk: r.clock.sysclk,
-      hclk: r.clock.hclk,
-      pclk1: r.clock.pclk1,
-      pclk2: r.clock.pclk2,
+      sysclk: Math.round(r.clock.sysclk),
+      hclk: Math.round(r.clock.hclk),
+      pclk1: Math.round(r.clock.pclk1),
+      pclk2: Math.round(r.clock.pclk2),
       pllM: r.clock.pll.m,
       pllN: r.clock.pll.n,
       pllP: r.clock.pll.p,
@@ -2084,7 +2084,7 @@ function buildMdkProject(model: CodegenModel, templatesRoot: string): string {
     .replace(/<PackID>[\s\S]*?<\/PackID>/, `<PackID>${isF1 ? 'Keil.STM32F1xx_DFP.2.4.1' : 'Keil.STM32F4xx_DFP.3.1.1'}</PackID>`)
     .replace(
       /<Cpu>[\s\S]*?<\/Cpu>/,
-      `<Cpu>IRAM(0x20000000,${ram}) IROM(0x08000000,${flash}) CPUTYPE("${isF1 ? 'Cortex-M3' : 'Cortex-M4'}") CLOCK(8000000) ELITTLE</Cpu>`,
+      `<Cpu>IRAM(0x20000000,${ram}) IROM(0x08000000,${flash}) CPUTYPE("${isF1 ? 'Cortex-M3' : 'Cortex-M4'}")${isF1 ? '' : ' FPU2'} CLOCK(8000000) ELITTLE</Cpu>`,
     )
     .replace(/<FlashDriverDll>[\s\S]*?<\/FlashDriverDll>/, '<FlashDriverDll></FlashDriverDll>')
     .replace(/<OutputName>[\s\S]*?<\/OutputName>/, `<OutputName>${model.projectName}</OutputName>`)
@@ -3683,7 +3683,7 @@ ${cmsis ? '' : String(freertos.tickSource ?? 'systick') === 'systick' ? '#define
 #define configUSE_PREEMPTION                     ${freertos.options?.usePreemption === 'Disabled' ? 0 : 1}
 #define configUSE_IDLE_HOOK                      ${freertos.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                      ${freertos.useTickHook ? 1 : 0}
-#define configCPU_CLOCK_HZ                       ${r.clock.hclk}U
+#define configCPU_CLOCK_HZ                       ${Math.round(r.clock.hclk)}U
 #define configPRIO_BITS                          4
 #define configLIBRARY_LOWEST_INTERRUPT_PRIORITY  15
 #define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY 5

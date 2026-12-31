@@ -1,4 +1,5 @@
 // Integration check in a disposable workspace. Never write to a user's projects.
+import {auditDual} from './audit-dual.mjs'
 import {auditSystem} from './audit-system.mjs'
 import {auditMemory} from './audit-memory.mjs'
 import {build} from 'esbuild'
@@ -1458,7 +1459,16 @@ async function compileDeep(state){
   console.log('ARM GCC OK',deviceId,adc,dac??'no DAC','TIM RTC IWDG WWDG')
 }
 
+async function withKernel(state){
+  if(!process.argv.includes('--with-rtos'))return
+  const timer=state.peripherals.some(p=>p.instance==='TIM1')?'TIM1':'TIM2'
+  await call('middleware-toggle',{id:'FreeRTOS',value:true})
+  await call('middleware-edit',{id:'FreeRTOS',key:'tickSource',value:timer})
+  await call('middleware-edit',{id:'FreeRTOS',key:'heapSize',value:4096})
+}
+
 async function compileSpecial(state){
+  await withKernel(state)
   await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
   for(const instance of ['SAI1','LTDC','DMA2D']){
     const live=await call('set-peripheral',{instance,mode:'Enabled'})
@@ -1480,6 +1490,7 @@ async function compileSpecial(state){
 }
 
 async function compileNetwork(state){
+  await withKernel(state)
   await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
   for(const {instance} of state.peripherals.filter(p=>/^(CAN[0-9]*|USB(_OTG_(FS|HS))?|SDIO|ETH)$/.test(p.instance))){
     await call('set-peripheral',{instance,mode:'Enabled'})
@@ -2315,8 +2326,14 @@ try {
   if(onlyDevices&&!onlyDevices.includes(d.id.split('/').at(-1)))continue
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--dual')||process.argv.includes('--edge-build')||process.argv.includes('--limits')){
+     await auditDual(call,d)
+     counts[d.family]=(counts[d.family]??0)+1
+     continue
+   }
    if(process.argv.includes('--compile-memory')){
      const state=await call('open-device',{deviceId:d.id,packId:d.packId})
+     await withKernel(state)
      await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
      for(const {instance} of state.peripherals.filter(p=>/^(FSMC|FMC|DCMI)$/.test(p.instance))){
        const live=await call('set-peripheral',{instance,mode:'Enabled'})
