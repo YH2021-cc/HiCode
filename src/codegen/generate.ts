@@ -15,7 +15,7 @@ import { rtosHooks, timerCallbackName, timerTicks } from './rtosCallbacks.js';
 import { deviceFs, otgBoard } from './f1Usb.js';
 import { withMdkMemory } from './mdk-memory.js';
 import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
-import {adcGroup,routing,splVector,timerDmaRequest} from '../core/routes.js';
+import {adcGroup,checkSharedDmaRemap,routing,splVector,timerDmaRequest} from '../core/routes.js';
 import { extraModules } from './spl-extra.js';
 import nunjucks from 'nunjucks';
 import { readFileSync, existsSync } from 'node:fs';
@@ -3211,6 +3211,13 @@ export function renderProject(input:ResolvedProject,extras:RenderExtras={}):Gene
      if(flags) file.nvic[key] = Object.fromEntries(Object.entries(flags).map(([k,v])=>[vector(k),v]));
    }
  }
+ for (const [id,cfg] of Object.entries(file.peripherals ?? {})) {
+   if (/^TIM\d+$/.test(id) && cfg.mode === 'Enabled' && !input.device.peripherals.some(p => p.instance === id))
+     throw new GenerateError('当前芯片不支持 ' + id);
+ }
+ // Imported projects can bypass the editor's DMA planner.
+ checkSharedDmaRemap(file.device.id, Object.values(file.peripherals ?? {})
+   .flatMap(cfg => cfg.mode && cfg.mode !== 'Disabled' ? cfg.dma ?? [] : []));
  prepareDmaInterrupts(file);
  const {handlers: dmaHandlers}=dmaInterrupts(file);
   const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)

@@ -187,7 +187,19 @@ const busGroups: Record<string, string[][]> = {
 };
 busGroups.I2S3 = busGroups.SPI3!;
 
+// On small F0 packages, USB remaps PA11/12 onto the PA9/10 pads.
+export function checkUsbPads(project: ProjectFile) {
+  const mode = project.peripherals?.USB?.mode;
+  if (!mode || mode === 'Disabled' || !project.device.id.includes('STM32F0') ||
+      !/^(TSSOP20|UFQFPN28)$/.test(project.device.package)) return;
+  for (const pin of ['PA9', 'PA10']) {
+    const signal = project.pins?.[pin]?.signal;
+    if (signal) throw new Error('引脚冲突：USB 与 ' + pin + ' 共用封装引脚，不能同时使用 ' + signal + '。');
+  }
+}
+
 export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
+  checkUsbPads(project);
   const old = new Set(Object.values(before ?? {}).map(p=>p.signal));
   const now = new Set(Object.values(project.pins ?? {}).map(p=>p.signal));
   for (const [id,config] of Object.entries(project.peripherals ?? {})) {
@@ -228,6 +240,9 @@ export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
 export function planActivation(project: ProjectFile, state: GuiState, change: Change) {
   const k = change.instance,
     enable = !!change.mode && change.mode !== 'Disabled';
+  if (enable && /^TIM\d+$/.test(k) && !state.peripherals.some(p => p.instance === k)) {
+    throw new Error('当前芯片不支持 ' + k);
+  }
   const memory = controller.test(k) || bank.test(k);
   const prefix = state.pins.some((p) => p.candidates.includes('FMC_NE1')) ? 'FMC' : 'FSMC';
   const current = project.peripherals ?? {};

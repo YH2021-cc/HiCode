@@ -119,3 +119,13 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 运行 `node native/audit.mjs --stage-one` 逐型号检查内存复制、DMA 冲突与中断联动、F4 双缓冲、USB 用户常量和 FreeRTOS API 切换，支持 `--shard=0/6` 至 `--shard=5/6`。追加 `--compile-stage` 将范围限定为 F072CB、F103C8、F407ZG 和 F429ZI，并使用 CMake、Ninja 和 ARM GCC 编译链接生成工程。该检查调用 GPUI 工程服务，需要本地已有对应 SPL 和 FreeRTOS 包，不涉及窗口截图与实板运行。
 
 运行 node native/audit-packages.mjs 可在临时目录离线测试固件导入、中间件下载、进度、失败保留和删除。测试使用本地模拟响应。
+
+### 逐型号组合编译和冲突检查
+
+在仓库根目录运行 `node native/engine.mjs` 后，分别执行下列命令。需要安装对应 SPL、CMake、Ninja 和 ARM GCC。每个命令都使用临时工程，支持 `--devices=STM32F072CBTx,STM32F101ZGTx` 或 `--shard=0/4` 分组。
+
+- `node native/audit.mjs --compile-matrix` 编译 ADC、可用的 DAC、定时器、DMA、RTC、IWDG 和 WWDG。没有 TIM1 的型号改用 TIM2，并验证拒绝配置 TIM1。
+- `node native/audit.mjs --compile-mixed` 检查通信、模拟外设、定时器和 RTC 共用资源的情况。验证引脚冲突回滚、DMA 占用、共享向量、时钟目标与重开工程，随后编译可共存的配置。输出中的 blocked 表示默认引脚冲突时被拒绝的实例。
+- `node native/audit.mjs --resource-pairs` 对适用型号按两种顺序尝试启用共享硬件的外设，检查引脚回读、外设列表和 F0 收发 DMA 重映射。
+
+DEEP 和 MIXED 记录的 flash 为 ELF 的 text + data，ram 为 data + bss，单位为字节。数值用于观察链接占用，不能替代运行时栈深度和堆峰值测量。

@@ -11,7 +11,7 @@ import { availableMiddleware } from '../shared/middleware.js';
 import {adcGroup,routing,dmaVectors,planDma,limits,vectorNames,timerDmaRequest,timerDmaRow} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
-import { checkBusEdit, planActivation, syncTimerPins } from '../shared/activation';
+import { checkBusEdit, checkUsbPads, planActivation, syncTimerPins } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -1330,10 +1330,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         dmaControllers,
         irqs: irqRows,
       });
-      if (cfg?.mode) {
-        const index = peripherals.findIndex((entry) => entry.instance === spi);
-        if (index >= 0) peripherals.splice(index, 1);
-      }
+      // Keep the SPI entry visible. planActivation rejects simultaneous SPI/I2S use.
     }
   }
 
@@ -4003,6 +4000,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         }
       }
       try {
+        checkUsbPads(project);
         const state = await getState();
         await saveProject();
         return state;

@@ -96,6 +96,23 @@ export function limits(id: string, group: number) {
   return { preempt: f0 ? 3 : 2 ** group - 1, sub: f0 ? 0 : 2 ** (4 - group) - 1 };
 }
 
+// F07x uses one SYSCFG remap bit for both directions of each of these buses.
+// F09x and F030xC have independent channel selectors instead.
+export function checkSharedDmaRemap(id: string, rows: DmaConfig[]) {
+  if (!/STM32F07[128]/.test(id)) return;
+  const groups = new Map<string, DmaConfig>();
+  for (const row of rows) {
+    const bus = /^(SPI2|I2S2|I2C1|USART2|USART3)_(?:RX|TX)$/.exec(row.request)?.[1]?.replace('I2S2', 'SPI2');
+    if (!bus) continue;
+    const other = groups.get(bus);
+    const high = (r: DmaConfig) => / Channel[67]$/.test(r.stream);
+    if (other && high(other) !== high(row)) {
+      throw new Error(`DMA 重映射冲突：${bus} 收发共用同一个 SYSCFG 开关，${other.stream} 和 ${row.stream} 不能同时使用。请将收发通道同时选择默认组或重映射组。`);
+    }
+    groups.set(bus, row);
+  }
+}
+
 export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[]) {
   const profile = routing(project.device.id);
   if (!profile) return rows;
@@ -108,7 +125,7 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
   const used = new Set<string>();
   const timer = /^TIM\d+$/.test(instance);
   const events = timer ? requests(project.device.id, instance) : [];
-  return rows.map((row) => {
+  const planned = rows.map((row) => {
     if (timer) row = {...row, request:timerDmaRequest(row.request, project.peripherals?.[instance]?.params)};
     const alias = row.request.replace(/^I2S(\d+)_(TX|RX)$/, 'SPI$1_$2');
     const values = timer ? events.find(e => e.request === alias)?.slots :
@@ -186,6 +203,8 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
     }
     return { ...row, channel };
   });
+  checkSharedDmaRemap(project.device.id, planned);
+  return planned;
 }
 
 // A shared hardware vector has one enable bit and one priority across all owners.
