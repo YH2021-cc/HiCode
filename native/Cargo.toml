@@ -26,3 +26,19 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.usvg]
 opt-level = 3
+
+# GPUI converts every SVG pixel and shapes each pin label on the CPU.
+[profile.dev.package.gpui]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 3
+[profile.dev.package.skrifa]
+opt-level = 3
+[profile.dev.package.read-fonts]
+opt-level = 3
+[profile.dev.package.ttf-parser]
+opt-level = 3
+[profile.dev.package.fontdb]
+opt-level = 3
+[profile.dev.package.roxmltree]
+opt-level = 3

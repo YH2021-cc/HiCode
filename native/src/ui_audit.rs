@@ -5,6 +5,8 @@ pub struct Audit {
     steps: VecDeque<String>,
     pub tabs: std::cell::Cell<Option<(usize, settings::TabMarker)>>,
     deep: bool,
+    catalog: bool,
+    started: Instant,
     current: String,
     since: Instant,
     frames: usize,
@@ -18,6 +20,7 @@ impl Audit {
         let dir = workspace();
         assert!(std::env::var_os("MGCODE_WORKSPACE").is_some() && !dir.exists());
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pid"), std::process::id().to_string()).unwrap();
         let file = std::fs::File::create(dir.join("frames.jsonl")).unwrap();
         let mut steps: VecDeque<String> = [
             "hover",
@@ -66,7 +69,14 @@ impl Audit {
                 steps.push_back(step.into());
             }
         }
+        let catalog = std::env::args().any(|s| s == "--catalog");
+        if catalog {
+            steps.truncate(10);
+            steps.push_back("catalog".into());
+        }
         Some(Self {
+            catalog,
+            started: Instant::now(),
             steps,
             tabs: Default::default(),
             deep: std::env::args().any(|s| s == "--deep"),
@@ -81,6 +91,11 @@ impl Audit {
         self.frames += 1;
         let size = w.viewport_size();
         let sample = json!({
+            "elapsed": self.started.elapsed().as_millis(),
+            "device":ui.state["project"]["deviceId"],"package":ui.state["project"]["packageName"],
+            "pinTab": HiCode::tween(ui.pin_tab_start,ui.pin_from,ui.pin_tab as f32),
+            "files": ui.files.len(), "pin": ui.pin,
+            "ports": arr(&ui.state["peripherals"]).len(),
             "step": self.current, "page": format!("{:?}",ui.page), "ms": dt, "frame": self.frames,
             "nav": ui.offset(), "busy": ui.busy, "error": ui.error, "width": f32::from(size.width),
             "height": f32::from(size.height), "id": ui.id, "tab": ui.tab,
@@ -97,17 +112,40 @@ impl Audit {
         w.request_animation_frame();
         if ui.busy.is_some()
             || (self.current.starts_with("open ") && ui.drawing.image.is_none())
-            || self.frames < 3
-            || dt
-                < if self.current.starts_with("port ")
-                    || self.current.starts_with("tab ")
-                    || self.current.starts_with("off ")
-                {
-                    70
-                } else {
-                    375
-                }
+            || (self.current == "clock" && ui.tree.wires.image.is_none())
         {
+            return;
+        }
+        let fast = self.current.starts_with("port ")
+            || self.current.starts_with("tab ")
+            || self.current.starts_with("off ");
+        if self.catalog {
+            // Each step is observed on the next render, after its first paint.
+            let duration = match self.current.as_str() {
+                "electrical" | "gate" | "clock" | "code" | "chip" | "hover" | "press" => 340,
+                "options" | "preview" | "list" | "pin" | "ports" | "dropdown" | "highlight"
+                | "cancel" => 90,
+                _ if fast => 0,
+                _ => 75,
+            };
+            let in_motion = match self.current.as_str() {
+                "chip" | "code" | "clock" => ui.started.elapsed().as_millis() < 305,
+                "electrical" => ui.pin_tab_start.elapsed().as_millis() < 305,
+                "gate" => ui
+                    .switching
+                    .as_ref()
+                    .is_some_and(|(_, t)| t.elapsed().as_millis() < 320),
+                "press" => ui
+                    .pressed
+                    .as_ref()
+                    .is_some_and(|(_, t)| t.elapsed().as_millis() < 235),
+                "hover" => ui.hover_progress("primary:choose") < 1.,
+                _ => false,
+            };
+            if dt < duration || in_motion {
+                return;
+            }
+        } else if self.frames < 3 || dt < if fast { 70 } else { 375 } {
             return;
         }
         if self.deep && self.current.starts_with("port ") {
@@ -128,6 +166,49 @@ impl Audit {
             return;
         };
         match step.as_str() {
+            "catalog" => {
+                let devices = arr(&ui.info["devices"]);
+                assert!(!devices.is_empty());
+                let limit = std::env::var("HICODE_AUDIT_LIMIT")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(devices.len());
+                for d in devices
+                    .iter()
+                    .filter(|d| {
+                        std::env::var("HICODE_AUDIT_DEVICE").map_or(true, |id| d["id"] == id)
+                    })
+                    .take(limit)
+                {
+                    self.steps.push_back(format!("open {}", txt(&d["id"])));
+                    for action in [
+                        "list",
+                        "chip",
+                        "pin",
+                        "electrical",
+                        "gate",
+                        "ports",
+                        "clock",
+                        "dropdown",
+                        "highlight",
+                        "cancel",
+                        "code",
+                        "options",
+                        "preview",
+                        "chip",
+                        "back",
+                        "hover",
+                        "press",
+                    ] {
+                        self.steps.push_back(action.into());
+                    }
+                }
+            }
+            "back" => ui.go(Page::Home),
+            "gate" => ui.act(Action::Gate(
+                "GPIO".into(),
+                !ui.system_gate("GPIO").unwrap(),
+            )),
             "hover" => {
                 ui.hover
                     .insert("primary:choose".into(), (true, Instant::now(), 0.));
@@ -152,7 +233,15 @@ impl Audit {
                 ui.go(Page::Chip);
                 ui.act(Action::List(false))
             }
-            "pin" => ui.act(Action::Pin("PA9".into())),
+            "pin" => {
+                let pins = arr(&ui.state["packagePins"]);
+                let pad = pins
+                    .iter()
+                    .find(|p| p["io"] == true && p["name"] == "PA9")
+                    .or_else(|| pins.iter().find(|p| p["io"] == true))
+                    .unwrap();
+                ui.act(Action::Pin(show(&pad["name"])))
+            }
             "electrical" => ui.act(Action::PinTab(1)),
             "enable" => ui.send(
                 "set-peripheral",
@@ -244,6 +333,15 @@ impl Audit {
         }
         self.since = Instant::now();
         self.frames = 0;
+        // Optional deterministic reproduction of the missed return animation.
+        if self.catalog
+            && step == "chip"
+            && self.current == "preview"
+            && std::env::var("HICODE_AUDIT_STALL")
+                .is_ok_and(|id| ui.state["project"]["deviceId"] == id)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(410));
+        }
         self.current = step;
     }
 }

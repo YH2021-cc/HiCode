@@ -141,6 +141,15 @@ pub fn ease(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
 pub fn glide(t: f32) -> f32 {
     ease(t / 0.305, 0.32, 0.08, 0.22, 1.)
 }
+// Bound the time consumed by one stalled paint without replaying completed motion.
+pub fn resume_motion(start: &mut Instant, last: Instant, now: Instant, duration_ms: u64) {
+    use std::time::Duration;
+    let age = last.saturating_duration_since(*start);
+    let gap = now.saturating_duration_since(last.max(*start));
+    if age < Duration::from_millis(duration_ms) && gap > Duration::from_millis(80) {
+        *start += gap - Duration::from_millis(40);
+    }
+}
 pub fn press(seconds: f32) -> f32 {
     if seconds < 0.075 {
         1. - (1. - seconds / 0.075).powi(2)
@@ -222,7 +231,23 @@ impl HiCode {
         let (width, height) = (scale * pkg.width, scale * pkg.height);
         let mut drawing = div().relative().w(px(width)).h(px(height)).flex_shrink_0();
         if let Some(art) = &self.drawing.image {
-            drawing = drawing.child(img(art.clone()).size_full())
+            // Draw the case shadow as a GPUI primitive. SVG Gaussian blur otherwise
+            // runs over millions of pixels on the CPU for every pin change.
+            let half = pkg.b * scale;
+            let shadow = div()
+                .absolute()
+                .left(px(width * 0.5 - half))
+                .top(px(height * 0.5 - half))
+                .size(px(2. * half))
+                .rounded(px(15. * scale))
+                .shadow(vec![BoxShadow {
+                    color: rgba(0x22375832).into(),
+                    offset: point(px(0.), px(10. * scale)),
+                    blur_radius: px(24. * scale),
+                    spread_radius: px(0.),
+                    inset: false,
+                }]);
+            drawing = drawing.child(shadow).child(img(art.clone()).size_full())
         } else {
             return div()
                 .size_full()
@@ -290,6 +315,21 @@ impl HiCode {
 #[cfg(test)]
 mod tests {
     use super::{Package, glide, press, switch};
+    #[test]
+    fn stalled_paint() {
+        use std::time::{Duration, Instant};
+        let ms = Duration::from_millis;
+        let start = Instant::now();
+        let mut t = start;
+        super::resume_motion(&mut t, start, start + ms(410), 305);
+        assert_eq!(start + ms(410) - t, ms(40));
+        let mut t = start;
+        super::resume_motion(&mut t, start + ms(310), start + ms(810), 305);
+        assert_eq!(t, start);
+        let mut t = start + ms(500);
+        super::resume_motion(&mut t, start, start + ms(516), 305);
+        assert_eq!(t, start + ms(500));
+    }
     #[test]
     fn motion() {
         assert_eq!(press(0.), 0.);

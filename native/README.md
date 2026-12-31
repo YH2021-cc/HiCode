@@ -158,3 +158,16 @@ RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 Ki
 - 运行 `node native/engine.mjs` 和 `pwsh -NoProfile -File native/gnu.ps1 build --locked --features ui-audit`。在同一 PowerShell 会话设置 `$env:MGCODE_WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())`，指定一个尚不存在的测试目录。
 - 运行 `& .\native\target\debug\hicode-gpui.exe --ui-audit --deep | Out-Null`。测试程序使用真实 GPUI 窗口，在内部派发操作并记录每帧的视图状态。加 `--narrow` 检查 980×640，省略 `--deep` 快速检查主页、芯片、外设入口、中间件、时钟及代码预览。每轮使用新的测试目录。
 - 使用 `node native/audit-frames.mjs "$env:MGCODE_WORKSPACE/frames.jsonl" --deep` 验证记录。快速检查省略最后的 `--deep`。记录的是渲染时状态与时间，不含截图和硬件实测。完成后移除当前会话的环境变量并用 `native/build.ps1` 重新构建普通版。
+
+### 全型号窗口长测
+
+按上面的方式编译测试版，设置新的临时工程目录后执行以下命令。普通构建不包含这套窗口驱动。
+
+```powershell
+& .\native\target\debug\hicode-gpui.exe --ui-audit --catalog | Out-Null
+node native/audit-catalog.mjs "$env:MGCODE_WORKSPACE" 340
+```
+
+同一进程按器件库顺序打开各型号，访问该型号全部外设入口，验证封装、引脚标签、GPIO 开关、时钟、工程预览、导航、悬停与按压的渲染状态。外设入口快速巡检只停留一个渲染周期，深入切换参数标签请使用三款代表型号的 `--deep`。输出目录中 pid 为测试进程号，frames.jsonl 为帧记录，catalog.csv 为逐芯片统计。首图耗时由打开工程开始，包含加载器件库、工程服务响应与封装图准备时间，单位为毫秒。
+
+可在独立会话设置 HICODE_AUDIT_LIMIT 限制数量，或设置 HICODE_AUDIT_DEVICE 为完整器件 ID 复测单款，随后将校验命令末尾的数量同步改为预期值。设置 HICODE_AUDIT_STALL 为指定器件 ID 可在从预览返回芯片页时注入 410 毫秒停顿，检查导航是否仍有中间帧。测试完毕后关闭该会话，重新构建普通版。

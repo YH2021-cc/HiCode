@@ -235,6 +235,7 @@ struct HiCode {
     marker_from: Option<settings::TabMarker>,
     list: bool,
     edit: Option<Edit>,
+    last_render: Instant,
     started: Instant,
     last_tab: f32,
     pressed: Option<(String, Instant)>,
@@ -308,6 +309,7 @@ impl HiCode {
             marker_from: None,
             list: false,
             edit: None,
+            last_render: Instant::now(),
             started: Instant::now(),
             last_tab: 0.,
             pressed: None,
@@ -366,6 +368,25 @@ impl HiCode {
         }
     }
     fn poll(&mut self, w: &mut Window, cx: &mut App) {
+        let now = Instant::now();
+        let last = std::mem::replace(&mut self.last_render, now);
+        if now.duration_since(last).as_millis() > 80 {
+            let resume = |t: &mut Instant, ms| art::resume_motion(t, last, now, ms);
+            resume(&mut self.started, 305);
+            resume(&mut self.tab_start, 305);
+            resume(&mut self.pin_tab_start, 305);
+            resume(&mut self.content_start, 230);
+            resume(&mut self.zoom_start, 305);
+            if let Some((_, t)) = &mut self.switching {
+                resume(t, 320);
+            }
+            if let Some((_, t)) = &mut self.pressed {
+                resume(t, 235);
+            }
+            for (_, t, _) in self.hover.values_mut() {
+                resume(t, 180);
+            }
+        }
         self.library.tick();
         self.hover
             .retain(|_, (inside, start, _)| *inside || start.elapsed().as_millis() < 200);
@@ -472,6 +493,13 @@ impl HiCode {
                                     }
                                     if matches!(op, "open-device" | "open-recent") {
                                         self.system_gates.clear();
+                                        self.switching = None;
+                                        self.pin_tab = 0;
+                                        self.pin_from = 0.;
+                                        self.props_scroll = ScrollHandle::new();
+                                        self.routes_toggled = false;
+                                        self.files.clear();
+                                        self.file = 0;
                                         self.pin.clear();
                                         self.id.clear();
                                         self.tree.wires.clear(w, cx);

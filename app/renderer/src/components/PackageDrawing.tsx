@@ -74,6 +74,7 @@ type DrawingProps = {
   pkg: string;
   core: string;
   mini?: boolean;
+  nativeShadow?: boolean;
   pick?: Pad;
   select?: (p: Pad) => void;
   query?: string;
@@ -87,6 +88,7 @@ export function PackageDrawing({
   pkg,
   core,
   mini,
+  nativeShadow,
   pick,
   select,
   query = '',
@@ -141,7 +143,7 @@ export function PackageDrawing({
           <circle cx="3" cy="3" r=".65" opacity=".1" />
         </pattern>
       </defs>
-      <g style={{ filter: 'drop-shadow(0px 10px 12px #22375832)' }}>
+      <g style={nativeShadow ? undefined : { filter: 'drop-shadow(0px 10px 12px #22375832)' }}>
         <rect
           x={-b}
           y={-b}
