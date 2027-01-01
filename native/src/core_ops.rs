@@ -353,6 +353,21 @@ pub fn request(msg: &V) -> Result<V> {
         "pins" => Ok(pins(p)),
         "spl" => spl(p),
         "patch-project" => crate::project_edit::patch(p),
+        "timer-pins" => crate::timer_pins::apply(p),
+        "analog-pins" => crate::linkage::analog(p),
+        "sync-irqs" => crate::vector_model::sync(p),
+        "apply-nvic" => crate::linkage::nvic(p),
+        "peripheral" => crate::linkage::peripheral(p),
+        "plan-dma" => crate::dma_plan::plan(p),
+        "edit-pins" => crate::linkage::pins(p),
+        "clock-profile" => crate::linkage::profile(p),
+        "nvic" => {
+            if p["edit"].is_object() {
+                crate::vector_model::change(p)
+            } else {
+                crate::vector_model::rows(p)
+            }
+        }
         "dma-vectors" => crate::catalog::dma_vectors(p),
         "middleware" => crate::middleware::request(p),
         "f0-templates" => crate::spl_templates::f0(p),

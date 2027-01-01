@@ -1,5 +1,5 @@
 use super::*;
-fn limits(s: &V) -> (u32, u32) {
+pub(crate) fn limits(s: &V) -> (u32, u32) {
     if s["project"]["family"] == "STM32F0" {
         return (3, 0);
     }

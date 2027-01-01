@@ -13,6 +13,9 @@ mod core_ops;
 mod pll;
 mod input;
 mod interrupts;
+mod vector_model;
+mod dma_plan;
+mod linkage;
 mod memory;
 mod packages;
 mod peripherals;
@@ -34,6 +37,7 @@ mod settings;
 mod sounds;
 mod system;
 mod timer;
+mod timer_pins;
 mod tree;
 #[cfg(feature = "ui-audit")]
 mod ui_audit;

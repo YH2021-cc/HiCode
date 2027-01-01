@@ -64,10 +64,17 @@ struct Db {
     profiles: Vec<Profile>,
 }
 #[derive(Deserialize)]
-struct Profile {
-    slots: HashMap<String, String>,
-    vectors: HashMap<String, V>,
-    routes: BTreeMap<String, BTreeMap<String, u32>>,
+pub(crate) struct Profile {
+    pub slots: HashMap<String, String>,
+    pub vectors: V,
+    pub routes: BTreeMap<String, BTreeMap<String, u32>>,
+}
+pub(crate) fn profile(id: &str) -> Result<&'static Profile> {
+    let chip = id.rsplit('/').next().unwrap_or(id);
+    db().devices
+        .get(chip)
+        .and_then(|index| db().profiles.get(*index))
+        .context("缺少设备路由表")
 }
 fn db() -> &'static Db {
     static DB: OnceLock<Db> = OnceLock::new();

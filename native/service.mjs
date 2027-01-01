@@ -105,12 +105,14 @@ console.log = console.error
 const input=requests(bindHost)
 let diagram,usb,lockedHz=0
 let history=[]
-function attachRoutes(state){
-  return state.peripherals.map(port=>{
+async function attachRoutes(state){
+  const result=[]
+  for(const port of state.peripherals){
     const id=port.instance
     if(!port.active){
       const linked=state.pins.filter(p=>matchesPin(id,p.signal)).map(p=>p.name)
-      return {...port,route:{linked,missing:[],options:[]}}
+      result.push({...port,route:{linked,missing:[],options:[]}})
+      continue
     }
     const {linked,missing,options}=routes(state,id)
     const route={linked:linked.map(p=>p.name),missing,options:[]}
@@ -119,7 +121,7 @@ function attachRoutes(state){
       for(const {p,x} of options){
         const busy=p.signal||(p.extiMode?'EXTI':'')
         let reason=''
-        if(timer&&!busy){
+        if(timer&&!busy&&(!nativeHost||process.env.HICODE_VERIFY_CORE==='1')){
           try{
             syncTimerPins(id,{...port.params},state.project.family==='STM32F1',timer,new Map(timer).set(x,p.name))
           }catch(error){reason=error.message}
@@ -127,8 +129,51 @@ function attachRoutes(state){
         route.options.push({pin:p.name,signal:x,busy,reason})
       }
     }
-    return {...port,route}
+    if(timer&&nativeHost){
+      const available=route.options.filter(o=>!o.busy)
+      if(available.length){
+        const reasons=await nativeHost('timer-pins',{id,params:port.params??{},f1:state.project.family==='STM32F1',
+          before:Object.fromEntries(timer),options:available.map(({pin,signal})=>({pin,signal}))})
+        available.forEach((o,i)=>{
+          if(process.env.HICODE_VERIFY_CORE==='1'&&reasons[i]!==o.reason)
+            throw Error('Timer mismatch '+JSON.stringify([state.project.deviceId,o,reasons[i]]))
+          o.reason=reasons[i]
+        })
+      }
+    }
+    result.push({...port,route})
+  }
+  return result
+}
+async function linkedClock(state){
+  if(!nativeHost)return clockProfile(state)
+  const {project,clockOverrides:o,clock,rcc,objectConfigs:c,pins,peripherals}=state
+  const rtcSource=c.RTC?.params?.clockSource??'lse'
+  const result=await nativeHost('clock-profile',{id:project.deviceId,o,rcc,source:clock.source,
+    branches:clock.branches,rtcSource,rtc:rtcSource,lsePin:pins.some(p=>p.candidates.includes('RCC_OSC32_IN')),
+    input:clock.inputHz/clock.pllM,active:peripherals.filter(p=>p.active).map(p=>p.instance),
+    sai:c.SAI1?.params,display:c.LTDC?.params})
+  if(process.env.HICODE_VERIFY_CORE==='1'&&!isDeepStrictEqual(result,JSON.parse(JSON.stringify(clockProfile(state)))))
+    throw Error('Clock profile mismatch '+project.deviceId+' '+JSON.stringify([result,clockProfile(state)]))
+  return result
+}
+async function vectorsFor(state,edit){
+  const original=()=>edit?vectorChange(state,edit):vectors(state)
+  if(!nativeHost)return original()
+  const {project,nvic,sys,pins,peripherals}=state
+  const result=await nativeHost('nvic',{
+    project:{family:project.family,deviceId:project.deviceId},rtos:project.middlewareConfig?.freertos?.enabled,
+    nvic,sys:{systick:sys.systick},edit,pins:pins.filter(p=>p.extiMode==='interrupt'),
+    peripherals:peripherals.filter(p=>p.active).map(({instance,irqs,dma,params})=>({instance,irqs,dma,params:instance==='RTC'?params:undefined}))
   })
+  if(process.env.HICODE_VERIFY_CORE==='1'){
+    const expected=JSON.parse(JSON.stringify(original()))
+    if(!isDeepStrictEqual(result,expected)){
+      const j=result.findIndex((v,i)=>!isDeepStrictEqual(v,expected[i]))
+      throw Error('NVIC mismatch '+project.deviceId+' '+JSON.stringify([result[j],expected[j]]))
+    }
+  }
+  return result
 }
 const directoryCache=new Map()
 let lastPackageKey
@@ -241,7 +286,7 @@ async function serve(){
       }
       if(action==='nvic-change'){
         const state=await handlers.get('mg:refresh-state')({})
-        const edits=vectorChange(state,payload)
+        const edits=await vectorsFor(state,payload)
         for(const edit of edits.slice(0,-1))await handlers.get('mg:'+edit.action)({},edit.payload)
         ;({action,payload}=edits.at(-1))
       }
@@ -270,7 +315,7 @@ async function serve(){
         const state=await handlers.get('mg:refresh-state')({})
         if(nativeHost){
           const {project:{deviceId:id,family},clock:c,clockOverrides:overrides,rcc,clockLimits}=state
-          const {branches:b,usbSource}=clockProfile(state)
+          const {branches:b,usbSource}=await linkedClock(state)
           const on=name=>state.peripherals.some(p=>p.instance===name&&p.active)||!!state.objectConfigs[name]?.mode
           const usb=!!b.usb&&(family==='STM32F0'?usbSource==='pll':family==='STM32F1'?(on('USB')||on('USB_OTG_FS')):true)
           const hseOff=rcc.hse==='off'
@@ -315,8 +360,8 @@ async function serve(){
         result=await handlers.get('mg:set-sys')({}, {systick:{...result.sys.systick,enabled:false,delay:false,interrupt:false}})
       }
       if(result?.project?.deviceId && result.clock){
-        result.nativeClock=clockProfile(result)
-        result.nativeVectors=vectors(result)
+        result.nativeClock=await linkedClock(result)
+        result.nativeVectors=await vectorsFor(result)
         for(const p of result.peripherals)attachMemory(result,p)
         for(const p of result.peripherals)if(p.active&&p.instance==='ETH')p.eth=ethModel(result,p)
         for(const p of result.peripherals)if(p.active&&p.instance==='SDIO')p.sdio=sdioModel(result,p)
@@ -346,7 +391,7 @@ async function serve(){
         usb=usbPages(result)
         result.nativeUsb=Object.fromEntries(Object.entries(usb).map(([id,u])=>[id,u.pages]))
         result={...result,peripherals:systemPages(result)}
-        result.peripherals=attachRoutes(result)
+        result.peripherals=await attachRoutes(result)
         diagram=null
       }
       if(result?.project?.deviceId && result.packagePins && process.env.HICODE_GPUI_ART==='1'){

@@ -456,6 +456,47 @@ mod tests {
                             let state = engine
                                 .call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
                             let ports = arr(&state["peripherals"]);
+                            if !txt(id).contains("STM32F0") {
+                                let next = engine.call(
+                                    "nvic-change",
+                                    json!({"key":"priorityGroup","value":3}),
+                                )?;
+                                anyhow::ensure!(
+                                    next["nvic"]["priorityGroup"] == 3,
+                                    "{id} priority group"
+                                );
+                                engine.call(
+                                    "nvic-change",
+                                    json!({"key":"priorityGroup","value":4}),
+                                )?;
+                            }
+                            let pin = arr(&state["pins"])
+                                .iter()
+                                .find(|p| {
+                                    txt(&p["signal"]).is_empty()
+                                        && arr(&p["candidates"]).iter().any(|x| x == "GPIO_Output")
+                                })
+                                .with_context(|| format!("{id} free GPIO"))?;
+                            let pin = &pin["name"];
+                            engine.call("assign", json!({"pin":pin,"signal":"GPIO_Output"}))?;
+                            let conflict = engine
+                                .call(
+                                    "assign-many",
+                                    json!({"entries":[{"pin":pin,"signal":"GPIO_Input"}]}),
+                                )
+                                .unwrap_err();
+                            anyhow::ensure!(
+                                conflict.to_string().contains("引脚冲突"),
+                                "{id} {conflict}"
+                            );
+                            let kept = engine.call("refresh-state", Value::Null)?;
+                            anyhow::ensure!(
+                                arr(&kept["pins"])
+                                    .iter()
+                                    .any(|p| p["name"] == *pin && p["signal"] == "GPIO_Output"),
+                                "{id} pin rollback"
+                            );
+                            engine.call("assign", json!({"pin":pin,"signal":null}))?;
                             for kind in ["serial", "spi", "i2c", "can", "adc", "dac", "tim"] {
                                 let Some(port) = ports.iter().find(|p| p["kind"] == kind) else {
                                     continue;
@@ -490,13 +531,47 @@ mod tests {
                                             json!({"instance":instance,"patch":{"dma":[row]}}),
                                         )
                                         .with_context(|| format!("{id} ADC DMA"))?;
-                                    anyhow::ensure!(
-                                        arr(&configured["nativeVectors"]).iter().any(|v| txt(
-                                            &v["irq"]
+                                    let vector = arr(&configured["nativeVectors"])
+                                        .iter()
+                                        .find(|v| {
+                                            txt(&v["irq"]).starts_with("DMA")
+                                                && arr(&v["owners"]).contains(instance)
+                                        })
+                                        .with_context(|| format!("{id} ADC DMA vector"))?;
+                                    let irq = &vector["irq"];
+                                    if vector["forced"] != true && vector["enabled"] != true {
+                                        engine.call(
+                                            "nvic-change",
+                                            json!({"irq":irq,"key":"enabled","value":true}),
+                                        )?;
+                                    }
+                                    let set = engine
+                                        .call(
+                                            "nvic-change",
+                                            json!({"irq":irq,"key":"preempt","value":1}),
                                         )
-                                        .starts_with("DMA")
-                                            && arr(&v["owners"]).contains(instance)),
-                                        "{id} ADC DMA vector"
+                                        .with_context(|| format!("{id} {irq}"))?;
+                                    anyhow::ensure!(
+                                        arr(&set["nativeVectors"])
+                                            .iter()
+                                            .any(|v| v["irq"] == *irq && v["preempt"] == 1),
+                                        "{id} NVIC edit"
+                                    );
+                                    let failure = engine
+                                        .call(
+                                            "set-peripheral-config",
+                                            json!({"instance":instance,"patch":{"dma":[row,row]}}),
+                                        )
+                                        .unwrap_err();
+                                    anyhow::ensure!(
+                                        failure.to_string().contains("DMA 通道冲突"),
+                                        "{id} {failure}"
+                                    );
+                                    let kept = engine.call("refresh-state", Value::Null)?;
+                                    anyhow::ensure!(
+                                        kept["nativeVectors"] == set["nativeVectors"]
+                                            && kept["peripherals"] == set["peripherals"],
+                                        "{id} DMA rollback"
                                     );
                                 }
                                 let view = engine.call("preview-files", Value::Null)?;
@@ -537,6 +612,71 @@ mod tests {
             }
             eprintln!("SPL {} devices {total} previews", devices.len());
             anyhow::ensure!(total >= devices.len() * 4, "unexpected coverage");
+            Ok(())
+        })
+    }
+    #[test]
+    #[ignore = "requires native/engine.mjs"]
+    fn timer_pin_matrix() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let catalog = catalog::load()?;
+        let devices = arr(&catalog["devices"]);
+        assert_eq!(devices.len(), 340);
+        thread::scope(|scope| -> Result<()> {
+            let mut jobs = vec![];
+            for (idx, group) in devices.chunks(85).enumerate() {
+                let path = tmp.path().join(idx.to_string());
+                jobs.push(scope.spawn(move || -> Result<()> {
+                    std::fs::create_dir(&path)?;
+                    let mut engine = Engine::start_in(path)?;
+                    for (pos, d) in group.iter().enumerate() {
+                        let id = &d["id"];
+                        let state = engine
+                            .call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
+                        let pin = arr(&state["pins"])
+                            .iter()
+                            .find(|p| {
+                                txt(&p["signal"]).is_empty()
+                                    && arr(&p["candidates"]).iter().any(|c| c == "TIM3_CH1")
+                            })
+                            .with_context(|| format!("{id} no TIM3 pad"))?;
+                        let name = &pin["name"];
+                        let active = engine
+                            .call(
+                                "set-peripheral",
+                                json!({"instance":"TIM3","mode":"Enabled"}),
+                            )
+                            .with_context(|| format!("{id} TIM3"))?;
+                        let linked = arr(&active["pins"])
+                            .iter()
+                            .any(|p| p["signal"] == "TIM3_CH1");
+                        if linked {
+                            engine.call("assign", json!({"pin":name,"signal":null}))?;
+                        }
+                        let live = engine
+                            .call("assign", json!({"pin":name,"signal":"TIM3_CH1"}))
+                            .with_context(|| format!("{id} {name}"))?;
+                        let mode = |s: &Value| {
+                            arr(&s["peripherals"])
+                                .iter()
+                                .find(|p| p["instance"] == "TIM3")
+                                .map(|p| txt(&p["params"]["ch1Mode"]).to_owned())
+                                .unwrap_or_default()
+                        };
+                        anyhow::ensure!(mode(&live) == "pwm", "{id} {name} {:?}", mode(&live));
+                        let off = engine.call("assign", json!({"pin":name,"signal":null}))?;
+                        anyhow::ensure!(mode(&off) == "disable", "{id} remove TIM3 CH1");
+                        if pos % 40 == 0 {
+                            eprintln!("TIM3 {idx} {pos} {id}");
+                        }
+                    }
+                    Ok(())
+                }));
+            }
+            for job in jobs {
+                job.join().unwrap()?;
+            }
+            eprintln!("TIM3 340 device assignments and removals");
             Ok(())
         })
     }

@@ -143,7 +143,7 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 type TimerDelta = {id:string;key:string;previous:unknown;next:unknown};
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string; timers:TimerDelta[] }[]=[];
-function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
+async function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
  checkBusEdit(project,before)
  checkEthEdit(project,before)
  checkSdioEdit(project,before)
@@ -156,35 +156,42 @@ function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
   const old=before?.[key]?.signal,next=now[key]?.signal
   if(old!==next){if(old)changed.add(old);if(next)changed.add(next)}
  }
- for(const x of changed){
-  const id=x.split('_')[0]!
-  const cfg=project.peripherals?.[id]
-  if(!cfg?.mode)continue
-  if(/^ADC\d*_IN\d+$/.test(x)){
-   const params=cfg.params??={}
-   const f0=project.device.id.includes('STM32F0')
-   const injected=new Set<string>()
-   for(let rank=1;rank<=Number(params.injectedCount??0);rank++){
-    const signal=id+'_IN'+String(params['injectedChannel'+rank]??rank-1)
-    if(changed.has(signal)&&!signals.has(signal))throw new Error(signal+' 正用于注入转换，请先在 '+id+' 中更换或移除该通道')
-    injected.add(signal)
-   }
-   const previous=Array.isArray(params.channels)?params.channels:[]
-   const channels=previous.filter(c=>!changed.has(id+'_IN'+c.channel)||signals.has(id+'_IN'+c.channel))
-   for(const sig of signals)if(sig?.startsWith(id+'_IN')&&changed.has(sig)&&!injected.has(sig)){
-    const channel=sig.slice(id.length+3)
-    if(!channels.some(c=>String(c.channel)===channel))channels.push({channel,samplingTime:f0?(previous[0]?.samplingTime??'3'):'3'})
-   }
-   if(previous.length&&!channels.length)throw new Error(id+' 至少需要一个规则通道，请先更换通道或关闭外设')
-   if(!f0&&channels.length>16)throw new Error(id+' 规则转换序列最多包含 16 项')
-   if(!f0&&(channels.length>1||Number(params.injectedCount)>1))params.scan=true
-   if(params.discontinuous)params.discontinuousCount=Math.min(channels.length,Number(params.discontinuousCount??1))
-   Object.assign(params,{channels,nbrOfConversion:channels.length,scanConvMode:channels.length>1})
-  }
-  if(/^DAC\d*_OUT[12]$/.test(x)){
-   const params=cfg.params??={}
-   for(let n of [1,2])params['out'+n]=signals.has(id+'_OUT'+n)
-  }
+ if(project.peripherals&&[...changed].some(x=>/^(ADC|DAC)/.test(x))){
+  const old=project.peripherals;
+  project.peripherals=await linkedEdit<NonNullable<ProjectFile['peripherals']>>('analog-pins',
+   {peripherals:old,device:project.device.id,changed:[...changed],signals:[...signals]},()=>{
+    for(const x of changed){
+     const id=x.split('_')[0]!
+     const cfg=project.peripherals?.[id]
+     if(!cfg?.mode)continue
+     if(/^ADC\d*_IN\d+$/.test(x)){
+      const params=cfg.params??={}
+      const f0=project.device.id.includes('STM32F0')
+      const injected=new Set<string>()
+      for(let rank=1;rank<=Number(params.injectedCount??0);rank++){
+       const signal=id+'_IN'+String(params['injectedChannel'+rank]??rank-1)
+       if(changed.has(signal)&&!signals.has(signal))throw new Error(signal+' 正用于注入转换，请先在 '+id+' 中更换或移除该通道')
+       injected.add(signal)
+      }
+      const previous=Array.isArray(params.channels)?params.channels:[]
+      const channels=previous.filter(c=>!changed.has(id+'_IN'+c.channel)||signals.has(id+'_IN'+c.channel))
+      for(const sig of signals)if(sig?.startsWith(id+'_IN')&&changed.has(sig)&&!injected.has(sig)){
+       const channel=sig.slice(id.length+3)
+       if(!channels.some(c=>String(c.channel)===channel))channels.push({channel,samplingTime:f0?(previous[0]?.samplingTime??'3'):'3'})
+      }
+      if(previous.length&&!channels.length)throw new Error(id+' 至少需要一个规则通道，请先更换通道或关闭外设')
+      if(!f0&&channels.length>16)throw new Error(id+' 规则转换序列最多包含 16 项')
+      if(!f0&&(channels.length>1||Number(params.injectedCount)>1))params.scan=true
+      if(params.discontinuous)params.discontinuousCount=Math.min(channels.length,Number(params.discontinuousCount??1))
+      Object.assign(params,{channels,nbrOfConversion:channels.length,scanConvMode:channels.length>1})
+     }
+     if(/^DAC\d*_OUT[12]$/.test(x)){
+      const params=cfg.params??={}
+      for(let n of [1,2])params['out'+n]=signals.has(id+'_OUT'+n)
+     }
+    }
+    return old;
+   });
  }
  const timers:TimerDelta[]=[];
  for(const id of new Set([...changed].map(x=>x.split('_')[0]!).filter(x=>/^TIM\d+$/.test(x)))){
@@ -193,7 +200,14 @@ function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
   const pins=(values:ProjectFile['pins'])=>new Map(Object.entries(values??{}).flatMap(([name,p])=>
     p.signal?.startsWith(id+'_')?[[p.signal,name] as const]:[]));
   const params=cfg.params??={},previous={...params};
-  syncTimerPins(id,params,project.device.id.includes('STM32F1'),pins(before),pins(now));
+  const oldPins=pins(before),newPins=pins(now),f1=project.device.id.includes('STM32F1');
+  const updated=await linkedEdit<typeof params>('timer-pins',
+    {id,params,f1,before:Object.fromEntries(oldPins),after:Object.fromEntries(newPins)},()=>{
+      const next={...params};
+      syncTimerPins(id,next,f1,oldPins,newPins);
+      return next;
+    });
+  for(const [key,value] of Object.entries(updated))if(typeof value!=='object')params[key]=value;
   for(const [key,next] of Object.entries(params))if(next!==previous[key])
     timers.push({id,key,previous:previous[key],next});
  }
@@ -1033,6 +1047,16 @@ function applyProjectPatch(original:ProjectFile,patch:ProjectPatch):ProjectFile 
     return project;
 }
 
+async function linkedEdit<T>(op:string,input:unknown,reference:()=>T):Promise<T>{
+  if(!nativeHost)return reference();
+  const result=await nativeHost(op,input) as T;
+  if(process.env.HICODE_VERIFY_CORE==='1'){
+    const {isDeepStrictEqual}=await import('node:util');
+    const expected=JSON.parse(JSON.stringify(reference()));
+    if(!isDeepStrictEqual(result,expected))throw Error(op+' mismatch '+JSON.stringify([result,expected]));
+  }
+  return result;
+}
 type DmaRows=Parameters<typeof dmaVectors>[2];
 type DmaInputs={instance:string;dma:DmaRows}[];
 async function vectorRows(project:ProjectFile, requests:DmaInputs) {
@@ -3705,19 +3729,23 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     async (_event, payload: { entries: { pin: string; signal: string | null }[] }) => {
       const { project } = requireContext();
       const candidate = structuredClone(project);
-      if (!candidate.pins) candidate.pins = {};
-      for (const entry of payload.entries) {
-        if (entry.signal) {
-          const used=candidate.pins[entry.pin]?.signal;
-          if(used&&used!==entry.signal&&!payload.entries.some(x=>x.pin===entry.pin&&!x.signal))throw new Error("引脚冲突："+entry.pin+" 已用于 "+used+"，请先解除占用");
-          for (const [name, cfg] of Object.entries(candidate.pins)) {
-            if (name !== entry.pin && cfg.signal === entry.signal && !entry.signal.startsWith('GPIO_')) delete candidate.pins[name];
+      candidate.pins=await linkedEdit<NonNullable<ProjectFile['pins']>>('edit-pins',
+        {pins:project.pins,entries:payload.entries,batch:true},()=>{
+          if (!candidate.pins) candidate.pins = {};
+          for (const entry of payload.entries) {
+            if (entry.signal) {
+              const used=candidate.pins[entry.pin]?.signal;
+              if(used&&used!==entry.signal&&!payload.entries.some(x=>x.pin===entry.pin&&!x.signal))throw new Error("引脚冲突："+entry.pin+" 已用于 "+used+"，请先解除占用");
+              for (const [name, cfg] of Object.entries(candidate.pins)) {
+                if (name !== entry.pin && cfg.signal === entry.signal && !entry.signal.startsWith('GPIO_')) delete candidate.pins[name];
+              }
+              candidate.pins[entry.pin] = { ...candidate.pins[entry.pin], signal: entry.signal };
+            } else {
+              delete candidate.pins[entry.pin];
+            }
           }
-          candidate.pins[entry.pin] = { ...candidate.pins[entry.pin], signal: entry.signal };
-        } else {
-          delete candidate.pins[entry.pin];
-        }
-      }
+          return candidate.pins;
+        });
       checkBusEdit(candidate,project.pins);
       checkEthEdit(candidate,project.pins);
       checkSdioEdit(candidate,project.pins);
@@ -3739,7 +3767,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const {project}=requireContext();
     const last=lastPinEdit(project);
     if(!last)throw new Error('引脚已更改，无法撤销');
-    const restored=structuredClone({...project,pins:last.before});syncPinChannels(restored,project.pins);
+    const restored=structuredClone({...project,pins:last.before});await syncPinChannels(restored,project.pins);
     // Restore only parameters changed by the pin edit. Preserve unrelated timer settings.
     for(const {id,key,previous} of last.timers){
       const params=restored.peripherals![id]!.params!;
@@ -3756,23 +3784,27 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
   ipcMain.handle('mg:assign', async (_event, payload: { pin: string; signal: string | null }) => {
     const { project } = requireContext();
     const candidate = structuredClone(project);
-    if (!candidate.pins) candidate.pins = {};
-    if (payload.signal) {
-      for (const [name, cfg] of Object.entries(candidate.pins)) {
-        if (name !== payload.pin && cfg.signal === payload.signal && !payload.signal.startsWith('GPIO_')) delete candidate.pins[name];
-      }
-      const next = { ...candidate.pins[payload.pin], signal: payload.signal };
-      if (next.signal !== project.pins?.[payload.pin]?.signal) {
-        delete next.extiAutoInput;
-        delete next.extiLine;
-        delete next.extiMode;
-        delete next.extiEdge;
-      }
-      candidate.pins[payload.pin] = next;
-    } else {
-      delete candidate.pins[payload.pin];
-    }
-    const timers=syncPinChannels(candidate,project.pins);
+    candidate.pins=await linkedEdit<NonNullable<ProjectFile['pins']>>('edit-pins',
+      {pins:project.pins,entries:[payload],batch:false},()=>{
+        if (!candidate.pins) candidate.pins = {};
+        if (payload.signal) {
+          for (const [name, cfg] of Object.entries(candidate.pins)) {
+            if (name !== payload.pin && cfg.signal === payload.signal && !payload.signal.startsWith('GPIO_')) delete candidate.pins[name];
+          }
+          const next = { ...candidate.pins[payload.pin], signal: payload.signal };
+          if (next.signal !== project.pins?.[payload.pin]?.signal) {
+            delete next.extiAutoInput;
+            delete next.extiLine;
+            delete next.extiMode;
+            delete next.extiEdge;
+          }
+          candidate.pins[payload.pin] = next;
+        } else {
+          delete candidate.pins[payload.pin];
+        }
+        return candidate.pins;
+      });
+    const timers=await syncPinChannels(candidate,project.pins);
     try {
       await resolveProject(candidate, { packsRoot });
     } catch (error) {
@@ -3906,7 +3938,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const { project } = requireContext();
     const candidate = {...project};
     setExtiLine(candidate,await getState(),change);
-    syncPinChannels(candidate,project.pins);
+    await syncPinChannels(candidate,project.pins);
     await resolveProject(candidate,{packsRoot});
     project.pins=candidate.pins;
     await saveProject();
@@ -3925,28 +3957,39 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     'mg:set-nvic',
     async (_event, patch: { handlers?:Record<string,boolean>; initEnabled?:Record<string,boolean>; order?:string[]; usesRtos?:Record<string,boolean>; priorityGroup?: number; forceDma?: boolean; core?: NvicEntry[] }) => {
       const { project } = requireContext();
-      if (!project.nvic) project.nvic = {};
-      if(patch.handlers)project.nvic.handlers=patch.handlers;
-      if(patch.initEnabled)project.nvic.initEnabled=patch.initEnabled;
-      if(patch.order)project.nvic.order=[...new Set(patch.order)];
-      if(patch.usesRtos)project.nvic.usesRtos=patch.usesRtos;
-      if (patch.priorityGroup !== undefined){
-        project.nvic.priorityGroup=Math.max(0,Math.min(4,patch.priorityGroup));
-        const max=limits(project.device.id,project.nvic.priorityGroup);
-        for(const cfg of Object.values(project.peripherals??{})){
-          for(const irq of [...(cfg.irqs??[]),...(cfg.nvic?[cfg.nvic]:[])]){
-            irq.preempt=Math.min(irq.preempt,max.preempt);irq.sub=Math.min(irq.sub,max.sub);
+      const replacement=await linkedEdit<ProjectFile>('apply-nvic',{project,patch},()=>{
+        const project=structuredClone(requireContext().project);
+        if (!project.nvic) project.nvic = {};
+        if(patch.handlers)project.nvic.handlers=patch.handlers;
+        if(patch.initEnabled)project.nvic.initEnabled=patch.initEnabled;
+        if(patch.order)project.nvic.order=[...new Set(patch.order)];
+        if(patch.usesRtos)project.nvic.usesRtos=patch.usesRtos;
+        if (patch.priorityGroup !== undefined){
+          project.nvic.priorityGroup=Math.max(0,Math.min(4,patch.priorityGroup));
+          const max=limits(project.device.id,project.nvic.priorityGroup);
+          for(const cfg of Object.values(project.peripherals??{})){
+            for(const irq of [...(cfg.irqs??[]),...(cfg.nvic?[cfg.nvic]:[])]){
+              irq.preempt=Math.min(irq.preempt,max.preempt);irq.sub=Math.min(irq.sub,max.sub);
+            }
+            for(const [key,v] of Object.entries(cfg.params??{}))if(typeof v==='number'&&/(Preempt|Sub)$/.test(key))cfg.params![key]=Math.min(v,key.endsWith('Sub')?max.sub:max.preempt);
           }
-          for(const [key,v] of Object.entries(cfg.params??{}))if(typeof v==='number'&&/(Preempt|Sub)$/.test(key))cfg.params![key]=Math.min(v,key.endsWith('Sub')?max.sub:max.preempt);
+          for(const pin of Object.values(project.pins??{})){
+            if(pin.extiPreempt!==undefined)pin.extiPreempt=Math.min(pin.extiPreempt,max.preempt);
+            if(pin.extiSub!==undefined)pin.extiSub=Math.min(pin.extiSub,max.sub);
+          }
         }
-        for(const pin of Object.values(project.pins??{})){
-          if(pin.extiPreempt!==undefined)pin.extiPreempt=Math.min(pin.extiPreempt,max.preempt);
-          if(pin.extiSub!==undefined)pin.extiSub=Math.min(pin.extiSub,max.sub);
-        }
+        if (patch.forceDma !== undefined) project.nvic.forceDma = patch.forceDma;
+        if (patch.core !== undefined) project.nvic.core = patch.core;
+        return project;
+      });
+      const previous={...project};
+      Object.assign(project,replacement);
+      try { await saveProject(); }
+      catch(error) {
+        if (!previous.nvic) delete project.nvic;
+        Object.assign(project,previous);
+        throw error;
       }
-      if (patch.forceDma !== undefined) project.nvic.forceDma = patch.forceDma;
-      if (patch.core !== undefined) project.nvic.core = patch.core;
-      await saveProject();
       return getState();
     },
   );
@@ -3971,25 +4014,34 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       const backup = structuredClone(project);
       const snapshot = lastState?.project.deviceId === project.device.id ? lastState : await getState();
       const plan = planActivation(project, snapshot, payload);
+      try {
       project.peripherals = plan.peripherals;
       project.pins = plan.pins;
       if (!plan.memory) {
-        if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
-          delete project.peripherals[payload.instance];
-          if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
-            if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
-            if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
+        const existing=project.peripherals[payload.instance];
+        const replacement=await linkedEdit<ProjectFile>('peripheral',{project,payload},()=>{
+          const project=structuredClone(requireContext().project);
+          if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
+            delete project.peripherals![payload.instance];
+            if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
+              if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
+              if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
+            }
+            for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
+              if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
+            }
+          } else {
+            const existing = project.peripherals![payload.instance];
+            project.peripherals![payload.instance] = {
+              ...existing,
+              mode: payload.mode,
+              params: { ...existing?.params, ...payload.params },
+            };
           }
-          for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
-            if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
-          }
-        } else {
-          const existing = project.peripherals[payload.instance];
-          project.peripherals[payload.instance] = {
-            ...existing,
-            mode: payload.mode,
-            params: { ...existing?.params, ...payload.params },
-          };
+          return project;
+        });
+        Object.assign(project,replacement);
+        if (payload.mode && payload.mode!=='Disabled') {
           if (payload.instance==='DCMI') {
             const params = project.peripherals.DCMI!.params ??= {};
             const mode = cameraMode(params);
@@ -4150,7 +4202,6 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         const audio = project.peripherals.I2S2?.mode || project.peripherals.I2S3?.mode;
         if (!audio) delete o.i2sSource;
       }
-      try {
         if (project.device.id.startsWith('st.stm32f4/') && /^(I2S[23]|SAI1)$/.test(payload.instance)) {
           const pins = project.pins ??= {};
           if (useExternalAudio(project, project.clocks?.overrides)) {
@@ -4190,9 +4241,11 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         };
       },
     ) => {
-      const { project } = requireContext();
+      const {project:live}=requireContext();
+      const project=structuredClone(live);
       const {instance,patch}=payload;
-      const dma=patch.dma && planDma(project,instance,patch.dma);
+      const dma=patch.dma && await linkedEdit<DmaRows>('plan-dma',
+        {project,instance,rows:patch.dma},()=>planDma(project,instance,patch.dma!));
       if(instance==='MEMTOMEM'&&dma){
         project.dmaMemory=dma;
       }else{
@@ -4204,44 +4257,64 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         if(instance==='RTC' && patch.irqs) normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
         if(patch.irqs)cfg.irqs=patch.irqs;
         if(dma){
-          cfg.irqs=await changedVectors(project,instance,dma);
+          if(!patch.irqs)cfg.irqs=await changedVectors(project,instance,dma);
           cfg.dma=dma;
           if(instance==='SAI1'||instance==='DCMI') (cfg.params??={}).useDma=dma.length>0;
         }
         if(patch.irqs){
-          const max=limits(project.device.id,project.nvic?.priorityGroup??4);
-          for(const row of patch.irqs){
-            row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
-            row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
-            if ((auxiliary.test(instance)||tscPort.test(instance)) && !row.irq.startsWith('DMA'))
-              (cfg.params??={}).interrupt=row.enabled;
-            if (instance === 'WWDG' && row.irq === 'WWDG_IRQn') {
-              Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });
-            }
-            if(instance==='RTC'&&!('source' in row&&row.source)){
-              applyRtcVector(cfg.params??={},project.device.id,row);
-            }
-            if(/^TIM\d+$/.test(instance)&&!row.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(instance)||row.irq.includes('_UP'))){
-              Object.assign(cfg.params??={},{updateInterrupt:row.enabled,updatePreempt:row.preempt,updateSub:row.sub});
-            }
-            for(const [id,other] of Object.entries(project.peripherals??{})){
-              if(id===instance||!other.mode)continue;
-              if(!vectorNames(project.device.id,id,other.dma??[]).some(x=>x.irq===row.irq))continue;
-              const same=(other.irqs??=[]).filter(x=>x.irq===row.irq);
-              if (project.device.id.includes('STM32F0') && /^(ADC1_COMP|CEC_CAN)_IRQn$/.test(row.irq)) {
-                // Enabling one source must not enable a peer. A global disable masks every source.
-                const maskAll=!payload.sourceOnly&&!row.enabled;
-                for (const copy of same) Object.assign(copy,{enabled:copy.enabled&&!maskAll,preempt:row.preempt,sub:row.sub});
-                if (maskAll && auxiliary.test(id)) (other.params??={}).interrupt=false;
-                continue;
+          const edits=patch.irqs;
+          const original=()=>{
+            const cfg=project.peripherals![instance]!;
+              const max=limits(project.device.id,project.nvic?.priorityGroup??4);
+              for(const row of edits){
+                row.preempt=Math.min(max.preempt,Math.max(0,Math.trunc(row.preempt)||0));
+                row.sub=Math.min(max.sub,Math.max(0,Math.trunc(row.sub)||0));
+                if ((auxiliary.test(instance)||tscPort.test(instance)) && !row.irq.startsWith('DMA'))
+                  (cfg.params??={}).interrupt=row.enabled;
+                if (instance === 'WWDG' && row.irq === 'WWDG_IRQn') {
+                  Object.assign(cfg.params ??= {}, { ewi:row.enabled, ewiPreempt:row.preempt, ewiSub:row.sub });
+                }
+                if(instance==='RTC'&&!('source' in row&&row.source)){
+                  applyRtcVector(cfg.params??={},project.device.id,row);
+                }
+                if(/^TIM\d+$/.test(instance)&&!row.irq.startsWith('DMA')&&(!['TIM1','TIM8'].includes(instance)||row.irq.includes('_UP'))){
+                  Object.assign(cfg.params??={},{updateInterrupt:row.enabled,updatePreempt:row.preempt,updateSub:row.sub});
+                }
+                for(const [id,other] of Object.entries(project.peripherals??{})){
+                  if(id===instance||!other.mode)continue;
+                  if(!vectorNames(project.device.id,id,other.dma??[]).some(x=>x.irq===row.irq))continue;
+                  const same=(other.irqs??=[]).filter(x=>x.irq===row.irq);
+                  if (project.device.id.includes('STM32F0') && /^(ADC1_COMP|CEC_CAN)_IRQn$/.test(row.irq)) {
+                    // Enabling one source must not enable a peer. A global disable masks every source.
+                    const maskAll=!payload.sourceOnly&&!row.enabled;
+                    for (const copy of same) Object.assign(copy,{enabled:copy.enabled&&!maskAll,preempt:row.preempt,sub:row.sub});
+                    if (maskAll && auxiliary.test(id)) (other.params??={}).interrupt=false;
+                    continue;
+                  }
+                  if(!same.length)other.irqs.push({...row,source:undefined});
+                  else for(const copy of same)Object.assign(copy,{enabled:row.enabled,preempt:row.preempt,sub:row.sub});
+                }
               }
-              if(!same.length)other.irqs.push({...row,source:undefined});
-              else for(const copy of same)Object.assign(copy,{enabled:row.enabled,preempt:row.preempt,sub:row.sub});
-            }
+            return project.peripherals!;
+          };
+          project.peripherals=await linkedEdit<NonNullable<ProjectFile['peripherals']>>('sync-irqs',{
+            device:project.device.id,group:project.nvic?.priorityGroup??4,instance,sourceOnly:payload.sourceOnly,
+            peripherals:project.peripherals,irqs:edits
+          },original);
+          if(dma){
+            const current=project.peripherals[instance]!;
+            current.irqs=await changedVectors(project,instance,dma);
           }
         }
       }
-      await saveProject();
+      const previous={...live};
+      Object.assign(live,project);
+      try { await saveProject(); }
+      catch(error){
+        if(!previous.dmaMemory)delete live.dmaMemory;
+        Object.assign(live,previous);
+        throw error;
+      }
       return getState();
     },
   );

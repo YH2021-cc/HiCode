@@ -1,6 +1,6 @@
 # HiCode 2.0 · GPUI 开发版
 
-Windows x64，Rust 2024，GPUI 0.3。Rust 负责 v2 工程初始化、文件读写和基础结构检查、F0/F1/F4 工程主时钟求解、F0 外设时钟分支、F4 音频与显示 PLL、目标 HCLK 搜索、部分引脚资源校验、CRC 和看门狗、内存复制 DMA、FreeRTOS 时基计算及 LVGL 模板配置。便携版打包和更新安装使用 Rust。GPUI 运行时不加载 React、React DOM 或 Electron。Rust 还负责工程设置合并、DMA 中断联动、F1/F4 SPL 模板渲染、F0 的 UART、SPI、I2S、I2C、CAN、ADC、DAC 和 TIM 主体模板渲染，以及 FreeRTOS 和 LVGL 源码筛选与复制。工程解析、部分时钟和引脚联动、模板数据准备、F0 的部分代码片段和工程输出流程仍由 Node 工程服务处理，便携版仍需要 native/node.exe 和 native/target/engine.cjs。
+Windows x64，Rust 2024，GPUI 0.3。Rust 负责 v2 工程初始化、文件读写和基础结构检查、F0/F1/F4 工程主时钟求解、F0 外设时钟分支、F4 音频与显示 PLL、目标 HCLK 搜索、部分引脚资源校验、CRC 和看门狗、内存复制 DMA、FreeRTOS 时基计算及 LVGL 模板配置。便携版打包和更新安装使用 Rust。GPUI 运行时不加载 React、React DOM 或 Electron。Rust 还负责工程设置合并、DMA 中断联动、F1/F4 SPL 模板渲染、F0 的 UART、SPI、I2S、I2C、CAN、ADC、DAC 和 TIM 主体模板渲染，以及 FreeRTOS 和 LVGL 源码筛选与复制。Rust 负责常规外设的启停和参数合并、引脚分配、ADC/DAC 和定时器引脚变更、时钟树选项、DMA 分配和缓冲校验、NVIC 向量视图和共享中断同步。工程解析、专用外设配置和自动布线、部分时钟和引脚联动、模板数据准备、F0 的部分代码片段和工程输出流程仍由 Node 工程服务处理，便携版仍需要 native/node.exe 和 native/target/engine.cjs。
 
 ## 本机运行
 
@@ -206,7 +206,9 @@ pwsh -NoProfile -File native/gnu.ps1 test --locked -j 5 '--' --include-ignored
 
 `core_matrix` 遍历 340 款芯片，对照主时钟求解结果、默认 HCLK 和半频配置，拒绝越界值。保存重开后，检查 CRC、看门狗和内存复制 DMA 生成文件。`middleware_matrix` 在 340 款芯片上启用 FreeRTOS 定时器时基与 LVGL，检查生成预览，要求本地存在对应中间件包。
 
-`peripheral_spl_matrix` 逐芯片选择各支持类别的首个实例，检查串口、SPI、I2C、CAN、ADC、DAC、TIM 配置与预览，并验证 ADC 的 DMA 中断。测试模式会对照原生成器的输出。设置 HICODE_SPL_SAMPLE=1 可缩小到六款芯片。
+`peripheral_spl_matrix` 逐芯片选择各支持类别的首个实例，检查串口、SPI、I2C、CAN、ADC、DAC、TIM 配置与预览，并验证引脚占用拒绝、DMA 重复请求回滚、ADC 的 DMA 中断及优先级。测试模式会对照原生成器的输出。设置 HICODE_SPL_SAMPLE=1 可缩小到六款芯片。
+
+`dma_plan::tests::every_slot` 枚举 340 款芯片的 DMA 路由表，验证通道号和资源占用冲突。当前没有 SPL I2S 全双工扩展块生成支持，扩展请求按拒绝用例单独计数。`timer_pin_matrix` 检查定时器引脚分配和释放。
 
 `compile_spl` 在 F072CB、F103C8、F407ZG 上生成并编译链接含 USART1、SPI1、I2C1、TIM3、ADC 和内存复制 DMA 的工程。同时设置两个变量时还会编译并链接 F091CC、F103ZE、F429ZI 的 FreeRTOS、LVGL、TIM1 时基与 DMA 组合。中间件预览不代表固件已编译或芯片容量满足要求。未设置上述变量时对应的测试会跳过。
 
