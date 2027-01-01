@@ -65,6 +65,8 @@ struct Db {
 }
 #[derive(Deserialize)]
 struct Profile {
+    slots: HashMap<String, String>,
+    vectors: HashMap<String, V>,
     routes: BTreeMap<String, BTreeMap<String, u32>>,
 }
 fn db() -> &'static Db {
@@ -74,6 +76,76 @@ fn db() -> &'static Db {
             .expect("built-in DMA profiles")
     })
 }
+// A DMA IRQ belongs to the physical vector, even when requests change slots.
+pub fn dma_vectors(payload: &V) -> Result<V> {
+    let chip = txt(&payload["device"])
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let profile = db()
+        .devices
+        .get(chip)
+        .and_then(|i| db().profiles.get(*i))
+        .context("缺少 DMA 配置")?;
+    let peripherals = &payload["peripherals"];
+    let mut result = json!({});
+    for request in arr(&payload["requests"]) {
+        let instance = txt(&request["instance"]);
+        let cfg = &peripherals[instance];
+        let prev = arr(&cfg["irqs"]);
+        let mut next: Vec<V> = prev
+            .iter()
+            .filter(|row| {
+                !["DMA1_", "DMA2_"]
+                    .iter()
+                    .any(|prefix| txt(&row["irq"]).starts_with(prefix))
+            })
+            .cloned()
+            .collect();
+        let vector = |row: &V| profile.slots.get(txt(&row["stream"]));
+        for dma in arr(&request["dma"]) {
+            let Some(irq) = vector(dma) else { continue };
+            if next.iter().any(|row| row["irq"] == *irq) {
+                continue;
+            }
+            let peer = peripherals
+                .as_object()
+                .into_iter()
+                .flatten()
+                .find_map(|(id, other)| {
+                    if id == instance
+                        || matches!(txt(&other["mode"]), "" | "Disabled")
+                        || !arr(&other["dma"])
+                            .iter()
+                            .any(|row| vector(row) == Some(irq))
+                    {
+                        return None;
+                    }
+                    arr(&other["irqs"]).iter().find(|row| row["irq"] == *irq)
+                });
+            let saved = peer
+                .or_else(|| prev.iter().find(|row| row["irq"] == *irq))
+                .or_else(|| {
+                    let old = arr(&cfg["dma"])
+                        .iter()
+                        .find(|row| row["request"] == dma["request"])?;
+                    let old_irq = vector(old)?;
+                    prev.iter().find(|row| row["irq"] == *old_irq)
+                })
+                .unwrap_or(&V::Null);
+            let name = profile
+                .vectors
+                .get(irq)
+                .and_then(|v| v[0].as_str())
+                .unwrap_or(irq.as_str());
+            next.push(json!({"irq":irq,"name":name,"enabled":saved["enabled"]==true,
+                "preempt":saved["preempt"].as_u64().unwrap_or(0),"sub":saved["sub"].as_u64().unwrap_or(0)}));
+        }
+        result[instance] = V::Array(next);
+    }
+    Ok(result)
+}
+
 pub fn controllers(chip: &str) -> Vec<&'static str> {
     let mut names = Vec::new();
     let id = chip.rsplit('/').next().unwrap_or(chip);

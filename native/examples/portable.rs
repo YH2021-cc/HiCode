@@ -71,7 +71,7 @@ fn main() -> Result<()> {
     for (src, dst) in [
         ("native/target/debug/hicode-gpui.exe", "HiCode.exe"),
         ("LICENSE", "LICENSE"),
-        ("native/target/engine.cjs", "native/target/engine.cjs"),
+        ("native/target/engine-portable.cjs", "native/target/engine.cjs"),
         ("native/target/mini.svg", "native/target/mini.svg"),
     ] {
         fs::copy(root.join(src), dir.join(dst)).with_context(|| src)?;

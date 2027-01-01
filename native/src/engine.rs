@@ -59,7 +59,12 @@ impl Engine {
         Self::start_in(workspace())
     }
     pub(crate) fn start_in(dir: PathBuf) -> Result<Self> {
-        let path = root().join("native/target").join("engine.cjs");
+        let bundle = if cfg!(test) && env::var_os("HICODE_TEST_PORTABLE").is_some() {
+            "engine-portable.cjs"
+        } else {
+            "engine.cjs"
+        };
+        let path = root().join("native/target").join(bundle);
         if !path.exists() {
             bail!("请先运行 node native/engine.mjs")
         }
@@ -220,6 +225,22 @@ mod tests {
             for name in ["CRC", "IWDG", "WWDG"] {
                 engine.call("set-peripheral", json!({"instance":name,"mode":"Enabled"}))?;
             }
+            for (instance, mode) in [
+                ("USART1", "Asynchronous"),
+                ("SPI1", "Enabled"),
+                ("I2C1", "Enabled"),
+                ("TIM3", "Enabled"),
+                ("ADC1", "Enabled"),
+            ] {
+                let instance = if family == "f0" && instance == "ADC1" {
+                    "ADC"
+                } else {
+                    instance
+                };
+                engine
+                    .call("set-peripheral", json!({"instance":instance,"mode":mode}))
+                    .with_context(|| format!("{chip} {instance}"))?;
+            }
             configure_dma(&mut engine, family == "f4")?;
             if index >= 3 {
                 engine.call("middleware-toggle", json!({"id":"FreeRTOS","value":true}))?;
@@ -243,7 +264,7 @@ mod tests {
             assert!(dir.starts_with(temp.path().canonicalize()?));
             for args in [
                 &["-S", ".", "-B", "build", "-G", "Ninja"][..],
-                &["--build", "build", "--parallel", "6"][..],
+                &["--build", "build", "--parallel", "3"][..],
             ] {
                 let result = Command::new("cmake")
                     .current_dir(&dir)
@@ -297,6 +318,21 @@ mod tests {
                     .filter(|line| line.contains("STL_"))
                     .collect::<Vec<_>>()
             );
+            for instance in [
+                "SPI1",
+                "I2C1",
+                "TIM3",
+                if family == "f0" { "USART1" } else { "UART1" },
+                if family == "f0" { "ADC" } else { "ADC1" },
+            ] {
+                let name = format!("STL_{instance}_Init");
+                anyhow::ensure!(
+                    symbols
+                        .lines()
+                        .any(|line| line.split_whitespace().last() == Some(name.as_str())),
+                    "{chip}: missing {name} in ELF"
+                );
+            }
             if index >= 3 {
                 assert!(
                     ninja.contains("lv_obj.c") && ninja.contains("freertos.c"),
@@ -383,6 +419,124 @@ mod tests {
             for job in jobs {
                 job.join().unwrap()?;
             }
+            Ok(())
+        })
+    }
+    #[test]
+    #[ignore = "requires native/engine.mjs"]
+    fn peripheral_spl_matrix() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let catalog = catalog::load()?;
+        let devices = arr(&catalog["devices"]);
+        assert_eq!(devices.len(), 340);
+        let sample = env::var_os("HICODE_SPL_SAMPLE").is_some();
+        let devices = devices
+            .iter()
+            .filter(|d| {
+                !sample
+                    || [
+                        "F072CBTx", "F103C8Tx", "F103ZETx", "F407ZGTx", "F030F4Px", "F429ZITx",
+                    ]
+                    .iter()
+                    .any(|s| txt(&d["id"]).ends_with(s))
+            })
+            .collect::<Vec<_>>();
+        thread::scope(|scope| -> Result<()> {
+            let jobs = devices
+                .chunks(devices.len().div_ceil(4))
+                .enumerate()
+                .map(|(index, part)| {
+                    let path = temp.path().join(index.to_string());
+                    scope.spawn(move || -> Result<usize> {
+                        std::fs::create_dir(&path)?;
+                        let mut engine = Engine::start_in(path)?;
+                        let mut count = 0;
+                        for (i, d) in part.iter().enumerate() {
+                            let id = &d["id"];
+                            let state = engine
+                                .call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
+                            let ports = arr(&state["peripherals"]);
+                            for kind in ["serial", "spi", "i2c", "can", "adc", "dac", "tim"] {
+                                let Some(port) = ports.iter().find(|p| p["kind"] == kind) else {
+                                    continue;
+                                };
+                                let instance = &port["instance"];
+                                let mode = if kind == "serial" {
+                                    "Asynchronous"
+                                } else {
+                                    "Enabled"
+                                };
+                                let live = engine
+                                    .call(
+                                        "set-peripheral",
+                                        json!({"instance":instance,"mode":mode}),
+                                    )
+                                    .with_context(|| format!("{id} {instance}"))?;
+                                anyhow::ensure!(
+                                    arr(&live["peripherals"])
+                                        .iter()
+                                        .any(|p| p["instance"] == *instance && p["active"] == true),
+                                    "{id} {instance} inactive"
+                                );
+                                if kind == "adc" {
+                                    let mut row = catalog::routes(txt(id), txt(instance))
+                                        .into_iter()
+                                        .next()
+                                        .context("missing ADC DMA route")?;
+                                    row["priority"] = json!("high");
+                                    let configured = engine
+                                        .call(
+                                            "set-peripheral-config",
+                                            json!({"instance":instance,"patch":{"dma":[row]}}),
+                                        )
+                                        .with_context(|| format!("{id} ADC DMA"))?;
+                                    anyhow::ensure!(
+                                        arr(&configured["nativeVectors"]).iter().any(|v| txt(
+                                            &v["irq"]
+                                        )
+                                        .starts_with("DMA")
+                                            && arr(&v["owners"]).contains(instance)),
+                                        "{id} ADC DMA vector"
+                                    );
+                                }
+                                let view = engine.call("preview-files", Value::Null)?;
+                                anyhow::ensure!(
+                                    view["ok"] == true,
+                                    "{id} {instance} {}",
+                                    view["error"]
+                                );
+                                let needle = format!(
+                                    "/stl_{}",
+                                    if kind == "serial" { "uart" } else { kind }
+                                );
+                                anyhow::ensure!(
+                                    arr(&view["files"]).iter().any(|f| txt(&f["path"])
+                                        .to_lowercase()
+                                        .contains(&needle)
+                                        && txt(&f["path"]).ends_with(".c")
+                                        && !txt(&f["content"]).is_empty()),
+                                    "{id} {instance} missing {needle}"
+                                );
+                                count += 1;
+                                engine.call(
+                                    "set-peripheral",
+                                    json!({"instance":instance,"mode":null}),
+                                )?;
+                            }
+                            if i % 20 == 0 {
+                                eprintln!("SPL {index} {i}/{} {id} {count}", part.len());
+                            }
+                        }
+                        Ok(count)
+                    })
+                })
+                .collect::<Vec<_>>();
+            let mut total = 0;
+            for job in jobs {
+                total += job.join().unwrap()?;
+            }
+            eprintln!("SPL {} devices {total} previews", devices.len());
+            anyhow::ensure!(total >= devices.len() * 4, "unexpected coverage");
             Ok(())
         })
     }

@@ -19,6 +19,7 @@ import {prepareDmaInterrupts,dmaInterrupts} from './dmaInterrupts.js';
 import {adcGroup,checkSharedDmaRemap,routing,splVector,timerDmaRequest} from '../core/routes.js';
 import { extraModules } from './spl-extra.js';
 import nunjucks from 'nunjucks';
+declare const __HICODE_NATIVE_TEMPLATES__: boolean;
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +27,7 @@ import type { Dialect, ResolvedPin, ResolvedProject, ResolvedUart } from '../cor
 import { resolveVendorAdapter } from '../vendor/registry.js';
 import { getCodegenBackend } from './backends.js';
 import { renderUsbDescriptors, renderUsbStatic } from './usb.js';
-import './f0.js';
+import { f0Jobs } from './f0.js';
 import { f4Clocks } from '../solver/f4Profile.js';
 import { renderF4Dma2d, renderF4Ltdc, renderF4Sai } from './f4-special.js';
 import { hostHidHeader, hostHidSource } from './usbHost.js';
@@ -3191,7 +3192,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
   }
 }
 
-export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
+function prepareProject(input:ResolvedProject,extras:RenderExtras){
  const file=structuredClone(input.file);
  checkTickOwner(file);
  const rtos = file.middleware?.freertos;
@@ -3239,7 +3240,33 @@ export function renderProject(input:ResolvedProject,extras:RenderExtras={}):Gene
    .flatMap(cfg => cfg.mode && cfg.mode !== 'Disabled' ? cfg.dma ?? [] : []));
  prepareDmaInterrupts(file);
  const {handlers: dmaHandlers}=dmaInterrupts(file);
-  const files=renderConfiguredProject({...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))},extras)
+ const r={...input,file,uarts:input.uarts.map(u=>({...u,irqs:file.peripherals?.[u.instance]?.irqs??u.irqs}))};
+ expandGlobalIrqSources(r);
+ return {r,dmaHandlers};
+}
+
+export function renderProject(input:ResolvedProject,extras:RenderExtras={}):GeneratedFile[]{
+ const {r,dmaHandlers}=prepareProject(input,extras);
+ return finishProject(r,extras,renderConfiguredProject(r,extras),dmaHandlers);
+}
+
+export async function renderNativeProject(input:ResolvedProject,extras:RenderExtras,
+ host:NonNullable<typeof import('../core/nativeHost.js').nativeHost>):Promise<GeneratedFile[]>{
+ const {r,dmaHandlers}=prepareProject(input,extras);
+ if (r.device.family==='STM32F0') {
+   const jobs=f0Jobs(r);
+   const f0=jobs.length ? await host('f0-templates',{jobs}) as Record<string,string> : {};
+   for (const job of jobs) if (!f0[job.instance]) throw new GenerateError('缺少 F0 外设源码 '+job.instance);
+   const options={...extras,nativeSpl:{...extras.nativeSpl,f0}};
+   return finishProject(r,options,renderConfiguredProject(r,options),dmaHandlers);
+ }
+ const model=buildModel(r);
+ const templates=await host('templates',{...model,nativeSpl:extras.nativeSpl}) as Record<string,string>;
+ return finishProject(r,extras,renderConfiguredProject(r,extras,{model,templates}),dmaHandlers);
+}
+
+function finishProject(input:ResolvedProject,extras:RenderExtras,files:GeneratedFile[],dmaHandlers:string){
+ const file=input.file;
  const usbHeader = files.find(f => f.path === 'Core/Inc/stl_usb.h');
  if (usbHeader) {
    const macros = new Map<string, string>();
@@ -3362,27 +3389,31 @@ function appendLvglConfig(r: ResolvedProject, extras: RenderExtras, files: Gener
   }
 }
 
-function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): GeneratedFile[] {
+function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras, native?:{model:CodegenModel;templates:Record<string,string>}): GeneratedFile[] {
   const adapter = resolveVendorAdapter(r.file.device.pack.split('@')[0]!, r.device.vendor);
   if (!adapter) {
     throw new GenerateError(
       `未找到 ${r.device.vendor} / ${r.file.device.pack} 的代码生成后端；请安装对应 Vendor Adapter。`,
     );
   }
-  expandGlobalIrqSources(r);
   const backend = getCodegenBackend(adapter.codegenBackend);
   if (backend) {
     const files = backend.render(r, extras.nativeSpl);
     appendLvglConfig(r, extras, files);
     return files;
   }
-  const model = buildModel(r);
-  const env = new nunjucks.Environment(
+  const model = native?.model ?? buildModel(r);
+  const env = (typeof __HICODE_NATIVE_TEMPLATES__ !== 'undefined' && __HICODE_NATIVE_TEMPLATES__) || native ? undefined : new nunjucks.Environment(
     new nunjucks.FileSystemLoader(r.templatesRoot, { noCache: true }),
     { autoescape: false },
   );
 
-  const render = (template: string): string => env.render(template, model);
+  const render = (template: string): string => {
+    if(env) return env.render(template,template==='spl/stl_wdg.c.njk'?{...model,nativeSpl:extras.nativeSpl}:model);
+    const code=native?.templates[template];
+    if(typeof code!=='string') throw new GenerateError('Rust 未生成模板 '+template);
+    return code;
+  };
   const files: GeneratedFile[] = [];
 
   files.push(
@@ -3539,7 +3570,7 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
   if (model.wdg) {
     files.push(
       { path: 'Core/Inc/stl_wdg.h', ownership: 'generated', content: render('spl/stl_wdg.h.njk') },
-      { path: 'Core/Src/stl_wdg.c', ownership: 'generated', content: env.render('spl/stl_wdg.c.njk', {...model,nativeSpl:extras.nativeSpl}) },
+      { path: 'Core/Src/stl_wdg.c', ownership: 'generated', content: render('spl/stl_wdg.c.njk') },
     );
   }
 

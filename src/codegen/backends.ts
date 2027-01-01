@@ -3,6 +3,7 @@ import type { GeneratedFile } from './generate.js';
 import type { VendorFile } from './sdk.js';
 
 export type NativeSpl = {crc?:string; iwdg?:string; wwdg?:string;
+  f0?:Record<string,string>;
   memory?: {header:string;source:string};
   lvConf?:string;
   tickChecked?:boolean;

@@ -1,0 +1,27 @@
+#include "stm32f0xx.h"
+#include "stl_tim.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
+{% for port in ports %}    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIO{{ port }}, ENABLE);{% if not loop.last %}
+{% endif %}{% endfor %}
+    RCC_{{ apb }}PeriphClockCmd(RCC_{{ apb }}Periph_{{ instance }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio }}
+    TIM_TimeBaseStructInit(&TIM_TimeBaseStructure);
+    TIM_TimeBaseStructure.TIM_Prescaler = {{ p.prescaler|default(0) }}U;
+    TIM_TimeBaseStructure.TIM_Period = {{ p.counterPeriod|default(p.period|default(0)) }}U;
+    TIM_TimeBaseStructure.TIM_ClockDivision = {{ division }};
+    TIM_TimeBaseStructure.TIM_CounterMode = {{ counter }};
+    TIM_TimeBaseStructure.TIM_RepetitionCounter = {{ p.repetitionCounter|default(0) }}U;
+    TIM_TimeBaseInit({{ instance }}, &TIM_TimeBaseStructure);
+    /* Apply PSC without dispatching a spurious first update interrupt. */
+    TIM_ClearFlag({{ instance }}, TIM_FLAG_Update);
+    TIM_ARRPreloadConfig({{ instance }}, {{ 'ENABLE' if p.autoReloadPreload else 'DISABLE' }});
+{{ clockSetup }}
+{{ itCode }}{{ channelCode }}
+{{ encoderCode }}
+{{ breakCode }}
+}

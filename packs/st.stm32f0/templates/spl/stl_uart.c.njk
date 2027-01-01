@@ -1,0 +1,24 @@
+#include "stm32f0xx.h"
+#include "stl_uart.h"
+
+void STL_{{ u.instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    USART_InitTypeDef USART_InitStructure;
+{{ gpio.clocks }}
+    {{ 'RCC_APB2PeriphClockCmd' if u.bus == 'APB2' else 'RCC_APB1PeriphClockCmd' }}(RCC_{{ u.bus }}Periph_{{ u.instance }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio.lines }}
+    USART_StructInit(&USART_InitStructure);
+    USART_InitStructure.USART_BaudRate = {{ u.baudRate }}U;
+    USART_InitStructure.USART_WordLength = {{ 'USART_WordLength_9b' if u.wordLength == '9b' else 'USART_WordLength_8b' }};
+    USART_InitStructure.USART_StopBits = {{ 'USART_StopBits_2' if u.stopBits == '2' else 'USART_StopBits_1' }};
+    USART_InitStructure.USART_Parity = {{ 'USART_Parity_Even' if u.parity == 'even' else 'USART_Parity_Odd' if u.parity == 'odd' else 'USART_Parity_No' }};
+    USART_InitStructure.USART_HardwareFlowControl = {{ flow }};
+    USART_InitStructure.USART_Mode = {{ direction }};
+    USART_Init({{ u.instance }}, &USART_InitStructure);
+{{ modeLines|join('\n') }}
+{% if itMask %}    USART_ITConfig({{ u.instance }}, {{ itMask }}, ENABLE);
+{% endif %}{% if dmaMask %}    USART_DMACmd({{ u.instance }}, {{ dmaMask }}, ENABLE);
+{% endif %}    USART_Cmd({{ u.instance }}, ENABLE);
+}

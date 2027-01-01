@@ -27,7 +27,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { resolveProject } from '../../src/core/resolve.js';
 import { loadPack } from '../../src/core/pack.js';
-import { renderProject } from '../../src/codegen/generate.js';
+import { renderProject, renderNativeProject } from '../../src/codegen/generate.js';
 import { filterConfIncludes, planSdkFiles } from '../../src/codegen/sdk.js';
 import { writeFiles } from '../../src/codegen/writer.js';
 import { installFirmwareArchive } from '../../src/codegen/firmware-install.js';
@@ -988,6 +988,84 @@ export async function runClockEdit(change: (() => Promise<GuiState>) | ProjectFi
   }
 }
 
+function applyProjectPatch(original:ProjectFile,patch:ProjectPatch):ProjectFile {
+    const project=structuredClone(original);
+    if (patch.name) project.name = patch.name;
+    if (patch.outputDir !== undefined) project.codegen = { ...project.codegen, outputDir: patch.outputDir };
+    if (patch.sdkPath !== undefined) project.sdk.path = patch.sdkPath;
+    if (patch.sdkMode) project.sdk.mode = patch.sdkMode;
+    if (patch.sdkCopyAll !== undefined) project.sdk.copyAll = patch.sdkCopyAll;
+    if (patch.rtosMode) project.middleware = { ...project.middleware, rtos: patch.rtosMode };
+    if (patch.middleware) {
+      const previous = project.middleware ?? {};
+      const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}) };
+      nextFree.cmsisV2 = nextFree.cmsisV2 ?? previous.rtos === 'cmsis-rtos-v2';
+      const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
+      checkTickOwner({ ...project, middleware: { freertos: nextFree } });
+      project.middleware = {
+        ...previous,
+        ...patch.middleware,
+        freertos: nextFree,
+        lvgl: nextLvgl,
+        rtos: nextFree.enabled ? (nextFree.cmsisV2 ? 'cmsis-rtos-v2' : 'freertos') : 'none',
+      };
+    }
+    if (patch.structure) {
+      project.codegen = { ...project.codegen, structure: patch.structure };
+    }
+    if (patch.codegenFlags) {
+      project.codegen = { ...project.codegen, ...patch.codegenFlags };
+    }
+    if (patch.toolchain) {
+      project.toolchain.id = patch.toolchain;
+      project.toolchain.compiler = patch.toolchain === 'mdk' ? 'armcc' : 'gcc';
+    }
+    if (patch.compiler) project.toolchain.compiler = patch.compiler;
+    if (patch.heapSize !== undefined) project.toolchain.heapSize = patch.heapSize;
+    if (patch.stackSize !== undefined) project.toolchain.stackSize = patch.stackSize;
+    if (patch.generateUnderRoot !== undefined) {
+      project.toolchain.generateUnderRoot = patch.generateUnderRoot;
+      project.codegen = {
+        ...project.codegen,
+        outputDir: patch.generateUnderRoot ? '.' : 'generated',
+      };
+    }
+    return project;
+}
+
+type DmaRows=Parameters<typeof dmaVectors>[2];
+type DmaInputs={instance:string;dma:DmaRows}[];
+async function vectorRows(project:ProjectFile, requests:DmaInputs) {
+  const original=()=>Object.fromEntries(requests.map(({instance,dma})=>[instance,dmaVectors(project,instance,dma)]));
+  if(!nativeHost || !requests.length) return original();
+  const rows=await nativeHost('dma-vectors',{device:project.device.id,peripherals:project.peripherals,requests}) as ReturnType<typeof original>;
+  if(process.env.HICODE_VERIFY_CORE==='1'){
+    const {isDeepStrictEqual}=await import('node:util');
+    if(!isDeepStrictEqual(rows,JSON.parse(JSON.stringify(original())))) throw Error('Rust DMA vector mismatch '+project.device.id);
+  }
+  return rows;
+}
+async function changedVectors(project:ProjectFile,instance:string,dma:DmaRows){
+  return (await vectorRows(project,[{instance,dma}]))[instance]!;
+}
+
+async function middlewareFiles(kind:'FreeRTOS'|'LVGL',source:string,options:FreeRtosCopyOptions|string[]|undefined) {
+  const original=()=>kind==='LVGL'?listLvglFiles(source,options as string[]|undefined):listFreeRtosFiles(source,options as FreeRtosCopyOptions);
+  if(!nativeHost) return original();
+  const files=await nativeHost('middleware',{kind,source,options}) as string[];
+  files.sort((a,b)=>a.localeCompare(b));
+  if(process.env.HICODE_VERIFY_CORE==='1' && JSON.stringify(files)!==JSON.stringify(await original()))
+    throw Error(kind+' source selection mismatch');
+  return files;
+}
+async function previewDma2d(source:string,rel:string) {
+  const original=async()=>lvglSplSource(rel,await readFile(path.join(source,rel),'utf8'));
+  if(!nativeHost)return original();
+  const code=await nativeHost('middleware',{kind:'LVGL',source,adapt:true}) as string;
+  if(process.env.HICODE_VERIFY_CORE==='1' && code!==await original())throw Error('LVGL DMA2D adaptation mismatch');
+  return code;
+}
+
 async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: string) {
   const {CRC, IWDG, WWDG} = resolved.file.peripherals ?? {};
   const {dmaMemory,middleware} = resolved.file;
@@ -1007,15 +1085,19 @@ async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: st
         wwdg:WWDG?.mode==='Enabled' ? {...watchdogSettings('WWDG',WWDG.params),
           ewi:watchdogIrq(WWDG,resolved.device.id,resolved.file.nvic?.priorityGroup).enabled} : undefined,
       }) as import('../../src/codegen/backends.js').NativeSpl : undefined;
-  const files = renderProject(resolved, {lvglTemplate, nativeSpl});
-  if (nativeSpl && process.env.HICODE_VERIFY_CORE === '1') {
+  const files = nativeHost ? await renderNativeProject(resolved,{lvglTemplate,nativeSpl},nativeHost) : renderProject(resolved,{lvglTemplate});
+  if (nativeHost && process.env.HICODE_VERIFY_CORE === '1') {
     const original = renderProject(resolved, {lvglTemplate});
     if (original.length !== files.length) throw Error("Rust SPL file count mismatch");
     for (const ref of original) {
       const source = files.find(f=>f.path===ref.path)?.content;
       const normalize = (code: string) => code.replaceAll('\r\n','\n').trim();
       if (source === undefined || normalize(source) !== normalize(ref.content))
-        throw Error('Rust SPL mismatch '+resolved.device.id+' '+ref.path);
+        {
+          const a=normalize(source??'').split('\n'),b=normalize(ref.content).split('\n');
+          const line=b.findIndex((v,i)=>a[i]!==v);
+          throw Error('Rust SPL mismatch '+resolved.device.id+' '+ref.path+' line '+(line+1)+' '+JSON.stringify([a[line],b[line]]));
+        }
     }
   }
   return files;
@@ -1625,11 +1707,12 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
   }
 
   const profile = routing(resolved.device.id);
+  const vectors=profile ? await vectorRows(project,peripherals.filter(p=>p.dma.length || project.peripherals?.[p.instance]?.irqs?.length).map(({instance,dma})=>({instance,dma}))) : {};
   if(profile) for(const p of peripherals){
     p.dmaControllers=[...new Set(Object.keys(profile.slots).map(s=>s.split(' ')[0]!))];
     const saved = p.instance==='RTC' && project.peripherals?.RTC
       ? rtcInterrupts(project.peripherals.RTC,project.device.id,project.nvic?.priorityGroup).rows
-      : dmaVectors(project,p.instance,p.dma);
+      : vectors[p.instance]??[];
     const names=vectorNames(resolved.device.id,p.instance,p.dma);
     const rows=names.flatMap(({irq,name})=>{
       const entries=saved.filter(x=>x.irq===irq);
@@ -3510,7 +3593,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
       }
       const generated = await renderDesktopProject(resolved, lvglTemplate);
-      const lvFiles = lvConfig?.enabled ? await listLvglFiles(lvSourceDir, lvConfig.dirs) : [];
+      const lvFiles = lvConfig?.enabled ? await middlewareFiles('LVGL',lvSourceDir,lvConfig.dirs) : [];
       const mdk = generated.find(file => file.path === 'MDK-ARM/Project.uvprojx');
       if (mdk && lvConfig?.enabled && lvFiles.length) mdk.content = includeMdkLvgl(mdk.content, lvFiles);
       const files: PreviewFile[] = generated.map((file) => ({ path: file.path.replaceAll('\\', '/'), content: file.content, source: 'generated' }));
@@ -3522,7 +3605,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           if (!seen.has(previewPath)) {
             // Keep the one SPL-adapted source identical to the file copied at generation.
             const content = nativePreview && rel === 'src/draw/stm32_dma2d/lv_gpu_stm32_dma2d.c'
-              ? lvglSplSource(rel, await readFile(path.join(lvSourceDir, rel), 'utf8')) : undefined;
+              ? await previewDma2d(lvSourceDir,rel) : undefined;
             files.push({ path: previewPath, source: 'lvgl' as const, content });
             seen.add(previewPath);
           }
@@ -3547,7 +3630,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           };
           const seen = new Set(files.map((file) => file.path));
           roots.freertos = frSource;
-          for (const rel of await listFreeRtosFiles(frSource, frOptions)) {
+          for (const rel of await middlewareFiles('FreeRTOS',frSource,frOptions)) {
             const previewPath = `Middlewares/FreeRTOS/${rel}`;
             if (!seen.has(previewPath)) {
               files.push({ path: previewPath, source: 'freertos' as const });
@@ -3714,52 +3797,31 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       const target = path.join(projectRootOf({ ...project, name }, file), name + '.mgproj');
       if (!sameProjectPath(current.projectPath, target) && existsSync(target)) throw new Error('目标工程已存在，请选择其他目录或名称');
     }
-    if (patch.name) project.name = patch.name;
-    if (patch.outputDir !== undefined) project.codegen = { ...project.codegen, outputDir: patch.outputDir };
-    if (patch.sdkPath !== undefined) project.sdk.path = patch.sdkPath;
-    if (patch.sdkMode) project.sdk.mode = patch.sdkMode;
-    if (patch.sdkCopyAll !== undefined) project.sdk.copyAll = patch.sdkCopyAll;
-    if (patch.rtosMode) project.middleware = { ...project.middleware, rtos: patch.rtosMode };
-    if (patch.middleware) {
-      const previous = project.middleware ?? {};
-      const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}) };
-      nextFree.cmsisV2 = nextFree.cmsisV2 ?? previous.rtos === 'cmsis-rtos-v2';
-      const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
-      checkTickOwner({ ...project, middleware: { freertos: nextFree } });
-      project.middleware = {
-        ...previous,
-        ...patch.middleware,
-        freertos: nextFree,
-        lvgl: nextLvgl,
-        rtos: nextFree.enabled ? (nextFree.cmsisV2 ? 'cmsis-rtos-v2' : 'freertos') : 'none',
-      };
+    const candidate = nativeHost
+      ? await nativeHost('patch-project',{project,patch}) as ProjectFile
+      : applyProjectPatch(project,patch);
+    if (patch.middleware) checkTickOwner(candidate);
+    if (nativeHost && process.env.HICODE_VERIFY_CORE==='1') {
+      const {isDeepStrictEqual}=await import('node:util');
+      if (!isDeepStrictEqual(candidate, JSON.parse(JSON.stringify(applyProjectPatch(project,patch)))))
+        throw Error('Rust project linkage mismatch '+Object.keys(patch).join(', '));
     }
-    if (patch.structure) {
-      project.codegen = { ...project.codegen, structure: patch.structure };
+    const previousPath=current.projectPath;
+    const previous={...project};
+    try {
+      Object.assign(project,candidate);
+      if (patch.projectDir) {
+        const dir = path.resolve(patch.projectDir);
+        await mkdir(dir, { recursive: true });
+        current.projectPath = path.join(projectRootOf(project, path.join(dir, path.basename(current.projectPath))), safeFolderName(project.name) + '.mgproj');
+      }
+      await saveProject();
+    } catch(error) {
+      current.projectPath=previousPath;
+      for(const key of Object.keys(project)) if (!(key in previous)) Reflect.deleteProperty(project,key);
+      Object.assign(project,previous);
+      throw error;
     }
-    if (patch.codegenFlags) {
-      project.codegen = { ...project.codegen, ...patch.codegenFlags };
-    }
-    if (patch.toolchain) {
-      project.toolchain.id = patch.toolchain;
-      project.toolchain.compiler = patch.toolchain === 'mdk' ? 'armcc' : 'gcc';
-    }
-    if (patch.compiler) project.toolchain.compiler = patch.compiler;
-    if (patch.heapSize !== undefined) project.toolchain.heapSize = patch.heapSize;
-    if (patch.stackSize !== undefined) project.toolchain.stackSize = patch.stackSize;
-    if (patch.generateUnderRoot !== undefined) {
-      project.toolchain.generateUnderRoot = patch.generateUnderRoot;
-      project.codegen = {
-        ...project.codegen,
-        outputDir: patch.generateUnderRoot ? '.' : 'generated',
-      };
-    }
-    if (patch.projectDir) {
-      const dir = path.resolve(patch.projectDir);
-      await mkdir(dir, { recursive: true });
-      current.projectPath = path.join(projectRootOf(project, path.join(dir, path.basename(current.projectPath))), safeFolderName(project.name) + '.mgproj');
-    }
-    await saveProject();
     return getState();
   });
 
@@ -4010,7 +4072,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             if(sai.dma){
               sai.dma=sai.dma.filter(d=>enabled.some(b=>d.request==='SAI1_'+b));
               for(const d of sai.dma)d.direction=saiRx(params,d.request)?'p2m':'m2p';
-              sai.irqs=dmaVectors(project,'SAI1',sai.dma);
+              sai.irqs=await changedVectors(project,'SAI1',sai.dma);
               params.useDma=sai.dma.length>0;
             }
           }
@@ -4021,7 +4083,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
               const request = timerDmaRequest(row.request, before);
               return timerDmaRow({ ...row, request }, current.params) ?? [];
             });
-            current.irqs = dmaVectors(project, payload.instance, dma);
+            current.irqs = await changedVectors(project, payload.instance, dma);
             current.dma = dma;
           }
           if (/^U(S)?ART\d+$/.test(payload.instance) && !payload.resetSerial && existing?.dma?.length) {
@@ -4029,7 +4091,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             const dir = current.params?.dataDirection;
             if (dir==='tx'||dir==='rx') {
               const dma = existing.dma.filter(row=>row.request.endsWith('_'+dir.toUpperCase()));
-              current.irqs = dmaVectors(project, payload.instance, dma);
+              current.irqs = await changedVectors(project, payload.instance, dma);
               current.dma = dma;
             }
           }
@@ -4040,7 +4102,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             const dma = existing.dma.filter(row => row.request.endsWith(suffix)).map(row =>
               before !== width ? { ...row, periphDataWidth: width,
                 memDataWidth: row.memDataWidth === before ? width : row.memDataWidth } : row);
-            current.irqs = dmaVectors(project, payload.instance, dma);
+            current.irqs = await changedVectors(project, payload.instance, dma);
             current.dma = dma;
           }
           if (payload.routeDacChannels && /^DAC1?$/.test(payload.instance)) {
@@ -4142,7 +4204,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         if(instance==='RTC' && patch.irqs) normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
         if(patch.irqs)cfg.irqs=patch.irqs;
         if(dma){
-          cfg.irqs=dmaVectors(project,instance,dma);
+          cfg.irqs=await changedVectors(project,instance,dma);
           cfg.dma=dma;
           if(instance==='SAI1'||instance==='DCMI') (cfg.params??={}).useDma=dma.length>0;
         }
@@ -4285,7 +4347,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       }
       const files = await renderDesktopProject(resolved, lvglTemplate);
       const mdk = files.find(file => file.path === 'MDK-ARM/Project.uvprojx');
-      if (mdk && lvConfig?.enabled) mdk.content = includeMdkLvgl(mdk.content, await listLvglFiles(lvSourceDir, lvConfig.dirs));
+      if (mdk && lvConfig?.enabled) mdk.content = includeMdkLvgl(mdk.content, await middlewareFiles('LVGL',lvSourceDir,lvConfig.dirs));
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));
       const outDir = outputDirOf(project, projectPath);
       await saveProject();
@@ -4316,9 +4378,13 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       const mw = project.middleware ?? {};
       const lv = mw.lvgl;
       const frCopied = fr?.enabled
-        ? await copyFreeRtosMiddleware(frSource, outDir, frOptions)
+        ? nativeHost ? await nativeHost('middleware',{kind:'FreeRTOS',source:frSource,out:outDir,options:frOptions}) as boolean
+          : await copyFreeRtosMiddleware(frSource, outDir, frOptions)
         : false;
-      const lvCopied = lv?.enabled ? await copyLvglMiddleware(lvSourceDir, outDir, lv.dirs) : false;
+      const lvCopied = lv?.enabled
+        ? nativeHost ? await nativeHost('middleware',{kind:'LVGL',source:lvSourceDir,out:outDir,options:lv.dirs}) as boolean
+          : await copyLvglMiddleware(lvSourceDir, outDir, lv.dirs)
+        : false;
 
       progress(100, '生成完成');
       await rememberRecent(requireContext().projectPath);

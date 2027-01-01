@@ -1,0 +1,23 @@
+#include "stm32f0xx.h"
+#include "stl_i2c.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    I2C_InitTypeDef I2C_InitStructure;
+{{ gpio.clocks }}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_{{ instance }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio.lines }}
+    I2C_StructInit(&I2C_InitStructure);
+    I2C_InitStructure.I2C_Mode = {{ i2cMode }};
+    I2C_InitStructure.I2C_AnalogFilter = {{ analog }};
+    I2C_InitStructure.I2C_DigitalFilter = {{ digital }}U;
+    I2C_InitStructure.I2C_OwnAddress1 = {{ ownAddress }}U;
+    I2C_InitStructure.I2C_Ack = {{ ack }};
+    I2C_InitStructure.I2C_AcknowledgedAddress = {{ addressMode }};
+    I2C_InitStructure.I2C_Timing = {{ timing }};
+    I2C_Init({{ instance }}, &I2C_InitStructure);
+{% if extra %}{{ extra }}
+{% endif %}
+}

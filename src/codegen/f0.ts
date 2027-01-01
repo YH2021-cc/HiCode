@@ -550,7 +550,15 @@ void STL_GPIO_Init(void);
 `;
 }
 
-function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]): string {
+type F0Job = {kind:string;instance:string;[key:string]:unknown};
+export function f0Jobs(r:ResolvedProject):F0Job[]{
+  const jobs:F0Job[]=[];
+  for(const u of r.uarts) renderUartOne(r,u,undefined,jobs);
+  f0Peripherals(r,undefined,jobs);
+  return jobs;
+}
+
+function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number],rendered?:Record<string,string>,jobs?:F0Job[]): string {
   const pins = pinsOf(r, u.instance);
   const gpio = gpioLines(pins, 'GPIO_Mode_AF');
   const flow =
@@ -610,7 +618,11 @@ function renderUartOne(r: ResolvedProject, u: ResolvedProject['uarts'][number]):
   ].filter(Boolean).join(' | ');
   const irqSources = (u.irqs ?? []).filter((entry) => entry.enabled && String(entry.source ?? '').startsWith('USART_IT_')).map((entry) => String(entry.source));
   const itMask = [...new Set(irqSources)].join(' | ');
-  const source = `#include "stm32f0xx.h"
+  if (jobs) {
+    jobs.push({kind:'uart',instance:u.instance,u,gpio,flow,direction,modeLines,itMask,dmaMask});
+    return '';
+  }
+  const source = rendered?.[u.instance] ?? `#include "stm32f0xx.h"
 #include "stl_uart.h"
 
 void STL_${u.instance}_Init(void)
@@ -636,9 +648,9 @@ ${itMask ? `    USART_ITConfig(${u.instance}, ${itMask}, ENABLE);\n` : ''}${dmaM
   return f0DmaSource(r, u.instance, source);
 }
 
-function renderUart(r: ResolvedProject): string {
+function renderUart(r: ResolvedProject,rendered?:Record<string,string>): string {
   if (r.uarts.length === 0) throw new GenerateError('F0 UART 未找到');
-  return r.uarts.map((u) => renderUartOne(r, u)).join('\n');
+  return r.uarts.map((u) => renderUartOne(r, u,rendered)).join('\n');
 }
 
 function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number, plan?: import('./backends.js').NativeSpl['tick']): string {
@@ -1110,7 +1122,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
   return xml;
 }
 
-function f0Peripherals(r: ResolvedProject, nativeSpl?: import('./backends.js').NativeSpl): { files: GeneratedFile[]; calls: string[]; includes: string[] } {
+function f0Peripherals(r: ResolvedProject, nativeSpl?: import('./backends.js').NativeSpl,jobs?:F0Job[]): { files: GeneratedFile[]; calls: string[]; includes: string[] } {
   const files: GeneratedFile[] = [];
   const calls: string[] = [];
   const includes: string[] = [];
@@ -1122,6 +1134,7 @@ function f0Peripherals(r: ResolvedProject, nativeSpl?: import('./backends.js').N
     calls.push(call);
   };
   for (const [instance, cfg] of Object.entries(r.file.peripherals ?? {})) {
+    if (jobs && !/^(?:CAN|SPI|I2C|I2S|ADC|DAC|TIM)\d*$/.test(instance)) continue;
     if (!cfg.mode || /^USART|^UART|^GPIO$/.test(instance)) continue;
     if (/^I2S\d+$/.test(instance)) {
       const pins = pinsOf(r, instance);
@@ -1148,7 +1161,8 @@ function f0Peripherals(r: ResolvedProject, nativeSpl?: import('./backends.js').N
           : format === '24-32' ? 'I2S_DataFormat_24b'
             : format === '32-32' ? 'I2S_DataFormat_32b'
               : 'I2S_DataFormat_16b';
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'i2s',instance,gpio,bus,spi,modeMacro,standardMacro,formatMacro,p}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_i2s.h"
 
 void STL_${instance}_Init(void)
@@ -1196,7 +1210,8 @@ ${gpio.lines}
     filter${index}.CAN_FilterActivation = ENABLE;
     CAN_FilterInit(&filter${index});`;
       }).join('\n');
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'can',instance,gpio,modeMacro,p,filterCode}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stm32f0xx_can.h"
 #include "stl_can.h"
 
@@ -1247,7 +1262,8 @@ ${filterCode}
       const dmaRx = requests.some((request) => request.endsWith('_RX'));
       const dmaMask = [dmaTx ? 'SPI_I2S_DMAReq_Tx' : '', dmaRx ? 'SPI_I2S_DMAReq_Rx' : ''].filter(Boolean).join(' | ');
       const dmaCode = dmaMask ? `    SPI_I2S_DMACmd(${instance}, ${dmaMask}, ENABLE);\n` : '';
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'spi',instance,spi,bus,direction,slave,dataSize,cpol,cpha,nss,prescaler,firstBit,p,bits,crc,tiMode,ssOutput}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_spi.h"
 
 void STL_${instance}_Init(void)
@@ -1305,7 +1321,8 @@ ${crc ? `    SPI_CalculateCRC(${instance}, ENABLE);\n` : ''}${tiMode ? `    SPI_
         p.generalCall ? `    I2C_GeneralCallCmd(${instance}, ENABLE);` : '',
         smbus && p.packetErrorCheck ? `    I2C_CalculatePEC(${instance}, ENABLE);` : '',
       ].filter(Boolean).join('\n');
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'i2c',instance,gpio,i2cMode,analog,digital,ownAddress,ack,addressMode,timing,extra}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_i2c.h"
 
 void STL_${instance}_Init(void)
@@ -1426,7 +1443,8 @@ ${extra ? `${extra}\n` : ''}
       const itCode = [...new Set(itSources)].length > 0
         ? `    TIM_ITConfig(${instance}, ${[...new Set(itSources)].join(' | ')}, ENABLE);\n`
         : '';
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'tim',instance,ports:[...new Set(pins.map(pin=>pin.port))],apb,gpio,p,division:timClockDivision(p.clockDivision),counter:timCounterMode(p.counterMode),clockSetup,itCode,channelCode,encoderCode,breakCode}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_tim.h"
 
 void STL_${instance}_Init(void)
@@ -1489,7 +1507,8 @@ ${String(p.watchdogMode ?? 'single') === 'single' ? `    ADC_AnalogWatchdogSingl
 ` : ''}    ADC_AnalogWatchdogCmd(${adc}, ENABLE);`
         : '';
       const gpio = gpioLines(pins, 'GPIO_Mode_AN');
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'adc',instance,gpio,adc,adcClock:r.file.clocks?.overrides?.adcSource==='pclk'?'SynClkDiv'+r.clock.adcDiv:'AsynClk',resolutionMacro,continuous,trigger,align,scanDirection,channelCode,watchdogCode}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_adc.h"
 
 void STL_${instance}_Init(void)
@@ -1709,7 +1728,8 @@ ${gpioIn.lines}
       }).join('\n');
       const requests = channels.filter(n => cfg.dma?.some(row => row.request.endsWith(String(n))))
         .map(n => '    DAC_DMACmd(DAC_Channel_'+n+', ENABLE);').join('\n');
-      const source = `#include "stm32f0xx.h"
+      if (jobs) { jobs.push({kind:'dac',instance,gpio,outputs}); continue; }
+      const source = nativeSpl?.f0?.[instance] ?? `#include "stm32f0xx.h"
 #include "stl_dac.h"
 
 void STL_DAC_Init(void)
@@ -1725,6 +1745,7 @@ ${outputs}
       add('stl_dac', f0DmaSource(r, instance, source, requests), 'stl_dac.h', 'STL_DAC_Init');
     }
   }
+  if (jobs) return {files,calls,includes};
   const extiPins = r.pins.filter((pin) => pin.extiMode && pin.extiLine !== undefined);
   if (extiPins.length > 0) {
     const lines = extiPins.map((pin) => {
@@ -2121,7 +2142,7 @@ void BSP_DelayMs(uint32_t ms);
   if (uarts) {
     files.push(
       { path: 'Core/Inc/stl_uart.h', ownership: 'generated', content: renderUartHeader(r) },
-      { path: 'Core/Src/stl_uart.c', ownership: 'generated', content: renderUart(r) },
+      { path: 'Core/Src/stl_uart.c', ownership: 'generated', content: renderUart(r,nativeSpl?.f0) },
     );
   }
   if (freertos) {

@@ -1,0 +1,27 @@
+#include "stm32f0xx.h"
+#include "stm32f0xx_can.h"
+#include "stl_can.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    CAN_InitTypeDef CAN_InitStructure;
+{{ gpio.clocks }}
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio.lines }}
+    CAN_StructInit(&CAN_InitStructure);
+    CAN_InitStructure.CAN_Prescaler = {{ p.prescaler|default(16)|bounded(1,1024) }};
+    CAN_InitStructure.CAN_Mode = {{ modeMacro }};
+    CAN_InitStructure.CAN_SJW = CAN_SJW_{{ p.sjw|default(1)|bounded(1,4) }}tq;
+    CAN_InitStructure.CAN_BS1 = CAN_BS1_{{ p.bs1|default(1)|bounded(1,16) }}tq;
+    CAN_InitStructure.CAN_BS2 = CAN_BS2_{{ p.bs2|default(1)|bounded(1,8) }}tq;
+    CAN_InitStructure.CAN_TTCM = {{ 'ENABLE' if p.ttcm else 'DISABLE' }};
+    CAN_InitStructure.CAN_ABOM = {{ 'ENABLE' if p.abom else 'DISABLE' }};
+    CAN_InitStructure.CAN_AWUM = {{ 'ENABLE' if p.awum else 'DISABLE' }};
+    CAN_InitStructure.CAN_NART = {{ 'DISABLE' if p.nart == false else 'ENABLE' }};
+    CAN_InitStructure.CAN_RFLM = {{ 'ENABLE' if p.rflm else 'DISABLE' }};
+    CAN_InitStructure.CAN_TXFP = {{ 'ENABLE' if p.txfrq else 'DISABLE' }};
+    CAN_Init(CAN, &CAN_InitStructure);
+{{ filterCode }}
+}

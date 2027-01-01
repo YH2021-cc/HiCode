@@ -1,0 +1,26 @@
+#include "stm32f0xx.h"
+#include "stl_adc.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    ADC_InitTypeDef ADC_InitStructure;
+{{ gpio.clocks }}
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_{{ adc }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio.lines }}
+    ADC_ClockModeConfig({{ adc }}, ADC_ClockMode_{{ adcClock }});
+    ADC_StructInit(&ADC_InitStructure);
+    ADC_InitStructure.ADC_Resolution = {{ resolutionMacro }};
+    ADC_InitStructure.ADC_ContinuousConvMode = {{ continuous }};
+    ADC_InitStructure.ADC_ExternalTrigConvEdge = {{ trigger.edge }};
+    ADC_InitStructure.ADC_ExternalTrigConv = {{ trigger.source }};
+    ADC_InitStructure.ADC_DataAlign = {{ align }};
+    ADC_InitStructure.ADC_ScanDirection = {{ scanDirection }};
+    ADC_Init({{ adc }}, &ADC_InitStructure);
+{{ channelCode }}
+{{ watchdogCode }}
+    (void)ADC_GetCalibrationFactor({{ adc }});
+    ADC_Cmd({{ adc }}, ENABLE);
+    while (ADC_GetFlagStatus({{ adc }}, ADC_FLAG_ADRDY) == RESET) { }
+}

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
-const clangFormat = process.env.CLANG_FORMAT ?? 'D:\\software\\LLVM\\bin\\clang-format.exe';
+const clangFormat = process.env.CLANG_FORMAT ?? 'clang-format';
 const root = join('.audit', 'format-check');
 
 describe('生成文件 clang-format 检查', () => {
   it('所有生成的 C/H 文件符合 .clang-format', async () => {
-    if (!existsSync(clangFormat)) {
-      throw new Error(`clang-format 不存在: ${clangFormat}`);
+    if (spawnSync(clangFormat, ['--version']).status !== 0) {
+      throw new Error(`clang-format 无法运行: ${clangFormat}`);
     }
     const project = await loadProjectFile(
       'tests/fixtures/STM32F103C8Tx.mgproj',

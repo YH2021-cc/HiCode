@@ -1,0 +1,28 @@
+#include "stm32f0xx.h"
+#include "stl_spi.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    SPI_InitTypeDef SPI_InitStructure;
+{{ spi.clocks }}
+    RCC_{{ bus }}PeriphClockCmd(RCC_{{ bus }}Periph_{{ instance }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ spi.lines }}
+    SPI_StructInit(&SPI_InitStructure);
+    SPI_InitStructure.SPI_Direction = {{ direction }};
+    SPI_InitStructure.SPI_Mode = {{ 'SPI_Mode_Slave' if slave else 'SPI_Mode_Master' }};
+    SPI_InitStructure.SPI_DataSize = {{ dataSize }};
+    SPI_InitStructure.SPI_CPOL = {{ cpol }};
+    SPI_InitStructure.SPI_CPHA = {{ cpha }};
+    SPI_InitStructure.SPI_NSS = {{ nss }};
+    SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_{{ prescaler }};
+    SPI_InitStructure.SPI_FirstBit = {{ firstBit }};
+    SPI_InitStructure.SPI_CRCPolynomial = {{ p.crcPolynomial|default(7) }}U;
+    SPI_Init({{ instance }}, &SPI_InitStructure);
+    SPI_RxFIFOThresholdConfig({{ instance }}, SPI_RxFIFOThreshold_{{ 'QF' if bits <= 8 else 'HF' }});
+{% if crc %}    SPI_CalculateCRC({{ instance }}, ENABLE);
+{% endif %}{% if tiMode %}    SPI_TIModeCmd({{ instance }}, ENABLE);
+{% endif %}{% if ssOutput and nss == 'SPI_NSS_Hard' %}    SPI_SSOutputCmd({{ instance }}, ENABLE);
+{% endif %}
+}

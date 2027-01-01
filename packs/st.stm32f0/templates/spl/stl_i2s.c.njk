@@ -1,0 +1,20 @@
+#include "stm32f0xx.h"
+#include "stl_i2s.h"
+
+void STL_{{ instance }}_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    I2S_InitTypeDef I2S_InitStructure;
+{{ gpio.clocks }}
+    RCC_{{ bus }}PeriphClockCmd(RCC_{{ bus }}Periph_{{ spi }}, ENABLE);
+    GPIO_StructInit(&GPIO_InitStructure);
+{{ gpio.lines }}
+    I2S_StructInit(&I2S_InitStructure);
+    I2S_InitStructure.I2S_Mode = {{ modeMacro }};
+    I2S_InitStructure.I2S_Standard = {{ standardMacro }};
+    I2S_InitStructure.I2S_DataFormat = {{ formatMacro }};
+    I2S_InitStructure.I2S_MCLKOutput = {{ 'I2S_MCLKOutput_Enable' if p.mclk else 'I2S_MCLKOutput_Disable' }};
+    I2S_InitStructure.I2S_AudioFreq = {{ p.audioFreq|default(8000)|bounded(8000,192000) }}U;
+    I2S_InitStructure.I2S_CPOL = {{ 'I2S_CPOL_High' if p.cpol == 'high' else 'I2S_CPOL_Low' }};
+    I2S_Init({{ spi }}, &I2S_InitStructure);
+}
