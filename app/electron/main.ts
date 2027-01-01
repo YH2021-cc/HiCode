@@ -1,3 +1,5 @@
+import { nativeHost } from '../../src/core/nativeHost.js';
+import { crcSettings } from '../../src/core/crc.js';
 import { checkTickOwner } from '../../src/core/rtosTick.js';
 import { oscillatorRoute, setDebugPins, setExtiLine, type LineChange } from '../shared/systemPins';
 import { cameraMode } from '../../src/core/camera.js';
@@ -6,7 +8,7 @@ import { checkSdioEdit, sdioSettings } from '../../src/core/sdio.js';
 import { checkTscPinEdit, tscPort, tscIrq } from '../../src/core/tsc.js';
 import { auxiliary, comparator, syncAuxIrq, validateAuxPins } from '../../src/core/f0aux.js';
 import { applyRtcVector, normalizeRtc, rtcInterrupts } from '../../src/core/rtc.js';
-import { watchdogIrq } from '../../src/core/watchdog.js';
+import { watchdogIrq, watchdogSettings } from '../../src/core/watchdog.js';
 import { busDma, i2sParams } from '../../src/core/spi.js';
 import { availableMiddleware } from '../shared/middleware.js';
 import {adcGroup,routing,dmaVectors,planDma,limits,vectorNames,timerDmaRequest,timerDmaRow} from '../../src/core/routes';
@@ -982,20 +984,47 @@ export async function runClockEdit(change: (() => Promise<GuiState>) | ProjectFi
   }
 }
 
+async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: string) {
+  const {CRC, IWDG, WWDG} = resolved.file.peripherals ?? {};
+  const nativeSpl = nativeHost && [CRC,IWDG,WWDG].some(cfg=>cfg?.mode==='Enabled')
+    ? await nativeHost('spl', {
+        family:resolved.device.family,
+        settings:CRC?.mode==='Enabled' ? crcSettings(resolved.device.id,CRC.params) : undefined,
+        iwdg:IWDG?.mode==='Enabled' ? watchdogSettings('IWDG',IWDG.params) : undefined,
+        wwdg:WWDG?.mode==='Enabled' ? {...watchdogSettings('WWDG',WWDG.params),
+          ewi:watchdogIrq(WWDG,resolved.device.id,resolved.file.nvic?.priorityGroup).enabled} : undefined,
+      }) as import('../../src/codegen/backends.js').NativeSpl : undefined;
+  const files = renderProject(resolved, {lvglTemplate, nativeSpl});
+  if (nativeSpl && process.env.HICODE_VERIFY_CORE === '1') {
+    const original = renderProject(resolved, {lvglTemplate});
+    for (const ref of original.filter(f=>/stl_(crc|iwdg|wwdg|wdg)\.c$/.test(f.path))) {
+      const source = files.find(f=>f.path===ref.path)?.content;
+      const normalize = (code: string) => code.replaceAll('\r\n','\n').trim();
+      if (!source || normalize(source) !== normalize(ref.content))
+        throw Error('Rust SPL mismatch '+resolved.device.id+' '+ref.path);
+    }
+  }
+  return files;
+}
+
 async function saveProject(): Promise<void> {
   if (clockDraft && ctx === clockDraft) return;
   const { project, projectPath } = requireContext();
   const outputDir = outputDirOf(project, projectPath);
   const projectName = safeFolderName(project.name);
   const target = path.join(outputDir, `${projectName}.mgproj`);
-  await mkdir(outputDir, { recursive: true });
-  const staging = await mkdtemp(path.join(outputDir, '.hicode-save-'));
-  const pending = path.join(staging, 'project.tmp');
-  try {
-    await writeFile(pending, JSON.stringify(project, null, 2) + '\n', 'utf8');
-    await rename(pending, target);
-  } finally {
-    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  if (nativeHost) {
+    await nativeHost('save', {path:target,record:project});
+  } else {
+    await mkdir(outputDir, { recursive: true });
+    const staging = await mkdtemp(path.join(outputDir, '.hicode-save-'));
+    const pending = path.join(staging, 'project.tmp');
+    try {
+      await writeFile(pending, JSON.stringify(project, null, 2) + '\n', 'utf8');
+      await rename(pending, target);
+    } finally {
+      await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
   if (target !== projectPath) {
     const insideWorkspace = path.resolve(projectPath).startsWith(`${path.resolve(workspaceRoot)}${path.sep}`);
@@ -3465,7 +3494,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       if (lvConfig?.enabled && existsSync(path.join(lvSourceDir, 'lv_conf_template.h'))) {
         lvglTemplate = await readFile(path.join(lvSourceDir, 'lv_conf_template.h'), 'utf8');
       }
-      const generated = renderProject(resolved, { lvglTemplate });
+      const generated = await renderDesktopProject(resolved, lvglTemplate);
       const lvFiles = lvConfig?.enabled ? await listLvglFiles(lvSourceDir, lvConfig.dirs) : [];
       const mdk = generated.find(file => file.path === 'MDK-ARM/Project.uvprojx');
       if (mdk && lvConfig?.enabled && lvFiles.length) mdk.content = includeMdkLvgl(mdk.content, lvFiles);
@@ -4239,7 +4268,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
         const missing = required.find(file => !existsSync(path.join(frSource, file)));
         if (missing) return { ok: false, error: `FreeRTOS ${frVersion} 缺少 ${missing}，请先在包管理器中安装完整版本` };
       }
-      const files = renderProject(resolved, { lvglTemplate });
+      const files = await renderDesktopProject(resolved, lvglTemplate);
       const mdk = files.find(file => file.path === 'MDK-ARM/Project.uvprojx');
       if (mdk && lvConfig?.enabled) mdk.content = includeMdkLvgl(mdk.content, await listLvglFiles(lvSourceDir, lvConfig.dirs));
       lastGeneratedFiles = files.map((file) => ({ path: file.path, content: file.content }));

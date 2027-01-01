@@ -84,12 +84,15 @@ impl Engine {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
+        #[cfg(test)]
+        command.env("HICODE_VERIFY_CORE", "1");
         let mut child = command
             .arg(path)
             .current_dir(root())
             .env("MGCODE_WORKSPACE", dir)
             .env("HICODE_NATIVE_VERSION", env!("CARGO_PKG_VERSION"))
             .env("HICODE_GPUI_ART", "1")
+            .env("HICODE_RUST_HOST", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -122,6 +125,15 @@ impl Engine {
                 bail!("工程服务已退出")
             }
             let mut v: Value = serde_json::from_str(&s)?;
+            if v["native"].is_string() {
+                let response = match crate::core_ops::request(&v, self.updater) {
+                    Ok(value) => json!({"nativeResult":value}),
+                    Err(err) => json!({"nativeError":format!("{err:#}")}),
+                };
+                writeln!(self.input, "{response}")?;
+                self.input.flush()?;
+                continue;
+            }
             if let Some(err) = v["error"].as_str() {
                 bail!("{err}")
             }
@@ -159,11 +171,21 @@ impl Worker {
         let (events, progress) = mpsc::channel();
         thread::spawn(move || {
             let mut engine = None;
+            let mut channel = crate::release::Channel::default();
             for (action, payload) in rx {
                 let reply = (|| {
                     if action == "info" {
                         return crate::catalog::load();
                     }
+                    if update && action == "check" {
+                        engine = None;
+                        return channel.check();
+                    }
+                    let payload = if update && action == "download" {
+                        json!({"verified":channel.download()?})
+                    } else {
+                        payload
+                    };
                     if engine.is_none() {
                         engine = Some(if update {
                             Engine::launch(workspace(), "update.cjs")?
@@ -194,6 +216,134 @@ impl Worker {
 mod tests {
     use super::*;
     use crate::{arr, catalog, txt};
+    #[test]
+    #[ignore = "requires SPL packages, CMake, Ninja and ARM GCC"]
+    fn compile_spl() -> Result<()> {
+        if env::var_os("HICODE_COMPILE_SPL").is_none() {
+            return Ok(());
+        }
+        let temp = tempfile::tempdir()?;
+        let mut engine = Engine::start_in(temp.path().to_owned())?;
+        for (family, chip) in [
+            ("f0", "STM32F072CBTx"),
+            ("f1", "STM32F103C8Tx"),
+            ("f4", "STM32F407ZGTx"),
+        ] {
+            let pack = format!("st.stm32{family}");
+            engine.call(
+                "open-device",
+                json!({"packId":pack,"deviceId":format!("{pack}/{chip}")}),
+            )?;
+            engine.call("update-project",json!({"toolchain":"cmake-gcc","structure":"current","sdkMode":"copy","sdkCopyAll":false}))?;
+            for name in ["CRC", "IWDG", "WWDG"] {
+                engine.call("set-peripheral", json!({"instance":name,"mode":"Enabled"}))?;
+            }
+            let generated = engine.call("generate", Value::Null)?;
+            assert_eq!(generated["ok"], true, "{chip}: {}", generated["error"]);
+            let dir = Path::new(txt(&generated["outDir"])).canonicalize()?;
+            assert!(dir.starts_with(temp.path().canonicalize()?));
+            for args in [
+                &["-S", ".", "-B", "build", "-G", "Ninja"][..],
+                &["--build", "build", "--parallel", "3"][..],
+            ] {
+                let result = Command::new("cmake")
+                    .current_dir(&dir)
+                    .args(args)
+                    .output()?;
+                anyhow::ensure!(
+                    result.status.success(),
+                    "{chip}: {} {}",
+                    String::from_utf8_lossy(&result.stdout),
+                    String::from_utf8_lossy(&result.stderr)
+                );
+            }
+            let ninja = std::fs::read_to_string(dir.join("build/build.ninja"))?;
+            let rules = std::fs::read_to_string(dir.join("build/CMakeFiles/rules.ninja"))?;
+            assert!(rules.contains("arm-none-eabi-gcc"), "{chip} compiler");
+            assert!(ninja.contains("stl_crc.c"), "{chip} CRC");
+            assert!(
+                ninja.contains(if family == "f0" {
+                    "stl_wwdg.c"
+                } else {
+                    "stl_wdg.c"
+                }),
+                "{chip} watchdog"
+            );
+            let elf = std::fs::read_dir(dir.join("build"))?
+                .flatten()
+                .map(|e| e.path())
+                .find(|path| path.extension().is_some_and(|e| e == "elf"))
+                .context("缺少 ELF")?;
+            let result = Command::new("arm-none-eabi-nm")
+                .current_dir(dir.join("build"))
+                .arg(elf.file_name().unwrap())
+                .output()?;
+            anyhow::ensure!(
+                result.status.success(),
+                "{chip} nm: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let symbols = String::from_utf8_lossy(&result.stdout);
+            assert!(
+                result.status.success()
+                    && symbols.contains("STL_CRC_Init")
+                    && symbols.contains(if family == "f0" {
+                        "STL_WWDG_Init"
+                    } else {
+                        "STL_WDG_Init"
+                    }),
+                "{chip} ELF symbols: {:?}",
+                symbols
+                    .lines()
+                    .filter(|line| line.contains("STL_"))
+                    .collect::<Vec<_>>()
+            );
+            println!("ARM GCC OK {chip}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires native/engine.mjs"]
+    fn core_matrix() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let mut engine = Engine::start_in(temp.path().to_owned())?;
+        let devices = catalog::load()?;
+        let mut count = 0;
+        for d in arr(&devices["devices"]) {
+            let id = &d["id"];
+            let state = engine.call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
+            let max = state["clock"]["hclk"].as_u64().context("Missing HCLK")?;
+            for hz in [max / 2, max] {
+                let changed = engine
+                    .call("target-hclk", json!({"hz":hz}))
+                    .with_context(|| format!("{id} HCLK {hz}"))?;
+                assert_eq!(changed["clock"]["hclk"], hz, "{id}");
+            }
+            assert!(engine.call("target-hclk", json!({"hz":999999999})).is_err());
+            for name in ["IWDG", "WWDG"] {
+                engine.call("set-peripheral", json!({"instance":name,"mode":"Enabled"}))?;
+            }
+            let changed =
+                engine.call("set-peripheral", json!({"instance":"CRC","mode":"Enabled"}))?;
+            let path = &changed["project"]["path"];
+            let saved = engine.call("open-recent", json!({"path":path}))?;
+            assert_eq!(saved["project"]["deviceId"], *id);
+            assert_eq!(saved["clock"]["hclk"], max);
+            let files = engine.call("preview-files", Value::Null)?;
+            assert_eq!(files["ok"], true, "{id} {}", files["error"]);
+            assert!(
+                arr(&files["files"])
+                    .iter()
+                    .any(|f| txt(&f["path"]).ends_with("/stl_crc.c")
+                        && txt(&f["content"]).contains("CRC_ResetDR();")),
+                "{id}"
+            );
+            count += 1;
+        }
+        assert_eq!(count, 340);
+        Ok(())
+    }
     #[test]
     #[ignore = "build engine.mjs first"]
     fn native_round_trip() -> Result<()> {

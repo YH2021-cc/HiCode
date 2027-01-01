@@ -2205,8 +2205,11 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "semver",
  "serde",
  "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

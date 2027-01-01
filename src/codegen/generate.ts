@@ -43,6 +43,7 @@ export interface GeneratedFile {
 }
 
 export interface RenderExtras {
+  nativeSpl?: import('./backends.js').NativeSpl;
   /** 已安装 LVGL 包中的 lv_conf_template.h 原文 */
   lvglTemplate?: string;
 }
@@ -3371,7 +3372,7 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
   expandGlobalIrqSources(r);
   const backend = getCodegenBackend(adapter.codegenBackend);
   if (backend) {
-    const files = backend.render(r);
+    const files = backend.render(r, extras.nativeSpl);
     appendLvglConfig(r, extras, files);
     return files;
   }
@@ -3538,14 +3539,14 @@ function renderConfiguredProject(r: ResolvedProject, extras: RenderExtras): Gene
   if (model.wdg) {
     files.push(
       { path: 'Core/Inc/stl_wdg.h', ownership: 'generated', content: render('spl/stl_wdg.h.njk') },
-      { path: 'Core/Src/stl_wdg.c', ownership: 'generated', content: render('spl/stl_wdg.c.njk') },
+      { path: 'Core/Src/stl_wdg.c', ownership: 'generated', content: env.render('spl/stl_wdg.c.njk', {...model,nativeSpl:extras.nativeSpl}) },
     );
   }
 
   if (model.crc) {
     files.push(
       { path: 'Core/Inc/stl_crc.h', ownership: 'generated', content: render('spl/stl_crc.h.njk') },
-      { path: 'Core/Src/stl_crc.c', ownership: 'generated', content: render('spl/stl_crc.c.njk') },
+      { path: 'Core/Src/stl_crc.c', ownership: 'generated', content: extras.nativeSpl?.crc ?? render('spl/stl_crc.c.njk') },
     );
   }
 

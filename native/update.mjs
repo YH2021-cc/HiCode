@@ -102,7 +102,8 @@ export function session(root,current,portable,request=fetch){
       }
       if(r?.status===304&&etag)return cached
       if(r?.ok){
-        const next=choose(await r.json(),current)
+        const releases=await r.json()
+        const next=choose(releases,current)
         etag=r.headers?.get('etag')
         cached=next
         return next
@@ -130,6 +131,12 @@ export function session(root,current,portable,request=fetch){
       const next=await latest()
       if(next&&semver.gt(next.version,current))asset=next
       return {version:next?.version,available:!!asset,portable,notes:asset?.notes,size:asset?.size}
+    }
+    if(action==='download'&&portable&&process.env.HICODE_RUST_HOST==='1'){
+      const a=payload?.verified
+      if(!a||!semver.valid(a.version)||!semver.gt(a.version,current))throw Error('请先检查可用更新')
+      asset=choose([{tag_name:'gpui-v'+a.version,assets:[{name:product+'.zip',size:a.size,
+        digest:'sha256:'+a.hash,browser_download_url:a.url}]}],current)
     }
     if(!portable||!asset)throw Error('仅可在 GPUI 便携版安装已检查的新版本')
     if(action==='download'){

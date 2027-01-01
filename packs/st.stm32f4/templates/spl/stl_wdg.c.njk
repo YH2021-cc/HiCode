@@ -9,7 +9,9 @@ void STL_WDG_Init(void)
     {{ nvic_init.init(nvicByInstance['IWDG']) }}
 
 
-{% if wdg.iwdg %}
+{% if nativeSpl.iwdg %}
+{{ nativeSpl.iwdg }}
+{% elif wdg.iwdg %}
     RCC_LSICmd(ENABLE);
     while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {
     }
@@ -22,7 +24,9 @@ void STL_WDG_Init(void)
     IWDG_ReloadCounter();
     IWDG_Enable();
 {% endif %}
-{% if wdg.wwdg %}
+{% if nativeSpl.wwdg %}
+{{ nativeSpl.wwdg }}
+{% elif wdg.wwdg %}
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
     WWDG_SetPrescaler(WWDG_Prescaler_{{ wdg.wwdg.prescaler or 1 }});
     WWDG_SetWindowValue({{ wdg.wwdg.window or 80 }}U);

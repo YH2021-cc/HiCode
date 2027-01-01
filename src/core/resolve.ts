@@ -1,3 +1,4 @@
+import { nativeHost } from './nativeHost.js';
 import {networkPins,canRemaps} from './networkPins.js';
 import {serialGroups, serialRoles, singleWire} from './serial.js';
 import { routing } from './routes.js';
@@ -588,11 +589,13 @@ export async function resolveProject(
 
     if (missing.length > 0) {
       const fixed = new Map([...resolved.values()].map((p) => [p.signal, p.name]));
-      const result = solvePins({
-        requirements: missing,
-        fixed,
-        forbidden: new Set(),
-      });
+      const pending = missing.filter(req => !fixed.has(req.signal));
+      const native = nativeHost ? await nativeHost('pins', {
+        requirements: pending, used: [...resolved.keys()],
+      }) as {assignment?: [string,string][]; conflict?: {reason:string}} : undefined;
+      const result = native
+        ? {assignment:native.assignment && new Map(native.assignment), conflict:native.conflict}
+        : solvePins({requirements: missing, fixed, forbidden: new Set(resolved.keys())});
       if (result.assignment) {
         for (const [signal, pinName] of result.assignment) {
           if (fixed.has(signal)) continue;
@@ -684,18 +687,26 @@ export async function resolveProject(
   );
 
   const peripherals = project.peripherals ?? {};
-  for(const [id,cfg] of Object.entries(peripherals)){
-    if(!cfg.mode||cfg.mode==='Disabled')continue;
-    const required=networkPins(id,device.family,cfg,pins.some(p=>p.signal.startsWith(id+'_ULPI_')));
-    if(!required)continue;
-    const missing=required.filter(signal=>!pins.some(p=>p.signal===signal));
-    if(missing.length)diagnostics.push(err('PERIPHERAL_PINS_MISSING',id+' 缺少必要引脚 '+missing.join('、'),id));
-    if(device.family==='STM32F1'&&canRemaps[id]&&!canRemaps[id].some(group=>
-      pins.filter(p=>required.includes(p.signal)).every(p=>group.includes(p.name))))
-      diagnostics.push(err('CAN_REMAP',id+' 收发引脚必须使用同一组 AFIO 重映射',id));
+  const checks = Object.entries(peripherals).flatMap(([id,cfg])=>{
+    if (!cfg.mode || cfg.mode === 'Disabled') return [];
+    const required = networkPins(id,device.family,cfg,pins.some(p=>p.signal.startsWith(id+'_ULPI_')));
+    return required ? [{id,required,groups:device.family==='STM32F1'?canRemaps[id]:undefined}] : [];
+  });
+  if (nativeHost && checks.length) {
+    const issues = await nativeHost('resources', {
+      device:device.id, checks, pins:pins.map(({name,signal})=>({name,signal})),
+    }) as [string,string,string][];
+    for (const [code,message,owner] of issues) diagnostics.push(err(code,message,owner));
+  } else {
+    for (const {id,required,groups} of checks) {
+      const missing=required.filter(signal=>!pins.some(p=>p.signal===signal));
+      if(missing.length)diagnostics.push(err('PERIPHERAL_PINS_MISSING',id+' 缺少必要引脚 '+missing.join('、'),id));
+      if(groups&&!groups.some(group=>pins.filter(p=>required.includes(p.signal)).every(p=>group.includes(p.name))))
+        diagnostics.push(err('CAN_REMAP',id+' 收发引脚必须使用同一组 AFIO 重映射',id));
+    }
+    if (usbConflict(device.id, id => Boolean(peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled')))
+      diagnostics.push(err('USB_CAN_CONFLICT', 'USB 与 CAN 共用专用 SRAM，无法同时使用。', 'USB'));
   }
-  if (usbConflict(device.id, id => Boolean(peripherals[id]?.mode && peripherals[id]?.mode !== 'Disabled')))
-    diagnostics.push(err('USB_CAN_CONFLICT', 'USB 与 CAN 共用专用 SRAM，无法同时使用。', 'USB'));
   if (device.family === 'STM32F1' || device.family === 'STM32F4') {
     const f4 = device.family === 'STM32F4';
     const activeUsb = (f4 ? ['USB_OTG_FS','USB_OTG_HS'] : ['USB','USB_OTG_FS'])

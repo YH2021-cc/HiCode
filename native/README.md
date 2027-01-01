@@ -1,6 +1,6 @@
 # HiCode 2.0 · GPUI 开发版
 
-Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。Rust 负责读取工程文件、校验 v2 格式和按需读取中间件预览源文件。工程写入、求解、器件校验和 SPL 生成仍通过独立 Node 子进程调用 TypeScript 引擎。GPUI 发布包不加载 React、React DOM 或 Electron。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
+Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。Rust 负责读取工程文件、校验 v2 格式和按需读取中间件预览源文件。Rust 接管 v2 工程的原子保存、目标 HCLK 搜索、串口缺失引脚分配、通信引脚校验、CRC 源码和看门狗初始化语句。启动时通过 WinHTTP 检查更新。其余工程模型、时钟计算、外设生成以及更新包下载和安装仍依赖 Node 子进程。GPUI 发布包不加载 React、React DOM 或 Electron。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
 
 ## 本机运行
 
@@ -154,7 +154,7 @@ RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 Ki
 
 极限分频和内存配置用于生成器与编译器回归，运行时需另行确认实际 Tick 误差、任务创建和可用堆空间。
 
-### 窗口与工程兼容性回归
+### 窗口与工程格式回归
 
 - `node native/audit-project.mjs` 验证 v2 工程重开、旧格式拒绝和错误隔离。仅打开指定文件，不自动迁移旧工程。
 - 运行 `node native/engine.mjs` 和 `pwsh -NoProfile -File native/gnu.ps1 build --locked --features ui-audit`。在同一 PowerShell 会话设置 `$env:MGCODE_WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())`，指定一个尚不存在的测试目录。
@@ -192,3 +192,15 @@ node native/audit-depth.mjs $env:MGCODE_WORKSPACE 340 7200
 首轮遍历全部型号，后续循环在达到目标有效秒数后完成当前工程再退出。超过一秒的帧间隔计入墙钟时间并从有效时长扣除。省略 HICODE_SOAK_SECONDS 可只执行一轮。HICODE_AUDIT_DEVICE 可用逗号分隔多个完整 ID。使用 GPUI 的测试缩放接口，按型号轮换 100%、125%、150%、175%、200% 和五档逻辑窗口尺寸，不调整 Windows 设置。每个型号每轮只取一组尺寸与缩放。
 
 深度模式遍历当前配置实际呈现的属性标签、分组和字段编辑器，打开后取消编辑。侧栏按钮的统计包含重复渲染，仅用于排查空白页。检查控件水平边界、动画中间值和服务错误，不枚举每种参数值，也不代替多台显示器上的实际拖动测试。资源日志中的内存以字节计，deep.csv 保存逐型号结果。
+
+
+### Rust 引擎对照测试
+
+先运行 `node native/engine.mjs`。以下命令在临时目录中执行，使用本机固件包和 ARM GCC，不烧录开发板。
+
+```powershell
+$env:HICODE_COMPILE_SPL='1'
+pwsh -NoProfile -File native/gnu.ps1 test --locked -j 5 '--' --include-ignored
+```
+
+`core_matrix` 遍历 340 款芯片，对照默认 HCLK 和半频的求解参数，拒绝越界值，保存重开后比较 CRC 与看门狗源码。`compile_spl` 在 F072CB、F103C8、F407ZG 上生成并编译链接工程。未设置 HICODE_COMPILE_SPL 时跳过编译步骤。

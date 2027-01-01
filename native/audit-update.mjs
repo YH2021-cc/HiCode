@@ -63,6 +63,19 @@ try{
   await assert.rejects(call('download',null,()=>{}),/SHA-256/)
   assert.deepEqual(await pending(),[])
   releases=[release]
+  // The GPUI worker passes the selected asset directly to the download helper.
+  const previousHost=process.env.HICODE_RUST_HOST
+  try{
+    process.env.HICODE_RUST_HOST='1'
+    const worker=session(dir,old,true,request)
+    const verified=choose([release],old)
+    await assert.rejects(worker('download',{verified:{...verified,url:'https://example.invalid/app.zip'}},()=>{}))
+    assert.ok((await worker('download',{verified},()=>{})).ready)
+    await worker('discard')
+  }finally{
+    if(previousHost===undefined)delete process.env.HICODE_RUST_HOST
+    else process.env.HICODE_RUST_HOST=previousHost
+  }
   const prepare=async()=>{
     const steps=[]
     await call('check')

@@ -1110,7 +1110,7 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
   return xml;
 }
 
-function f0Peripherals(r: ResolvedProject): { files: GeneratedFile[]; calls: string[]; includes: string[] } {
+function f0Peripherals(r: ResolvedProject, nativeSpl?: import('./backends.js').NativeSpl): { files: GeneratedFile[]; calls: string[]; includes: string[] } {
   const files: GeneratedFile[] = [];
   const calls: string[] = [];
   const includes: string[] = [];
@@ -1775,14 +1775,14 @@ ${code.init}
 #include "stl_iwdg.h"
 void STL_IWDG_Init(void)
 {
-${windowed ? '    IWDG_Enable();' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {\n    }'}
+${nativeSpl?.iwdg ?? `${windowed ? '    IWDG_Enable();' : '    RCC_LSICmd(ENABLE);\n    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {\n    }'}
     IWDG_WriteAccessCmd(IWDG_WriteAccess_Enable);
     IWDG_SetPrescaler(IWDG_Prescaler_${p.prescaler});
     IWDG_SetReload(${p.reload}U);
     while (IWDG_GetFlagStatus(IWDG_FLAG_PVU) != RESET ||
            IWDG_GetFlagStatus(IWDG_FLAG_RVU) != RESET) {
     }
-${windowed ? '    /* Writing WINR reloads the counter. Do not refresh again here. */\n    IWDG_SetWindowValue('+p.window+'U);' : '    IWDG_ReloadCounter();\n    IWDG_Enable();'}
+${windowed ? '    /* Writing WINR reloads the counter. Do not refresh again here. */\n    IWDG_SetWindowValue('+p.window+'U);' : '    IWDG_ReloadCounter();\n    IWDG_Enable();'}`}
 }
 `, 'stl_iwdg.h', 'STL_IWDG_Init');
   }
@@ -1794,10 +1794,10 @@ ${windowed ? '    /* Writing WINR reloads the counter. Do not refresh again here
 #include "stl_wwdg.h"
 void STL_WWDG_Init(void)
 {
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
+${nativeSpl?.wwdg ?? `    RCC_APB1PeriphClockCmd(RCC_APB1Periph_WWDG, ENABLE);
     WWDG_SetPrescaler(WWDG_Prescaler_${p.prescaler});
     WWDG_SetWindowValue(${p.window}U);
-${p.ewi ? '    WWDG_ClearFlag();\n    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${p.counter}U);
+${p.ewi ? '    WWDG_ClearFlag();\n    WWDG_EnableIT();\n' : ''}    WWDG_Enable(${p.counter}U);`}
 }
 `, 'stl_wwdg.h', 'STL_WWDG_Init');
   }
@@ -1808,7 +1808,7 @@ ${p.ewi ? '    WWDG_ClearFlag();\n    WWDG_EnableIT();\n' : ''}    WWDG_Enable($
     const polynomial = p.programmable
       ? `    CRC_PolynomialSizeSelect(CRC_PolSize_${width});
     CRC_SetPolynomial(${p.polynomial}U);\n` : '';
-    add('stl_crc', `#include "stm32f0xx.h"
+    add('stl_crc', nativeSpl?.crc ?? `#include "stm32f0xx.h"
 #include "stm32f0xx_crc.h"
 #include "stl_crc.h"
 void STL_CRC_Init(void)
@@ -2004,14 +2004,14 @@ void BSP_DelayMs(uint32_t ms)
 `;
 }
 
-export function renderF0(r: ResolvedProject): GeneratedFile[] {
+export function renderF0(r: ResolvedProject, nativeSpl?: import('./backends.js').NativeSpl): GeneratedFile[] {
   const linkerName = `${r.file.name || 'stm32f0'}_FLASH.ld`;
   const gpio = gpioPins(r);
   const uarts = r.uarts.length > 0;
   const freertos = Boolean(r.file.middleware?.freertos?.enabled);
   const usb = Boolean(r.file.peripherals?.USB?.mode);
   const structure = r.file.codegen?.structure ?? 'legacy';
-  const peripheral = f0Peripherals(r);
+  const peripheral = f0Peripherals(r, nativeSpl);
   const irqs = f0Irqs(r);
   const rtc = r.file.peripherals?.RTC;
   const rtcBody = rtc?.mode==='Enabled' ? rtcCode(rtc,r.device.id).sharedHandler : '';

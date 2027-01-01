@@ -25,7 +25,9 @@ import {editor,toggle} from './middleware.mjs'
 import {usbPages} from './usb.mjs'
 import {layout} from './clock-layout.mjs'
 import {drawing} from './drawing.mjs'
-import {createInterface} from 'node:readline'
+import {requests} from './host.mjs'
+import {nativeHost,bindHost} from '../src/core/nativeHost.ts'
+import {isDeepStrictEqual} from 'node:util'
 import {registerProjectHandlers,runClockEdit} from '../app/electron/main.ts'
 import {f4Clocks, f4Target} from "../src/solver/f4Profile.ts"
 import {f0Branches,f0Target,f0Usb,f0Mul, f0Pre, f0Profile, f0Sys} from '../src/solver/f0Profile.ts'
@@ -100,7 +102,7 @@ const allowed=new Set([
 ])
 registerProjectHandlers({handle(name,fn){handlers.set(name,fn)}})
 console.log = console.error
-const input=createInterface({input:process.stdin,crlfDelay:Infinity})
+const input=requests(bindHost)
 let diagram,usb,lockedHz=0
 let history=[]
 function attachRoutes(state){
@@ -266,7 +268,20 @@ async function serve(){
       }
       if(action==='target-hclk'){
         const state=await handlers.get('mg:refresh-state')({})
-        payload=targetPlan(state,payload.hz)
+        if(nativeHost){
+          const {project:{deviceId:id,family},clock:c,clockOverrides:overrides,rcc,clockLimits}=state
+          const {branches:b,usbSource}=clockProfile(state)
+          const on=name=>state.peripherals.some(p=>p.instance===name&&p.active)||!!state.objectConfigs[name]?.mode
+          const usb=!!b.usb&&(family==='STM32F0'?usbSource==='pll':family==='STM32F1'?(on('USB')||on('USB_OTG_FS')):true)
+          const hseOff=rcc.hse==='off'
+          const source=hseOff&&c.source==='HSE'?'HSI':c.source
+          const args={id,family,hz:payload.hz,max:clockLimits.deviceMax,ext:c.hseHz,source,hseOff,usb,
+            current:c.ahbDiv,overrides,limit48:!!(b.rng||b.sdio)}
+          const plan={...overrides,...await nativeHost('pll',args)}
+          if(process.env.HICODE_VERIFY_CORE==='1'&&!isDeepStrictEqual(plan,targetPlan(state,payload.hz)))
+            throw Error('Rust PLL mismatch '+id+' '+JSON.stringify(plan))
+          payload=plan
+        }else payload=targetPlan(state,payload.hz)
         action='set-clock'
       }
       if(action==='rtc-change'||(action==='set-peripheral'&&payload.instance==='RTC'&&payload.mode&&payload.mode!=='Disabled')){
