@@ -1,6 +1,6 @@
 # HiCode 2.0 · GPUI 开发版
 
-Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。Rust 负责读取工程文件、校验 v2 格式和按需读取中间件预览源文件。Rust 接管 v2 工程的原子保存、目标 HCLK 搜索、串口缺失引脚分配、通信引脚校验、CRC 源码和看门狗初始化语句。启动时通过 WinHTTP 检查更新。其余工程模型、时钟计算、外设生成以及更新包下载和安装仍依赖 Node 子进程。GPUI 发布包不加载 React、React DOM 或 Electron。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
+Windows x64，Rust 2024，GPUI 0.3。Rust 负责 v2 工程初始化、文件读写和基础结构检查、F0/F1/F4 工程主时钟求解、F0 外设时钟分支、F4 音频与显示 PLL、目标 HCLK 搜索、部分引脚资源校验、CRC 和看门狗、内存复制 DMA、FreeRTOS 时基计算及 LVGL 模板配置。便携版打包和更新安装使用 Rust。GPUI 运行时不加载 React、React DOM 或 Electron。工程状态联动、外设代码模板、中间件源码集成及部分时钟树计算仍由 Node 工程服务完成，便携版仍需要 native/node.exe 和 native/target/engine.cjs。
 
 ## 本机运行
 
@@ -12,7 +12,7 @@ rustup toolchain install stable-x86_64-pc-windows-gnu
 pwsh -NoProfile -File native/build.ps1 -Verify -Run
 ```
 
-脚本会编译工程服务、更新服务和 GPUI 程序。去掉 -Verify 跳过测试，去掉 -Run 只构建。修改 TypeScript 后也要重新构建工程服务。若仅修改 Rust，可以运行以下命令。
+脚本会构建工程服务与内置升级功能的 GPUI 程序。去掉 -Verify 跳过测试，去掉 -Run 只构建。修改 TypeScript 后也要重新构建工程服务。若仅修改 Rust，可以运行以下命令。
 
 ```powershell
 pwsh -NoProfile -File native/gnu.ps1 build --locked
@@ -30,7 +30,7 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - GPUI 使用 `YH2021-cc/HiCode` 的 GitHub Releases，标签格式为 `gpui-v<语义版本>`，附件名为 `HiCode-GPUI-win-x64.zip`。版本应与 `native/Cargo.toml`、包内 `gpui.json` 一致。只检查最近 100 条发布记录。稳定版忽略预发布，开发预览版可接收预发布。
 - 只接受同仓库对应标签的下载链接，要求 GitHub 提供 SHA-256 摘要。校验失败不会安装。替换范围限于 `HiCode.exe`、`gpui.json`、`native/target`、`packs`、`packs-registry` 和 `schemas`。请把自定义文件保存在这些程序目录之外。`packages`、`workspace`、SDK 路径记录和 `native/node.exe` 均保留。更新 Node 运行时需要更换便携版。
 - 文件替换或重启前自检失败时，助手尝试恢复原文件。若恢复受阻，请保留 `native/.pending-*` 下的备份并查看 `native/update-error.txt`。运行中的程序和工程目录都需要写入权限。
-- `node native/audit-update.mjs` 在临时目录构建便携版，离线模拟发布清单和下载，验证错误摘要、越界路径、文件占用、启动失败回退、进程退出等待和工程数据保留。此测试使用真实 ZIP、Windows 进程和程序自检，不会下载线上更新。需要先完成 GPUI 构建。
+- `native/build.ps1 -Verify` 在构建后用 Rust 打包工具在临时目录执行离线升级测试。检查摘要、越界路径、占用文件回滚、启动失败回滚、进程退出等待和数据保留。自检在独立工作区创建 F072CB、F103C8、F407ZG 工程，不修改用户工程。
 
 ## 当前范围
 
@@ -200,7 +200,15 @@ node native/audit-depth.mjs $env:MGCODE_WORKSPACE 340 7200
 
 ```powershell
 $env:HICODE_COMPILE_SPL='1'
+$env:HICODE_MIDDLEWARE='1'
 pwsh -NoProfile -File native/gnu.ps1 test --locked -j 5 '--' --include-ignored
 ```
 
-`core_matrix` 遍历 340 款芯片，对照默认 HCLK 和半频的求解参数，拒绝越界值，保存重开后比较 CRC 与看门狗源码。`compile_spl` 在 F072CB、F103C8、F407ZG 上生成并编译链接工程。未设置 HICODE_COMPILE_SPL 时跳过编译步骤。
+`core_matrix` 遍历 340 款芯片，对照主时钟求解结果、默认 HCLK 和半频配置，拒绝越界值。保存重开后，检查 CRC、看门狗和内存复制 DMA 生成文件。`middleware_matrix` 在 340 款芯片上启用 FreeRTOS 定时器时基与 LVGL，检查生成预览，要求本地存在对应中间件包。`compile_spl` 在 F072CB、F103C8、F407ZG 上生成并编译链接含内存复制 DMA 的工程。同时设置两个变量时还会编译并链接 F091CC、F103ZE、F429ZI 的 FreeRTOS、LVGL、TIM1 时基与 DMA 组合。中间件预览不代表固件已编译或芯片容量满足要求。未设置上述变量时对应的测试会跳过。
+
+单独验证离线安装时，先完成 GPUI 构建，然后在仓库根目录运行以下命令。
+
+```powershell
+$env:HICODE_NODE_RUNTIME = (Get-Command node.exe).Source
+pwsh -NoProfile -File native/gnu.ps1 run --locked --example portable '--' --audit
+```

@@ -2,7 +2,12 @@ import type { ResolvedProject } from '../core/types.js';
 import type { GeneratedFile } from './generate.js';
 import type { VendorFile } from './sdk.js';
 
-export type NativeSpl = {crc?:string; iwdg?:string; wwdg?:string};
+export type NativeSpl = {crc?:string; iwdg?:string; wwdg?:string;
+  memory?: {header:string;source:string};
+  lvConf?:string;
+  tickChecked?:boolean;
+  tick?: {ticks:number;prescaler:number};
+};
 
 export interface CodegenBackend {
   id: string;

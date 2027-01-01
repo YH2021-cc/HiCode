@@ -30,6 +30,7 @@ export interface GuiClock {
   hclk: number;
   pclk1: number;
   pclk2: number;
+  branches?: import('../../src/core/types.js').ResolvedProject['f0Tree'] | import('../../src/core/types.js').ResolvedProject['f4Tree'];
   pllM: number;
   pllN: number;
   pllP: number;

@@ -439,6 +439,8 @@ export interface ResolvedProject {
   device: DeviceDescriptor;
   pkg: DevicePackage;
   clock: ClockSolution;
+  f0Tree?: ReturnType<typeof import('../solver/f0Profile.js').f0Branches>;
+  f4Tree?: ReturnType<typeof import('../solver/f4Profile.js').f4Clocks>;
   pins: ResolvedPin[];
   uarts: ResolvedUart[];
   templatesRoot: string;

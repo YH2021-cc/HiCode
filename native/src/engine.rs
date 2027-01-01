@@ -37,9 +37,7 @@ fn project_payload(mut payload: Value) -> Result<Value> {
     let file = std::fs::File::open(path).context("无法打开工程文件")?;
     let record: Value =
         serde_json::from_reader(BufReader::new(file)).context("工程文件无法解析")?;
-    if record["schema"] != "mgcode.project/v2" {
-        bail!("仅支持 v2 工程，无法打开旧版工程。")
-    }
+    crate::core_ops::validate_project(&record)?;
     payload["record"] = record;
     Ok(payload)
 }
@@ -47,17 +45,11 @@ fn project_payload(mut payload: Value) -> Result<Value> {
 pub struct Engine {
     preview: crate::preview::Sources,
     child: Child,
-    updater: bool,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
-    progress: Option<Sender<Value>>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
-        // Let the updater receive EOF and remove any unused staged download.
-        if self.updater {
-            return;
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -66,11 +58,8 @@ impl Engine {
     pub fn start() -> Result<Self> {
         Self::start_in(workspace())
     }
-    fn start_in(dir: PathBuf) -> Result<Self> {
-        Self::launch(dir, "engine.cjs")
-    }
-    fn launch(dir: PathBuf, script: &str) -> Result<Self> {
-        let path = root().join("native/target").join(script);
+    pub(crate) fn start_in(dir: PathBuf) -> Result<Self> {
+        let path = root().join("native/target").join("engine.cjs");
         if !path.exists() {
             bail!("请先运行 node native/engine.mjs")
         }
@@ -102,10 +91,8 @@ impl Engine {
         Ok(Self {
             preview: Default::default(),
             child,
-            updater: script == "update.cjs",
             input,
             output,
-            progress: None,
         })
     }
     pub fn call(&mut self, action: &str, payload: Value) -> Result<Value> {
@@ -126,7 +113,7 @@ impl Engine {
             }
             let mut v: Value = serde_json::from_str(&s)?;
             if v["native"].is_string() {
-                let response = match crate::core_ops::request(&v, self.updater) {
+                let response = match crate::core_ops::request(&v) {
                     Ok(value) => json!({"nativeResult":value}),
                     Err(err) => json!({"nativeError":format!("{err:#}")}),
                 };
@@ -136,12 +123,6 @@ impl Engine {
             }
             if let Some(err) = v["error"].as_str() {
                 bail!("{err}")
-            }
-            if let Some(progress) = v.get("progress") {
-                if let Some(tx) = &self.progress {
-                    let _ = tx.send(progress.clone());
-                }
-                continue;
             }
             let result = &mut v["result"];
             if action == "preview-files" {
@@ -171,35 +152,20 @@ impl Worker {
         let (events, progress) = mpsc::channel();
         thread::spawn(move || {
             let mut engine = None;
-            let mut channel = crate::release::Channel::default();
+            let mut installer = crate::install::Installer::default();
             for (action, payload) in rx {
                 let reply = (|| {
                     if action == "info" {
                         return crate::catalog::load();
                     }
-                    if update && action == "check" {
-                        engine = None;
-                        return channel.check();
+                    if update {
+                        return installer.call(action, &payload, &events);
                     }
-                    let payload = if update && action == "download" {
-                        json!({"verified":channel.download()?})
-                    } else {
-                        payload
-                    };
                     if engine.is_none() {
-                        engine = Some(if update {
-                            Engine::launch(workspace(), "update.cjs")?
-                        } else {
-                            Engine::start()?
-                        })
+                        engine = Some(Engine::start()?);
                     }
-                    let live = engine.as_mut().unwrap();
-                    live.progress = Some(events.clone());
-                    live.call(action, payload)
+                    engine.as_mut().unwrap().call(action, payload)
                 })();
-                if update && reply.is_err() {
-                    engine = None;
-                }
                 if tx.send(reply).is_err() {
                     break;
                 }
@@ -216,6 +182,14 @@ impl Worker {
 mod tests {
     use super::*;
     use crate::{arr, catalog, txt};
+    fn configure_dma(engine: &mut Engine, f4: bool) -> Result<()> {
+        let stream = if f4 { "DMA2 Stream0" } else { "DMA1 Channel1" };
+        engine.call("set-peripheral-config",json!({"instance":"MEMTOMEM","patch":{"dma":[{
+            "request":"MEMTOMEM","stream":stream,"mode":"normal","priority":"high","direction":"m2m",
+            "memInc":true,"periphInc":true,"memDataWidth":"halfword","periphDataWidth":"halfword","useFifo":f4
+        }]}}))?;
+        Ok(())
+    }
     #[test]
     #[ignore = "requires SPL packages, CMake, Ninja and ARM GCC"]
     fn compile_spl() -> Result<()> {
@@ -224,11 +198,19 @@ mod tests {
         }
         let temp = tempfile::tempdir()?;
         let mut engine = Engine::start_in(temp.path().to_owned())?;
-        for (family, chip) in [
+        let mut builds = vec![
             ("f0", "STM32F072CBTx"),
             ("f1", "STM32F103C8Tx"),
             ("f4", "STM32F407ZGTx"),
-        ] {
+        ];
+        if env::var_os("HICODE_MIDDLEWARE").is_some() {
+            builds.extend([
+                ("f0", "STM32F091CCTx"),
+                ("f1", "STM32F103ZETx"),
+                ("f4", "STM32F429ZITx"),
+            ]);
+        }
+        for (index, (family, chip)) in builds.into_iter().enumerate() {
             let pack = format!("st.stm32{family}");
             engine.call(
                 "open-device",
@@ -238,13 +220,30 @@ mod tests {
             for name in ["CRC", "IWDG", "WWDG"] {
                 engine.call("set-peripheral", json!({"instance":name,"mode":"Enabled"}))?;
             }
+            configure_dma(&mut engine, family == "f4")?;
+            if index >= 3 {
+                engine.call("middleware-toggle", json!({"id":"FreeRTOS","value":true}))?;
+                engine.call(
+                    "middleware-edit",
+                    json!({"id":"FreeRTOS","key":"heapSize","value":4096}),
+                )?;
+                engine.call(
+                    "middleware-edit",
+                    json!({"id":"FreeRTOS","key":"tickSource","value":"TIM1"}),
+                )?;
+                engine.call("middleware-toggle", json!({"id":"LVGL","value":true}))?;
+                engine.call(
+                    "middleware-edit",
+                    json!({"id":"LVGL","key":"LV_MEM_SIZE","value":8192}),
+                )?;
+            }
             let generated = engine.call("generate", Value::Null)?;
             assert_eq!(generated["ok"], true, "{chip}: {}", generated["error"]);
             let dir = Path::new(txt(&generated["outDir"])).canonicalize()?;
             assert!(dir.starts_with(temp.path().canonicalize()?));
             for args in [
                 &["-S", ".", "-B", "build", "-G", "Ninja"][..],
-                &["--build", "build", "--parallel", "3"][..],
+                &["--build", "build", "--parallel", "6"][..],
             ] {
                 let result = Command::new("cmake")
                     .current_dir(&dir)
@@ -298,11 +297,95 @@ mod tests {
                     .filter(|line| line.contains("STL_"))
                     .collect::<Vec<_>>()
             );
+            if index >= 3 {
+                assert!(
+                    ninja.contains("lv_obj.c") && ninja.contains("freertos.c"),
+                    "{chip} middleware sources"
+                );
+                assert!(
+                    symbols.contains("vPortSetupTimerInterrupt"),
+                    "{chip} timer tick"
+                );
+            }
             println!("ARM GCC OK {chip}");
         }
         Ok(())
     }
 
+    #[test]
+    #[ignore = "requires FreeRTOS and LVGL packages"]
+    fn middleware_matrix() -> Result<()> {
+        if env::var_os("HICODE_MIDDLEWARE").is_none() {
+            return Ok(());
+        }
+        let temp = tempfile::tempdir()?;
+        let devices = catalog::load()?;
+        let all = arr(&devices["devices"]);
+        assert_eq!(all.len(), 340);
+        thread::scope(|scope| -> Result<()> {
+            let jobs = all
+                .chunks(85)
+                .enumerate()
+                .map(|(index, part)| {
+                    let dir = temp.path().join(index.to_string());
+                    scope.spawn(move || -> Result<()> {
+                        std::fs::create_dir_all(&dir)?;
+                        let mut engine = Engine::start_in(dir)?;
+                        for (i, d) in part.iter().enumerate() {
+                            let id = &d["id"];
+                            let state = engine
+                                .call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
+                            let timer = if arr(&state["peripherals"])
+                                .iter()
+                                .any(|p| p["instance"] == "TIM1")
+                            {
+                                "TIM1"
+                            } else {
+                                "TIM2"
+                            };
+                            engine
+                                .call("middleware-toggle", json!({"id":"FreeRTOS","value":true}))
+                                .with_context(|| format!("{id} FreeRTOS"))?;
+                            engine
+                                .call(
+                                    "middleware-edit",
+                                    json!({"id":"FreeRTOS","key":"tickSource","value":timer}),
+                                )
+                                .with_context(|| format!("{id} {timer}"))?;
+                            engine
+                                .call("middleware-toggle", json!({"id":"LVGL","value":true}))
+                                .with_context(|| format!("{id} LVGL"))?;
+                            engine.call(
+                                "middleware-edit",
+                                json!({"id":"LVGL","key":"LV_MEM_SIZE","value":8192}),
+                            )?;
+                            let view = engine.call("preview-files", Value::Null)?;
+                            anyhow::ensure!(view["ok"] == true, "{id} {}", view["error"]);
+                            let files = arr(&view["files"]);
+                            anyhow::ensure!(
+                                files.iter().any(|f| txt(&f["path"]).ends_with("lv_conf.h")
+                                    && txt(&f["content"]).contains("8192")),
+                                "{id} LVGL"
+                            );
+                            anyhow::ensure!(
+                                files.iter().any(|f| txt(&f["path"]).ends_with("freertos.c")
+                                    && txt(&f["content"]).contains("vPortSetupTimerInterrupt")),
+                                "{id} tick"
+                            );
+                            if i % 20 == 0 {
+                                eprintln!("Middleware group {index} {i}/85 {id}");
+                            }
+                        }
+                        Ok(())
+                    })
+                })
+                .collect::<Vec<_>>();
+            for job in jobs {
+                job.join().unwrap()?;
+            }
+            Ok(())
+        })
+    }
     #[test]
     #[ignore = "requires native/engine.mjs"]
     fn core_matrix() -> Result<()> {
@@ -330,7 +413,15 @@ mod tests {
             let saved = engine.call("open-recent", json!({"path":path}))?;
             assert_eq!(saved["project"]["deviceId"], *id);
             assert_eq!(saved["clock"]["hclk"], max);
+            configure_dma(&mut engine, txt(id).contains("STM32F4"))?;
             let files = engine.call("preview-files", Value::Null)?;
+            assert!(
+                arr(&files["files"])
+                    .iter()
+                    .any(|f| txt(&f["path"]).ends_with("stl_dma_memory.h")),
+                "{id} {}",
+                files["error"]
+            );
             assert_eq!(files["ok"], true, "{id} {}", files["error"]);
             assert!(
                 arr(&files["files"])

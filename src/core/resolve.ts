@@ -237,30 +237,60 @@ export async function resolveProject(
       const mode = project.peripherals?.[id]?.mode;
       return mode && mode !== 'Disabled';
     });
-  const clockRes = solveClock(clockSpec, {
+  const clockOptions = {
     deviceId: device.id,
     deviceMax: maxClockHz,
     mco: project.rcc?.mco,
     hseHz,
     targetHz: autoUsb ? 168_000_000 : targetHz,
     overrides: project.clocks?.overrides,
-  });
+  };
+  const useRust = nativeHost && clockSpec.solver !== 'generic';
+  const clockRes = useRust
+    ? await nativeHost!('clock', { spec: clockSpec, opts: clockOptions }) as ReturnType<typeof solveClock>
+    : solveClock(clockSpec, clockOptions);
+  if (useRust && process.env.HICODE_VERIFY_CORE === '1') {
+    const expected = solveClock(clockSpec, clockOptions);
+    const { isDeepStrictEqual } = await import('node:util');
+    if (!isDeepStrictEqual(clockRes, expected))
+      throw new Error(device.id + ' Rust clock mismatch ' + JSON.stringify({clockOptions, clockRes, expected}));
+  }
   diagnostics.push(...clockRes.diagnostics.filter(d => clockSpec.solver !== 'stm32f4-pll' || d.code !== 'CLOCK_USB_INEXACT'));
   if (!clockRes.solution) {
     throw new ResolveError('时钟求解失败', diagnostics);
   }
   const clock = clockRes.solution;
+  const peripheralsForClock = project.peripherals ?? {};
+  const clockActive = (id:string) => !!peripheralsForClock[id]?.mode && peripheralsForClock[id]?.mode !== 'Disabled';
+  const treeInput = {
+    id: device.id, o: clockOptions.overrides ?? {}, rcc: project.rcc ?? {}, input: clock.vcoInHz,
+    active: Object.keys(peripheralsForClock).filter(clockActive),
+    rtc: peripheralsForClock.RTC?.params?.clockSource,
+    sai: peripheralsForClock.SAI1?.params, display: peripheralsForClock.LTDC?.params,
+  };
+  async function resolveTree<T>(reference:()=>T):Promise<T> {
+    if (!nativeHost) return reference();
+    const tree = await nativeHost('branches',treeInput) as T;
+    if (process.env.HICODE_VERIFY_CORE === '1') {
+      const {isDeepStrictEqual} = await import('node:util');
+      const expected=reference();
+      if (!isDeepStrictEqual(tree,expected)) throw Error(treeInput.id+' clock branches mismatch '+JSON.stringify({tree,expected}));
+    }
+    return tree;
+  }
+  let f0Tree: ReturnType<typeof f0Branches> | undefined;
+  let f4Tree: ReturnType<typeof f4Clocks> | undefined;
   const f0UartClocks = new Map<string, number>();
   if (clockSpec.solver === 'stm32f0-pll') {
     const o = project.clocks?.overrides ?? {},
       r = project.rcc;
-    const f = f0Branches(
+    const f = f0Tree = await resolveTree(()=>f0Branches(
       device.id,
       o,
       r ?? {},
       project.peripherals?.RTC?.params?.clockSource,
-      (id) => !!project.peripherals?.[id]?.mode,
-    );
+      clockActive,
+    ));
     for (const uart of f.serial) {
       f0UartClocks.set(
         uart.name,
@@ -314,8 +344,8 @@ export async function resolveProject(
   if (clockSpec.solver === 'stm32f4-pll') {
     const o = project.clocks?.overrides ?? {};
     const peripherals = project.peripherals ?? {};
-    const active = (id:string) => !!peripherals[id]?.mode;
-    const f = f4Clocks(device.id,o,project.rcc??{},clock.vcoInHz,active,peripherals.SAI1?.params, peripherals.LTDC?.params);
+    const active = clockActive;
+    const f = f4Tree = await resolveTree(()=>f4Clocks(device.id,o,project.rcc??{},clock.vcoInHz,active,peripherals.SAI1?.params, peripherals.LTDC?.params));
     const invalid = (message:string) => diagnostics.push(err('CLOCK_F4_INVALID',message,'RCC'));
     const range = (value:number,min:number,max:number) => Number.isInteger(value) && value>=min && value<=max;
     if (f.usb && !clock.usbHz) invalid('USB 需要 48 MHz，请调整 PLLQ 或降低 HCLK');
@@ -776,6 +806,8 @@ export async function resolveProject(
     device,
     pkg,
     clock,
+    f0Tree,
+    f4Tree,
     pins,
     uarts,
     templatesRoot: pack.templatesRoot,

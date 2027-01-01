@@ -64,7 +64,49 @@ struct Response {
     body: Vec<u8>,
 }
 fn get(etag: Option<&str>, deadline: Instant) -> Result<Response> {
-    let mut headers = "Accept: application/vnd.github+json\r\n".to_owned();
+    let mut body = vec![];
+    let mut reply = transfer(
+        "api.github.com",
+        "/repos/YH2021-cc/HiCode/releases?per_page=100",
+        etag,
+        deadline,
+        |part| {
+            ensure!(body.len() + part.len() <= 16 * 1024 * 1024, "版本信息过大");
+            body.extend_from_slice(part);
+            Ok(())
+        },
+    )?;
+    reply.body = body;
+    Ok(reply)
+}
+pub fn download(url: &str, sink: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+    let path = url
+        .strip_prefix("https://github.com")
+        .filter(|p| p.starts_with("/YH2021-cc/HiCode/releases/download/gpui-v"))
+        .context("无效的更新地址")?;
+    let response = transfer(
+        "github.com",
+        path,
+        None,
+        Instant::now() + Duration::from_secs(300),
+        sink,
+    )?;
+    ensure!(response.status == 200, "下载失败 HTTP {}", response.status);
+    Ok(())
+}
+fn transfer(
+    host: &str,
+    path: &str,
+    etag: Option<&str>,
+    deadline: Instant,
+    mut sink: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<Response> {
+    let mut headers = if host == "github.com" {
+        "Accept: application/octet-stream\r\n"
+    } else {
+        "Accept: application/vnd.github+json\r\n"
+    }
+    .to_owned();
     if let Some(tag) = etag {
         ensure!(!tag.chars().any(char::is_control), "无效更新缓存标识");
         headers.push_str(&format!("If-None-Match: {tag}\r\n"));
@@ -87,16 +129,11 @@ fn get(etag: Option<&str>, deadline: Instant) -> Result<Response> {
         check(WinHttpSetTimeouts(
             session.0, millis, millis, millis, millis,
         ))?;
-        let connection = Handle::new(WinHttpConnect(
-            session.0,
-            wide("api.github.com").as_ptr(),
-            443,
-            0,
-        ))?;
+        let connection = Handle::new(WinHttpConnect(session.0, wide(host).as_ptr(), 443, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
             connection.0,
             wide("GET").as_ptr(),
-            wide("/repos/YH2021-cc/HiCode/releases?per_page=100").as_ptr(),
+            wide(path).as_ptr(),
             null(),
             null(),
             null(),
@@ -116,7 +153,7 @@ fn get(etag: Option<&str>, deadline: Instant) -> Result<Response> {
             .header(WINHTTP_QUERY_STATUS_CODE)
             .context("缺少 HTTP 状态码")?
             .parse()?;
-        let mut response = Response {
+        let response = Response {
             status,
             etag: request.header(WINHTTP_QUERY_ETAG),
             retry_after: request.header(WINHTTP_QUERY_RETRY_AFTER).is_some(),
@@ -136,11 +173,7 @@ fn get(etag: Option<&str>, deadline: Instant) -> Result<Response> {
                 if count == 0 {
                     break;
                 }
-                ensure!(
-                    response.body.len() + count as usize <= 16 * 1024 * 1024,
-                    "版本信息过大"
-                );
-                response.body.extend_from_slice(&buf[..count as usize]);
+                sink(&buf[..count as usize])?;
             }
         }
         Ok(response)

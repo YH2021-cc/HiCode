@@ -870,11 +870,15 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
     );
   }
 
-  const project: ProjectFile = {
+  const sdkPath = await defaultSdkPath(device.family, device.sdk?.adapter);
+  const project: ProjectFile = nativeHost ? await nativeHost('new-project', {
+    id:device.id, package:pkg.name, packId, version:pack.manifest.version,
+    adapter:device.sdk?.adapter, sdkPath, maxHz:device.core.maxClockHz,
+  }) as ProjectFile : {
     schema: 'mgcode.project/v2',
     name: short.toLowerCase(),
     device: { id: device.id, package: pkg.name, pack: `${packId}@${pack.manifest.version}` },
-    sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family, device.sdk?.adapter), mode: 'copy' },
+    sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: sdkPath, mode: 'copy' },
     toolchain: { id: 'mdk', compiler: 'armcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },
     clocks: {
       sources: { HSE: { enabled: true, freq: 8_000_000 } },
@@ -986,9 +990,18 @@ export async function runClockEdit(change: (() => Promise<GuiState>) | ProjectFi
 
 async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: string) {
   const {CRC, IWDG, WWDG} = resolved.file.peripherals ?? {};
-  const nativeSpl = nativeHost && [CRC,IWDG,WWDG].some(cfg=>cfg?.mode==='Enabled')
+  const {dmaMemory,middleware} = resolved.file;
+  const fr = middleware?.freertos;
+  const lv = middleware?.lvgl;
+  const nativeSpl = nativeHost && (dmaMemory?.length || fr?.enabled || lv?.enabled || [CRC,IWDG,WWDG].some(cfg=>cfg?.mode==='Enabled'))
     ? await nativeHost('spl', {
         family:resolved.device.family,
+        dmaMemory,
+        clock: resolved.clock,
+        tickBus: resolved.device.peripherals.find(item=>item.instance===fr?.tickSource)?.bus,
+        freertos:fr?.enabled ? {tickSource:fr.tickSource,tickRate:fr.tickRate} : undefined,
+        lvglTemplate:lv?.enabled ? lvglTemplate : undefined,
+        lvglOptions:lv?.options,
         settings:CRC?.mode==='Enabled' ? crcSettings(resolved.device.id,CRC.params) : undefined,
         iwdg:IWDG?.mode==='Enabled' ? watchdogSettings('IWDG',IWDG.params) : undefined,
         wwdg:WWDG?.mode==='Enabled' ? {...watchdogSettings('WWDG',WWDG.params),
@@ -997,10 +1010,11 @@ async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: st
   const files = renderProject(resolved, {lvglTemplate, nativeSpl});
   if (nativeSpl && process.env.HICODE_VERIFY_CORE === '1') {
     const original = renderProject(resolved, {lvglTemplate});
-    for (const ref of original.filter(f=>/stl_(crc|iwdg|wwdg|wdg)\.c$/.test(f.path))) {
+    if (original.length !== files.length) throw Error("Rust SPL file count mismatch");
+    for (const ref of original) {
       const source = files.find(f=>f.path===ref.path)?.content;
       const normalize = (code: string) => code.replaceAll('\r\n','\n').trim();
-      if (!source || normalize(source) !== normalize(ref.content))
+      if (source === undefined || normalize(source) !== normalize(ref.content))
         throw Error('Rust SPL mismatch '+resolved.device.id+' '+ref.path);
     }
   }
@@ -1736,6 +1750,7 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
       hclk: resolved.clock.hclk,
       pclk1: resolved.clock.pclk1,
       pclk2: resolved.clock.pclk2,
+      branches: resolved.f0Tree ?? resolved.f4Tree,
       pllM: resolved.clock.pll.m,
       pllN: resolved.clock.pll.n,
       pllP: resolved.clock.pll.p,

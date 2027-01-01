@@ -396,7 +396,7 @@ function renderConfig(r: ResolvedProject): string {
   const o = r.file.clocks?.overrides ?? {},
     c = r.clock,
     rcc = r.file.rcc;
-  const f = f0Branches(
+  const f = r.f0Tree ?? f0Branches(
     r.device.id,
     o,
     rcc ?? {},
@@ -641,7 +641,7 @@ function renderUart(r: ResolvedProject): string {
   return r.uarts.map((u) => renderUartOne(r, u)).join('\n');
 }
 
-function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number): string {
+function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number, plan?: import('./backends.js').NativeSpl['tick']): string {
   const peripheral = r.device.peripherals.find((item) => item.instance === timer);
   const bus = peripheral?.bus === 'APB2' ? 'APB2' : 'APB1';
   const pclk = r.clock.pclk1;
@@ -652,8 +652,8 @@ function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number):
   const irqNumber = irq === 'TIM6_IRQn' && /STM32F030[CR]8/.test(r.device.id) ? '(IRQn_Type)17' : irq;
   if (tickRate * 2 > timerHz) throw new Error(timer + ' 时钟过低，请降低 FreeRTOS Tick Rate 或调整 APB 分频。');
   const tickHz = Math.max(1, tickRate);
-  let ticks = Math.max(2, Math.round(timerHz / tickHz));
-  let prescaler = 0;
+  let ticks = plan?.ticks ?? Math.max(2, Math.round(timerHz / tickHz));
+  let prescaler = plan?.prescaler ?? 0;
   while (ticks > 65536) {
     prescaler += 1;
     ticks = Math.max(2, Math.round(timerHz / ((prescaler + 1) * tickHz)));
@@ -699,10 +699,10 @@ function f0HeapScheme(r: ResolvedProject) {
   return /^heap_[1-5]$/.test(scheme) ? scheme : 'heap_4';
 }
 
-function renderF0Freertos(r: ResolvedProject): { header: string; source: string; config: string; tick: string } {
+function renderF0Freertos(r: ResolvedProject, plan?: import('./backends.js').NativeSpl['tick']): { header: string; source: string; config: string; tick: string } {
   const freertos = r.file.middleware?.freertos;
   const tickSource = String(freertos?.tickSource ?? 'systick');
-  const timerTick = tickSource !== 'systick' ? f0TimerTickSource(r, tickSource, Number(freertos?.tickRate ?? 1000)) : '';
+  const timerTick = tickSource !== 'systick' ? f0TimerTickSource(r, tickSource, Number(freertos?.tickRate ?? 1000), plan) : '';
   const cmsis = freertos?.cmsisV2;
   const tasks = Array.isArray(freertos?.tasks) ? freertos.tasks : [];
   const taskDefs = tasks.length > 0 ? tasks : [
@@ -2125,11 +2125,11 @@ void BSP_DelayMs(uint32_t ms);
     );
   }
   if (freertos) {
-    const rtos = renderF0Freertos(r);
+    const rtos = renderF0Freertos(r, nativeSpl?.tick);
     if (cmsis) {
       const fr=r.file.middleware!.freertos!;
       const timer=fr.tickSource && fr.tickSource!=='systick' ? fr.tickSource : '';
-      const app=renderFreeRtos(r,timer ? f0TimerTickSource(r,timer,Number(fr.tickRate??1000)) : '');
+      const app=renderFreeRtos(r,timer ? f0TimerTickSource(r,timer,Number(fr.tickRate??1000),nativeSpl?.tick) : '');
       rtos.source=app.source+rtosHooks();
       rtos.header=app.header;
       const ratio=r.clock.apb1Div>1?r.clock.apb1Div/2:1;

@@ -6,6 +6,7 @@ mod branches;
 mod can;
 mod catalog;
 mod clock;
+mod clock_solver;
 mod controls;
 mod engine;
 mod core_ops;
@@ -21,6 +22,9 @@ mod preview;
 mod properties;
 mod rtc;
 mod release;
+mod install;
+mod layout;
+mod generation;
 use input::Target;
 mod serial;
 mod settings;
@@ -1820,6 +1824,14 @@ impl Render for HiCode {
     }
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--apply-native") {
+        if let Err(e) = install::apply() {
+            eprintln!("{e:#}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    install::cleanup();
     if std::env::args().nth(1).as_deref() == Some("--check-runtime") {
         if let Err(e) = updates::check_runtime() {
             eprintln!("{e:#}");

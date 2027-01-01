@@ -2,11 +2,71 @@ use crate::{arr, txt};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
 use std::{collections::HashSet, io::Write, path::Path};
+pub fn validate_project(record: &V) -> Result<()> {
+    ensure!(
+        record["schema"] == "mgcode.project/v2",
+        "仅支持 v2 工程，无法打开旧版工程。"
+    );
+    for (section, fields) in [
+        (record, &["name"][..]),
+        (&record["device"], &["id", "package", "pack"][..]),
+        (&record["sdk"], &["adapter"][..]),
+        (&record["toolchain"], &["id"][..]),
+    ] {
+        for key in fields {
+            ensure!(
+                !txt(&section[*key]).trim().is_empty(),
+                "工程字段缺失或无效 {key}"
+            );
+        }
+    }
+    let id = txt(&record["device"]["id"]);
+    let pack = txt(&record["device"]["pack"])
+        .split('@')
+        .next()
+        .unwrap_or_default();
+    ensure!(
+        id.split_once('/').is_some_and(|(group, chip)| group == pack
+            && !chip.is_empty()
+            && !chip.contains(['/', '\\'])),
+        "芯片与器件包不匹配"
+    );
+    for key in ["clocks", "pins", "peripherals", "middleware", "codegen"] {
+        ensure!(
+            record.get(key).is_none_or(V::is_object),
+            "工程配置格式错误 {key}"
+        );
+    }
+    ensure!(
+        record.get("dmaMemory").is_none_or(V::is_array),
+        "工程 DMA 配置格式错误"
+    );
+    Ok(())
+}
+fn new_project(p: &V) -> Result<V> {
+    let id = txt(&p["id"]);
+    let name = id
+        .split_once('/')
+        .context("缺少芯片型号")?
+        .1
+        .to_ascii_lowercase();
+    let record = json!({
+        "schema":"mgcode.project/v2","name":name,
+        "device":{"id":id,"package":p["package"],"pack":format!("{}@{}",txt(&p["packId"]),txt(&p["version"]))},
+        "sdk":{"adapter":p["adapter"].as_str().unwrap_or("st-spl-f4"),"path":p["sdkPath"],"mode":"copy"},
+        "toolchain":{"id":"mdk","compiler":"armcc","generateUnderRoot":false,"heapSize":"0x200","stackSize":"0x400"},
+        "clocks":{"sources":{"HSE":{"enabled":true,"freq":8000000}},"targets":{"SYSCLK":p["maxHz"]}},
+        "pins":{},"peripherals":{},"codegen":{"outputDir":"generated","generateProject":true}
+    });
+    validate_project(&record)?;
+    Ok(record)
+}
 fn save(path: &Path, record: &V) -> Result<V> {
     ensure!(
         record["schema"] == "mgcode.project/v2" && path.extension().is_some_and(|s| s == "mgproj"),
         "仅可保存 v2 工程"
     );
+    validate_project(record)?;
     let dir = path.parent().context("无效工程目录")?;
     std::fs::create_dir_all(dir)?;
     let mut tmp = tempfile::Builder::new()
@@ -16,7 +76,25 @@ fn save(path: &Path, record: &V) -> Result<V> {
     bytes.push(b'\n');
     tmp.write_all(&bytes)?;
     tmp.as_file().sync_all()?;
-    tmp.persist(path).context("保存工程失败，原文件未替换")?;
+    // Indexers may temporarily open the destination without FILE_SHARE_DELETE.
+    // Retry the same synced file. Never unlink the existing project as a fallback.
+    let mut delays = [15, 30, 60, 120, 240, 400].into_iter();
+    loop {
+        match tmp.persist(path) {
+            Ok(_) => break,
+            Err(e) => {
+                if matches!(e.error.raw_os_error(), Some(5 | 32 | 33))
+                    && !path.metadata().is_ok_and(|m| m.permissions().readonly())
+                    && let Some(ms) = delays.next()
+                {
+                    tmp = e.file;
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                    continue;
+                }
+                return Err(e.error).context("保存工程失败，原文件未替换");
+            }
+        }
+    }
     Ok(V::Null)
 }
 fn pins(p: &V) -> V {
@@ -63,7 +141,7 @@ fn pins(p: &V) -> V {
     }
 }
 fn spl(v: &V) -> Result<V> {
-    let mut out = json!({});
+    let mut out = crate::generation::generate(v)?;
     if v["settings"].is_object() {
         out["crc"] = crc(v)?
     }
@@ -266,14 +344,17 @@ fn resources(p: &V) -> V {
     }
     V::Array(issues)
 }
-pub fn request(msg: &V, updater: bool) -> Result<V> {
+pub fn request(msg: &V) -> Result<V> {
     let p = &msg["args"];
-    match (updater, txt(&msg["native"])) {
-        (false, "save") => save(Path::new(txt(&p["path"])), &p["record"]),
-        (false, "resources") => Ok(resources(p)),
-        (false, "pins") => Ok(pins(p)),
-        (false, "spl") => spl(p),
-        (false, "pll") => crate::pll::solve(p),
+    match txt(&msg["native"]) {
+        "new-project" => new_project(p),
+        "save" => save(Path::new(txt(&p["path"])), &p["record"]),
+        "resources" => Ok(resources(p)),
+        "pins" => Ok(pins(p)),
+        "spl" => spl(p),
+        "pll" => crate::pll::solve(p),
+        "clock" => crate::clock_solver::solve(p),
+        "branches" => crate::clock_solver::branches(p),
         _ => anyhow::bail!("未知 Rust 服务请求"),
     }
 }
@@ -319,10 +400,33 @@ mod tests {
     fn project_replace() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("工程.mgproj");
-        let mut record = json!({"schema":"mgcode.project/v2","name":"a"});
+        let mut record = new_project(
+            &json!({"id":"st.stm32f1/STM32F103C8Tx","packId":"st.stm32f1","package":"LQFP48","version":"1","adapter":"st-spl-f1","maxHz":72000000}),
+        )?;
+        let mut invalid = record.clone();
+        invalid["device"]["pack"] = json!("st.stm32f4@1");
+        assert!(validate_project(&invalid).is_err());
         save(&path, &record)?;
+        use std::os::windows::fs::OpenOptionsExt;
+        let locked = || {
+            std::fs::File::options()
+                .read(true)
+                .share_mode(1)
+                .open(&path)
+        };
+        let handle = locked()?;
+        let before = std::fs::read(&path)?;
         record["name"] = json!("b");
+        assert!(save(&path, &record).is_err());
+        assert_eq!(before, std::fs::read(&path)?);
+        drop(handle);
+        let handle = locked()?;
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(90));
+            drop(handle);
+        });
         save(&path, &record)?;
+        release.join().unwrap();
         assert!(save(&path, &V::Null).is_err());
         assert_eq!(serde_json::from_slice::<V>(&std::fs::read(path)?)?, record);
         assert_eq!(dir.path().read_dir()?.count(), 1);

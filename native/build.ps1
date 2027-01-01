@@ -17,11 +17,13 @@ try {
     $exe = Join-Path $PSScriptRoot 'target/debug/hicode-gpui.exe'
     Write-Output $exe
     if ($Verify) {
-        node native/audit-update.mjs
+        $env:HICODE_NODE_RUNTIME = (Get-Command node.exe).Source
+        pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" run --locked --example portable '--' --audit
         if ($LASTEXITCODE) {throw 'Offline update tests failed'}
     }
     if ($Portable) {
-        node native/portable.mjs
+        $env:HICODE_NODE_RUNTIME = (Get-Command node.exe).Source
+        pwsh -NoProfile -File "$PSScriptRoot/gnu.ps1" run --locked --example portable
         if ($LASTEXITCODE) {throw 'Portable build failed'}
     }
     if ($Run) { & $exe }

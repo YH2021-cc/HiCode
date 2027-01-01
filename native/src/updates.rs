@@ -4,19 +4,27 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn check_runtime() -> anyhow::Result<()> {
     if let Some(dir) = engine::portable() {
-        let marker: V = serde_json::from_slice(&std::fs::read(dir.join("gpui.json"))?)?;
-        anyhow::ensure!(
-            marker["version"] == VERSION
-                && marker["layout"] == 1
-                && marker["product"] == "HiCode-GPUI-win-x64",
-            "便携版程序与更新包版本不匹配"
-        );
+        crate::layout::layout(&dir, VERSION)?;
     }
     let info = catalog::load()?;
     anyhow::ensure!(!arr(&info["devices"]).is_empty(), "缺少芯片数据");
-    let mut engine = engine::Engine::start()?;
+    let temp = tempfile::tempdir()?;
+    let mut engine = engine::Engine::start_in(temp.path().to_owned())?;
     let metadata = engine.call("info", V::Null)?;
     anyhow::ensure!(metadata.is_object(), "工程服务自检失败");
+    for (family, chip) in [
+        ("f0", "STM32F072CBTx"),
+        ("f1", "STM32F103C8Tx"),
+        ("f4", "STM32F407ZGTx"),
+    ] {
+        let pack = format!("st.stm32{family}");
+        let id = format!("{pack}/{chip}");
+        let state = engine.call("open-device", json!({"deviceId":id,"packId":pack}))?;
+        anyhow::ensure!(
+            state["project"]["deviceId"] == id,
+            "芯片工程服务自检失败 {id}"
+        );
+    }
     Ok(())
 }
 
