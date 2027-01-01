@@ -1,5 +1,5 @@
 {
-  "schema": "mgcode.project/v1",
+  "schema": "mgcode.project/v2",
   "name": "blinky",
   "device": {
     "id": "st.stm32f4/STM32F407ZGT6",

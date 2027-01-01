@@ -52,7 +52,7 @@ export async function listFreeRtosFiles(source: string, options: FreeRtosCopyOpt
   if (existsSync(path.join(source, 'portable', 'MemMang', `${heap}.c`))) {
     files.push(`portable/MemMang/${heap}.c`);
   }
-  if (options.cmsisV2 && options.family !== 'F0') {
+  if (options.cmsisV2) {
     files.push(...await listFiles(path.join(source, 'CMSIS_RTOS_V2'), 'CMSIS_RTOS_V2'));
   }
   if (existsSync(path.join(source, 'LICENSE.md'))) files.push('LICENSE.md');

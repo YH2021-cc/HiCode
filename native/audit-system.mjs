@@ -110,7 +110,7 @@ export async function auditSystem(call,state,counts){
     const toggle=mode=>call('set-peripheral',{instance,mode})
     const port=get(await toggle('Enabled'),instance)
     assert.ok(port.active)
-    assert.equal(port.special.length,({CRYP:5,HASH:3,LTDC:27,DMA2D:19,RNG:0,SAI1:20})[instance])
+    assert.equal(port.special.length,({CRYP:5,HASH:3,LTDC:27,DMA2D:19,RNG:0,SAI1:21})[instance])
     for(const f of port.special){
       assert.ok(f.key&&f.label&&f.value!=null,instance+' '+f.label)
       if(f.options.length)assert.ok(f.options.some(o=>o.text===f.value),instance+' '+f.key+' '+f.value)

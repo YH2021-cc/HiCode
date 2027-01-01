@@ -294,7 +294,7 @@ export default function F4Clock(props: Props) {
     label(575, 956, '× N', f.useSai);
     for (const top of [true, false]) {
       const y = top ? 700 : 985,
-        on = f.sai && [f.saiA, f.saiB].includes(top ? 'plli2s' : 'pllsai'),
+        on = f.sai && f.saiSource === (top ? 'plli2s' : 'pllsai'),
         k = on ? 3 : 0;
       if (top) line('M635 630V700H650', k);
       else run(625, 985, 650, k);
@@ -309,16 +309,16 @@ export default function F4Clock(props: Props) {
     for (const first of [true, false]) {
       const y = first ? 750 : 936,
         key = first ? 'saiA' : 'saiB',
-        s = f[key];
-      const pick = mux(1034, y - 50, 50, key, ['plli2s', 'external', 'pllsai'], s, f.sai, (v) =>
+        s = f[key], enabled = f.sai && f.saiKey === key;
+      const pick = mux(1034, y - 50, 50, key, ['plli2s', 'external', 'pllsai'], s, enabled, (v) =>
         patch({ [key]: v }),
       );
-      label(981, y - 92, 'SAI-' + (first ? 'A' : 'B') + ' Clock Mux', f.sai);
+      label(981, y - 92, 'SAI-' + (first ? 'A' : 'B') + ' Clock Mux', enabled);
       line('M885 700H917V' + (y - 50) + 'H1018', pick('plli2s'));
       line('M876 750H880V' + y + 'H1018', pick('external'));
       line('M885 985H927V' + (y + 50) + 'H1018', pick('pllsai'));
-      run(1050, y, 1217, f.sai ? 3 : 0);
-      sink(y, 'SAI-' + (first ? 'A' : 'B') + ' clocks (MHz)', f.saiHz[s], f.sai);
+      run(1050, y, 1217, enabled ? 3 : 0);
+      sink(y, 'SAI-' + (first ? 'A' : 'B') + ' clocks (MHz)', f.saiHz[s], enabled);
     }
     if (/F4[23]9/.test(project.deviceName)) {
       line('M639 985V1062H650', f.lcd ? 3 : 0);

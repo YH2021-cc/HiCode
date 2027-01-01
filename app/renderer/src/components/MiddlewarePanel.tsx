@@ -75,9 +75,9 @@ export default function MiddlewarePanel({ config, onFreeRtos, onLvgl }: Props) {
           </label>
           <div className="field-row">
             <label className="field grow"><span>Color Depth</span>
-              <Dropdown value={String(lvgl.colorDepth)} options={[{ value: '16', label: '16 bit RGB565' }, { value: '32', label: '32 bit ARGB8888' }, { value: '8', label: '8 bit' }]} onChange={(value) => onLvgl({ colorDepth: Number(value) })} />
+              <Dropdown value={String(lvgl.options?.LV_COLOR_DEPTH ?? 16)} options={[{ value: '16', label: '16 bit RGB565' }, { value: '32', label: '32 bit ARGB8888' }, { value: '8', label: '8 bit' }]} onChange={(value) => onLvgl({ options: {...lvgl.options, LV_COLOR_DEPTH: Number(value)} })} />
             </label>
-            <label className="field grow"><span>Memory (KB)</span><input type="number" value={lvgl.memKB} onChange={(e) => onLvgl({ memKB: Number(e.target.value) || 0 })} /></label>
+            <label className="field grow"><span>Memory (KB)</span><input type="number" value={Number(lvgl.options?.LV_MEM_SIZE ?? 49152)/1024} onChange={(e) => onLvgl({ options: {...lvgl.options, LV_MEM_SIZE: Number(e.target.value) * 1024} })} /></label>
           </div>
           <div className="mw-readout"><span>LVGL 版本</span><b>{lvgl.version}</b></div>
         </div>

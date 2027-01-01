@@ -25,7 +25,6 @@ export function toggle(state,id,enabled,installed){
    if(!list.length)throw Error('请先在包管理器安装 '+id)
    if(!list.includes(config.version))versionChange(config,id,list.at(-1))
    if(id==='FreeRTOS'){
-     if(state.project.family==='STM32F0')config.cmsisV2=false
      if(!config.tasks.some(t=>String(t['Task Name']).toLowerCase()==='defaulttask'))
        config.tasks.unshift({...defaultRow(config,'tasks',0),'Task Name':'defaultTask','Entry Function':'StartDefaultTask'})
    }
@@ -98,8 +97,7 @@ export function editor(state,id,installed,dirs=[]){
    if(template){page('lv_conf.h');rows.push({code:renderLvglConf(template,config.options),caption:'lv_conf.h'})}
  }else{
    field('tickSource','Tick Source',config.tickSource??'systick',['systick',...state.peripherals.map(p=>p.instance).filter(x=>/^TIM\d+$/.test(x))],TIPS['Tick Source'],(c,v)=>c.tickSource=v)
-   if(state.project.family==='STM32F0')rows.push({label:'FreeRTOS API',value:'FreeRTOS native'})
-   else field('cmsisV2','FreeRTOS API',config.cmsisV2?'CMSIS-RTOS v2':'FreeRTOS native',
+   field('cmsisV2','FreeRTOS API',config.cmsisV2?'CMSIS-RTOS v2':'FreeRTOS native',
      ['CMSIS-RTOS v2','FreeRTOS native'],'选择 CMSIS 封装或直接使用内核 API。切换时保留任务和同步对象。',(c,v)=>c.cmsisV2=v==='CMSIS-RTOS v2')
    rows.push({title:'Kernel Settings'})
    const ranges={heapSize:[64,4194304],tickRate:[1,1000000],maxPriorities:[1,56],maxTaskNameLen:[1,255],minimalStackSize:[16,65535],queueRegistrySize:[0,255]}

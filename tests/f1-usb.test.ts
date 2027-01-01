@@ -22,7 +22,7 @@ describe('F1 USB resource planning', () => {
   });
 
   it('blocks remapped CAN and USB together before changing pins', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.peripherals = { CAN1: { mode: 'Enabled' } };
     project.pins = { PB8: { signal: 'CAN1_RX' } };
     const state = { pins: [], objectConfigs: {} } as unknown as Parameters<typeof planActivation>[1];
@@ -31,7 +31,7 @@ describe('F1 USB resource planning', () => {
   });
 
   it('renders CDC descriptors and diagnoses a disabled stack IRQ', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.pins = { PA11: { signal: 'USB_DM' }, PA12: { signal: 'USB_DP' } };
     project.peripherals = { USB: { mode: 'Enabled', params: { usbClass: 'cdc' } } };
     const files = renderProject(await resolveProject(project));
@@ -44,7 +44,7 @@ describe('F1 USB resource planning', () => {
 
 describe('STM32F1 USB Device FS 代码生成', () => {
   it('F103C8 生成 USB HID、时钟、GPIO 和中断', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.device.id = 'st.stm32f1/STM32F103C8Tx';
     project.device.package = 'LQFP48';
     project.pins = {
@@ -105,7 +105,7 @@ describe('STM32F1 USB Device FS 代码生成', () => {
   });
 
   it('没有 USB 能力的 F100 不生成 USB', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.device.id = 'st.stm32f1/STM32F100C8Tx';
     project.device.package = 'LQFP48';
     const files = renderProject(await resolveProject(project));

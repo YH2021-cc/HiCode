@@ -49,7 +49,7 @@ it('maps combined and separate vectors by exact chip', () => {
 });
 
 it('rejects collisions before saving and uses channel numbers from the selected stream', async () => {
-  const p = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
   const row = { request: 'USART1_RX', stream: 'DMA2 Stream2', direction: 'p2m', priority: 'low' };
   p.peripherals = {};
   expect(planDma(p, 'USART1', [row])[0]?.channel).toBe(4);
@@ -59,7 +59,7 @@ it('rejects collisions before saving and uses channel numbers from the selected 
 });
 
 it('renders advanced timer vectors separately and supports an application-owned handler', async () => {
-  const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   p.peripherals = {
     TIM1: {
       mode: 'Enabled',
@@ -85,7 +85,7 @@ it('renders advanced timer vectors separately and supports an application-owned 
 });
 
 it('emits F0 DMA2 setup and the shared forced vector', async () => {
-  const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   p.device = { id: 'st.stm32f0/STM32F091RCTx', package: 'LQFP64', pack: 'st.stm32f0@0.1.0' };
   p.sdk = { adapter: 'st-spl-f0', path: 'packages/st.spl.f0', mode: 'copy' };
   p.clocks = { sources: { HSE: { enabled: true, freq: 8000000 } }, targets: { SYSCLK: 48000000 } };

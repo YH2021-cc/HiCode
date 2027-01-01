@@ -5,8 +5,8 @@ import { f4Signals } from '../src/core/f1Usb.js';
 
 async function usbProject(id: string, params: Record<string, unknown>) {
   const project = await loadProjectFile(id === 'USB'
-    ? 'workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj'
-    : 'workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    ? 'tests/fixtures/STM32F103C8Tx.mgproj'
+    : 'tests/fixtures/STM32F407ZGTx.mgproj');
   project.peripherals = { [id]: { mode: 'Enabled', params } };
   const [dm, dp] = id === 'USB_OTG_HS' ? ['PB14', 'PB15'] as const : ['PA11', 'PA12'] as const;
   project.pins = { [dm]: { signal: id+'_DM' }, [dp]: { signal: id+'_DP' } };

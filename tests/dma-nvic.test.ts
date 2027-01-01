@@ -51,7 +51,7 @@ it('exposes every timer event separately on each eligible DMA slot', () => {
 });
 
 it('resolves legacy timer labels and validates events, channels and capture direction', async () => {
-  const p = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
   p.peripherals = {TIM3:{mode:'Enabled',params:{ch1Mode:'input'}}};
   const dma = {...tx('DMA1 Stream4'),request:'TIM3_CH1/TRIG'};
   expect(planDma(p,'TIM3',[dma])).toMatchObject([{request:'TIM3_CH1',direction:'p2m',channel:5}]);
@@ -74,7 +74,7 @@ it('sizes independent DMA buffers in bytes and preserves application addresses',
 });
 
 it('keeps an explicit off setting across DMA edits and removes the last released vector', async () => {
-  const p=await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  const p=await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
   p.peripherals={USART1:{mode:'Asynchronous',dma:[rx('DMA2 Stream2')],irqs:[{...vector('DMA2_Stream2_IRQn'),enabled:false}]}};
   const rows=dmaVectors(p,'USART1',[{...rx('DMA2 Stream5'),irqTc:true}]);
   expect(rows).toMatchObject([{irq:'DMA2_Stream5_IRQn',enabled:false,preempt:2}]);
@@ -82,7 +82,7 @@ it('keeps an explicit off setting across DMA edits and removes the last released
 });
 
 it('inherits the priority of an active shared owner', async () => {
-  const p=await loadProjectFile('workspace/STM32F072CBTx/STM32F072CBTx.mgproj');
+  const p=await loadProjectFile('tests/fixtures/STM32F072CBTx.mgproj');
   p.peripherals={USART1:{mode:'Asynchronous'},SPI1:{mode:'Master',dma:[{...tx('DMA1 Channel3'),request:'SPI1_TX'}],irqs:[vector('DMA1_Channel2_3_IRQn')]}};
   expect(dmaVectors(p,'USART1',[tx('DMA1 Channel2')])).toMatchObject([{enabled:true,preempt:2}]);
 });
@@ -92,7 +92,7 @@ it.each([
   ['STM32F103C8Tx','DMA1 Channel5','DMA1 Channel4','DMA1_IT_TC5','DMA1_IT_TC4'],
   ['STM32F407ZGTx','DMA2 Stream2','DMA2 Stream7','DMA2_Stream2, DMA_IT_TCIF2','DMA2_Stream7, DMA_IT_TCIF7'],
 ] as const)('generates SPL events and exactly one ISR per selected vector on %s',async(id,a,b,flagA,flagB)=>{
-  const p=await loadProjectFile('workspace/'+id+'/'+id+'.mgproj');
+  const p=await loadProjectFile('tests/fixtures/'+id+'.mgproj');
   const slots=routing(id)!.slots;
   const names=[...new Set([slots[a]!,slots[b]!])];
   p.pins={PA9:{signal:'USART1_TX'},PA10:{signal:'USART1_RX'}};

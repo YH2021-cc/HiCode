@@ -158,7 +158,9 @@ pub fn fields(s: &V) -> Vec<Field> {
             }
             if b["sai"] == true {
                 for (key, label) in [("saiA", "SAI Block A"), ("saiB", "SAI Block B")] {
-                    select(key, label, json!(["plli2s", "pllsai", "external"]))
+                    if b["saiKey"] == key {
+                        select(key, label, json!(["plli2s", "pllsai", "external"]))
+                    }
                 }
             }
             if b["external"] == true {
@@ -169,14 +171,14 @@ pub fn fields(s: &V) -> Vec<Field> {
                 if b["i2s"] == true && b["i2sSource"] == "plli2s" || b["mco2"] == "plli2s" {
                     select("i2sR", "PLLI2S R", range(2, 7))
                 }
-                if b["sai"] == true && (b["saiA"] == "plli2s" || b["saiB"] == "plli2s") {
+                if b["sai"] == true && b["saiSource"] == "plli2s" {
                     select("i2sQ", "PLLI2S Q", range(2, 15));
                     select("i2sDiv", "PLLI2S DivQ", range(1, 32))
                 }
             }
             if b["useSai"] == true {
                 select("saiN", "PLLSAI N", range(50, 432));
-                if b["sai"] == true && (b["saiA"] == "pllsai" || b["saiB"] == "pllsai") {
+                if b["sai"] == true && b["saiSource"] == "pllsai" {
                     select("saiQ", "PLLSAI Q", range(2, 15));
                     select("saiDiv", "PLLSAI DivQ", range(1, 32))
                 }
@@ -392,7 +394,9 @@ pub fn rates(s: &V) -> Vec<(String, f64)> {
             }
             if b["sai"] == true {
                 for (key, label) in [("saiA", "SAI A"), ("saiB", "SAI B")] {
-                    push(label, b["saiHz"][txt(&b[key])].as_f64().unwrap_or_default())
+                    if b["saiKey"] == key {
+                        push(label, b["saiHz"][txt(&b[key])].as_f64().unwrap_or_default())
+                    }
                 }
             }
         }
@@ -450,10 +454,11 @@ mod tests {
         assert!(k.contains(&"lcdDiv") && k.contains(&"saiN") && k.contains(&"saiR"));
         assert!(!k.contains(&"saiQ") && !k.contains(&"i2sR"));
         s["nativeClock"]["branches"] =
-            json!({"sai":true,"saiA":"pllsai","saiB":"external","external":true,"useSai":true});
+            json!({"sai":true,"saiKey":"saiA","saiSource":"pllsai","saiA":"pllsai","saiB":"external","external":true,"useSai":true});
         let k = keys(&s);
         assert!(k.contains(&"saiDiv") && k.contains(&"saiQ") && k.contains(&"externalHz"));
         assert!(!k.contains(&"lcdDiv"));
+        assert!(k.contains(&"saiA") && !k.contains(&"saiB"));
     }
     #[test]
     fn connectivity_line_pll_sources() {

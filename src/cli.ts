@@ -322,7 +322,7 @@ program
   .action(async (opts: { name: string; device: string; package: string; pack: string; out?: string; sdk?: string }) => {
     const out = resolve(opts.out ?? join(process.cwd(), `${opts.name}.mgproj`));
     const project: ProjectFile = {
-      schema: 'mgcode.project/v1',
+      schema: 'mgcode.project/v2',
       name: opts.name,
       device: { id: opts.device, package: opts.package, pack: `${opts.pack}@0.1.0` },
       sdk: { adapter: 'st-spl-f4', path: opts.sdk ?? '${MGCODE_SDK_F4}' },

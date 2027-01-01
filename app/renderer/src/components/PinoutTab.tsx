@@ -1322,7 +1322,7 @@ export default function PinoutTab({
               <li>PLLI2S 自动求解按近似组合选择 N/Q/R，不能保证精确命中目标采样率。</li>
               <li>实际 MCLK 和采样率没有回读校验，需要逻辑分析仪或 I2S 从设备确认。</li>
               <li>F407 不支持 SAI 时钟分频配置；F429 支持。</li>
-              <li>DMA 仅覆盖 SAI1_A 的 TX/RX；SAI1_B 尚未接入。</li>
+              <li>请按封装选择独立 A/B 或 A 与同步 B，分别核对 DMA 数据方向。</li>
               <li>未做真实音频链路验证。</li>
             </ul>
             <div className="form-actions">

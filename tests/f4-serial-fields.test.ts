@@ -3,7 +3,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 async function base() {
-  const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
   project.device = {
     id: 'st.stm32f4/STM32F407ZGTx',
     package: 'LQFP144',

@@ -194,7 +194,7 @@ async function edgeBuild(call,d,s){
    await edit('heapSize',d.ramKB>=16?8192:3584)
    await edit('tickRate',100)
    await edit('tickSource',timer)
-   if(d.family!=='STM32F0')await edit('cmsisV2',d.ramKB>=16?'CMSIS-RTOS v2':'FreeRTOS native')
+   await edit('cmsisV2',d.ramKB>=16?'CMSIS-RTOS v2':'FreeRTOS native')
    for(const k of ['tasks','queues','timers','countingSemaphores','binarySemaphores','mutexes','recursiveMutexes','events'])await edit(k+'-add')
    await edit('tasks/1/Task Name','sampleTask')
    await edit('queues/0/Queue Size','12')

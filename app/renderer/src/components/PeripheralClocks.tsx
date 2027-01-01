@@ -93,7 +93,7 @@ function clockOf(peripheral: GuiPeripheral, state: GuiState, isF1: boolean, isF0
     if (/^I2S[23]$/.test(name)) return {source:f.i2sSource==='external'?'I2S_CKIN':'PLLI2S',divider:'/ '+(f.i2sSource==='external'?1:f.i2sR),hz:f.i2sHz};
     if (/^USB|^SDIO$|^RNG$/.test(name)) return {source:'PLL VCO',divider:'/ '+clock.pllQ,hz:clock.inputHz*clock.pllN/clock.pllM/clock.pllQ};
     if (name==='LTDC') return {source:'PLLSAI R',divider:'/ '+f.lcdDiv,hz:f.lcdHz};
-    if (name==='SAI1') return {source:f.saiA.toUpperCase(),divider:'/ '+(f.saiA==='external'?1:f.saiA==='plli2s'?f.i2sQ*f.i2sDiv:f.saiQ*f.saiDiv),hz:f.saiHz[f.saiA]};
+    if (name==='SAI1') return {source:f.saiSource.toUpperCase(),divider:'/ '+(f.saiSource==='external'?1:f.saiSource==='plli2s'?f.i2sQ*f.i2sDiv:f.saiQ*f.saiDiv),hz:f.saiHz[f.saiSource]};
     if (name==='WWDG') return {source:'PCLK1',divider:'/ 4096',hz:clock.pclk1/4096};
   }
   if (isF1 && name === 'RTC') {

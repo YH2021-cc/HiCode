@@ -195,7 +195,11 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
             continue;
         }
         let allowed = if id == "SAI1" {
-            req == "SAI1_A"
+            match txt(&params["block"]) {
+                "AB" => matches!(req, "SAI1_A" | "SAI1_B"),
+                "B" => req == "SAI1_B",
+                _ => req == "SAI1_A",
+            }
         } else if id.starts_with("TIM") && req.contains("_CH") {
             let n = req.rsplit_once("_CH").unwrap().1;
             !matches!(
@@ -234,8 +238,13 @@ pub fn available(state: &V, p: &V, routes: Vec<V>) -> Vec<V> {
                     }
                 }
             }
-            if id == "SAI1" && params["direction"] == "rx" {
-                row["direction"] = json!("p2m")
+            if id == "SAI1" {
+                let rx = if req == "SAI1_B" && params["block"] == "AB" {
+                    params["directionB"] != "tx"
+                } else {
+                    params["direction"] == "rx"
+                };
+                row["direction"] = json!(if rx { "p2m" } else { "m2p" });
             }
             if let Some(width) = p["busDma"]["width"].as_str() {
                 row["periphDataWidth"] = json!(width);

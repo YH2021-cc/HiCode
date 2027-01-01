@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mgcode.dev/schema/project/v1",
+  "$id": "https://mgcode.dev/schema/project/v2",
   "title": "MGCode Project",
   "type": "object",
   "required": ["schema", "name", "device", "sdk", "toolchain"],
   "additionalProperties": false,
   "properties": {
-    "schema": { "const": "mgcode.project/v1" },
+    "schema": { "const": "mgcode.project/v2" },
     "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" },
     "device": {
       "type": "object",
@@ -213,7 +213,7 @@
         "lvgl": {
           "type": "object",
           "properties": {
-            "enabled": { "type": "boolean" }, "version": { "type": "string" }, "colorDepth": { "type": "number" }, "memKB": { "type": "number" },
+            "enabled": { "type": "boolean" }, "version": { "type": "string" },
             "options": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
             "dirs": { "type": "array", "items": { "type": "string" } }
           }

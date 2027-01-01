@@ -44,7 +44,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   }
   const timerInstance = timer.instance;
   const project: ProjectFile = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: `f4-${device.id.split('/')[1]}`,
     device: {
       id: device.id,

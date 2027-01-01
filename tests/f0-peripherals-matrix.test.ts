@@ -6,7 +6,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 const dir = join(repoRoot, 'packs', 'st.stm32f0', 'devices');
-const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+const baseFile = join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj');
 const cases = [
   { name: 'USART1', mode: 'Asynchronous', signals: ['USART1_TX', 'USART1_RX'], file: 'Core/Src/stl_uart.c' },
   { name: 'SPI1', mode: 'Enabled', signals: ['SPI1_SCK', 'SPI1_MISO', 'SPI1_MOSI'], file: 'Core/Src/stl_spi_SPI1.c' },

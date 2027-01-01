@@ -4,7 +4,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 USART DMA 双缓冲模型', () => {
   it('保留 buffer2、TX 方向和 USART TX DMA 请求', async () => {
-    const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     project.device = {
       id: 'st.stm32f4/STM32F407ZGTx',
       package: 'LQFP144',

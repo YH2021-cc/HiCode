@@ -71,16 +71,19 @@ export function f4Clocks(
   const i2sSource = o.i2sSource ?? 'plli2s';
   const saiA = o.saiA ?? 'plli2s',
     saiB = o.saiB ?? 'plli2s';
+  // In synchronous mode B follows A and does not consume its own clock input.
+  const saiKey = params.block === 'B' ? 'saiB' : 'saiA';
+  const saiSource = saiKey === 'saiB' ? saiB : saiA;
   const useI2s =
-    (i2s && i2sSource === 'plli2s') || rcc.mco2 === 'plli2s' || (sai && [saiA, saiB].includes('plli2s'));
-  const useSai = lcd || (sai && [saiA, saiB].includes('pllsai'));
-  const external = (i2s && i2sSource === 'external') || (sai && [saiA, saiB].includes('external'));
+    (i2s && i2sSource === 'plli2s') || rcc.mco2 === 'plli2s' || (sai && saiSource === 'plli2s');
+  const useSai = lcd || (sai && saiSource === 'pllsai');
+  const external = (i2s && i2sSource === 'external') || (sai && saiSource === 'external');
   const i2sDiv = o.i2sDiv ?? Number(params.saiDiv ?? 1);
   let i2sN = o.i2sN ?? Number(params.pllN ?? 192),
     i2sR = o.i2sR ?? Number(params.pllR ?? 2),
     i2sQ = o.i2sQ ?? Number(params.pllQ ?? 4);
-  if (sai && params.autoPll !== false && o.i2sN === undefined && o.i2sQ === undefined) {
-    const target = Number(params.audioFreq ?? 48000) * 512 * i2sDiv;
+  if (sai && saiSource === 'plli2s' && params.master !== false && params.autoPll !== false && o.i2sN === undefined && o.i2sQ === undefined) {
+    const target = Number(params.audioFreq ?? 48000) * 256 * (Number(params.mclkDiv ?? 1) * 2 || 1) * i2sDiv;
     let error = Infinity;
     for (let q = 2; q <= 15; q++) {
       const n = Math.round((target * q) / vcoIn),
@@ -99,7 +102,7 @@ export function f4Clocks(
   // Respect the clock tree and keep the shared SAI audio clock stable.
   if (lcd && o.saiN === undefined && o.saiR === undefined && o.lcdDiv === undefined) {
     const target = Number(display.pixelClockHz ?? 33e6);
-    const shared = sai && [saiA, saiB].includes('pllsai');
+    const shared = sai && saiSource === 'pllsai';
     let error = Infinity;
     for (const div of [2, 4, 8, 16]) {
       for (let r = 2; r <= 7; r++) {
@@ -126,6 +129,7 @@ export function f4Clocks(
     useSai,
     external,
     i2sSource,
+    saiKey, saiSource,
     saiA,
     saiB,
     i2sN,

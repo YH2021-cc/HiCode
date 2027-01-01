@@ -6,7 +6,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 
 describe('STM32F4 全型号时钟', () => {
   it('104 个 V1.9.0 支持的 F4 型号均可达到各自 SYSCLK 上限', async () => {
-    const base = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
       const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
@@ -38,7 +38,7 @@ describe('STM32F4 全型号时钟', () => {
 
 describe('STM32F4 图形时钟配置', () => {
   async function sample() {
-    const p = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const p = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     p.pins = {};
     p.peripherals = {};
     p.clocks = { targets: { SYSCLK: 168e6 } };

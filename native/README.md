@@ -1,6 +1,6 @@
 # HiCode 2.0 · GPUI 开发版
 
-Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。工程读写、求解、校验和 SPL 生成仍调用同仓库的 TypeScript 引擎，通过独立 Node 子进程收发逐行 JSON。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
+Windows x64，Rust 2024，GPUI 0.3。新窗口使用 GPUI 渲染。Rust 负责读取工程文件、校验 v2 格式和按需读取中间件预览源文件。工程写入、求解、器件校验和 SPL 生成仍通过独立 Node 子进程调用 TypeScript 引擎。GPUI 发布包不加载 React、React DOM 或 Electron。外设配置直接在 GPUI 内完成，构建和运行均不需要启动 Electron 窗口。
 
 ## 本机运行
 
@@ -37,20 +37,20 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 - 首页、芯片检索、最近工程、封装与引脚列表、外设启用、引脚分配、标注与撤销。封装图复用原版 SVG，支持 BGA 球位和引脚列表。
 - RCC、SYS、SysTick、EXTI 与全局 GPIO 使用原生属性页。SYS 根据封装列出调试接口。EXTI 按 0 到 15 号线选择引脚、模式和边沿。在右侧电气参数中也可以配置空闲脚或 GPIO 输入脚的 EXTI。释放时保留用户预先配置的 GPIO 输入。
 - RCC、GPIO、EXTI、DMA 和 NVIC 的侧栏开关控制编辑权限，关闭时保留已有配置。SYS 和 SysTick 开关会修改工程。
-- F4 按芯片提供 SAI1、DMA2D、LTDC、RNG、HASH、CRYP。SAI1 的 DMA 只支持 A 块，实际音频采样率需在硬件上核对。LTDC 双层输出需要自行配置可用的帧缓冲内存。生成器检查每行的字节数能否写入硬件寄存器。
+- F4 按芯片提供 SAI1、DMA2D、LTDC、RNG、HASH、CRYP。SAI1 支持 A 块、具备独立时钟引脚的 B 块以及与 A 同步的 B 块，各块可独立分配 DMA，实际音频采样率需在硬件上核对。LTDC 双层输出需要自行配置可用的帧缓冲内存。生成器检查每行的字节数能否写入硬件寄存器。
 - 通用参数及部分专用配置、定时器通道、DMA 请求、外设与全局 NVIC。点击外设后从右侧进入配置。DMA 中断在 NVIC 修改。
 - 全局 DMA 按芯片显示控制器和 MemToMem 页签。控制器页与外设页共用请求配置，已占用的通道或数据流不可重复分配。F4 内存复制使用 DMA2 和 FIFO。生成后包含 `stl_dma_memory.h` 即可调用对应通道的异步复制函数。长度以源数据项为单位，传输结束前请保留缓冲区并避免复用通道。
 - F4 外设双缓冲使用循环模式。请确保两个缓冲区位于 DMA 可访问的内存，按传输宽度对齐且互不重叠。SDIO 的第一缓冲区总是由调用方提供。开启双缓冲后，若未设置第二地址，调用 `STL_SDIO_PrepareRxDMA` 或 `STL_SDIO_PrepareTxDMA` 时需把第二缓冲区作为第三个参数传入。
-- FreeRTOS 在 F1、F4 上可选择原生 API 或 CMSIS-RTOS v2，F0 目前仅支持原生 API。USB 的 User Constants 输出到 `Core/Inc/stl_usb.h`，同一工程的多个 USB 控制器共享宏定义。
+- FreeRTOS 在 F0、F1、F4 上均可选择原生 API 或 CMSIS-RTOS v2。小容量芯片需要按工程实际用量调整堆栈。USB 的 User Constants 输出到 `Core/Inc/stl_usb.h`，同一工程的多个 USB 控制器共享宏定义。
 - 时钟树复用原版 F0、F1、F4 的几何布局和连线，GPUI 绘制并处理选源、分频和缩放。时钟参数页可输入目标 HCLK（Hz）求解，并编辑主 PLL、总线、SysTick、RTC 和 MCO。F0 按型号显示串口等时钟源，F105/F107 提供 PLL2 和 PLL3，F4 按启用状态提供音频与显示时钟。先在芯片配置启用所需外设。
 - DCMI、FSMC 和 FMC 在 GPUI 窗口内直接配置。DCMI 模式按封装过滤，切换同步方式和位宽会重新分配引脚。DMA 传输中断在 NVIC 页设置。未指定 DMA 缓冲区时，生成器分配静态缓冲区，默认只接收一个字，完整帧采集需要按传感器输出配置缓冲区和传输长度。
 - FSMC 和 FMC 支持按存储区配置 LCD、NOR、SRAM、PSRAM、NAND、PC Card 和 SDRAM，选项取决于封装。SDRAM 生成控制器配置，默认四个内部 Bank、SDCLK 二分频、无读流水线延迟。使用前需按实际存储器配置上电命令、刷新计数及总线时序。
 - Windows 版用六种短音效区分普通按钮、主操作、页签、选项和两个开关方向。GPUI 和兼容编辑器共用本地 WAV 资源。设置环境变量 HICODE_TEST_AUDIO=1 后运行 Rust 测试可验证 WinMM 播放。
-- F107 和带 ETH 的 F4 可在通信接口中启用 ETH。RMII 需要 9 个信号，MII 需要 17 个。F107 的部分封装可整组重映射接收引脚。切换接口前请确认 PHY 型号、外部时钟和复位接线。旧工程的全零 MAC 地址在生成时使用 02:00:00:00:00:01，每块联网设备应设置独立的单播地址。
+- F107 和带 ETH 的 F4 可在通信接口中启用 ETH。RMII 需要 9 个信号，MII 需要 17 个。F107 的部分封装可整组重映射接收引脚。切换接口前请确认 PHY 型号、外部时钟和复位接线。全零 MAC 地址在生成时使用 02:00:00:00:00:01，每块联网设备应设置独立的单播地址。
 - ETH 初始化配置 PHY、MAC、收发描述符和缓冲区。项目中的以太网驱动副本随 PHY 和描述符设置更新。STL_ETH_Initialized 只表示初始化成功，不跟踪后续链路变化。中断在 NVIC 页设置，唤醒使用 EXTI 19。应用程序负责收发处理、进入低功耗和网络协议栈。
 - F1 和 F4 的 SDIO 支持 SD 1/4 位及 MMC 1/4/8 位。新启用时默认为 SD 4 位，切换模式会同步调整引脚。STL_SDIO_Init 从单线低速开始，应用程序完成卡识别、选卡和位宽协商后，在总线空闲时调用 STL_SDIO_ApplyTransferSettings。生成器提供主机接口，卡协议和文件系统由应用程序实现。
 - 轮询读写一次传输 512 字节，words 传 128。STL_SDIO_LastStatus 返回主机侧状态，应用程序还需检查卡响应。选用 DMA 时，按配置的方向调用 STL_SDIO_PrepareRxDMA 或 STL_SDIO_PrepareTxDMA，传入 DMA 可访问且按 4 字节对齐的有效缓冲区和 32 位字数。返回 1 后由应用程序配置数据通路和命令。DMA 中断在 NVIC 页设置。
-- F0 的 TSC 在 Touch Channels 中按组选择采样电容和触摸电极。新工程默认使用 PA3 作为采样电容、PA0 作为电极。旧工程未记录角色时，每组默认选取已分配的最大 IO 编号作为电容脚，请根据实际接线核对。每组至少需要两个引脚。
+- F0 的 TSC 在 Touch Channels 中按组选择采样电容和触摸电极。新工程默认使用 PA3 作为采样电容、PA0 作为电极。每组至少需要两个引脚。
 - 同组的多个电极按 IO 编号分次采集。应用程序应在空闲时调用 STL_TSC_SelectBank，从 0 到 STL_TSC_BANK_COUNT − 1 逐次切换。等待外部电容放电后调用 STL_TSC_Start，通过 STL_TSC_Status 检查完成和最大计数错误，切换前用 STL_TSC_Read 读取当前组。第 1 组的参数为 0。SPL 包未提供独立的 TSC 驱动，生成代码通过标准库配置 GPIO 和时钟，通过包内 CMSIS 寄存器访问 TSC。
 - F0 的 COMP1、COMP2 可配置反相输入、功耗、迟滞、输出和中断。切换到内部参考时释放反相输入脚。ADC 和两个比较器共用一个中断入口，各自的事件可单独关闭。
 - IRTIM 优先使用 PB9。改用 PA13 会占用 SWDIO，可能影响调试。载波需另行配置并启动 TIM17 通道 1。包络默认来自 TIM16 通道 1，F091、F098 还可按型号选择 USART1 或 USART4。
@@ -102,6 +102,8 @@ pwsh -NoProfile -File native/gnu.ps1 build --locked
 
 运行 `node native/audit-tools.mjs --timers` 检查各型号定时器的通道、互补输出、刹车和外部时钟候选引脚。每款芯片选一个带 CH1 的定时器，通过工程服务验证引脚分配、标准库预览和输入捕获撤销。
 
+运行 `node native/audit.mjs --sai-blocks` 检查 56 款 SAI1 器件的音频块切换、DMA、时钟选择与 PC9 释放，并在 F429ZI 上实编。
+
 运行 `node native/audit.mjs --editors` 按型号逐个启用外设，检查原生参数模型，关闭后再检查下一项。系统页直接检查模型，GPIO、DMA、NVIC 是独立页面，仅统计清单条目。`--system-only` 另测系统和 F4 专用参数写入、回读及代码预览。`--compile-special` 使用 ARM GCC 构建 F429ZI 的 LTDC、DMA2D、SAI1 联合工程，分别验证 SAI1 关闭与启用 DMA。
 
 运行 `node native/audit.mjs --network` 逐型号验证 CAN、USB、SDIO 和 ETH 的配置、引脚联动与代码预览，支持分组参数 `--shard=0/6` 至 `--shard=5/6`。运行 `node native/audit.mjs --compile-network` 使用 CMake、Ninja 和 ARM GCC 编译 F072CB、F103C8、F107VC、F407ZG、F429ZI 支持的这些接口，OTG 分别构建设备与主机模式。
@@ -138,7 +140,7 @@ DEEP 和 MIXED 记录的 flash 为 ELF 的 text + data，ram 为 data + bss，�
 - `node native/audit.mjs --rtos-build` 为每款芯片生成 USART1、ADC、TIM3、FreeRTOS 和 LVGL 工程。默认用 TIM1 或 TIM2 作为系统时基。可加 `--rtos-systick` 测试 AHB 二分频下的 SysTick，或用 `--devices=STM32F407ZGTx --rtos-timer=TIM8` 指定型号和时基。
 - 可选 `--reuse-lvgl` 仅在同一次检查内复用同一 SDK、相同编译选项、宏、源文件列表和 lv_conf.h 对应的 LVGL 目标文件。每个型号重新编译应用、SPL 和内核并独立链接。
 
-RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 KiB，其余使用 15 KiB 和 48 KiB。F0 或 RAM 小于 32 KiB 时使用原生 API，其余使用 CMSIS-RTOS v2。链接器保留 lv_init、lv_timer_handler、lv_tick_inc，避免未引用的图形库被裁剪。RTOS 行的 flash 和 ram 以字节记录链接区域使用量。容量超限会输出 overflow=true 并继续检查后续型号，需单独统计。链接通过后还会检查 ELF 中的调度器、图形库和时基符号。可加 `--cmsis-only` 复查 CMSIS 配置的型号，链接时会保留 osKernelGetSysTimerCount 并检查计时接口。实际应用还需测量任务栈、动态分配和显示缓冲区占用。
+RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 KiB，其余使用 15 KiB 和 48 KiB。RAM 小于 32 KiB 时使用原生 API，其余使用 CMSIS-RTOS v2。链接器保留 lv_init、lv_timer_handler、lv_tick_inc，避免未引用的图形库被裁剪。RTOS 行的 flash 和 ram 以字节记录链接区域使用量。容量超限会输出 overflow=true 并继续检查后续型号，需单独统计。链接通过后还会检查 ELF 中的调度器、图形库和时基符号。可加 `--cmsis-only` 复查 CMSIS 配置的型号，链接时会保留 osKernelGetSysTimerCount 并检查计时接口。实际应用还需测量任务栈、动态分配和显示缓冲区占用。
 
 ### 双工具链与极限时钟检查
 
@@ -154,7 +156,7 @@ RAM 小于 96 KiB 的测试工程显式设定 FreeRTOS 堆 4 KiB、LVGL 池 8 Ki
 
 ### 窗口与工程兼容性回归
 
-- `node native/audit-compat.mjs` 在临时目录内逐份打开 workspace 下的工程副本、预览、保存与重开。检查旧版引脚名、UTF-8 BOM、SDK 自动选择、错误工程隔离与连续刷新。单独统计无法在当前器件库解析的型号。
+- `node native/audit-project.mjs` 验证 v2 工程重开、旧格式拒绝和错误隔离。仅打开指定文件，不自动迁移旧工程。
 - 运行 `node native/engine.mjs` 和 `pwsh -NoProfile -File native/gnu.ps1 build --locked --features ui-audit`。在同一 PowerShell 会话设置 `$env:MGCODE_WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())`，指定一个尚不存在的测试目录。
 - 运行 `& .\native\target\debug\hicode-gpui.exe --ui-audit --deep | Out-Null`。测试程序使用真实 GPUI 窗口，在内部派发操作并记录每帧的视图状态。加 `--narrow` 检查 980×640，省略 `--deep` 快速检查主页、芯片、外设入口、中间件、时钟及代码预览。每轮使用新的测试目录。
 - 使用 `node native/audit-frames.mjs "$env:MGCODE_WORKSPACE/frames.jsonl" --deep` 验证记录。快速检查省略最后的 `--deep`。记录的是渲染时状态与时间，不含截图和硬件实测。完成后移除当前会话的环境变量并用 `native/build.ps1` 重新构建普通版。

@@ -175,7 +175,7 @@ export async function resolveProject(
   }
   const internalPool = !['1','true'].includes(String(lv?.options?.LV_MEM_CUSTOM));
   const lvBytes = lv?.enabled && internalPool
-    ? Number(lv.options?.LV_MEM_SIZE ?? ((lv.memKB ?? 48) * 1024)) : 0;
+    ? Number(lv.options?.LV_MEM_SIZE ?? 48 * 1024) : 0;
   const heapScheme = String(fr?.options?.heapScheme ?? 'heap_4');
   const kernelHeap = fr?.enabled && fr.options?.useFwPackHeap !== 'Disabled' && /^heap_[124]$/.test(heapScheme)
     ? Number(fr.heapSize ?? (device.family === 'STM32F0' ? Math.min(15360, device.memory.ram / 2) : 15360)) : 0;

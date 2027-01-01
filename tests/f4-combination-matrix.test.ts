@@ -7,7 +7,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 非空外设组合矩阵', () => {
   it('每个型号同时生成 USART1 与自身支持的专用外设', async () => {
-    const base = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     const specials = ['DCMI', 'DMA2D', 'SAI1', 'LTDC'] as const;
     const expected: Record<string, string> = {

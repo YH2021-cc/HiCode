@@ -24,11 +24,12 @@ export function owner(s: GuiState, x?: string | null) {
       ?.instance ?? x.match(/^(USB_OTG_FS|USB_OTG_HS|HDMI_CEC|[^_]+)/)?.[1]
   );
 }
+import {saiSignals} from '../../src/core/sai.js';
 export function requirements(s: GuiState, k: string) {
   const p = s.objectConfigs[k]?.params ?? {};
   let suffix: string[] = [];
   if (k === 'IRTIM') return ['IR_OUT'];
-  if (k === 'SAI1') suffix = ['FS_A', 'SCK_A', 'SD_A'];
+  if (k === 'SAI1') return saiSignals(p);
   if (k === 'LTDC') {
     // RGB565 plus the four timing signals. Wider panels can add the remaining low bits.
     suffix = ['CLK', 'HSYNC', 'VSYNC', 'DE', 'R3', 'R4', 'R5', 'R6', 'R7',

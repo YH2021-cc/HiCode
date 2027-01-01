@@ -7,7 +7,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 专用外设逐型号矩阵', () => {
   it('每个型号的 DCMI/DMA2D/SAI1/LTDC 都能生成对应文件', async () => {
-    const base = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     const expected: Record<string, string> = {
       DCMI: 'Core/Src/stl_dcmi.c',

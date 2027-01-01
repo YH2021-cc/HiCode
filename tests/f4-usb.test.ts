@@ -4,7 +4,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 USB OTG 代码生成', () => {
   it('F407 生成 F4 专用 USB OTG 设备 BSP', async () => {
-    const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     project.device = {
       id: 'st.stm32f4/STM32F407ZGTx',
       package: 'LQFP144',

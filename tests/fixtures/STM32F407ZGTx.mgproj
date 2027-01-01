@@ -1,0 +1,50 @@
+{
+  "schema": "mgcode.project/v2",
+  "name": "stm32f407zgtx",
+  "device": {
+    "id": "st.stm32f4/STM32F407ZGTx",
+    "package": "LQFP144",
+    "pack": "st.stm32f4@0.2.0"
+  },
+  "sdk": {
+    "adapter": "st-spl-f4",
+    "path": "packages/st.spl.f4",
+    "mode": "copy"
+  },
+  "toolchain": {
+    "id": "mdk",
+    "compiler": "armcc",
+    "generateUnderRoot": false,
+    "heapSize": "0x200",
+    "stackSize": "0x400"
+  },
+  "clocks": {
+    "sources": {
+      "HSE": {
+        "enabled": true,
+        "freq": 8000000
+      }
+    },
+    "targets": {
+      "SYSCLK": 168000000
+    }
+  },
+  "pins": {
+    "PH0": {
+      "signal": "RCC_OSC_IN"
+    },
+    "PH1": {
+      "signal": "RCC_OSC_OUT"
+    },
+    "PA13": {
+      "signal": "SYS_JTMS-SWDIO"
+    },
+    "PA14": {
+      "signal": "SYS_JTCK-SWCLK"
+    }
+  },
+  "peripherals": {},
+  "codegen": {
+    "structure": "current"
+  }
+}

@@ -55,12 +55,6 @@ export function useClockDiagram(
 ) {
   const diagram = useClockMotion();
   const { clock: c, clockOverrides: o, project, clockLimits: lim, rcc } = state;
-  const f4 = /^STM32F[014]/.test(project.family);
-  const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
-  const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
-  const pc9 = state.pins.find((pin) => pin.name === 'PC9');
-  const pc9Busy = (!!pc9?.signal && pc9.signal !== 'I2S_CKIN') || (!!rcc.mco2 && rcc.mco2 !== 'none');
-  const hseOff = rcc.hse === 'off';
   const view = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1),
     [zoom, setZoom] = useState(0),
@@ -87,6 +81,156 @@ export function useClockDiagram(
     setMsg('');
     void onClock(next);
   };
+  const drawing = clockCanvas(state, patch, cl, height, diagram);
+  const { canvas, colors, f4 } = drawing;
+  const render = (solve: (value: number, repair?: boolean) => void) =>
+    f4 ? (
+      <F4ClockView
+        state={state}
+        height={height}
+        canvas={canvas}
+        solve={solve}
+        target={target}
+        setTarget={setTarget}
+        lock={lock}
+        setLock={setLock}
+        errors={errors}
+        message={msg}
+        undo={
+          history.length
+            ? () => {
+                void onClock(history.at(-1)!);
+                setHistory(history.slice(0, -1));
+                setMsg('');
+              }
+            : undefined
+        }
+        reset={() => {
+          setLock(0);
+          setTarget(String(mhz(lim.deviceMax)));
+          commit({});
+        }}
+      />
+    ) : (
+      <div className="f1clock">
+        <div className="f1bar">
+          <button className="btn" onClick={() => setTable(!table)}>
+            {table ? '返回时钟树' : '外设时钟'}
+          </button>
+          <b>HCLK</b>
+          <input
+            type="number"
+            step="any"
+            aria-label="目标 HCLK"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') solve(+target);
+            }}
+          />{' '}
+          MHz
+          <button className="btn primary" onClick={() => solve(+target)}>
+            自动配置
+          </button>
+          <label>
+            <input type="checkbox" checked={!!lock} onChange={() => setLock(lock ? 0 : c.hclk)} /> 锁定 HCLK
+          </label>
+          <button
+            className="btn"
+            disabled={!history.length}
+            onClick={() => {
+              void onClock(history.at(-1)!);
+              setHistory(history.slice(0, -1));
+              setMsg('');
+            }}
+          >
+            撤销参数
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              setLock(0);
+              setTarget(String(mhz(lim.deviceMax)));
+              commit({});
+            }}
+          >
+            恢复默认
+          </button>
+        </div>
+        {table ? (
+          <PeripheralClocks state={state} />
+        ) : (
+          <>
+            <div className="f1bar">
+              <b>{project.deviceName}</b>　MHz
+              {['主时钟', '外设分支', '备用', '未启用'].map((t, j) => (
+                <span key={t}>
+                  <i style={{ color: colors[[2, 3, 1, 0][j]!] }}>━▶</i> {t}
+                </span>
+              ))}
+              <button
+                className="btn"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => setZoom(Math.max(0.55, scale - 0.1))}
+              >
+                −
+              </button>
+              {Math.round(scale * 100)}%
+              <button className="btn" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
+                ＋
+              </button>
+              <button className="btn" onClick={() => setZoom(0)}>
+                适应宽度
+              </button>
+            </div>
+            <div ref={view} className="f1scroll">
+              <div style={{ width: 1514 * scale, height: height * scale, overflow: 'hidden' }}>
+                {canvas(scale)}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="f1bar" role="status">
+          <b style={{ color: errors.length || msg ? '#bf4829' : '#087c69' }}>
+            {msg || errors.join(' · ') || '✓ 时钟配置有效'}
+          </b>
+          <span>
+            HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
+          </span>
+          <button
+            className="btn"
+            disabled={!errors.length}
+            onClick={() => solve(lock ? mhz(lock) : +target, true)}
+          >
+            解决时钟冲突
+          </button>
+        </div>
+      </div>
+    );
+  return {
+    commit,
+    setMsg,
+    setTarget,
+    lock,
+    render,
+    ...drawing,
+  };
+}
+
+export function clockCanvas(
+  state: GuiState,
+  patch: (p: ClockOverrides) => void,
+  cl = false,
+  height = 1086,
+  diagram?: React.Ref<HTMLDivElement>,
+) {
+  const { project, rcc } = state;
+  const f4 = /^STM32F[014]/.test(project.family);
+  const colors = f4 ? defaultColors.map((_, i) => 'var(--wire-' + i + ')') : defaultColors;
+  const hasLse = state.pins.some((p) => p.candidates.includes('RCC_OSC32_IN'));
+  const pc9 = state.pins.find((pin) => pin.name === 'PC9');
+  const pc9Busy = (!!pc9?.signal && pc9.signal !== 'I2S_CKIN') || (!!rcc.mco2 && rcc.mco2 !== 'none');
+  const hseOff = rcc.hse === 'off';
   const labels: ReactNode[] = [],
     controls: ReactNode[] = [],
     blocks: ReactNode[] = [],
@@ -282,136 +426,8 @@ export function useClockDiagram(
       {controls}
     </div>
   );
-  const render = (solve: (value: number, repair?: boolean) => void) =>
-    f4 ? (
-      <F4ClockView
-        state={state}
-        height={height}
-        canvas={canvas}
-        solve={solve}
-        target={target}
-        setTarget={setTarget}
-        lock={lock}
-        setLock={setLock}
-        errors={errors}
-        message={msg}
-        undo={
-          history.length
-            ? () => {
-                void onClock(history.at(-1)!);
-                setHistory(history.slice(0, -1));
-                setMsg('');
-              }
-            : undefined
-        }
-        reset={() => {
-          setLock(0);
-          setTarget(String(mhz(lim.deviceMax)));
-          commit({});
-        }}
-      />
-    ) : (
-      <div className="f1clock">
-        <div className="f1bar">
-          <button className="btn" onClick={() => setTable(!table)}>
-            {table ? '返回时钟树' : '外设时钟'}
-          </button>
-          <b>HCLK</b>
-          <input
-            type="number"
-            step="any"
-            aria-label="目标 HCLK"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') solve(+target);
-            }}
-          />{' '}
-          MHz
-          <button className="btn primary" onClick={() => solve(+target)}>
-            自动配置
-          </button>
-          <label>
-            <input type="checkbox" checked={!!lock} onChange={() => setLock(lock ? 0 : c.hclk)} /> 锁定 HCLK
-          </label>
-          <button
-            className="btn"
-            disabled={!history.length}
-            onClick={() => {
-              void onClock(history.at(-1)!);
-              setHistory(history.slice(0, -1));
-              setMsg('');
-            }}
-          >
-            撤销参数
-          </button>
-          <button
-            className="btn"
-            onClick={() => {
-              setLock(0);
-              setTarget(String(mhz(lim.deviceMax)));
-              commit({});
-            }}
-          >
-            恢复默认
-          </button>
-        </div>
-        {table ? (
-          <PeripheralClocks state={state} />
-        ) : (
-          <>
-            <div className="f1bar">
-              <b>{project.deviceName}</b>　MHz
-              {['主时钟', '外设分支', '备用', '未启用'].map((t, j) => (
-                <span key={t}>
-                  <i style={{ color: colors[[2, 3, 1, 0][j]!] }}>━▶</i> {t}
-                </span>
-              ))}
-              <button
-                className="btn"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => setZoom(Math.max(0.55, scale - 0.1))}
-              >
-                −
-              </button>
-              {Math.round(scale * 100)}%
-              <button className="btn" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
-                ＋
-              </button>
-              <button className="btn" onClick={() => setZoom(0)}>
-                适应宽度
-              </button>
-            </div>
-            <div ref={view} className="f1scroll">
-              <div style={{ width: 1514 * scale, height: height * scale, overflow: 'hidden' }}>
-                {canvas(scale)}
-              </div>
-            </div>
-          </>
-        )}
-        <div className="f1bar" role="status">
-          <b style={{ color: errors.length || msg ? '#bf4829' : '#087c69' }}>
-            {msg || errors.join(' · ') || '✓ 时钟配置有效'}
-          </b>
-          <span>
-            HCLK {mhz(c.hclk)} · PCLK1 {mhz(c.pclk1)} · PCLK2 {mhz(c.pclk2)} MHz · Flash {c.flashLatency} WS
-          </span>
-          <button
-            className="btn"
-            disabled={!errors.length}
-            onClick={() => solve(lock ? mhz(lock) : +target, true)}
-          >
-            解决时钟冲突
-          </button>
-        </div>
-      </div>
-    );
   return {
-    commit,
-    setMsg,
-    setTarget,
-    lock,
-    render,
+    canvas, colors, f4,
     line,
     run,
     joint,

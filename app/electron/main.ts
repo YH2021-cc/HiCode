@@ -12,6 +12,7 @@ import { availableMiddleware } from '../shared/middleware.js';
 import {adcGroup,routing,dmaVectors,planDma,limits,vectorNames,timerDmaRequest,timerDmaRow} from '../../src/core/routes';
 import { f4Profile } from '../../src/solver/f4Profile.js';
 import { f1Profile } from '../../src/solver/f1Profile.js';
+import {saiBlocks,saiRx} from '../../src/core/sai.js';
 import { checkBusEdit, checkUsbPads, planActivation, syncTimerPins } from '../shared/activation';
 import {match as ownsSignal} from '../shared/pinRoutes';
 import { app, BrowserWindow, dialog, ipcMain, shell, net } from 'electron';
@@ -99,16 +100,9 @@ const workspaceRoot = process.env.MGCODE_WORKSPACE
   ? path.resolve(process.env.MGCODE_WORKSPACE)
   : path.join(root, 'workspace');
 
-/** 兼容旧工程：把 colorDepth / memKB 迁移成 options，只保存与模板默认值不同的项。 */
 function normalizeLvglConfig(input?: Partial<LvglConfig> | null): LvglConfig {
   const lvgl = input ?? {};
   const options: Record<string, string | number | boolean> = { ...(lvgl.options ?? {}) };
-  if (options.LV_COLOR_DEPTH === undefined && options.LV_COLOR_FORMAT_DEFAULT === undefined && lvgl.colorDepth) {
-    options.LV_COLOR_DEPTH = lvgl.colorDepth;
-  }
-  if (options.LV_MEM_SIZE === undefined && lvgl.memKB) {
-    options.LV_MEM_SIZE = lvgl.memKB * 1024;
-  }
   return {
     enabled: Boolean(lvgl.enabled),
     version: lvgl.version ?? 'v8.4.0',
@@ -251,7 +245,7 @@ async function recentProjects(): Promise<RecentProject[]> {
   const out: RecentProject[] = [];
   for (const file of await readRecentPaths()) {
     try {
-      const project = JSON.parse(await readFile(file, 'utf8')) as ProjectFile;
+      const project = await readRecent(file);
       const info = await stat(file);
       out.push({
         name: project.name,
@@ -875,7 +869,7 @@ async function openDevice(packId: string, deviceId: string): Promise<GuiState> {
   }
 
   const project: ProjectFile = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: short.toLowerCase(),
     device: { id: device.id, package: pkg.name, pack: `${packId}@${pack.manifest.version}` },
     sdk: { adapter: device.sdk?.adapter ?? 'st-spl-f4', path: await defaultSdkPath(device.family, device.sdk?.adapter), mode: 'copy' },
@@ -1012,45 +1006,34 @@ async function saveProject(): Promise<void> {
 
 async function readRecent(file: string): Promise<ProjectFile> {
   const text = await readFile(file, 'utf8');
-  let project: ProjectFile;
-  try {
-    project = JSON.parse(text.replace(/^\uFEFF/, ''));
-  } catch {
-    throw new Error('工程文件无法解析，请检查文件是否完整。');
-  }
-  if (project?.schema !== 'mgcode.project/v1' || typeof project.name !== 'string' ||
-      !project.name.trim() || typeof project.device?.id !== 'string' ||
-      typeof project.device.pack !== 'string' || !project.toolchain) {
-    throw new Error('工程格式不受支持或缺少必要字段。');
-  }
+  return currentProject(JSON.parse(text));
+}
+
+function useExternalAudio(project: ProjectFile, o?: ClockOverrides | null) {
+  const ports = project.peripherals;
+  const key = ports?.SAI1?.params?.block === 'B' ? 'saiB' : 'saiA';
+  return !!((ports?.I2S2?.mode || ports?.I2S3?.mode) && o?.i2sSource === 'external' ||
+    ports?.SAI1?.mode && o?.[key] === 'external');
+}
+
+function currentProject(project: ProjectFile): ProjectFile {
+  if (project?.schema !== 'mgcode.project/v2') throw new Error('仅支持 v2 工程，无法打开旧版工程。');
+  if (!project.name || typeof project.name !== 'string' || !project.name.trim() ||
+      typeof project.device?.id !== 'string' || typeof project.device.package !== 'string' ||
+      typeof project.device.pack !== 'string' || !/^[-.\w]+(@[^/\\]+)?$/.test(project.device.pack) ||
+      project.device.pack.startsWith('.') || !project.sdk?.adapter || typeof project.sdk.path !== 'string' ||
+      !project.toolchain) throw new Error('工程缺少必要字段。');
   return project;
 }
 
-async function openRecent(projectFile: string): Promise<GuiState> {
-  let file = projectFile;
-  let project = await readRecent(file);
-  const canonical = path.join(projectRootOf(project, file), safeFolderName(project.name) + '.mgproj');
-  if (!sameProjectPath(canonical, file) && existsSync(canonical)) {
-    const candidate = await readRecent(canonical);
-    if (candidate.device.id !== project.device.id) throw new Error('同名工程的芯片型号不同，请直接选择目标工程文件。');
-    file = canonical;
-    project = candidate;
-  }
+async function openRecent(file: string, record?: ProjectFile): Promise<GuiState> {
+  const project = record === undefined ? await readRecent(file) : currentProject(record);
   const packId = project.device.pack.split('@')[0]!;
   const device = (await loadPack(path.join(packsRoot, packId))).devices.get(project.device.id);
   if (!device) throw new Error('当前器件库不支持 ' + project.device.id + '，原工程已保留。');
-  if (!project.sdk?.path) {
-    const adapter = project.sdk?.adapter || device.sdk?.adapter || 'st-spl-' + device.family.slice(-2).toLowerCase();
-    project.sdk = { ...project.sdk, adapter, path: await defaultSdkPath(device.family, adapter) };
-  }
-  const pins = project.pins ?? {};
   const pkg = device.packages.find(p => p.name === project.device.package);
-  for (const [legacy, cfg] of Object.entries(pins)) {
-    const name = legacy.trim().replace(/\/OSC_(?:IN|OUT)$/, '');
-    if (name === legacy || !pkg?.pins.some(p => p.name === name) || pkg.pins.some(p => p.name === legacy)) continue;
-    if (Object.hasOwn(pins, name)) throw new Error('旧工程引脚重复，请核对 ' + legacy + ' 和 ' + name);
-    pins[name] = cfg;
-    delete pins[legacy];
+  if (!pkg || Object.keys(project.pins ?? {}).some(name => !pkg.pins.some(p => p.name === name))) {
+    throw new Error('工程封装或引脚名称与当前器件库不匹配。');
   }
   const resolved = await resolveProject(project, { packsRoot });
   const previous = { ctx, lastState, lastGeneratedFiles };
@@ -1664,13 +1647,12 @@ async function getState(resolvedOverride?: ResolvedProject): Promise<GuiState> {
         ? `STM32F1 StdPeriph 3.6.1（来自器件包 ${project.device.pack.split('@')[0]}）`
         : `STM32F4 StdPeriph 1.9.0（来自器件包 ${project.device.pack.split('@')[0]}）`,
       sdkCopyAll: project.sdk.copyAll ?? false,
-      rtosMode: project.middleware?.freertos?.enabled || (project.middleware?.rtos ?? 'none') !== 'none' ? (resolved.device.family === 'STM32F0' || project.middleware?.freertos?.cmsisV2 === false ||
+      rtosMode: project.middleware?.freertos?.enabled || (project.middleware?.rtos ?? 'none') !== 'none' ? (project.middleware?.freertos?.cmsisV2 === false ||
         (project.middleware?.freertos?.cmsisV2 == null && project.middleware?.rtos === 'freertos') ? 'freertos' : 'cmsis-rtos-v2') : 'none',
       middlewareConfig: {
         freertos: {
           enabled: project.middleware?.freertos?.enabled ?? ((project.middleware?.rtos ?? 'none') !== 'none'),
-          cmsisV2: resolved.device.family !== 'STM32F0' &&
-            (project.middleware?.freertos?.cmsisV2 ?? project.middleware?.rtos !== 'freertos'),
+          cmsisV2: project.middleware?.freertos?.cmsisV2 ?? (resolved.device.family !== 'STM32F0' && project.middleware?.rtos !== 'freertos'),
           version: project.middleware?.freertos?.version ?? '202406.05 LTS',
           tickSource: project.middleware?.freertos?.tickSource ?? 'systick',
           heapSize: project.middleware?.freertos?.heapSize ?? (resolved.device.family === 'STM32F0'
@@ -3471,6 +3453,8 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
   ipcMain.handle('mg:preview-files', async () => {
     try {
       const { project } = requireContext();
+      const nativePreview = process.env.HICODE_GPUI_ART === '1';
+      const roots: Record<string, string> = {};
       const resolved = await resolveProject(project, { packsRoot });
       const errors = resolved.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
       if (errors.length > 0) return { ok: false, files: [], error: errors.map((item) => item.message).join('; ') };
@@ -3488,10 +3472,14 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       const files: PreviewFile[] = generated.map((file) => ({ path: file.path.replaceAll('\\', '/'), content: file.content, source: 'generated' }));
       if (lvConfig?.enabled && existsSync(lvSourceDir)) {
         const seen = new Set(files.map((file) => file.path));
+        roots.lvgl = lvSourceDir;
         for (const rel of lvFiles) {
           const previewPath = `Middlewares/LVGL/${rel}`;
           if (!seen.has(previewPath)) {
-            files.push({ path: previewPath, source: 'lvgl' as const });
+            // Keep the one SPL-adapted source identical to the file copied at generation.
+            const content = nativePreview && rel === 'src/draw/stm32_dma2d/lv_gpu_stm32_dma2d.c'
+              ? lvglSplSource(rel, await readFile(path.join(lvSourceDir, rel), 'utf8')) : undefined;
+            files.push({ path: previewPath, source: 'lvgl' as const, content });
             seen.add(previewPath);
           }
         }
@@ -3514,6 +3502,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             heap: String(frConfig.options?.heapScheme ?? 'heap_4'),
           };
           const seen = new Set(files.map((file) => file.path));
+          roots.freertos = frSource;
           for (const rel of await listFreeRtosFiles(frSource, frOptions)) {
             const previewPath = `Middlewares/FreeRTOS/${rel}`;
             if (!seen.has(previewPath)) {
@@ -3523,7 +3512,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           }
         }
       }
-      return { ok: true, files };
+      return { ok: true, files, previewRoots: nativePreview ? roots : undefined };
     } catch (error) {
       return { ok: false, files: [], error: error instanceof Error ? error.message : String(error) };
     }
@@ -3581,7 +3570,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     await writeFile(recentProjectsFile, JSON.stringify(paths, null, 2) + '\n', 'utf8');
     return (await recentProjects()).sort((a, b) => b.modified.localeCompare(a.modified)).slice(0, 8);
   });
-  ipcMain.handle('mg:open-recent', (_event, payload: { path: string }) => openRecent(payload.path));
+  ipcMain.handle('mg:open-recent', (_event, payload: { path: string; record?: ProjectFile }) => openRecent(payload.path, payload.record));
   ipcMain.handle('mg:refresh-state', () => getState());
 
   ipcMain.handle(
@@ -3690,7 +3679,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     if (patch.middleware) {
       const previous = project.middleware ?? {};
       const nextFree = { ...(previous.freertos ?? {}), ...(patch.middleware.freertos ?? {}) };
-      nextFree.cmsisV2 = !project.device.id.includes('STM32F0') && (nextFree.cmsisV2 ?? previous.rtos !== 'freertos');
+      nextFree.cmsisV2 = nextFree.cmsisV2 ?? previous.rtos === 'cmsis-rtos-v2';
       const nextLvgl = normalizeLvglConfig({ ...(previous.lvgl ?? {}), ...(patch.middleware.lvgl ?? {}) });
       checkTickOwner({ ...project, middleware: { freertos: nextFree } });
       project.middleware = {
@@ -3970,8 +3959,16 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
             serial.irqs = [];
             serial.nvic = {enabled:false, preempt:0, sub:0};
           }
-          if (payload.instance === 'SAI1' && payload.params?.direction) {
-            for(const d of project.peripherals.SAI1?.dma??[]) d.direction=payload.params.direction==='rx'?'p2m':'m2p';
+          if (payload.instance === 'SAI1') {
+            const sai=project.peripherals.SAI1!;
+            const params=sai.params??{};
+            const enabled=saiBlocks(params);
+            if(sai.dma){
+              sai.dma=sai.dma.filter(d=>enabled.some(b=>d.request==='SAI1_'+b));
+              for(const d of sai.dma)d.direction=saiRx(params,d.request)?'p2m':'m2p';
+              sai.irqs=dmaVectors(project,'SAI1',sai.dma);
+              params.useDma=sai.dma.length>0;
+            }
           }
           if (/^TIM\d+$/.test(payload.instance) && existing?.dma?.length) {
             const current = project.peripherals[payload.instance]!;
@@ -4045,13 +4042,16 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
         const o = project.clocks.overrides;
         const audio = project.peripherals.I2S2?.mode || project.peripherals.I2S3?.mode;
-        const sai = project.peripherals.SAI1?.mode;
-        if (!audio && o.i2sSource === 'external') {
-          delete o.i2sSource;
-          if (project.pins?.PC9?.signal === 'I2S_CKIN' && !(sai && (o.saiA==='external' || o.saiB==='external'))) delete project.pins.PC9;
-        }
+        if (!audio) delete o.i2sSource;
       }
       try {
+        if (project.device.id.startsWith('st.stm32f4/') && /^(I2S[23]|SAI1)$/.test(payload.instance)) {
+          const pins = project.pins ??= {};
+          if (useExternalAudio(project, project.clocks?.overrides)) {
+            if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
+            pins.PC9 = {...pins.PC9, signal:'I2S_CKIN'};
+          } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(backup, backup.clocks?.overrides)) delete pins.PC9;
+        }
         checkUsbPads(project);
         checkTickOwner(project);
         const state = await getState();
@@ -4144,12 +4144,11 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const { project } = requireContext();
     if (project.device.id.startsWith('st.stm32f4/')) {
       const pins = project.pins ??= {};
-      const external = (project.peripherals?.I2S2?.mode || project.peripherals?.I2S3?.mode) && overrides?.i2sSource==='external' ||
-        project.peripherals?.SAI1?.mode && (overrides?.saiA==='external'||overrides?.saiB==='external');
+      const external = useExternalAudio(project, overrides);
       if (external) {
         if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
         pins.PC9 = {...pins.PC9,signal:'I2S_CKIN'};
-      } else if (pins.PC9?.signal==='I2S_CKIN' && (project.clocks?.overrides?.i2sSource==='external'||project.clocks?.overrides?.saiA==='external'||project.clocks?.overrides?.saiB==='external')) delete pins.PC9;
+      } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(project, project.clocks?.overrides)) delete pins.PC9;
     }
     if (overrides === null) {
       if (project.clocks) delete project.clocks.overrides;
@@ -4235,7 +4234,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       if (fr?.enabled) {
         const required = ['include/FreeRTOS.h', 'tasks.c', 'queue.c', 'list.c', 'timers.c', 'event_groups.c', 'stream_buffer.c',
           `portable/${frOptions.compiler === 'mdk' ? 'RVDS' : 'GCC'}/${frOptions.port}/port.c`];
-        if (frOptions.cmsisV2 && frFamily !== 'F0') required.push('CMSIS_RTOS_V2/cmsis_os2.c');
+        if (frOptions.cmsisV2) required.push('CMSIS_RTOS_V2/cmsis_os2.c');
         if (fr.options?.useFwPackHeap !== 'Disabled') required.push(`portable/MemMang/${frOptions.heap}.c`);
         const missing = required.find(file => !existsSync(path.join(frSource, file)));
         if (missing) return { ok: false, error: `FreeRTOS ${frVersion} 缺少 ${missing}，请先在包管理器中安装完整版本` };

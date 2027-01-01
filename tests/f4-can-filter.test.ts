@@ -4,7 +4,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 CAN 标准帧过滤器', () => {
   it('标准帧过滤器不设置 IDE 位', async () => {
-    const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     project.device = {
       id: 'st.stm32f4/STM32F407ZGTx',
       package: 'LQFP144',

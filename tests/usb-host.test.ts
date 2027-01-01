@@ -18,7 +18,7 @@ describe('OTG HID host', () => {
   });
 
   it.each(['FS','HS'])('F407 %s connects report protocol and callbacks to the host stack', async core => {
-    const p = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const p = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     const id = 'USB_OTG_'+core;
     p.pins = {
       [core==='FS'?'PA11':'PB14']:{signal:id+'_DM'},
@@ -71,7 +71,7 @@ int main(void) {
       execFileSync('gcc',['-std=c99','-Wall','-Werror',file,'-o',exe]);
       expect(execFileSync(exe,{encoding:'utf8'})).toContain('PASS 32');
     } finally {
-      rmSync(dir,{recursive:true,force:true});
+      rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
     }
   },15000);
 });

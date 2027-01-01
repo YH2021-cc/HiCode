@@ -261,7 +261,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
   if (have('CRC')) peripherals.CRC = { mode: 'Enabled', params: {} } as any;
 
   const project: ProjectFile = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: `f0-mdk-${chip}`,
     device: {
       id: device.id,

@@ -14,7 +14,7 @@ describe('生成文件 clang-format 检查', () => {
       throw new Error(`clang-format 不存在: ${clangFormat}`);
     }
     const project = await loadProjectFile(
-      'workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj',
+      'tests/fixtures/STM32F103C8Tx.mgproj',
     );
     project.device.id = 'st.stm32f1/STM32F103ZETx';
     project.device.package = 'LQFP144';

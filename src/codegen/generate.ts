@@ -2466,7 +2466,7 @@ ${weakSection}
   return { header, source };
 }
 
-function renderFreeRtos(r: ResolvedProject): { header: string; source: string } {
+export function renderFreeRtos(r: ResolvedProject, customTick?: string): { header: string; source: string } {
   const fr = r.file.middleware?.freertos;
   if (!fr?.cmsisV2) {
     const native = renderFreeRtosNative(r);
@@ -2637,10 +2637,10 @@ void FREERTOS_Init(void);
 `;
   const weakSection = weak.length > 0 ? `${weakUsed ? '#if defined(__CC_ARM)\n#define FREERTOS_WEAK __weak\n#elif defined(__GNUC__) || defined(__ARMCC_VERSION)\n#define FREERTOS_WEAK __attribute__((weak))\n#elif defined(__ICCARM__)\n#define FREERTOS_WEAK __weak\n#else\n#define FREERTOS_WEAK\n#endif\n\n' : ''}${weak.join('\n\n')}\n` : '';
   const tickSource = String(fr?.tickSource ?? 'systick');
-  const tickCode = tickSource !== 'systick' ? renderTimerTickSource(r, tickSource, Number(fr?.tickRate ?? 1000)) : '';
+  const tickCode = customTick ?? (tickSource !== 'systick' ? renderTimerTickSource(r, tickSource, Number(fr?.tickRate ?? 1000)) : '');
   const deviceHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x.h' : 'stm32f4xx.h';
   const timerHeader = r.device.family.startsWith('STM32F1') ? 'stm32f10x_tim.h' : 'stm32f4xx_tim.h';
-  const sourceExtras = tickSource !== 'systick' ? [`#include "${deviceHeader}"`, `#include "${timerHeader}"`] : [];
+  const sourceExtras = customTick !== undefined ? ['#include "stm32f0xx_tim.h"'] : tickSource !== 'systick' ? [`#include "${deviceHeader}"`, `#include "${timerHeader}"`] : [];
   const source = `/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
@@ -3341,15 +3341,11 @@ function appendLvglConfig(r: ResolvedProject, extras: RenderExtras, files: Gener
         !r.device.peripherals.some(p => p.instance === 'DMA2D')) {
       throw new GenerateError('当前芯片不支持 DMA2D，请关闭 LV_USE_GPU_STM32_DMA2D 后重新生成。');
     }
-    if (lvgl.memKB) options.LV_MEM_SIZE ??= lvgl.memKB * 1024;
-    if (lvgl.colorDepth && options.LV_COLOR_FORMAT_DEFAULT === undefined) {
-      options.LV_COLOR_DEPTH ??= lvgl.colorDepth;
-    }
     const fallback = `#ifndef LV_CONF_H
 #define LV_CONF_H
 
-#define LV_COLOR_DEPTH ${options.LV_COLOR_DEPTH ?? lvgl.colorDepth ?? 16}
-#define LV_MEM_SIZE ${options.LV_MEM_SIZE ?? (lvgl.memKB ? lvgl.memKB * 1024 : 48 * 1024)}
+#define LV_COLOR_DEPTH ${options.LV_COLOR_DEPTH ?? 16}
+#define LV_MEM_SIZE ${options.LV_MEM_SIZE ?? 48 * 1024}
 #define LV_USE_LOG ${options.LV_USE_LOG === true ? 1 : 0}
 #define LV_USE_ASSERT_NULL ${options.LV_USE_ASSERT_NULL === false ? 0 : 1}
 #define LV_USE_ASSERT_MALLOC ${options.LV_USE_ASSERT_MALLOC === false ? 0 : 1}

@@ -61,8 +61,11 @@ void STL_System_Init(void)
 {% if f.sai %}
     RCC_SAIPLLI2SClkDivConfig({{ f.i2sDiv }}U);
     RCC_SAIPLLSAIClkDivConfig({{ f.saiDiv }}U);
+{% if f.saiKey == 'saiA' %}
     RCC_SAIBlockACLKConfig(RCC_SAIACLKSource_{% if f.saiA == 'external' %}Ext{% else %}{{ f.saiA | upper }}{% endif %});
+{% else %}
     RCC_SAIBlockBCLKConfig(RCC_SAIBCLKSource_{% if f.saiB == 'external' %}Ext{% else %}{{ f.saiB | upper }}{% endif %});
+{% endif %}
 {% endif %}
 {% if f.lcd %}
     RCC_LTDCCLKDivConfig(RCC_PLLSAIDivR_Div{{ f.lcdDiv }});

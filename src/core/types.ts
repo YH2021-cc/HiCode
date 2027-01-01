@@ -294,7 +294,7 @@ export interface NvicEntry {
 }
 
 export interface ProjectFile {
-  schema: 'mgcode.project/v1';
+  schema: 'mgcode.project/v2';
   name: string;
   device: { id: string; package: string; pack: string };
   sdk: { adapter: string; version?: string; path?: string; mode?: 'copy' | 'reference'; copyAll?: boolean };
@@ -328,8 +328,6 @@ export interface ProjectFile {
     lvgl?: {
       enabled?: boolean;
       version?: string;
-      colorDepth?: number;
-      memKB?: number;
       options?: Record<string, string | number | boolean>;
       dirs?: string[];
     };

@@ -26,7 +26,7 @@ for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompar
     continue;
   }
   const project: ProjectFile = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: `f4-mdk-${device.id.split('/')[1]}`,
     device: { id: device.id, package: device.packages[0]!.name, pack: `st.stm32f4@${pack.manifest.version}` },
     sdk: { adapter: 'st-spl-f4', path: path.join(root, 'packages/st.spl.f4'), mode: 'copy' },

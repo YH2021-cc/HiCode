@@ -7,7 +7,7 @@ import { renderProject } from '../src/codegen/generate.js';
 describe('STM32F0 全型号 USART1 生成矩阵', () => {
   it('111 个 F0 型号均可解析并生成 F0 UART 工程', async () => {
     const dir = join(repoRoot, 'packs', 'st.stm32f0', 'devices');
-    const base = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     const failures: string[] = [];
     const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
     for (const file of files) {

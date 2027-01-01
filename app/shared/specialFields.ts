@@ -92,7 +92,13 @@ export function specialFields(id: string, state: GuiState, params: Record<string
     ];
   }
   if (id === 'SAI1') {
+    const has=(k:string)=>state.pins.some(pin=>pin.candidates.includes('SAI1_'+k));
+    const blocks:[string,string][]=[['A','Block A']];
+    if(['SCK_B','FS_B','SD_B'].every(has))blocks.push(['B','Block B']);
+    if(has('SD_B')) blocks.push(['AB','Block A + synchronous B']);
     return [
+      en('block','Audio Block',blocks,'A'),
+      ...(params.block==='AB'?[en('directionB','Block B Direction',[['tx','Transmit'],['rx','Receive']],'rx')]:[]),
       en(
         'protocol',
         'Protocol',
@@ -136,7 +142,7 @@ export function specialFields(id: string, state: GuiState, params: Record<string
           ['16', '16-bit'],
           ['32', '32-bit'],
         ],
-        'datasize',
+        '32',
       ),
       num('slotCount', 'Slot Count', 2, 1, 16),
       num('slotActive', 'Slot Active', 3, 0, 65535),
@@ -162,7 +168,7 @@ export function specialFields(id: string, state: GuiState, params: Record<string
       num('pllN', 'PLLI2S N', 192, 50, 432),
       num('pllQ', 'PLLI2S Q', 4, 2, 15),
       num('pllR', 'PLLI2S R', 2, 2, 7),
-      num('mclkDiv', 'MCLK Divider', 0, 0, 63),
+      num('mclkDiv', 'MCLK Divider', 1, 0, 15),
       num('saiDiv', 'SAI Clock Divider', 1, 1, 32),
       { key: 'autoPll', label: 'Auto PLLI2S', type: 'bool', default: true },
       num('dmaBuffer', 'DMA Buffer', 0x20000000, 0, 0xffffffff),

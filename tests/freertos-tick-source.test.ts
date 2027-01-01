@@ -3,7 +3,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 async function projectForF0() {
-  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
   project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
   project.pins = { PA9: { signal: 'USART1_TX' }, PA10: { signal: 'USART1_RX' } };
@@ -34,7 +34,7 @@ describe('FreeRTOS 系统时基', () => {
   });
 
   it('F1 CMSIS v2 由 cmsis_os2.c 接管 SysTick，且 stl_delay 为空实现', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.middleware = { rtos: 'cmsis-rtos-v2', freertos: { enabled: true, cmsisV2: true, tickSource: 'systick', tickRate: 1000 } };
     project.sys = { vectorTable: 'flash', vectorOffset: '0x0', systick: { enabled: true, delay: true } };
     project.codegen = { outputDir: 'out', generateProject: true, structure: 'legacy' };
@@ -66,11 +66,10 @@ describe('FreeRTOS 系统时基', () => {
 });
 
 it('uses project LVGL memory settings with a vendor template and honors explicit options', async () => {
-  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   const lvglTemplate = '#ifndef LV_CONF_H\n#define LV_CONF_H\n#define LV_MEM_SIZE (48U * 1024U)\n#define LV_COLOR_DEPTH 32\n#endif /*LV_CONF_H*/';
   for (const explicit of [false, true]) {
-    project.middleware = { lvgl: { enabled: true, memKB: 16, colorDepth: 16,
-      options: explicit ? { LV_MEM_SIZE: 8192 } : {} } };
+    project.middleware = { lvgl: { enabled: true, options: { LV_COLOR_DEPTH:16, LV_MEM_SIZE:explicit ? 8192 : 16384 } } };
     const files = renderProject(await resolveProject(project), { lvglTemplate });
     const config = files.find(f => f.path.endsWith('/lv_conf.h'))?.content;
     expect(config).toContain('#define LV_COLOR_DEPTH 16');
@@ -94,7 +93,7 @@ it('reserves the timer and its update vector when FreeRTOS uses an advanced time
 });
 
 it('uses HCLK for kernel ticks and rejects SysTick reload overflow', async () => {
-  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   project.middleware = { freertos: { enabled: true, tickSource: 'systick', tickRate: 1000, cmsisV2: false } };
   const resolved = await resolveProject(project, { packsRoot: 'packs' });
   resolved.clock.hclk = 140625.5;

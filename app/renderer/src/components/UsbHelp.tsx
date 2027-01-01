@@ -68,10 +68,10 @@ function Example({ code }: { code:string }) {
 
 export default function UsbHelp(props:Props) {
   const [host,setHost]=useState(props.page==='USB_HOST'||(props.page==='hardware'&&props.params.usbRole==='host'));
-  return usbHelpView(props,host,setHost);
+  return usbHelpView(props,host,setHost,Example);
 }
 
-export function usbHelpView({ id, f0, f4, page, params:p, pins, hz }:Props,host:boolean,setHost:(host:boolean)=>void) {
+export function usbHelpView({ id, f0, f4, page, params:p, pins, hz }:Props,host:boolean,setHost:(host:boolean)=>void,Sample:typeof Example) {
   const hs=id==='USB_OTG_HS', otg=id.startsWith('USB_OTG_'), legacy=otg&&!f4;
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
   const kind=legacy?'hid':String(p.usbClass??'hid');
@@ -106,7 +106,7 @@ if (!sent) sent = USB_Transmit(neutral, sizeof neutral);`;
         <li><h4>连接 USB 从机口</h4><p>将 PA11 接 D−、PA12 接 D+，连接公共地。使用支持数据传输的 USB 线。TSSOP20 和 UFQFPN28 的数据引脚与 PA9、PA10 共用焊盘，生成器自动重映射。请勿同时分配这些焊盘。</p></li>
         <li><h4>配置 HID 鼠标</h4><p>开启 USB 即启用 HID 鼠标。时钟树中确认 USB 为 48 MHz。F070 使用 PLL，支持 HSI48 的型号也可选择 HSI48 并使用 USB SOF 校准。保留 USB_IRQn，在 Device Descriptor 中填写设备信息。示例 VID 和 PID 仅供开发验证。</p></li>
         <li><h4>生成工程并验证</h4><p>把示例放入 main.c 主循环的 USER CODE BEGIN 2。四字节依次为按键掩码、X、Y、滚轮。示例只提交一次全零报告，不会移动光标。返回 0 表示已提交。</p>
-          <Example code={`static uint8_t report[4] = {0};
+          <Sample code={`static uint8_t report[4] = {0};
 static uint8_t submitted;
 if (!submitted && STL_USB_SendReport(report, sizeof report) == 0U) {
     submitted = 1U;
@@ -136,7 +136,7 @@ if (!submitted && STL_USB_SendReport(report, sizeof report) == 0U) {
       </li>
       <li><h4>生成代码并验证</h4>
         <p>{host?'保留 STL_USB_Process() 轮询，避免长时间阻塞。按回调名称找到 usbh_usr.c 的用户区，复制示例后在调试器观察变量。':cdc||custom?'把示例放入 main.c 的主循环用户区。重新编译、烧录后，'+(cdc?'在设备管理器找到新 COM 口，关闭终端本地回显，分别发送 63、64、65 字节并比较回读。':'在电脑发送一份输出报告，核对返回内容。'):'把示例放入 main.c 标明的用户区，发送一次全零报告，不会产生按键或移动。编译烧录后，在电脑设备管理器检查 HID 设备。'}</p>
-        <Example key={example} code={example}/>
+        <Sample key={example} code={example}/>
         {!host&&!legacy&&(cdc||custom)&&<p>每次只提交一个端点包，长度不得超过当前协商速率下的端点容量。发送返回 0 时保留数据重试。收发队列各 8 包，使用 USB_RxOverruns 检查接收溢出。FreeRTOS 工程请将循环逻辑放入运行中的任务。</p>}
       </li>
     </ol>

@@ -6,7 +6,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 
 describe('STM32F0 全型号时钟', () => {
   it('111 个型号均可达到各自 SYSCLK 上限，ADC/APB/Flash 不超限', async () => {
-    const base = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f0', 'devices');
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
       const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
@@ -44,7 +44,7 @@ describe('STM32F0 全型号时钟', () => {
   });
 
   it('HSI/HSI48 源也满足 F0 时钟约束', async () => {
-    const base = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     for (const [source, pattern] of [
       ['HSI', /^STM32F0/],
       ['HSI48', /^STM32F0(71|72|78|91|98)/],
@@ -79,7 +79,7 @@ describe('STM32F0 全型号时钟', () => {
 
 describe('F0 时钟路径和标准库生成', () => {
   async function makeProject() {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
     project.pins = {};
     project.peripherals = {};

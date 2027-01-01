@@ -3,7 +3,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 async function render(peripherals: Record<string, { mode: string; params?: Record<string, unknown> }>) {
-  const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
   project.device = {
     id: 'st.stm32f4/STM32F429BITx',
     package: 'LQFP208',
@@ -22,6 +22,11 @@ async function render(peripherals: Record<string, { mode: string; params?: Recor
 }
 
 describe('STM32F4 专用外设代码生成', () => {
+  it('拒绝 SAI1 无效时隙和帧长', async () => {
+    for (const params of [{ slotActive: 4 }, { frameLength: 48 }, { dataSize: '24', slotSize: '16' }]) {
+      await expect(render({ SAI1: { mode: 'Enabled', params } })).rejects.toThrow(/SAI1/);
+    }
+  });
   it('DMA2D、SAI1、LTDC 生成对应初始化文件', async () => {
     const files = await render({
       DMA2D: { mode: 'Enabled', params: { mode: 'm2m', colorMode: 'rgb565' } },
@@ -31,6 +36,8 @@ describe('STM32F4 专用外设代码生成', () => {
     const source = (path: string) => files.find((file) => file.path === path)?.content ?? '';
     expect(source('Core/Src/stl_dma2d.c')).toContain('DMA2D_Init');
     expect(source('Core/Src/stl_sai.c')).toContain('SAI_Init');
+    expect(source('Core/Src/stl_sai.c')).toContain('I2S_FS_ChannelIdentification');
+    expect(source('Core/Src/stl_sai.c')).toContain('SAI_SlotSize_32b');
     expect(source('Core/Src/stl_sai.c')).not.toMatch(/stm32f4xx_dma\.h|DMA_InitTypeDef/);
     expect(source('Core/Src/stl_sai.c')).toContain('SAI_Mode_MasterTx');
     expect(source('Core/Src/stl_ltdc.c')).toContain('LTDC_Init');

@@ -8,7 +8,7 @@ it.each(['STM32F107VCTx','STM32F407ZGTx'])('applies the PHY and buffer settings 
   const f1=chip.includes('F107');
   const pack=f1?'st.stm32f1':'st.stm32f4';
   const r=await resolveProject({
-    schema:'mgcode.project/v1',name:'ethernet',
+    schema:'mgcode.project/v2',name:'ethernet',
     device:{id:pack+'/'+chip,pack,package:f1?'LQFP100':'LQFP144'},
     sdk:{adapter:f1?'st-spl-f1':'st-spl-f4',mode:'reference',path:'packages/st.spl.f'+chip[6]},
     toolchain:{id:'cmake-gcc',compiler:'gcc'},

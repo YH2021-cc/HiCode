@@ -58,7 +58,7 @@ export function usbPages(state){
       walk(root)
       if(rows.length)pages.push({label,rows})
     }
-    const render=(page,label)=>collect(label,usbSettingsView({...props,page},label,()=>{}))
+    const render=(page,label)=>collect(label,usbSettingsView({...props,page},label,()=>{},'Help'))
     render('hardware','Parameter Settings')
     if(!f0){
       handlers.set('stack',value=>{if(['Enabled','Disabled'].includes(value))patch={stackEnabled:value==='Enabled'}})
@@ -73,7 +73,7 @@ export function usbPages(state){
       if(otg&&role!=='device')render('USB_HOST','Host Class')
     }
     for(const host of otg?[false,true]:[false])
-      collect(otg?(host?'主机使用帮助':'设备使用帮助'):'使用帮助',usbHelpView({...props,page:'hardware'},host,()=>{}))
+      collect(otg?(host?'主机使用帮助':'设备使用帮助'):'使用帮助',usbHelpView({...props,page:'hardware'},host,()=>{},'Sample'))
     result[id]={pages,change(key,value){
       patch=null
       handlers.get(key)?.(value)

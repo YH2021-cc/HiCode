@@ -5,7 +5,7 @@ import path from 'node:path';
 const repo = 'D:/EmbeddedTool/MGCode';
 const outRoot = 'E:/test/f103zet6-instances';
 const base = {
-  schema: 'mgcode.project/v1',
+  schema: 'mgcode.project/v2',
   device: { id: 'st.stm32f1/STM32F103ZETx', package: 'LQFP144', pack: 'st.stm32f1@0.1.0' },
   sdk: { adapter: 'st-spl-f1', path: `${repo}/packages/st.spl.f1`, mode: 'copy' },
   toolchain: { id: 'cmake-gcc', compiler: 'gcc', generateUnderRoot: false, heapSize: '0x200', stackSize: '0x400' },

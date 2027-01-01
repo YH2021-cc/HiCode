@@ -72,7 +72,7 @@ describe('CMSIS-Pack 自动导入', () => {
       const draft = toPackDraft(devices, { packId: 'acme.f1', pinmux });
       await writeVendorPack(draft, join(root, 'acme.f1'));
       const project: ProjectFile = {
-        schema: 'mgcode.project/v1',
+        schema: 'mgcode.project/v2',
         name: 'acme-demo',
         device: { id: 'acme.f1/ACME103C8', package: 'LQFP48', pack: 'acme.f1@0.1.0' },
         sdk: { adapter: 'generic', path: process.cwd(), mode: 'copy' },

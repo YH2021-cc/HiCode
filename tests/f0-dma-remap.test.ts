@@ -7,7 +7,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F0 DMA remap', () => {
   it('生成 DMA_RemapConfig 并保留通道', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
     project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
     project.pins = {
@@ -62,7 +62,7 @@ it('keeps paired F07x DMA routes on the same SYSCFG selection', () => {
 });
 
 it('rejects unavailable timers and incompatible DMA routes in imported projects', async () => {
-  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
   project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
   project.pins = {};

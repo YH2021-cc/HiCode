@@ -89,7 +89,30 @@ export async function unpack(zipPath,dir){
 }
 
 export function session(root,current,portable,request=fetch){
-  let asset,stage
+  let asset,stage,etag,cached
+  async function latest(){
+    const url='https://api.github.com/repos/'+repo+'/releases?per_page=100'
+    const signal=AbortSignal.timeout(12000)
+    for(let attempt=0;attempt<3;attempt++){
+      let r
+      try{
+        r=await request(url,{headers:etag?{...headers,'If-None-Match':etag}:headers,signal})
+      }catch(err){
+        if(signal.aborted||attempt===2||!(err instanceof TypeError))throw err
+      }
+      if(r?.status===304&&etag)return cached
+      if(r?.ok){
+        const next=choose(await r.json(),current)
+        etag=r.headers?.get('etag')
+        cached=next
+        return next
+      }
+      await r?.body?.cancel?.()
+      if(r&&(attempt===2||![502,503,504].includes(r.status)||r.headers?.get('retry-after')))
+        throw Error('获取版本信息失败 HTTP '+r.status)
+      await new Promise(resolve=>setTimeout(resolve,300*2**attempt))
+    }
+  }
   async function discard(){
     if(stage)await rm(stage,{recursive:true,force:true})
     stage=undefined
@@ -104,9 +127,7 @@ export function session(root,current,portable,request=fetch){
         const error=await readFile(path,'utf8').catch(()=>null)
         if(error){await unlink(path);return {failure:'上次安装未完成。\n'+error}}
       }
-      const r=await request('https://api.github.com/repos/'+repo+'/releases?per_page=100',{headers,signal:AbortSignal.timeout(12000)})
-      if(!r.ok)throw Error('获取版本信息失败 HTTP '+r.status)
-      const next=choose(await r.json(),current)
+      const next=await latest()
       if(next&&semver.gt(next.version,current))asset=next
       return {version:next?.version,available:!!asset,portable,notes:asset?.notes,size:asset?.size}
     }

@@ -1,3 +1,4 @@
+import {saiBlocks,saiRx} from '../core/sai.js';
 import { dmaStorage } from './dmaStorage.js';
 import { dmaInterrupts } from './dmaInterrupts.js';
 import { routing } from '../core/routes.js';
@@ -101,13 +102,29 @@ export function renderF4Sai(r: ResolvedProject): string {
   const p = r.file.peripherals?.SAI1?.params ?? {};
   const gpio = gpioSetup(r, 'SAI1_', 'GPIO_AF_SAI1');
   const cfg = r.file.peripherals?.SAI1;
-  const d = cfg?.dma?.find(x => x.request === 'SAI1_A');
-  const stream = d?.stream.replace(' ', '_') ?? (p.direction === 'rx' ? 'DMA2_Stream3' : 'DMA2_Stream1');
-  const useDma = Boolean(d || p.useDma);
-  const storage = dmaStorage({...d,buffer:d?.buffer ?? (Number(p.dmaBuffer) || undefined)},'STL_SAI1_A_DMA_BUFFER',d ? 64 : 1);
-  const channel = d && routing(r.device.id)?.routes.SAI1_A?.[d.stream];
-  if (d && channel === undefined) throw new Error('Invalid SAI1_A DMA stream');
-  const events = d && dmaInterrupts(r.file).events[d.stream];
+  const blocks=saiBlocks(p);
+  const i2s = (p.protocol ?? 'i2s') === 'i2s';
+  const dataSize = Number(p.dataSize ?? 16);
+  const slotSize = p.slotSize === 'datasize' ? dataSize : Number(p.slotSize ?? 32);
+  const slots = Number(p.slotCount ?? 2);
+  const mask = Number(p.slotActive ?? 3);
+  const frame = Number(p.frameLength ?? 64);
+  if (i2s || p.protocol === 'free') {
+    if (slotSize < dataSize + Number(p.firstBitOffset ?? 0)) throw Error('SAI1 数据宽度加偏移不能超过时隙宽度');
+    if (frame !== slots * slotSize || Number(p.activeFrameLength ?? 32) > frame)
+      throw Error('SAI1 帧长应等于时隙宽度乘以时隙数，且不能小于有效帧长');
+    if (!Number.isInteger(mask) || mask < 1 || mask >= 2 ** slots) throw Error('SAI1 有效时隙掩码超出时隙范围');
+    if (i2s && slots % 2) throw Error('SAI1 I2S 模式需要偶数个时隙');
+  }
+  const targets=[...blocks].reverse().map(block=>{
+    const request='SAI1_'+block;
+    const d=cfg?.dma?.find(x=>x.request===request);
+    const channel=d && routing(r.device.id)?.routes[request]?.[d.stream];
+    if(d && channel===undefined)throw new Error('Invalid '+request+' DMA stream');
+    const storage=dmaStorage({...d,buffer:d?.buffer??(blocks.length===1?Number(p.dmaBuffer)||undefined:undefined)},'STL_'+request+'_DMA_BUFFER',64);
+    return {block,d,channel,storage,stream:d?.stream.replace(' ','_'),events:d&&dmaInterrupts(r.file).events[d.stream],rx:saiRx(p,request)};
+  });
+  const useDma=targets.some(t=>t.d);
   const nvic = (cfg?.irqs ?? []).filter(x => x.enabled && r.file.nvic?.initEnabled?.[x.irq] !== false &&
     !r.file.nvic?.order?.includes(x.irq) && /^(SAI1|DMA2_Stream[0-7])_IRQn$/.test(x.irq))
     .map(x => '    NVIC_SetPriority(' + x.irq + ', NVIC_EncodePriority(NVIC_GetPriorityGrouping(), ' + x.preempt + ', ' + x.sub + '));\n    NVIC_EnableIRQ(' + x.irq + ');').join('\n');
@@ -121,7 +138,7 @@ export function renderF4Sai(r: ResolvedProject): string {
   return `/* HiCode generated STM32F4 SAI1 initialization */
 #include "stm32f4xx.h"
 #include "stm32f4xx_sai.h"
-${useDma ? '#include "stm32f4xx_dma.h"\n' + storage.storage : ''}
+${useDma ? '#include "stm32f4xx_dma.h"\n' + targets.filter(t=>t.d).map(t=>t.storage.storage).join('\n') : ''}
 
 void STL_SAI1_Init(void)
 {
@@ -137,33 +154,36 @@ ${gpio.setup}
     SAI_StructInit(&SAI_InitStructure);
     SAI_FrameStructInit(&SAI_FrameInitStructure);
     SAI_SlotStructInit(&SAI_SlotInitStructure);
-    SAI_InitStructure.SAI_AudioMode = ${p.master === false ? (String(p.direction ?? 'tx') === 'rx' ? 'SAI_Mode_SlaveRx' : 'SAI_Mode_SlaveTx') : (String(p.direction ?? 'tx') === 'rx' ? 'SAI_Mode_MasterRx' : 'SAI_Mode_MasterTx')};
     SAI_InitStructure.SAI_Protocol = ${protocol};
     SAI_InitStructure.SAI_DataSize = ${String(p.dataSize ?? '16') === '8' ? 'SAI_DataSize_8b' : String(p.dataSize) === '24' ? 'SAI_DataSize_24b' : String(p.dataSize) === '32' ? 'SAI_DataSize_32b' : 'SAI_DataSize_16b'};
     SAI_FrameInitStructure.SAI_FrameLength = ${Number(p.frameLength ?? 64)}U;
     SAI_FrameInitStructure.SAI_ActiveFrameLength = ${Number(p.activeFrameLength ?? 32)}U;
-    SAI_FrameInitStructure.SAI_FSDefinition = SAI_FS_StartFrame;
+    SAI_FrameInitStructure.SAI_FSDefinition = ${i2s ? 'I2S_FS_ChannelIdentification' : 'SAI_FS_StartFrame'};
     SAI_FrameInitStructure.SAI_FSPolarity = ${String(p.fsPolarity ?? 'low') === 'high' ? 'SAI_FS_ActiveHigh' : 'SAI_FS_ActiveLow'};
     SAI_FrameInitStructure.SAI_FSOffset = ${String(p.fsOffset ?? 'before') === 'on' ? 'SAI_FS_FirstBit' : 'SAI_FS_BeforeFirstBit'};
     SAI_SlotInitStructure.SAI_FirstBitOffset = ${Number(p.firstBitOffset ?? 0)}U;
-    SAI_SlotInitStructure.SAI_SlotSize = ${String(p.slotSize ?? 'datasize') === '16' ? 'SAI_SlotSize_16b' : String(p.slotSize) === '32' ? 'SAI_SlotSize_32b' : 'SAI_SlotSize_DataSize'};
+    SAI_SlotInitStructure.SAI_SlotSize = ${String(p.slotSize) === '16' ? 'SAI_SlotSize_16b' : String(p.slotSize ?? '32') === '32' ? 'SAI_SlotSize_32b' : 'SAI_SlotSize_DataSize'};
     SAI_SlotInitStructure.SAI_SlotNumber = ${Number(p.slotCount ?? 2)}U;
-    SAI_SlotInitStructure.SAI_SlotActive = SAI_SlotActive_0 | SAI_SlotActive_1;
-    SAI_InitStructure.SAI_MasterDivider = ${Number(p.mclkDiv ?? 0)}U;
+    SAI_SlotInitStructure.SAI_SlotActive = ${Number(p.slotActive??3)}U << 16;
+    SAI_InitStructure.SAI_MasterDivider = ${Number(p.mclkDiv ?? 1)}U;
     SAI_InitStructure.SAI_NoDivider = SAI_MasterDivider_Enabled;
     /* PLLI2S and PLLSAI are shared and configured in STL_System_Init. */
-    SAI_Init(SAI1_Block_A, &SAI_InitStructure);
-    SAI_FrameInit(SAI1_Block_A, &SAI_FrameInitStructure);
-    SAI_SlotInit(SAI1_Block_A, &SAI_SlotInitStructure);
 ${nvic}
-${useDma ? `    {
+${targets.map(({block,d,stream,storage,channel,events,rx})=>{
+    const sync=blocks.length===2 && block==='B';
+    return `    SAI_InitStructure.SAI_Synchro = ${sync?'SAI_Synchronous':'SAI_Asynchronous'};
+    SAI_InitStructure.SAI_AudioMode = SAI_Mode_${sync||p.master===false?'Slave':'Master'}${rx?'Rx':'Tx'};
+    SAI_Init(SAI1_Block_${block}, &SAI_InitStructure);
+    SAI_FrameInit(SAI1_Block_${block}, &SAI_FrameInitStructure);
+    SAI_SlotInit(SAI1_Block_${block}, &SAI_SlotInitStructure);
+${d ? `    {
         DMA_InitTypeDef DMA_InitStructure;
         RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
         DMA_StructInit(&DMA_InitStructure);
         DMA_InitStructure.DMA_Channel = DMA_Channel_${channel ?? 0};
-        DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&SAI1_Block_A->DR;
+        DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&SAI1_Block_${block}->DR;
         DMA_InitStructure.DMA_Memory0BaseAddr = (uint32_t)(${storage.buffer});
-        DMA_InitStructure.DMA_DIR = ${String(p.direction ?? 'tx') === 'rx' ? 'DMA_DIR_PeripheralToMemory' : 'DMA_DIR_MemoryToPeripheral'};
+        DMA_InitStructure.DMA_DIR = ${rx ? 'DMA_DIR_PeripheralToMemory' : 'DMA_DIR_MemoryToPeripheral'};
         DMA_InitStructure.DMA_BufferSize = ${Number(d?.bufferSize ?? (d ? 64 : 1))}U;
         DMA_InitStructure.DMA_PeripheralInc = DMA_PeripheralInc_${d?.periphInc?'Enable':'Disable'};
         DMA_InitStructure.DMA_MemoryInc = DMA_MemoryInc_${d?.memInc===false?'Disable':'Enable'};
@@ -179,9 +199,10 @@ ${useDma ? `    {
         ${d?.doubleBuffer ? 'DMA_DoubleBufferModeConfig('+stream+', (uint32_t)('+storage.buffer2+'), DMA_Memory_0); DMA_DoubleBufferModeCmd('+stream+', ENABLE);' : ''}
         ${events ? 'DMA_ITConfig('+stream+', '+events+', ENABLE);' : ''}
         DMA_Cmd(${stream}, ENABLE);
-        SAI_DMACmd(SAI1_Block_A, ENABLE);
+        SAI_DMACmd(SAI1_Block_${block}, ENABLE);
     }` : ''}
-    SAI_Cmd(SAI1_Block_A, ENABLE);
+    SAI_Cmd(SAI1_Block_${block}, ENABLE);`;
+}).join('\n')}
 }
 `;
 }

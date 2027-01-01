@@ -1,6 +1,12 @@
 // GPUI consumes the original diagram's geometry, not a browser screenshot.
-import {createContext,useContext,Children} from 'react'
-export const SceneContext=createContext(null)
+import {clockCanvas, mhz, row} from '../app/renderer/src/components/ClockDiagram.tsx'
+export {mhz,row}
+export const Frequency='Frequency'
+export function useClockDiagram({state,onClock},patch,cl,height=1086){
+  const drawing=clockCanvas(state,patch,cl,height)
+  return {...drawing,lock:0,setTarget:()=>{},commit:onClock,setMsg(message){if(message)throw Error(message)},
+    render:()=>({canvas:drawing.canvas,height})}
+}
 function text(node){
   if(node==null||typeof node==='boolean')return ''
   if(Array.isArray(node))return node.map(text).join('')
@@ -8,8 +14,7 @@ function text(node){
   if(typeof node==='object')return text(node.props.children)
   return String(node)
 }
-export default function Scene({canvas,height}){
-  const scene=useContext(SceneContext)
+export default function Scene({canvas,height},scene){
   const [svg,labels,controls]=canvas(1).props.children
   scene.height=height
   scene.labels=labels.flatMap(({props:p})=>text(p.children).split('\n').map((line,i)=>({
@@ -20,7 +25,7 @@ export default function Scene({canvas,height}){
     if(type==='output')item.text=text(p.children)
     else if(type==='select'){
       item.name=p['aria-label']
-      const options=Children.toArray(p.children)
+      const options=[p.children].flat(Infinity).filter(Boolean)
       item.values=options.map(o=>text(o.props.children))
       item.text=item.values.find((_,j)=>String(options[j].props.value)===String(p.value))??String(p.value)
       if(!p.disabled)scene.callbacks.set(i,v=>{

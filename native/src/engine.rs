@@ -32,7 +32,20 @@ pub fn workspace() -> PathBuf {
         .unwrap_or_else(|| root().join("workspace/native"))
 }
 
+fn project_payload(mut payload: Value) -> Result<Value> {
+    let path = payload["path"].as_str().context("缺少工程路径")?;
+    let file = std::fs::File::open(path).context("无法打开工程文件")?;
+    let record: Value =
+        serde_json::from_reader(BufReader::new(file)).context("工程文件无法解析")?;
+    if record["schema"] != "mgcode.project/v2" {
+        bail!("仅支持 v2 工程，无法打开旧版工程。")
+    }
+    payload["record"] = record;
+    Ok(payload)
+}
+
 pub struct Engine {
+    preview: crate::preview::Sources,
     child: Child,
     updater: bool,
     input: ChildStdin,
@@ -84,6 +97,7 @@ impl Engine {
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
         Ok(Self {
+            preview: Default::default(),
             child,
             updater: script == "update.cjs",
             input,
@@ -92,6 +106,14 @@ impl Engine {
         })
     }
     pub fn call(&mut self, action: &str, payload: Value) -> Result<Value> {
+        if action == "read-preview-file" {
+            return Ok(self.preview.read(&payload));
+        }
+        let payload = if action == "open-recent" {
+            project_payload(payload)?
+        } else {
+            payload
+        };
         writeln!(self.input, "{}", json!({"action":action,"payload":payload}))?;
         self.input.flush()?;
         loop {
@@ -109,7 +131,13 @@ impl Engine {
                 }
                 continue;
             }
-            return Ok(v["result"].take());
+            let result = &mut v["result"];
+            if action == "preview-files" {
+                self.preview = crate::preview::Sources::index(result);
+            } else if matches!(action, "open-device" | "open-recent" | "generate") {
+                self.preview = Default::default();
+            }
+            return Ok(result.take());
         }
     }
 }
@@ -178,6 +206,11 @@ mod tests {
         let path = env::temp_dir().join(format!("hicode-gpui-test-{}", std::process::id()));
         std::fs::create_dir(&path)?;
         let temp = Temp(path);
+        let old = temp.0.join("old.mgproj");
+        let bytes = br#"{"schema":"mgcode.project/v1"}"#;
+        std::fs::write(&old, bytes)?;
+        assert!(project_payload(json!({"path":old})).is_err());
+        assert_eq!(std::fs::read(&old)?, bytes);
         let mut engine = Engine::start_in(temp.0.clone())?;
         let devices = catalog::load()?;
         for d in arr(&devices["devices"]) {
@@ -261,6 +294,25 @@ mod tests {
             );
             let preview = engine.call("preview-files", Value::Null)?;
             assert_eq!(preview["ok"], true, "{}", preview["error"]);
+            let kernel = root().join("packages/middleware/freertos-202406-05-cmsis-v2/tasks.c");
+            if chip == "STM32F072CBTx" && kernel.is_file() {
+                engine.call("middleware-toggle", json!({"id":"FreeRTOS","value":true}))?;
+                engine.call(
+                    "middleware-edit",
+                    json!({"id":"FreeRTOS","key":"cmsisV2","value":"CMSIS-RTOS v2"}),
+                )?;
+                let preview = engine.call("preview-files", Value::Null)?;
+                assert_eq!(preview["ok"], true, "{}", preview["error"]);
+                let file = json!({"path":"Middlewares/FreeRTOS/tasks.c"});
+                let read = engine.call("read-preview-file", file.clone())?;
+                assert_eq!(read["ok"], true, "{}", read["error"]);
+                assert_eq!(
+                    read["content"].as_str().unwrap().as_bytes(),
+                    std::fs::read(kernel)?
+                );
+                engine.call("open-recent", json!({"path":s["project"]["path"]}))?;
+                assert_eq!(engine.call("read-preview-file", file)?["ok"], false);
+            }
         }
         Ok(())
     }

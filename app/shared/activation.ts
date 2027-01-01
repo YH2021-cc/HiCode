@@ -237,6 +237,7 @@ export function checkBusEdit(project:ProjectFile, before:ProjectFile['pins']) {
 }
 
 // Validate the complete pin plan before committing any of it to the project.
+import {saiSignals} from '../../src/core/sai.js';
 export function planActivation(project: ProjectFile, state: GuiState, change: Change) {
   const k = change.instance,
     enable = !!change.mode && change.mode !== 'Disabled';
@@ -295,6 +296,14 @@ export function planActivation(project: ProjectFile, state: GuiState, change: Ch
   if (enable && ['USB','CAN','CAN1'].includes(k) && usbConflict(project.device.id, id =>
     id === k || Boolean(current[id]?.mode && current[id]?.mode !== 'Disabled'))) {
     throw message('USB 和 CAN 共用专用 SRAM，重映射引脚后仍不能同时使用。');
+  }
+  if(enable && k==='SAI1'){
+    const params={...current[k]?.params,...change.params};
+    needed=saiSignals(params);
+    for(const [name,pin] of Object.entries(pins)){
+      if(pin.signal?.startsWith('SAI1_')&&!needed.includes(pin.signal)
+         && !pin.signal.startsWith('SAI1_MCLK_'+(params.block==='B'?'B':'A')))delete pins[name];
+    }
   }
   if (enable && k === 'USB_OTG_FS' && project.device.id.includes('STM32F1')) {
     needed = otgSignals({...current[k]?.params, ...change.params});

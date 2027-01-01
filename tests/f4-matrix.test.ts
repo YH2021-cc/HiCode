@@ -7,7 +7,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 逐型号代码生成矩阵', () => {
   it('104 个型号都能用自身 USART1 引脚生成工程', async () => {
-    const base = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const base = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     const dir = join(repoRoot, 'packs', 'st.stm32f4', 'devices');
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
       const device = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {

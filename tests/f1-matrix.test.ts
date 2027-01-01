@@ -6,7 +6,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 const devicesDir = join(repoRoot, 'packs', 'st.stm32f1', 'devices');
-const baseProject = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+const baseProject = join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj');
 
 describe('STM32F1 全型号生成矩阵', () => {
   it('125 个 F1 型号均可解析并生成代码', async () => {

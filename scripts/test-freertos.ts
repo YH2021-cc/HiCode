@@ -12,7 +12,7 @@ await rm(temp, { recursive: true, force: true });
 await mkdir(path.join(temp, 'inc'), { recursive: true });
 await mkdir(path.join(temp, 'src'), { recursive: true });
 
-const project = await resolveProjectFile(path.join(root, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj'));
+const project = await resolveProjectFile(path.join(root, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj'));
 project.file.middleware = {
   ...(project.file.middleware ?? {}),
   freertos: {

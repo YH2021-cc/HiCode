@@ -928,7 +928,7 @@ IP 规格是"表单生成器"的输入，也是校验规则的来源。它必须
 
 ```json
 {
-  "schema": "mgcode.project/v1",
+  "schema": "mgcode.project/v2",
   "name": "blinky",
   "device": {
     "id": "st.stm32f1/STM32F103C8T6",
@@ -982,7 +982,7 @@ IP 规格是"表单生成器"的输入，也是校验规则的来源。它必须
 |---|---|---|
 | 内核 API 版本 | `coreApi`（如 `^1.2.0`） | 器件包声明兼容范围；不兼容则拒绝加载并提示升级 |
 | 器件包版本 | `pack.version`（semver） | 工程锁文件记录精确版本；升级需显式确认并展示 diff |
-| 工程格式版本 | `schema: mgcode.project/v1` | 提供 `migrate(vN → vN+1)` 链式迁移；迁移前自动备份 |
+| 工程格式版本 | `schema: mgcode.project/v2` | 提供 `migrate(vN → vN+1)` 链式迁移；迁移前自动备份 |
 
 工程目录下维护 `.mgcode/lock.json`，记录器件包、SDK、模板的精确版本与哈希，保证**同一工程在任何机器上生成相同结果**。
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 const repo = 'D:/EmbeddedTool/MGCode';
 const outRoot = 'E:/test';
 const base = {
-  schema: 'mgcode.project/v1',
+  schema: 'mgcode.project/v2',
   device: {
     id: 'st.stm32f1/STM32F103ZETx',
     package: 'LQFP144',

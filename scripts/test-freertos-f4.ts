@@ -12,7 +12,7 @@ const root = process.cwd();
 const temp = path.join(root, '.tmp-f4-freertos-audit');
 const pack = await loadPack(path.join(root, 'packs/st.stm32f4'));
 const baseProject = JSON.parse(
-  await readFile(path.join(root, 'workspace', 'STM32F407ZGT6', 'STM32F407ZGT6.mgproj'), 'utf8'),
+  await readFile(path.join(root, 'tests', 'fixtures', 'STM32F407ZGTx.mgproj'), 'utf8'),
 ) as ProjectFile;
 
 const tasks = [

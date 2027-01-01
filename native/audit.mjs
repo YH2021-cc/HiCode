@@ -975,9 +975,8 @@ async function auditStageOne(state,stats){
   const toggle=value=>call('middleware-toggle',{id:'FreeRTOS',value})
   const api=cmsis=>call('middleware-edit',{id:'FreeRTOS',key:'cmsisV2',value:cmsis?'CMSIS-RTOS v2':'FreeRTOS native'})
   await toggle(true)
-  if(f0)await assert.rejects(api(true))
-  for(const cmsis of f0?[false]:[false,true]){
-    if(!f0)await api(cmsis)
+  for(const cmsis of [false,true]){
+    await api(cmsis)
     await toggle(false)
     await toggle(true)
     const saved=await open()
@@ -1234,8 +1233,8 @@ async function compileRtos(call,d,state){
     await edit('heapSize',4096)
     await edit('LV_MEM_SIZE',8192,'LVGL')
   }
-  const cmsis=d.family!=='STM32F0'&&d.ramKB>=32
-  if(d.family!=='STM32F0')await edit('cmsisV2',cmsis?'CMSIS-RTOS v2':'FreeRTOS native')
+  const cmsis=d.ramKB>=32
+  await edit('cmsisV2',cmsis?'CMSIS-RTOS v2':'FreeRTOS native')
   const saved=await call('open-recent',{path:state.project.path})
   assert.equal(saved.project.middlewareConfig.freertos.tickSource,tick)
   if(!systick)assert.ok(!saved.peripherals.find(p=>p.instance===tick).active)
@@ -2316,7 +2315,7 @@ try {
  const adcGroups=process.argv.includes('--adc-groups')
  const buildStage=process.argv.includes('--stage-one')&&process.argv.includes('--compile-stage')
  const cmsisOnly=process.argv.includes('--cmsis-only')
- const selected=devices.filter((d,i)=>(!cmsisOnly||(d.family!=='STM32F0'&&d.ramKB>=32))&&(process.argv.includes('--rtos-build')?Math.floor(i*shards/devices.length):i%shards)===shard&&(!buildStage||/STM32F(072CBTx|103C8Tx|407ZGTx|429ZITx)$/.test(d.id))&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
+ const selected=devices.filter((d,i)=>(!cmsisOnly||d.ramKB>=32)&&(process.argv.includes('--rtos-build')?Math.floor(i*shards/devices.length):i%shards)===shard&&(!buildStage||/STM32F(072CBTx|103C8Tx|407ZGTx|429ZITx)$/.test(d.id))&&(!adcGroups||d.family!=='STM32F0')&&(!buildDeep||deepSet.test(d.id))&&(!buildSpecial||d.id.endsWith('STM32F429ZITx'))&&(!buildNetwork||/STM32F(072CBTx|103C8Tx|107VCTx|407ZGTx|429ZITx)$/.test(d.id)))
  if(buildDeep&&shards===1)assert.equal(selected.length,9)
  if(buildSpecial)assert.equal(selected.length,1)
  if(buildNetwork&&shards===1)assert.equal(selected.length,5)
@@ -2326,6 +2325,51 @@ try {
   if(onlyDevices&&!onlyDevices.includes(d.id.split('/').at(-1)))continue
   if(process.argv.includes('--quick')&&!/STM32F(072CBTx|103C8Tx|407ZGTx)$/.test(d.id))continue
   try{
+   if(process.argv.includes('--sai-blocks')){
+     if(d.family!=='STM32F4')continue
+     const initial=await call('open-device',{deviceId:d.id,packId:d.packId})
+     const instance='SAI1'
+     if(!initial.peripherals.some(p=>p.instance===instance))continue
+     await call('update-project',{toolchain:'cmake-gcc',structure:'current',sdkMode:'copy',sdkCopyAll:false})
+     await call('set-peripheral',{instance,mode:'Enabled'})
+     const edit=(key,value)=>call('system-change',{instance,key,value})
+     const check=async(blocks)=>{
+       const {files}=await call('preview-files')
+       const clock=files.find(f=>f.path.endsWith('/stl_system_config.c')).content
+       for(const b of 'AB')assert.equal(clock.includes('RCC_SAIBlock'+b+'CLKConfig('),blocks[0]===b)
+       const c=files.find(f=>f.path.endsWith('/stl_sai.c')).content
+       for(const b of 'AB')assert.equal(c.includes('SAI_Init(SAI1_Block_'+b+','),blocks.includes(b))
+       if(d.id.endsWith('STM32F429ZITx'))await compileCurrent()
+       return c
+     }
+     const both=await edit('block','Block A + synchronous B')
+     assert.equal(both.peripherals.find(p=>p.instance===instance).route.linked.length,4)
+     const routes=db.profiles[db.devices[d.id.split('/').at(-1)]].routes
+     const dma=['SAI1_A','SAI1_B'].map((request,i)=>{
+       const [stream,channel]=Object.entries(routes[request])[0]
+       return {request,stream,channel,direction:i?'p2m':'m2p',mode:'normal',memInc:true,periphDataWidth:'halfword',memDataWidth:'halfword'}
+     })
+     await call('set-peripheral-config',{instance,patch:{dma}})
+     const c=await check('AB')
+     assert.equal(c.match(/SAI_DMACmd\(/g)?.length,2)
+     assert.ok(c.includes('SAI_Mode_SlaveRx'))
+     await edit('directionB','Transmit')
+     assert.ok((await check('AB')).includes('SAI_Mode_SlaveTx'))
+     if(initial.pins.some(p=>p.candidates.includes('SAI1_FS_B'))){
+       const pc9=s=>s.pins.find(p=>p.name==='PC9')?.signal
+       const clock=await call('set-clock',{...both.clockOverrides,saiB:'external',externalHz:12000000})
+       assert.notEqual(pc9(clock),'I2S_CKIN')
+       const b=await edit('block','Block B')
+       assert.equal(pc9(b),'I2S_CKIN')
+       await check('B')
+       assert.notEqual(pc9(await edit('block','Block A')),'I2S_CKIN')
+       counts.B=(counts.B??0)+1
+     }
+     await edit('block','Block A')
+     assert.ok(!(await check('A')).includes('SAI1_Block_B'))
+     counts.AB=(counts.AB??0)+1
+     continue
+   }
    if(process.argv.includes('--dual')||process.argv.includes('--edge-build')||process.argv.includes('--limits')){
      await auditDual(call,d)
      counts[d.family]=(counts[d.family]??0)+1
@@ -2382,10 +2426,8 @@ try {
        await edit(dir.key,dir.value==='Enabled'?'Disabled':'Enabled','LVGL')
        await edit(dir.key,dir.value,'LVGL')
      }
-     const cmsis=d.family!=='STM32F0'
-     if(!cmsis)await assert.rejects(edit('cmsisV2','CMSIS-RTOS v2'))
-     for(const api of cmsis?[true,false]:[false]){
-       if(cmsis)await edit('cmsisV2',api?'CMSIS-RTOS v2':'FreeRTOS native')
+     for(const api of [true,false]){
+       await edit('cmsisV2',api?'CMSIS-RTOS v2':'FreeRTOS native')
        const depth=api?'32':'8'
        await edit('LV_COLOR_DEPTH',depth,'LVGL')
        const saved=await call('open-recent',{path:state.project.path})
@@ -2405,7 +2447,7 @@ try {
      await toggle('FreeRTOS',false)
      const off=await call('preview-files')
      assert.ok(off.ok&&!off.files.some(f=>/\/(lv_conf.h|freertos.c|FreeRTOSConfig.h)$/.test(f.path)))
-     console.log('MIDDLEWARE',JSON.stringify({id:d.id,cmsis,rows:rows.length}))
+     console.log('MIDDLEWARE',JSON.stringify({id:d.id,cmsis:true,rows:rows.length}))
      counts[d.family]=(counts[d.family]??0)+1
      continue
    }
@@ -2869,7 +2911,10 @@ try {
  }
  console.log(counts,failures.length,'failures')
  assert.equal(failures.length,0)
- assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),onlyDevices?onlyDevices.length:process.argv.includes('--quick')?(cmsisOnly?1:adcGroups?2:3):selected.length)
+ if(process.argv.includes('--sai-blocks')){
+   if(!onlyDevices&&shards===1)assert.deepEqual(counts,{B:41,AB:56})
+   else assert.ok(counts.AB>0)
+ }else assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),onlyDevices?onlyDevices.length:process.argv.includes('--quick')?(cmsisOnly?1:adcGroups?2:3):selected.length)
  console.log({systemCounts,cameraMemory,instances,modes,canDevices,canPorts,adcPorts,timerPorts,timerChannels,spiPorts,i2sPorts,i2cPorts,dacChannels,watchdogs,rtcDevices,crcDevices,crcProgrammable,ethDevices,sdioDevices,touchDevices,auxCounts})
 }finally{
  child.stdin.end()

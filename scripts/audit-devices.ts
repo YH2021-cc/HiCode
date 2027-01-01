@@ -26,7 +26,7 @@ for (const [packName, adapter] of [
     const pkg = device.packages[0];
     if (!pkg) continue;
     const project: ProjectFile = {
-      schema: 'mgcode.project/v1',
+      schema: 'mgcode.project/v2',
       name: `audit-${device.id.split('/')[1]}`,
       device: { id: device.id, package: pkg.name, pack: `${packName}@0.1.0` },
       sdk: {

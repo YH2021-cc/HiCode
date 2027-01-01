@@ -20,10 +20,10 @@ interface Props {
 
 export default function F1UsbSettings(props:Props) {
   const [tab,select]=useState(props.page==='USB_HOST'?'Host Class':'Class Parameters');
-  return usbSettingsView(props,tab,select);
+  return usbSettingsView(props,tab,select,UsbHelp);
 }
 
-export function usbSettingsView({id,f0,f4,page,pins,hz,params:p,busy,save}:Props,tab:string,select:(tab:string)=>void) {
+export function usbSettingsView({id,f0,f4,page,pins,hz,params:p,busy,save}:Props,tab:string,select:(tab:string)=>void,Help:typeof UsbHelp) {
   const hs=id==='USB_OTG_HS', otg=hs||id==='USB_OTG_FS', hw=page==='hardware', host=page==='USB_HOST';
   const ulpi=hs&&(p.phy??(pins.some(pin=>pin.signal?.includes('_ULPI_'))?'ulpi':'internal'))==='ulpi';
   const legacyOtg=otg&&!f4;
@@ -93,7 +93,7 @@ export function usbSettingsView({id,f0,f4,page,pins,hz,params:p,busy,save}:Props
       <h4>Clock Information</h4>
       {ulpi?row('ULPI Clock','高速模式使用外部 PHY 时钟。',<strong>60 MHz · External</strong>):row('USB Clock','USB 需要精确的 48 MHz，请在时钟树配置。',<strong className={hz===48000000?'usb-ok':'usb-bad'}>{hz?(hz/1e6).toFixed(3)+' MHz':'48 MHz required'}</strong>)}
     </>}
-    {!hw&&tab==='使用帮助'&&<UsbHelp id={id} f4={f4} page={page} pins={pins} params={p} hz={hz}/>}
+    {!hw&&tab==='使用帮助'&&<Help id={id} f4={f4} page={page} pins={pins} params={p} hz={hz}/>}
     {host&&tab==='Host Class'&&<>
       <h4>HID Host</h4>
       {list('hidInterfaces','HID Interfaces','按接口号分别枚举键盘和鼠标的中断输入端点，同时轮询已选接口。',['both','mouse','keyboard'],'both',['Mouse + Keyboard','Mouse Only','Keyboard Only'])}

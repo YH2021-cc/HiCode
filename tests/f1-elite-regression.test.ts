@@ -3,7 +3,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 async function fixture(id = 'STM32F103ZETx', pkg = 'LQFP144') {
-  const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   const family = id.slice(5, 7).toLowerCase();
   project.device = { id: `st.stm32${family}/${id}`, package: pkg, pack: 'st.stm32' + family };
   project.sdk = { adapter: 'st-spl-' + family, path: 'packages/st.spl.' + family, mode: 'copy' };

@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import type { ResolvedProject } from '../core/types.js';
 import { repoRoot } from '../core/paths.js';
 import type { GeneratedFile } from './generate.js';
-import { GenerateError } from './generate.js';
+import { GenerateError, renderFreeRtos } from './generate.js';
 import type { VendorFile } from './sdk.js';
 import { registerCodegenBackend } from './backends.js';
 
@@ -703,6 +703,7 @@ function renderF0Freertos(r: ResolvedProject): { header: string; source: string;
   const freertos = r.file.middleware?.freertos;
   const tickSource = String(freertos?.tickSource ?? 'systick');
   const timerTick = tickSource !== 'systick' ? f0TimerTickSource(r, tickSource, Number(freertos?.tickRate ?? 1000)) : '';
+  const cmsis = freertos?.cmsisV2;
   const tasks = Array.isArray(freertos?.tasks) ? freertos.tasks : [];
   const taskDefs = tasks.length > 0 ? tasks : [
     { 'Task Name': 'defaultTask', Priority: 'osPriorityNormal', 'Stack Size (Words)': '128', 'Entry Function': 'StartDefaultTask' },
@@ -842,7 +843,7 @@ ${timerTick}
 #define CMSIS_device_header "stm32f0xx.h"
 #define xPortPendSVHandler                      PendSV_Handler
 #define vPortSVCHandler                         SVC_Handler
-${tickSource === 'systick' ? '#define xPortSysTickHandler                     SysTick_Handler' : '#define SysTick_Handler                         xPortSysTickHandler'}
+${!cmsis && tickSource === 'systick' ? '#define xPortSysTickHandler                     SysTick_Handler' : '#define SysTick_Handler                         xPortSysTickHandler'}
 #define configUSE_PREEMPTION                    1
 #define configUSE_IDLE_HOOK                     ${freertos?.useIdleHook ? 1 : 0}
 #define configUSE_TICK_HOOK                     ${freertos?.useTickHook ? 1 : 0}
@@ -853,23 +854,23 @@ ${tickSource === 'systick' ? '#define xPortSysTickHandler                     Sy
 #define configKERNEL_INTERRUPT_PRIORITY         ( configLIBRARY_LOWEST_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY    ( configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << (8 - configPRIO_BITS) )
 #define configTICK_RATE_HZ                      ${Math.max(1, Number(freertos?.tickRate ?? 1000))}U
-#define configMAX_PRIORITIES                    ${Math.max(5, Number(freertos?.maxPriorities ?? 7))}U
+#define configMAX_PRIORITIES                    ${cmsis ? 56 : Math.max(5, Number(freertos?.maxPriorities ?? 7))}U
 #define configMINIMAL_STACK_SIZE                ${Math.max(64, Number(freertos?.minimalStackSize ?? 128))}U
 #define configTOTAL_HEAP_SIZE                   ${freertos?.heapSize ?? Math.min(15360, Math.floor(r.device.memory.ram / 2))}U
 #define configMAX_TASK_NAME_LEN                 ${Math.max(8, Number(freertos?.maxTaskNameLen ?? 16))}U
 #define configUSE_16_BIT_TICKS                  0
 #define configENABLE_MPU                        0
 #define configUSE_TICKLESS_IDLE                 0
-#define configUSE_MUTEXES                       ${freertos?.useMutexes || mutexRows.length > 0 ? 1 : 0}
-#define configUSE_RECURSIVE_MUTEXES              ${freertos?.useRecursiveMutexes || recursiveRows.length > 0 ? 1 : 0}
-#define configUSE_COUNTING_SEMAPHORES            ${freertos?.useCountingSemaphores || countingRows.length > 0 ? 1 : 0}
-#define configUSE_TIMERS                        ${freertos?.useTimers || timerRows.length > 0 ? 1 : 0}
+#define configUSE_MUTEXES                       ${cmsis || freertos?.useMutexes || mutexRows.length > 0 ? 1 : 0}
+#define configUSE_RECURSIVE_MUTEXES              ${cmsis || freertos?.useRecursiveMutexes || recursiveRows.length > 0 ? 1 : 0}
+#define configUSE_COUNTING_SEMAPHORES            ${cmsis || freertos?.useCountingSemaphores || countingRows.length > 0 ? 1 : 0}
+#define configUSE_TIMERS                        ${cmsis || freertos?.useTimers || timerRows.length > 0 ? 1 : 0}
 #define configTIMER_TASK_PRIORITY               2
 #define configTIMER_QUEUE_LENGTH                10
 #define configTIMER_TASK_STACK_DEPTH            256
 #define configUSE_TASK_NOTIFICATIONS            1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
-#define configUSE_TRACE_FACILITY                ${freertos?.useTraceFacility ? 1 : 0}
+#define configUSE_TRACE_FACILITY                ${cmsis || freertos?.useTraceFacility ? 1 : 0}
 #define configCHECK_FOR_STACK_OVERFLOW          ${freertos?.options?.checkStackOverflowMode === 'Option1' ? 1 : freertos?.options?.checkStackOverflowMode === 'Option2' ? 2 : freertos?.options?.checkStackOverflowMode || freertos?.checkStackOverflow === false ? 0 : 2}
 #define configUSE_MALLOC_FAILED_HOOK            ${freertos?.useMallocFailedHook ? 1 : 0}
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
@@ -878,6 +879,16 @@ ${tickSource === 'systick' ? '#define xPortSysTickHandler                     Sy
 #define configUSE_NEWLIB_REENTRANT              0
 #define configUSE_CO_ROUTINES                   0
 #define configGENERATE_RUN_TIME_STATS           0
+${cmsis ? `#define configUSE_CMSIS_RTOS_V2 1
+#define USE_CMSIS_RTOS_V2 1
+#define INCLUDE_xSemaphoreGetMutexHolder 1
+#define INCLUDE_uxTaskGetStackHighWaterMark 1
+#define INCLUDE_uxTaskPriorityGet 1
+#define INCLUDE_vTaskPrioritySet 1
+#define INCLUDE_eTaskGetState 1
+#define INCLUDE_vTaskSuspend 1
+#define INCLUDE_xTaskAbortDelay 1
+#define INCLUDE_xTimerPendFunctionCall 1` : ''}
 #define INCLUDE_vTaskDelay                      1
 #define INCLUDE_xTaskDelayUntil                 1
 #define INCLUDE_vTaskDelete                     1
@@ -973,7 +984,7 @@ target_include_directories(\${PROJECT_NAME} PRIVATE
     \${CMSIS}/Include
     \${CMSIS}/Device/ST/STM32F0xx/Include
     \${SPL}/inc
-    ${freertos ? 'Middlewares/FreeRTOS/include Middlewares/FreeRTOS/portable/GCC/ARM_CM0' : ''}
+    ${freertos ? 'Middlewares/FreeRTOS/include Middlewares/FreeRTOS/portable/GCC/ARM_CM0' : ''} ${freertos && r.file.middleware?.freertos?.cmsisV2?'Middlewares/FreeRTOS/CMSIS_RTOS_V2':''}
     ${usb ? 'Drivers/STM32_USB_Device_Driver/inc Drivers/STM32_USB_Device_Library/Core/inc Drivers/STM32_USB_Device_Library/Class/hid/inc' : ''}
 )
 target_compile_definitions(\${PROJECT_NAME} PRIVATE USE_STDPERIPH_DRIVER ${f0DeviceMacro(r.device.id)} HSE_VALUE=${r.file.clocks?.sources?.HSE?.freq ?? 8e6}UL)
@@ -1055,11 +1066,12 @@ function renderMdk(r: ResolvedProject, uarts: boolean, gpio: boolean, extraSourc
         '..\\Middlewares\\FreeRTOS\\timers.c',
         '..\\Middlewares\\FreeRTOS\\event_groups.c',
         '..\\Middlewares\\FreeRTOS\\stream_buffer.c',
+        ...(r.file.middleware?.freertos?.cmsisV2 ? ['..\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2\\cmsis_os2.c'] : []),
         ...freertosPortFiles.map((file) => `..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}\\${file}`),
         ...(r.file.middleware?.freertos?.options?.useFwPackHeap === 'Disabled' ? [] : [`..\\Middlewares\\FreeRTOS\\portable\\MemMang\\${f0HeapScheme(r)}.c`]),
       ].map((path) => `<File><FileName>${path.split('\\').pop()}</FileName><FileType>1</FileType><FilePath>${path}</FilePath></File>`).join('')}</Files></Group>`
     : '';
-  const includeDir = `${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}${(r.file.codegen?.structure ?? 'legacy') === 'current' ? ';..\\BSP;..\\BSP\\Board;..\\Interfaces;..\\Components;..\\App\\Inc' : ''}`;
+  const includeDir = `${freertos && r.file.middleware?.freertos?.cmsisV2 ? ';..\\Middlewares\\FreeRTOS\\CMSIS_RTOS_V2' : ''}${freertos ? `;..\\Middlewares\\FreeRTOS\\include;..\\Middlewares\\FreeRTOS\\portable\\${freertosPort}` : ''}${usb ? ';..\\Drivers\\STM32_USB_Device_Driver\\inc;..\\Drivers\\STM32_USB_Device_Library\\Core\\inc;..\\Drivers\\STM32_USB_Device_Library\\Class\\hid\\inc' : ''}${(r.file.codegen?.structure ?? 'legacy') === 'current' ? ';..\\BSP;..\\BSP\\Board;..\\Interfaces;..\\Components;..\\App\\Inc' : ''}`;
   const usbGroup = usb
     ? `<Group><GroupName>USB</GroupName><Files>${[
         '..\\Drivers\\STM32_USB_Device_Driver\\src\\usb_core.c',
@@ -2011,13 +2023,14 @@ export function renderF0(r: ResolvedProject): GeneratedFile[] {
   const order=r.file.nvic?.order??[];
   const rank=(irq:string)=>order.indexOf(irq);
   const initIrqs=irqs.filter(x=>r.file.nvic?.initEnabled?.[x.irq]!==false).sort((a,b)=>rank(a.irq)-rank(b.irq));
+  const cmsis = freertos && !!r.file.middleware?.freertos?.cmsisV2;
   const calls = [
     ...(gpio.length > 0 ? ['STL_GPIO_Init'] : []),
     ...r.uarts.map((u) => `STL_${u.instance}_Init`),
     ...peripheral.calls.filter(name => !/^STL_[IW]WDG_Init$/.test(name)),
     'STL_NVIC_Init',
     ...peripheral.calls.filter(name => /^STL_[IW]WDG_Init$/.test(name)),
-    ...(freertos ? ['FREERTOS_Init', 'vTaskStartScheduler'] : []),
+    ...(cmsis ? ['osKernelInitialize','FREERTOS_Init','osKernelStart'] : freertos ? ['FREERTOS_Init', 'vTaskStartScheduler'] : []),
   ];
   const includes = [
     ...(gpio.length > 0 ? ['stl_gpio.h'] : []),
@@ -2095,7 +2108,7 @@ void BSP_DelayMs(uint32_t ms);
     { path: 'Core/Src/stm32f0xx_it.c', ownership: 'managed', content: renderInterrupts(r,irqs, freertos, usb, adcInterrupts(r), dacChannels, tim6Update, rtcBody) },
     { path: 'Core/Inc/stl_nvic.h', ownership: 'generated', content: '#ifndef STL_NVIC_H\n#define STL_NVIC_H\nvoid STL_NVIC_Init(void);\n#endif\n' },
     { path: 'Core/Src/stl_nvic.c', ownership: 'generated', content: renderNvic(initIrqs, r.device.id) },
-    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
+    { path: 'MDK-ARM/Project.uvprojx', ownership: 'managed', content: renderMdk(r, uarts, gpio.length > 0, [...peripheral.files.filter((file) => file.path.startsWith('Core/Src/')).map((file) => file.path), 'Core/Src/stl_nvic.c', 'Core/Src/stm32f0xx_it.c', ...(freertos ? ['Core/Src/freertos.c'] : []), ...(cmsis ? ['Core/Src/stl_os_tick.c'] : []), ...(structure === 'current' ? ['BSP/Board/board.c', 'BSP/bsp_delay.c'] : [])], freertos, usb) },
     { path: linkerName, ownership: 'generated', content: renderLinker(r) },
     { path: 'cmake/arm-none-eabi.cmake', ownership: 'generated', content: renderToolchain() },
   ];
@@ -2113,6 +2126,37 @@ void BSP_DelayMs(uint32_t ms);
   }
   if (freertos) {
     const rtos = renderF0Freertos(r);
+    if (cmsis) {
+      const fr=r.file.middleware!.freertos!;
+      const timer=fr.tickSource && fr.tickSource!=='systick' ? fr.tickSource : '';
+      const app=renderFreeRtos(r,timer ? f0TimerTickSource(r,timer,Number(fr.tickRate??1000)) : '');
+      rtos.source=app.source+rtosHooks();
+      rtos.header=app.header;
+      const ratio=r.clock.apb1Div>1?r.clock.apb1Div/2:1;
+      const cycles=timer ? `((${timer}->PSC + 1U) * ${ratio}U)` : '';
+      files.push(
+        {path:'Core/Inc/cmsis_compiler.h',ownership:'generated',content:`#pragma once
+#include "stm32f0xx.h"
+#ifndef __WEAK
+#define __WEAK __attribute__((weak))
+#endif
+#ifndef __NO_RETURN
+#define __NO_RETURN __attribute__((noreturn))
+#endif
+`},
+        {path:'Core/Inc/os_tick.h',ownership:'generated',content:`#pragma once
+#include <stdint.h>
+uint32_t OS_Tick_GetInterval(void);
+uint32_t OS_Tick_GetCount(void);
+uint32_t OS_Tick_GetOverflow(void);
+`},
+        {path:'Core/Src/stl_os_tick.c',ownership:'generated',content:timer?`#include "stm32f0xx.h"
+#include "os_tick.h"
+uint32_t OS_Tick_GetInterval(void) { return (${timer}->ARR + 1U) * ${cycles}; }
+uint32_t OS_Tick_GetCount(void) { return ${timer}->CNT * ${cycles}; }
+uint32_t OS_Tick_GetOverflow(void) { return (${timer}->SR & TIM_SR_UIF) ? 1U : 0U; }
+`:rtos.tick});
+    }
     files.push(
       { path: 'Core/Inc/freertos_app.h', ownership: 'managed', content: rtos.header },
       { path: 'Core/Src/freertos.c', ownership: 'managed', content: rtos.source },
@@ -2123,6 +2167,7 @@ void BSP_DelayMs(uint32_t ms);
   if (gpio.length) optionalSources.push('Core/Src/stl_gpio.c');
   if (uarts) optionalSources.push('Core/Src/stl_uart.c');
   if (freertos) optionalSources.push('Core/Src/freertos.c');
+  if (cmsis) optionalSources.push('Core/Src/stl_os_tick.c','Middlewares/FreeRTOS/CMSIS_RTOS_V2/cmsis_os2.c');
   files.push({ path: 'CMakeLists.txt', ownership: 'managed', content: renderCMake(r, optionalSources, freertos, usb) });
   files.push(...peripheral.files);
   return files;

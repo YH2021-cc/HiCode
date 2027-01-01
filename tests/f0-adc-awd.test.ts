@@ -4,7 +4,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F0 ADC 模拟看门狗', () => {
   it('生成阈值和单通道 AWD 配置', async () => {
-    const project = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
     project.device = { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' };
     project.clocks = { sources: { HSE: { enabled: true, freq: 8_000_000 } }, targets: { SYSCLK: 48_000_000 } };
     project.pins = { PA1: { signal: 'ADC_IN1' } };

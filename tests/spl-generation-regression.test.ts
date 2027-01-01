@@ -11,7 +11,7 @@ async function generate(chip: string, peripherals: ProjectFile['peripherals'], k
   const id = pack + '/' + chip;
   const device = (await loadPack('packs/' + pack)).devices.get(id)!;
   const resolved = await resolveProject({
-    schema: 'mgcode.project/v1', name: 'test',
+    schema: 'mgcode.project/v2', name: 'test',
     device: { id, pack, package: device.packages[0]!.name },
     sdk: { adapter: 'st-spl-f' + family, mode: 'copy', path: 'packages/st.spl.f' + family },
     toolchain: keil ? { id: 'mdk', compiler: 'armcc' } : { id: 'cmake-gcc', compiler: 'gcc' },

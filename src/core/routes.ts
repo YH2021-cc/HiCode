@@ -113,6 +113,7 @@ export function checkSharedDmaRemap(id: string, rows: DmaConfig[]) {
   }
 }
 
+import {saiBlocks,saiRx} from './sai.js';
 export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[]) {
   const profile = routing(project.device.id);
   if (!profile) return rows;
@@ -183,6 +184,11 @@ export function planDma(project: ProjectFile, instance: string, rows: DmaConfig[
         return { ...row, channel, direction:'p2m', periphInc:false,
           periphDataWidth:group.width, memDataWidth:group.width };
       }
+    }
+    if(instance==='SAI1'){
+      const p=project.peripherals?.SAI1?.params??{};
+      if(!saiBlocks(p).some(b=>row.request==='SAI1_'+b))throw new Error('请先启用对应 SAI 音频块');
+      return {...row,channel,direction:saiRx(p,row.request)?'p2m':'m2p',periphInc:false};
     }
     if(instance==='SDIO'){
       const direction=row.request==='SDIO_TX'?'m2p':row.request==='SDIO_RX'?'p2m':row.direction;

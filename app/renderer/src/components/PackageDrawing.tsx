@@ -82,7 +82,10 @@ type DrawingProps = {
   focus?: (g: SVGGElement) => void;
   related?: string[];
 };
-export function PackageDrawing({
+export function PackageDrawing(props: DrawingProps) {
+  return packageSvg(props, useId().replaceAll(':', ''));
+}
+export function packageSvg({
   pins,
   device,
   pkg,
@@ -95,8 +98,7 @@ export function PackageDrawing({
   hover,
   focus,
   related,
-}: DrawingProps) {
-  const uid = useId().replaceAll(':', '');
+}: DrawingProps, uid: string) {
   const dual = /TSSOP|SSOP|SOIC|DIP|SO-/i.test(pkg),
     bga = /BGA|WLCSP/i.test(pkg);
   const count = Math.ceil(pins.length / (dual ? 2 : 4)),

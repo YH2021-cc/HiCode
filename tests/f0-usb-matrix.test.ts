@@ -15,7 +15,7 @@ it('generates F0 USB Device FS only for the 40 USB-capable models', async () => 
     count++;
     const pkg = device.packages[0]!;
     const project = await resolveProject({
-      schema: 'mgcode.project/v1', name: 'usb', device: { id, pack, package: pkg.name },
+      schema: 'mgcode.project/v2', name: 'usb', device: { id, pack, package: pkg.name },
       sdk: { adapter: 'st-spl-f0', mode: 'copy', path: 'packages/st.spl.f0' },
       toolchain: { id: 'mdk', compiler: 'armcc' },
       clocks: { sources: { HSE: { enabled: true, freq: 8000000 } }, targets: { SYSCLK: 48000000 } },

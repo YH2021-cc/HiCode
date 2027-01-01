@@ -15,6 +15,7 @@ mod packages;
 mod peripherals;
 mod picker;
 mod project;
+mod preview;
 mod properties;
 mod rtc;
 use input::Target;
@@ -324,7 +325,7 @@ impl HiCode {
             folded: Default::default(),
             library: Default::default(),
         };
-        s.recents = std::fs::read(workspace().join("recent.json"))
+        s.recents = std::fs::read(workspace().join("recent-v2.json"))
             .ok()
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
@@ -684,7 +685,7 @@ impl HiCode {
     fn save_recent(&self) {
         let _ = std::fs::create_dir_all(workspace());
         let _ = std::fs::write(
-            workspace().join("recent.json"),
+            workspace().join("recent-v2.json"),
             json!(self.recents).to_string(),
         );
     }

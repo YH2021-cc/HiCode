@@ -3,7 +3,7 @@ import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
 async function sample(chip: string, pkg: string, mhz: number) {
-  const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   const family = 'f' + chip[6];
   const pack = 'st.stm32' + family;
   p.device = { id: pack + '/' + chip, package: pkg, pack };

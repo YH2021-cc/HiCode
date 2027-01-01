@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { repoRoot } from '../src/core/paths.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 
-const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+const baseFile = join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj');
 
 async function resolveAt(device: string, target: number) {
   const project = await loadProjectFile(baseFile);

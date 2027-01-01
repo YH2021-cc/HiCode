@@ -6,7 +6,7 @@ import type { ProjectFile } from '../src/core/types.js';
 
 function fixture() {
   const project: ProjectFile = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: 'TSC',
     device: { id: 'st.stm32f0/STM32F072CBTx', package: 'LQFP48', pack: 'st.stm32f0@0.1.0' },
     sdk: { adapter: 'st-spl-f0' },

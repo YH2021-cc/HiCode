@@ -4,7 +4,7 @@ import { renderProject } from '../src/codegen/generate.js';
 
 describe('STM32F4 USB OTG HS 代码生成', () => {
   it('F407 生成 HS ULPI 引脚、核心和中断', async () => {
-    const project = await loadProjectFile('workspace/STM32F407ZGTx/stm32f407zgtx.mgproj');
+    const project = await loadProjectFile('tests/fixtures/STM32F407ZGTx.mgproj');
     project.device = {
       id: 'st.stm32f4/STM32F407ZGTx',
       package: 'LQFP144',

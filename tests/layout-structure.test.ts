@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
-const baseFile = 'workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj';
+const baseFile = 'tests/fixtures/STM32F103C8Tx.mgproj';
 
 describe('项目结构 2（current）', () => {
   it('F0 生成 BSP/Board 文件、Interfaces/Components，并把标签移到 bsp_pin_map.h', async () => {
@@ -37,6 +37,7 @@ describe('项目结构 2（current）', () => {
 
   it('结构 1 为默认，main.h 保留标签', async () => {
     const project = await loadProjectFile(baseFile);
+    delete project.codegen;
     project.pins = { PA5: { signal: 'GPIO_Output', label: 'LED' } };
     project.peripherals = {};
     project.codegen = { ...(project.codegen ?? {}), outputDir: 'out', generateProject: true };

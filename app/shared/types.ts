@@ -430,10 +430,6 @@ export type LvglOptionValue = string | number | boolean;
 export interface LvglConfig {
   enabled: boolean;
   version: string;
-  /** @deprecated 使用 options（只保存与模板默认值不同的项） */
-  colorDepth?: number;
-  /** @deprecated 使用 options.LV_MEM_SIZE（字节） */
-  memKB?: number;
   /** 与 lv_conf_template.h 默认值不同的配置项；默认值不落盘 */
   options?: Record<string, LvglOptionValue>;
   /** 额外复制到工程的可选目录（相对中间件包根目录）；必需目录始终复制 */

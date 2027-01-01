@@ -11,7 +11,7 @@ const pinless = /^(RTC|IWDG|WWDG|CRC|DMA|NVIC|BKP|PWR|FLASH|SYSCFG|DBGMCU|GPIO|R
 
 for (const device of [...pack.devices.values()].sort((a, b) => a.id.localeCompare(b.id))) {
   const project = {
-    schema: 'mgcode.project/v1',
+    schema: 'mgcode.project/v2',
     name: 'audit',
     device: {
       id: device.id,

@@ -15,7 +15,7 @@ it('keeps both channels in the same F1 timer remap bank', () => {
 });
 
 it('rejects missing USB and CAN signals and mixed AFIO mappings in saved projects', async () => {
-  const p = await loadProjectFile('workspace/STM32F103C8Tx/STM32F103C8Tx.mgproj');
+  const p = await loadProjectFile('tests/fixtures/STM32F103C8Tx.mgproj');
   p.peripherals = { CAN: { mode: 'Enabled' } };
   p.pins = { PA11: { signal: 'CAN_RX' } };
   const codes = async () => (await resolveProject(p)).diagnostics.map(d => d.code);
@@ -30,7 +30,7 @@ it('rejects missing USB and CAN signals and mixed AFIO mappings in saved project
 });
 
 it('enables and releases NOR1 on every listed FSMC/FMC package without overwriting occupied pins', async () => {
-  const base = await loadProjectFile(join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj'));
+  const base = await loadProjectFile(join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj'));
   const counts = { FSMC: 0, FMC: 0 };
   for (const family of ['f0', 'f1', 'f4']) {
     const packId = 'st.stm32' + family;
@@ -81,7 +81,7 @@ it('enables and releases NOR1 on every listed FSMC/FMC package without overwriti
 }, 30000);
 
 it('rejects occupied default pins even if a different route exists and preserves explicit routing', async () => {
-  const base = await loadProjectFile(join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj'));
+  const base = await loadProjectFile(join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj'));
   const state = {
     objectConfigs: {},
     peripherals: [],
@@ -138,7 +138,7 @@ it('keeps serial pin roles consistent with the selected physical interface', () 
 });
 
 it('rejects mixing AFIO groups or disconnecting a required bus signal', async () => {
-  const base = await loadProjectFile(join(repoRoot,'workspace','STM32F103C8Tx','STM32F103C8Tx.mgproj'));
+  const base = await loadProjectFile(join(repoRoot,'tests', 'fixtures', 'STM32F103C8Tx.mgproj'));
   const pins = { PA9:{signal:'USART1_TX'},PA10:{signal:'USART1_RX'} };
   const project = {...base,peripherals:{USART1:{mode:'Asynchronous'}}};
   expect(()=>checkBusEdit({...project,pins:{PB6:pins.PA9,PA10:pins.PA10}},pins)).toThrow(/AFIO/);

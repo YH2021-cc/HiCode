@@ -40,6 +40,16 @@ try{
   let releases=[release]
   const request=async url=>url.startsWith('https://api.github.com/')?
     {ok:true,json:async()=>releases}:{ok:true,url,body:[bytes.subarray(0,23),bytes.subarray(23)]}
+  let attempts=0
+  const cached=session(dir,old,false,async(_,options)=>{
+    if(++attempts===1)return {status:503}
+    if(attempts===2)return {ok:true,json:async()=>[release],headers:new Headers({etag:'"v2"'})}
+    assert.equal(options.headers['If-None-Match'],'"v2"')
+    return {status:304}
+  })
+  assert.equal((await cached('check')).available,true)
+  assert.equal((await cached('check')).version,version)
+  assert.equal(attempts,3)
   const dev=session(dir,old,false,request)
   assert.equal((await dev('check')).portable,false)
   await assert.rejects(dev('download'),/便携版/)

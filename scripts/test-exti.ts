@@ -17,7 +17,7 @@ await rm(dir, { recursive: true, force: true });
 await mkdir(dir, { recursive: true });
 
 const project = {
-  schema: 'mgcode.project/v1',
+  schema: 'mgcode.project/v2',
   name: 'mdk-test',
   device: {
     id: device.id,

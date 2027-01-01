@@ -4,7 +4,7 @@ import { repoRoot } from '../src/core/paths.js';
 import { loadProjectFile, resolveProject } from '../src/core/resolve.js';
 import { renderProject } from '../src/codegen/generate.js';
 
-const baseFile = join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj');
+const baseFile = join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj');
 
 async function generate(mutate: (project: any) => void): Promise<Map<string, string>> {
   const project = await loadProjectFile(baseFile);

@@ -91,7 +91,7 @@ describe('工程解析与代码生成', () => {
   });
 
   it('F1 MDK 启动文件写入项目堆栈大小', async () => {
-    const resolved = await resolveProjectFile(join(repoRoot, 'workspace', 'STM32F103C8Tx', 'STM32F103C8Tx.mgproj'));
+    const resolved = await resolveProjectFile(join(repoRoot, 'tests', 'fixtures', 'STM32F103C8Tx.mgproj'));
     resolved.file.toolchain.id = 'mdk';
     resolved.file.toolchain.heapSize = '0x300';
     resolved.file.toolchain.stackSize = '0x600';
