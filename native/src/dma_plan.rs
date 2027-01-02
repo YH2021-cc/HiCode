@@ -33,7 +33,7 @@ fn address(v: &V, align: u32, symbol: bool) -> Result<V> {
         .context("DMA 缓冲区地址无效或未按传输宽度对齐")?;
     Ok(json!(format!("0x{n:x}")))
 }
-fn packed(p: &V) -> Option<&'static str> {
+pub(crate) fn packed(p: &V) -> Option<&'static str> {
     let mode = txt(&p["commonMode"]);
     if matches!(
         mode,
@@ -58,7 +58,7 @@ fn active(p: &V, event: &str) -> bool {
         "" | "disable" | "disabled"
     )
 }
-fn request(raw: &str, p: &V) -> String {
+pub(crate) fn request(raw: &str, p: &V) -> String {
     if let Some((id, suffix)) = raw.split_once('_') {
         if id.starts_with("TIM") && suffix.contains('/') {
             let mut parts = suffix.split('/');
@@ -74,6 +74,43 @@ fn request(raw: &str, p: &V) -> String {
         }
     }
     raw.into()
+}
+pub(crate) fn bus_dma(id: &str, params: &V) -> (&'static str, &'static str) {
+    let i2s = id.starts_with("I2S");
+    let mode = txt(&params["spiMode"]);
+    let suffix = if i2s {
+        if txt(&params["i2sMode"]).contains("rx") {
+            "_RX"
+        } else {
+            "_TX"
+        }
+    } else if mode.starts_with("rx-")
+        || mode.starts_with("half-") && params["oneWireRx"] == true
+        || mode.is_empty() && params["direction"] == "rx"
+    {
+        "_RX"
+    } else if mode.starts_with("half-")
+        || mode.starts_with("tx-")
+        || mode.is_empty() && params["direction"] == "tx"
+    {
+        "_TX"
+    } else {
+        ""
+    };
+    (
+        suffix,
+        if i2s
+            || params["dataSize"]
+                .as_u64()
+                .or_else(|| txt(&params["dataSize"]).parse().ok())
+                .unwrap_or(8)
+                > 8
+        {
+            "halfword"
+        } else {
+            "byte"
+        },
+    )
 }
 pub fn plan(s: &V) -> Result<V> {
     let file = &s["project"];
@@ -251,27 +288,7 @@ pub fn plan(s: &V) -> Result<V> {
             );
             r["direction"] = direction(rx)
         } else if key.starts_with("SPI") {
-            let i2s = id.starts_with("I2S");
-            let mode = txt(&params["spiMode"]);
-            let suffix = if i2s {
-                if txt(&params["i2sMode"]).contains("rx") {
-                    "_RX"
-                } else {
-                    "_TX"
-                }
-            } else if mode.starts_with("rx-")
-                || mode.starts_with("half-") && params["oneWireRx"] == true
-                || mode.is_empty() && params["direction"] == "rx"
-            {
-                "_RX"
-            } else if mode.starts_with("half-")
-                || mode.starts_with("tx-")
-                || mode.is_empty() && params["direction"] == "tx"
-            {
-                "_TX"
-            } else {
-                ""
-            };
+            let (suffix, width) = bus_dma(id, params);
             ensure!(
                 name.ends_with(suffix),
                 "DMA 请求冲突：当前传输方向不支持 {name}"
@@ -279,17 +296,7 @@ pub fn plan(s: &V) -> Result<V> {
             r["direction"] = direction(rx);
             for k in ["memDataWidth", "periphDataWidth"] {
                 if r[k].is_null() {
-                    r[k] = json!(if i2s
-                        || params["dataSize"]
-                            .as_u64()
-                            .or_else(|| txt(&params["dataSize"]).parse().ok())
-                            .unwrap_or(8)
-                            > 8
-                    {
-                        "halfword"
-                    } else {
-                        "byte"
-                    })
+                    r[k] = json!(width)
                 }
             }
         }

@@ -74,6 +74,9 @@ pub fn patch(p: &V) -> Result<V> {
         file["codegen"]["outputDir"] = json!(if flag { "." } else { "generated" });
     }
     crate::core_ops::validate_project(&file)?;
+    if update["middleware"].is_object() {
+        crate::resource_owner::tick(&file)?;
+    }
     Ok(file)
 }
 #[cfg(test)]

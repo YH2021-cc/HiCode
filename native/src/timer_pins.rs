@@ -3,7 +3,7 @@ use crate::{arr, txt};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
 use std::collections::HashSet;
-fn groups(id: &str) -> &'static [&'static str] {
+pub(crate) fn groups(id: &str) -> &'static [&'static str] {
     match id {
         "TIM1" => &[
             "PA8 PA9 PA10 PA11 PB13 PB14 PB15 PB12 PA12",
@@ -24,7 +24,7 @@ fn groups(id: &str) -> &'static [&'static str] {
         _ => &[],
     }
 }
-fn slot(id: &str, key: &str) -> Option<usize> {
+pub(crate) fn slot(id: &str, key: &str) -> Option<usize> {
     match (id, key) {
         ("TIM15", "BKIN") => None,
         ("TIM2", "ETR") => Some(0),

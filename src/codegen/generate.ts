@@ -2121,7 +2121,7 @@ function timerTickInfo(r: ResolvedProject, timer: string, tickRate: number, plan
   const pclk = bus === 'APB2' ? r.clock.pclk2 : r.clock.pclk1;
   const divider = bus === 'APB2' ? Number(r.clock.apb2Div ?? 1) : Number(r.clock.apb1Div ?? 1);
   const timerHz = divider > 1 ? pclk * 2 : pclk;
-  const irq = tickVector(r.device.id, timer);
+  const irq = plan?.irq ?? tickVector(r.device.id, timer);
   if (tickRate * 2 > timerHz) throw new GenerateError(timer + ' 时钟过低，请降低 FreeRTOS Tick Rate 或调整 APB 分频。');
   const tickHz = Math.max(1, tickRate);
   let ticks = plan?.ticks ?? Math.max(2, Math.round(timerHz / tickHz));
@@ -3194,7 +3194,7 @@ function expandGlobalIrqSources(r: ResolvedProject): void {
 
 function prepareProject(input:ResolvedProject,extras:RenderExtras){
  const file=structuredClone(input.file);
- checkTickOwner(file);
+ if(!extras.nativeSpl?.tick?.irq)checkTickOwner(file);
  const rtos = file.middleware?.freertos;
  if (rtos?.enabled && !extras.nativeSpl?.tickChecked) {
    const rate = rtos.tickRate ?? 1000;

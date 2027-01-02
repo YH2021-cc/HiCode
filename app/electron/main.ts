@@ -143,12 +143,20 @@ let lastGeneratedFiles: GuiFile[] = [];
 let lastState: GuiState | null = null;
 type TimerDelta = {id:string;key:string;previous:unknown;next:unknown};
 const pinHistory: { project:ProjectFile; before:ProjectFile['pins']; after:string; timers:TimerDelta[] }[]=[];
+async function validatePinEdit(project:ProjectFile,before:ProjectFile['pins'],ethOnly=false){
+ if(nativeHost)await nativeHost('guard-pins',{project:{device:project.device,pins:project.pins,peripherals:project.peripherals},before,ethOnly});
+ if(!nativeHost||process.env.HICODE_VERIFY_CORE==='1'){
+   if(!ethOnly)checkBusEdit(project,before);
+   checkEthEdit(project,before);
+   if(!ethOnly){
+     checkSdioEdit(project,before);
+     checkTscPinEdit(project,before);
+     validateAuxPins(project,before);
+   }
+ }
+}
 async function syncPinChannels(project:ProjectFile,before:ProjectFile['pins']){
- checkBusEdit(project,before)
- checkEthEdit(project,before)
- checkSdioEdit(project,before)
- checkTscPinEdit(project,before)
- validateAuxPins(project,before)
+ await validatePinEdit(project,before);
  const now=project.pins??{}
  const signals=new Set(Object.values(now).map(p=>p.signal))
  const changed=new Set<string>()
@@ -1100,6 +1108,7 @@ async function renderDesktopProject(resolved: ResolvedProject, lvglTemplate?: st
         family:resolved.device.family,
         dmaMemory,
         clock: resolved.clock,
+        tickProject:fr?.enabled ? {device:resolved.file.device,peripherals:resolved.file.peripherals,middleware:{freertos:fr}} : undefined,
         tickBus: resolved.device.peripherals.find(item=>item.instance===fr?.tickSource)?.bus,
         freertos:fr?.enabled ? {tickSource:fr.tickSource,tickRate:fr.tickRate} : undefined,
         lvglTemplate:lv?.enabled ? lvglTemplate : undefined,
@@ -3599,6 +3608,204 @@ export async function downloadMiddleware(id:string, middlewareRoot:string, progr
   }
 }
 
+type ActivationChange = { instance: string; mode: string | null; resetSerial?: boolean; routeTimerChannels?: boolean; routeDacChannels?: boolean; routeAdcChannels?: boolean; params?: Record<string, unknown> };
+
+// Standalone desktop reference and development oracle. Never mutate the live project.
+export function referencePeripheralEdit(backup:ProjectFile,snapshot:GuiState,payload:ActivationChange):ProjectFile {
+  const project=structuredClone(backup);
+  const plan=planActivation(project,snapshot,payload);
+  project.peripherals = plan.peripherals;
+  project.pins = plan.pins;
+  if (!plan.memory) {
+    const existing=project.peripherals[payload.instance];
+    if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
+      delete project.peripherals[payload.instance];
+      if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
+        if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
+        if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
+      }
+      for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
+        if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
+      }
+    } else {
+      const existing = project.peripherals[payload.instance];
+      project.peripherals[payload.instance] = {
+        ...existing,
+        mode: payload.mode,
+        params: { ...existing?.params, ...payload.params },
+      };
+    }
+    if (payload.mode && payload.mode!=='Disabled') {
+      if (payload.instance==='DCMI') {
+        const params = project.peripherals.DCMI!.params ??= {};
+        const mode = cameraMode(params);
+        Object.assign(params,{dcmiMode:mode.value,syncMode:mode.sync,dataWidth:mode.width});
+        if(mode.sync==='embedded')params.jpeg=false;
+      }
+      if (payload.instance==='SDIO') {
+        const cfg=project.peripherals.SDIO!;
+        const {mode,...params}=sdioSettings(cfg);
+        cfg.mode=mode;
+        Object.assign(cfg.params??={},params);
+        if(!cfg.irqs?.some(q=>q.irq==='SDIO_IRQn'))
+          (cfg.irqs??=[]).unshift({irq:'SDIO_IRQn',name:'SDIO global interrupt',enabled:false,preempt:0,sub:0});
+      }
+      if (tscPort.test(payload.instance)) {
+        const cfg=project.peripherals[payload.instance]!;
+        delete cfg.params!.tscRoute;
+        delete cfg.params!.tscValue;
+        cfg.irqs=[tscIrq(cfg)];
+      }
+      if (auxiliary.test(payload.instance)) {
+        const cfg = project.peripherals[payload.instance]!;
+        const params = cfg.params ??= {};
+        // The authoritative pad is in project.pins, including manual assignments.
+        delete params.routePin;
+        if (comparator.test(payload.instance) && !params.inverting)
+          params.inverting = Object.values(project.pins).some(p=>p.signal===payload.instance+'_INM') ? 'io' : '1_4vref';
+        syncAuxIrq(project,payload.instance);
+      }
+      if (payload.instance === 'RTC') {
+        const cfg = project.peripherals.RTC!;
+        normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
+      }
+      if (payload.instance === 'WWDG') {
+        const cfg = project.peripherals.WWDG!;
+        cfg.irqs = [watchdogIrq(cfg, project.device.id, project.nvic?.priorityGroup)];
+      }
+      if (payload.routeAdcChannels && /^ADC\d*$/.test(payload.instance)) {
+        const shared = payload.params ?? {};
+        if (project.device.id.includes('STM32F1') && shared.clockPrescaler) {
+          const adcDiv = Number(String(shared.clockPrescaler).slice(3));
+          if (adcDiv === 2 || adcDiv === 4 || adcDiv === 6 || adcDiv === 8) {
+            project.clocks = { ...project.clocks, overrides: { ...project.clocks?.overrides, adcDiv } };
+          }
+        }
+        const dualF1 = project.device.id.includes('STM32F1') && payload.instance !== 'ADC3';
+        if (dualF1 || project.device.id.includes('STM32F4')) {
+          for (const [key, adc] of Object.entries(project.peripherals)) {
+            if (!/^ADC\d+$/.test(key) || adc.mode !== 'Enabled') continue;
+            if (dualF1 && key === 'ADC3') continue;
+            for (const field of dualF1 ? ['commonMode'] : ['clockPrescaler', 'commonMode', 'dmaAccessMode', 'twoSamplingDelay']) {
+              if (field in shared) (adc.params ??= {})[field] = shared[field];
+            }
+            if (key === 'ADC1' && adc.dma?.length) {
+              const width = adcGroup(adc.params).width;
+              const previous = adcGroup(backup.peripherals?.ADC1?.params).width;
+              if (width || previous) {
+                for (const row of adc.dma) {
+                  row.periphDataWidth = row.memDataWidth = width ?? 'halfword';
+                  row.direction = 'p2m';
+                  row.periphInc = false;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (payload.resetSerial && /^U(S)?ART\d+$/.test(payload.instance)) {
+        const serial = project.peripherals[payload.instance]!;
+        serial.params = { ...payload.params };
+        serial.constants = [];
+        serial.dma = [];
+        serial.irqs = [];
+        serial.nvic = {enabled:false, preempt:0, sub:0};
+      }
+      if (payload.instance === 'SAI1') {
+        const sai=project.peripherals.SAI1!;
+        const params=sai.params??{};
+        const enabled=saiBlocks(params);
+        if(sai.dma){
+          sai.dma=sai.dma.filter(d=>enabled.some(b=>d.request==='SAI1_'+b));
+          for(const d of sai.dma)d.direction=saiRx(params,d.request)?'p2m':'m2p';
+          sai.irqs=dmaVectors(project,'SAI1',sai.dma);
+          params.useDma=sai.dma.length>0;
+        }
+      }
+      if (/^TIM\d+$/.test(payload.instance) && existing?.dma?.length) {
+        const current = project.peripherals[payload.instance]!;
+        const before = backup.peripherals?.[payload.instance]?.params;
+        const dma = existing.dma.flatMap(row => {
+          const request = timerDmaRequest(row.request, before);
+          return timerDmaRow({ ...row, request }, current.params) ?? [];
+        });
+        current.irqs = dmaVectors(project, payload.instance, dma);
+        current.dma = dma;
+      }
+      if (/^U(S)?ART\d+$/.test(payload.instance) && !payload.resetSerial && existing?.dma?.length) {
+        const current = project.peripherals[payload.instance]!;
+        const dir = current.params?.dataDirection;
+        if (dir==='tx'||dir==='rx') {
+          const dma = existing.dma.filter(row=>row.request.endsWith('_'+dir.toUpperCase()));
+          current.irqs = dmaVectors(project, payload.instance, dma);
+          current.dma = dma;
+        }
+      }
+      if (/^(SPI|I2S)\d+$/.test(payload.instance) && existing?.dma?.length) {
+        const current = project.peripherals[payload.instance]!;
+        const { suffix, width } = busDma(payload.instance, current.params);
+        const before = busDma(payload.instance, existing.params).width;
+        const dma = existing.dma.filter(row => row.request.endsWith(suffix)).map(row =>
+          before !== width ? { ...row, periphDataWidth: width,
+            memDataWidth: row.memDataWidth === before ? width : row.memDataWidth } : row);
+        current.irqs = dmaVectors(project, payload.instance, dma);
+        current.dma = dma;
+      }
+      if (payload.routeDacChannels && /^DAC1?$/.test(payload.instance)) {
+        const dac = project.peripherals[payload.instance]!;
+        if (payload.params?.out1Underrun || payload.params?.out2Underrun) {
+          const key = 'TIM6_DAC_IRQn';
+          const shared = snapshot.peripherals.find(p => p.instance === payload.instance)?.irqs.find(q => q.irq === key);
+          if (shared) {
+            dac.irqs = [...(dac.irqs ?? []).filter(q => q.irq !== key), { ...shared, enabled: true }];
+          }
+        }
+      } else if (payload.instance === 'DAC') {
+        const dac = project.peripherals.DAC;
+        if (dac) {
+          const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');
+          if (!irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
+            irqs.push({
+              name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
+              irq: 'TIM6_DAC_IRQn',
+              enabled: false,
+              preempt: 0,
+              sub: 0,
+            });
+          }
+          if (dac.params?.externalTrigger) {
+            if (!irqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')) {
+              irqs.push({
+                name: 'EXTI Line 9-5 interrupt',
+                irq: 'EXTI9_5_IRQn',
+                enabled: Boolean(dac.params.extiInterrupt),
+                preempt: Number(dac.params.extiPreempt) || 0,
+                sub: Number(dac.params.extiSub) || 0,
+              });
+            }
+          } else {
+            dac.irqs = irqs.filter((entry) => entry.irq !== 'EXTI9_5_IRQn');
+          }
+          if (dac.params?.externalTrigger) dac.irqs = irqs;
+        }
+      }
+    }
+  }
+  if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
+    const o = project.clocks.overrides;
+    const audio = project.peripherals.I2S2?.mode || project.peripherals.I2S3?.mode;
+    if (!audio) delete o.i2sSource;
+  }
+    if (project.device.id.startsWith('st.stm32f4/') && /^(I2S[23]|SAI1)$/.test(payload.instance)) {
+      const pins = project.pins ??= {};
+      if (useExternalAudio(project, project.clocks?.overrides)) {
+        if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
+        pins.PC9 = {...pins.PC9, signal:'I2S_CKIN'};
+      } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(backup, backup.clocks?.overrides)) delete pins.PC9;
+    }
+  return project;
+}
+
 export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").ipcMain, "handle">) {
   ipcMain.handle('mg:info', () => appInfo());
   ipcMain.handle('mg:preview-files', async () => {
@@ -3746,11 +3953,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           }
           return candidate.pins;
         });
-      checkBusEdit(candidate,project.pins);
-      checkEthEdit(candidate,project.pins);
-      checkSdioEdit(candidate,project.pins);
-      checkTscPinEdit(candidate,project.pins);
-      validateAuxPins(candidate,project.pins);
+      await validatePinEdit(candidate,project.pins);
       try {
         await resolveProject(candidate, { packsRoot });
       } catch (error) {
@@ -3832,7 +4035,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const candidate = nativeHost
       ? await nativeHost('patch-project',{project,patch}) as ProjectFile
       : applyProjectPatch(project,patch);
-    if (patch.middleware) checkTickOwner(candidate);
+    if (!nativeHost&&patch.middleware) checkTickOwner(candidate);
     if (nativeHost && process.env.HICODE_VERIFY_CORE==='1') {
       const {isDeepStrictEqual}=await import('node:util');
       if (!isDeepStrictEqual(candidate, JSON.parse(JSON.stringify(applyProjectPatch(project,patch)))))
@@ -3862,7 +4065,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const cfg = project.pins?.[payload.pin];
     if (!cfg) throw new Error('请先为该引脚分配功能');
     const label=payload.label.trim();
-    checkEthEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,label}}},project.pins);
+    await validatePinEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,label}}},project.pins,true);
     if (payload.label.trim()) cfg.label = payload.label.trim();
     else delete cfg.label;
     await saveProject();
@@ -3998,7 +4201,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     const { project } = requireContext();
     const cfg = project.pins?.[payload.pin];
     if (!cfg) throw new Error('请先为该引脚分配功能');
-    checkEthEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,...payload.patch}}},project.pins);
+    await validatePinEdit({...project,pins:{...project.pins,[payload.pin]:{...cfg,...payload.patch}}},project.pins,true);
     Object.assign(cfg, payload.patch);
     await saveProject();
     return getState();
@@ -4008,209 +4211,25 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
     'mg:set-peripheral',
     async (
       _event,
-      payload: { instance: string; mode: string | null; resetSerial?: boolean; routeDacChannels?: boolean; routeAdcChannels?: boolean; params?: Record<string, unknown> },
+      payload: ActivationChange,
     ) => {
       const { project } = requireContext();
       const backup = structuredClone(project);
       const snapshot = lastState?.project.deviceId === project.device.id ? lastState : await getState();
-      const plan = planActivation(project, snapshot, payload);
+      const candidate=await linkedEdit<ProjectFile>('activate',{
+        change:payload,device:project.device.id,family:snapshot.project.family,project,
+        package:project.device.package,rcc:project.rcc,
+        shared:snapshot.peripherals.find(p=>p.instance===payload.instance)?.irqs,
+        supported:snapshot.peripherals.some(p=>p.instance===payload.instance),
+        prepared:{pins:project.pins??{},peripherals:project.peripherals??{},memory:false},
+        pads:snapshot.pins.map(({name,candidates})=>({name,candidates}))
+      },()=>referencePeripheralEdit(backup,snapshot,payload));
       try {
-      project.peripherals = plan.peripherals;
-      project.pins = plan.pins;
-      if (!plan.memory) {
-        const existing=project.peripherals[payload.instance];
-        const replacement=await linkedEdit<ProjectFile>('peripheral',{project,payload},()=>{
-          const project=structuredClone(requireContext().project);
-          if (payload.mode === null || payload.mode === '' || payload.mode === 'Disabled') {
-            delete project.peripherals![payload.instance];
-            if (project.device.id.startsWith('st.stm32f1/') && project.clocks?.overrides) {
-              if (payload.instance === 'I2S2') delete project.clocks.overrides.i2s2Source;
-              if (payload.instance === 'I2S3') delete project.clocks.overrides.i2s3Source;
-            }
-            for (const [pinName, pinCfg] of Object.entries(project.pins ?? {})) {
-              if (ownsSignal(payload.instance,pinCfg.signal)) delete project.pins?.[pinName];
-            }
-          } else {
-            const existing = project.peripherals![payload.instance];
-            project.peripherals![payload.instance] = {
-              ...existing,
-              mode: payload.mode,
-              params: { ...existing?.params, ...payload.params },
-            };
-          }
-          return project;
-        });
-        Object.assign(project,replacement);
-        if (payload.mode && payload.mode!=='Disabled') {
-          if (payload.instance==='DCMI') {
-            const params = project.peripherals.DCMI!.params ??= {};
-            const mode = cameraMode(params);
-            Object.assign(params,{dcmiMode:mode.value,syncMode:mode.sync,dataWidth:mode.width});
-            if(mode.sync==='embedded')params.jpeg=false;
-          }
-          if (payload.instance==='SDIO') {
-            const cfg=project.peripherals.SDIO!;
-            const {mode,...params}=sdioSettings(cfg);
-            cfg.mode=mode;
-            Object.assign(cfg.params??={},params);
-            if(!cfg.irqs?.some(q=>q.irq==='SDIO_IRQn'))
-              (cfg.irqs??=[]).unshift({irq:'SDIO_IRQn',name:'SDIO global interrupt',enabled:false,preempt:0,sub:0});
-          }
-          if (tscPort.test(payload.instance)) {
-            const cfg=project.peripherals[payload.instance]!;
-            delete cfg.params!.tscRoute;
-            delete cfg.params!.tscValue;
-            cfg.irqs=[tscIrq(cfg)];
-          }
-          if (auxiliary.test(payload.instance)) {
-            const cfg = project.peripherals[payload.instance]!;
-            const params = cfg.params ??= {};
-            // The authoritative pad is in project.pins, including manual assignments.
-            delete params.routePin;
-            if (comparator.test(payload.instance) && !params.inverting)
-              params.inverting = Object.values(project.pins).some(p=>p.signal===payload.instance+'_INM') ? 'io' : '1_4vref';
-            syncAuxIrq(project,payload.instance);
-          }
-          if (payload.instance === 'RTC') {
-            const cfg = project.peripherals.RTC!;
-            normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
-          }
-          if (payload.instance === 'WWDG') {
-            const cfg = project.peripherals.WWDG!;
-            cfg.irqs = [watchdogIrq(cfg, project.device.id, project.nvic?.priorityGroup)];
-          }
-          if (payload.routeAdcChannels && /^ADC\d*$/.test(payload.instance)) {
-            const shared = payload.params ?? {};
-            if (project.device.id.includes('STM32F1') && shared.clockPrescaler) {
-              const adcDiv = Number(String(shared.clockPrescaler).slice(3));
-              if (adcDiv === 2 || adcDiv === 4 || adcDiv === 6 || adcDiv === 8) {
-                project.clocks = { ...project.clocks, overrides: { ...project.clocks?.overrides, adcDiv } };
-              }
-            }
-            const dualF1 = project.device.id.includes('STM32F1') && payload.instance !== 'ADC3';
-            if (dualF1 || project.device.id.includes('STM32F4')) {
-              for (const [key, adc] of Object.entries(project.peripherals)) {
-                if (!/^ADC\d+$/.test(key) || adc.mode !== 'Enabled') continue;
-                if (dualF1 && key === 'ADC3') continue;
-                for (const field of dualF1 ? ['commonMode'] : ['clockPrescaler', 'commonMode', 'dmaAccessMode', 'twoSamplingDelay']) {
-                  if (field in shared) (adc.params ??= {})[field] = shared[field];
-                }
-                if (key === 'ADC1' && adc.dma?.length) {
-                  const width = adcGroup(adc.params).width;
-                  const previous = adcGroup(backup.peripherals?.ADC1?.params).width;
-                  if (width || previous) {
-                    for (const row of adc.dma) {
-                      row.periphDataWidth = row.memDataWidth = width ?? 'halfword';
-                      row.direction = 'p2m';
-                      row.periphInc = false;
-                    }
-                  }
-                }
-              }
-            }
-          }
-          if (payload.resetSerial && /^U(S)?ART\d+$/.test(payload.instance)) {
-            const serial = project.peripherals[payload.instance]!;
-            serial.params = { ...payload.params };
-            serial.constants = [];
-            serial.dma = [];
-            serial.irqs = [];
-            serial.nvic = {enabled:false, preempt:0, sub:0};
-          }
-          if (payload.instance === 'SAI1') {
-            const sai=project.peripherals.SAI1!;
-            const params=sai.params??{};
-            const enabled=saiBlocks(params);
-            if(sai.dma){
-              sai.dma=sai.dma.filter(d=>enabled.some(b=>d.request==='SAI1_'+b));
-              for(const d of sai.dma)d.direction=saiRx(params,d.request)?'p2m':'m2p';
-              sai.irqs=await changedVectors(project,'SAI1',sai.dma);
-              params.useDma=sai.dma.length>0;
-            }
-          }
-          if (/^TIM\d+$/.test(payload.instance) && existing?.dma?.length) {
-            const current = project.peripherals[payload.instance]!;
-            const before = backup.peripherals?.[payload.instance]?.params;
-            const dma = existing.dma.flatMap(row => {
-              const request = timerDmaRequest(row.request, before);
-              return timerDmaRow({ ...row, request }, current.params) ?? [];
-            });
-            current.irqs = await changedVectors(project, payload.instance, dma);
-            current.dma = dma;
-          }
-          if (/^U(S)?ART\d+$/.test(payload.instance) && !payload.resetSerial && existing?.dma?.length) {
-            const current = project.peripherals[payload.instance]!;
-            const dir = current.params?.dataDirection;
-            if (dir==='tx'||dir==='rx') {
-              const dma = existing.dma.filter(row=>row.request.endsWith('_'+dir.toUpperCase()));
-              current.irqs = await changedVectors(project, payload.instance, dma);
-              current.dma = dma;
-            }
-          }
-          if (/^(SPI|I2S)\d+$/.test(payload.instance) && existing?.dma?.length) {
-            const current = project.peripherals[payload.instance]!;
-            const { suffix, width } = busDma(payload.instance, current.params);
-            const before = busDma(payload.instance, existing.params).width;
-            const dma = existing.dma.filter(row => row.request.endsWith(suffix)).map(row =>
-              before !== width ? { ...row, periphDataWidth: width,
-                memDataWidth: row.memDataWidth === before ? width : row.memDataWidth } : row);
-            current.irqs = await changedVectors(project, payload.instance, dma);
-            current.dma = dma;
-          }
-          if (payload.routeDacChannels && /^DAC1?$/.test(payload.instance)) {
-            const dac = project.peripherals[payload.instance]!;
-            if (payload.params?.out1Underrun || payload.params?.out2Underrun) {
-              const key = 'TIM6_DAC_IRQn';
-              const shared = snapshot.peripherals.find(p => p.instance === payload.instance)?.irqs.find(q => q.irq === key);
-              if (shared) {
-                dac.irqs = [...(dac.irqs ?? []).filter(q => q.irq !== key), { ...shared, enabled: true }];
-              }
-            }
-          } else if (payload.instance === 'DAC') {
-            const dac = project.peripherals.DAC;
-            if (dac) {
-              const irqs = [...(dac.irqs ?? [])].filter((entry) => entry.irq !== 'DAC_IRQn');
-              if (!irqs.some((entry) => entry.irq === 'TIM6_DAC_IRQn')) {
-                irqs.push({
-                  name: 'TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts',
-                  irq: 'TIM6_DAC_IRQn',
-                  enabled: false,
-                  preempt: 0,
-                  sub: 0,
-                });
-              }
-              if (dac.params?.externalTrigger) {
-                if (!irqs.some((entry) => entry.irq === 'EXTI9_5_IRQn')) {
-                  irqs.push({
-                    name: 'EXTI Line 9-5 interrupt',
-                    irq: 'EXTI9_5_IRQn',
-                    enabled: Boolean(dac.params.extiInterrupt),
-                    preempt: Number(dac.params.extiPreempt) || 0,
-                    sub: Number(dac.params.extiSub) || 0,
-                  });
-                }
-              } else {
-                dac.irqs = irqs.filter((entry) => entry.irq !== 'EXTI9_5_IRQn');
-              }
-              if (dac.params?.externalTrigger) dac.irqs = irqs;
-            }
-          }
+        Object.assign(project,candidate);
+        if(!nativeHost||process.env.HICODE_VERIFY_CORE==='1'){
+          checkUsbPads(project);
+          checkTickOwner(project);
         }
-      }
-      if (project.device.id.startsWith('st.stm32f4/') && project.clocks?.overrides) {
-        const o = project.clocks.overrides;
-        const audio = project.peripherals.I2S2?.mode || project.peripherals.I2S3?.mode;
-        if (!audio) delete o.i2sSource;
-      }
-        if (project.device.id.startsWith('st.stm32f4/') && /^(I2S[23]|SAI1)$/.test(payload.instance)) {
-          const pins = project.pins ??= {};
-          if (useExternalAudio(project, project.clocks?.overrides)) {
-            if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
-            pins.PC9 = {...pins.PC9, signal:'I2S_CKIN'};
-          } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(backup, backup.clocks?.overrides)) delete pins.PC9;
-        }
-        checkUsbPads(project);
-        checkTickOwner(project);
         const state = await getState();
         await saveProject();
         return state;
@@ -4251,7 +4270,7 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
       }else{
         const cfg=project.peripherals?.[instance];
         if(!cfg)throw new Error('请先启用该外设');
-        if(patch.irqs)checkTickOwner({...project,peripherals:{...project.peripherals,[instance]:{...cfg,irqs:patch.irqs}}});
+
         if(patch.constants)cfg.constants=patch.constants;
         if(patch.nvic)cfg.nvic=patch.nvic;
         if(instance==='RTC' && patch.irqs) normalizeRtc(cfg,project.device.id,project.nvic?.priorityGroup);
@@ -4307,6 +4326,10 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
           }
         }
       }
+      if((patch.irqs||dma)&&project.middleware?.freertos?.enabled){
+        if(nativeHost)await nativeHost('tick-owner',project);
+        if(!nativeHost||process.env.HICODE_VERIFY_CORE==='1')checkTickOwner(project);
+      }
       const previous={...live};
       Object.assign(live,project);
       try { await saveProject(); }
@@ -4320,44 +4343,54 @@ export function registerProjectHandlers(ipcMain: Pick<typeof import("electron").
   );
 
   ipcMain.handle('mg:set-clock', async (_event, overrides: ClockOverrides | null) => {
-    const { project } = requireContext();
-    if (project.device.id.startsWith('st.stm32f4/')) {
-      const pins = project.pins ??= {};
-      const external = useExternalAudio(project, overrides);
-      if (external) {
-        if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
-        pins.PC9 = {...pins.PC9,signal:'I2S_CKIN'};
-      } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(project, project.clocks?.overrides)) delete pins.PC9;
-    }
-    if (overrides === null) {
-      if (project.clocks) delete project.clocks.overrides;
-    } else {
-      project.clocks = { ...project.clocks, overrides };
-    }
+    const { project: current } = requireContext();
+    const candidate = await linkedEdit<ProjectFile>('edit-clock', {project:current,...{kind:'overrides',overrides}}, () => {
+      const project = structuredClone(current);
+      if (project.device.id.startsWith('st.stm32f4/')) {
+        const pins = project.pins ??= {};
+        const external = useExternalAudio(project, overrides);
+        if (external) {
+          if (pins.PC9 && pins.PC9.signal !== 'I2S_CKIN') throw new Error('PC9 已分配给 '+pins.PC9.signal);
+          pins.PC9 = {...pins.PC9,signal:'I2S_CKIN'};
+        } else if (pins.PC9?.signal==='I2S_CKIN' && useExternalAudio(project, project.clocks?.overrides)) delete pins.PC9;
+      }
+      if (overrides === null) {
+        if (project.clocks) delete project.clocks.overrides;
+      } else {
+        project.clocks = { ...project.clocks, overrides };
+      }
+      return project;
+    });
+    Object.assign(current,candidate);
     await saveProject();
     return getState();
   });
 
   ipcMain.handle('mg:set-hse-frequency', async (_event, payload: { freqHz: number }) => {
-    const { project } = requireContext();
-    const freq = Math.round(payload.freqHz);
-    const f1 = project.device.id.startsWith('st.stm32f1/');
-    const profile = f1Profile(project.device.id);
-    const f4 = project.device.id.startsWith('st.stm32f4/');
-    const f0 = project.device.id.startsWith('st.stm32f0/');
-    const bypass = (f0 || f1 || f4) && project.rcc?.hse === 'bypass';
-    const min = bypass ? 1 : profile.hseMin;
-    const max = f0 ? 32 : f4 ? (bypass ? 50 : 26) : bypass ? profile.bypassMax : profile.hseMax;
-    if (!Number.isFinite(freq) || freq < min * 1e6 || freq > max * 1e6) {
-      throw new Error(`HSE 输入频率必须在 ${min}–${max} MHz`);
-    }
-    project.clocks = {
-      ...project.clocks,
-      sources: {
-        ...(project.clocks?.sources ?? {}),
-        HSE: { enabled: true, freq },
-      },
-    };
+    const { project: current } = requireContext();
+    const candidate = await linkedEdit<ProjectFile>('edit-clock', {project:current,...{kind:'hse',freqHz:payload.freqHz}}, () => {
+      const project = structuredClone(current);
+      const freq = Math.round(payload.freqHz);
+      const f1 = project.device.id.startsWith('st.stm32f1/');
+      const profile = f1Profile(project.device.id);
+      const f4 = project.device.id.startsWith('st.stm32f4/');
+      const f0 = project.device.id.startsWith('st.stm32f0/');
+      const bypass = (f0 || f1 || f4) && project.rcc?.hse === 'bypass';
+      const min = bypass ? 1 : profile.hseMin;
+      const max = f0 ? 32 : f4 ? (bypass ? 50 : 26) : bypass ? profile.bypassMax : profile.hseMax;
+      if (!Number.isFinite(freq) || freq < min * 1e6 || freq > max * 1e6) {
+        throw new Error(`HSE 输入频率必须在 ${min}–${max} MHz`);
+      }
+      project.clocks = {
+        ...project.clocks,
+        sources: {
+          ...(project.clocks?.sources ?? {}),
+          HSE: { enabled: true, freq },
+        },
+      };
+      return project;
+    });
+    Object.assign(current,candidate);
     await saveProject();
     return getState();
   });

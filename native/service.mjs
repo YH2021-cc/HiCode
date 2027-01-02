@@ -182,6 +182,12 @@ async function serve(){
     let reply
     try{
       let {action,payload}=JSON.parse(line)
+      if(process.env.HICODE_VERIFY_CORE==='1'&&action==='activation-fixtures'){
+        const {fixtures}=await import('./activation-fixtures.mjs')
+        const result=fixtures(await handlers.get('mg:refresh-state')({}))
+        process.stdout.write(JSON.stringify({result})+'\n')
+        continue
+      }
       const clockEdit=['clock-change','target-hclk','set-clock','set-hse-frequency','set-rcc','clock-undo'].includes(action)
       if(action==='clock-lock'){
         const state=await handlers.get('mg:refresh-state')({})

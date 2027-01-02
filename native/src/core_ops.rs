@@ -141,7 +141,15 @@ fn pins(p: &V) -> V {
     }
 }
 fn spl(v: &V) -> Result<V> {
+    let owner = if let Some(file) = v.get("tickProject") {
+        crate::resource_owner::tick(file)?
+    } else {
+        None
+    };
     let mut out = crate::generation::generate(v)?;
+    if let Some(irq) = owner {
+        out["tick"]["irq"] = json!(irq);
+    }
     if v["settings"].is_object() {
         out["crc"] = crc(v)?
     }
@@ -354,12 +362,24 @@ pub fn request(msg: &V) -> Result<V> {
         "spl" => spl(p),
         "patch-project" => crate::project_edit::patch(p),
         "timer-pins" => crate::timer_pins::apply(p),
+        "activate" => {
+            let file = crate::peripheral_edit::apply(p)?;
+            crate::resource_owner::usb(&file)?;
+            crate::resource_owner::tick(&file)?;
+            Ok(file)
+        }
+        "tick-owner" => Ok(json!(crate::resource_owner::tick(p)?)),
+        "guard-pins" => {
+            crate::activation::guard::check(p)?;
+            Ok(V::Null)
+        }
         "analog-pins" => crate::linkage::analog(p),
         "sync-irqs" => crate::vector_model::sync(p),
         "apply-nvic" => crate::linkage::nvic(p),
         "peripheral" => crate::linkage::peripheral(p),
         "plan-dma" => crate::dma_plan::plan(p),
         "edit-pins" => crate::linkage::pins(p),
+        "edit-clock" => crate::peripheral_edit::edit_clock(p),
         "clock-profile" => crate::linkage::profile(p),
         "nvic" => {
             if p["edit"].is_object() {

@@ -96,7 +96,7 @@ pub fn profile(p: &V) -> Result<V> {
  "pre":if (f1&&p["source"]=="HSE")||(f0&&(prediv||p["source"]=="HSE")){pre}else{json!([])},"mul":mul}),
     )
 }
-fn owns(id: &str, x: &str) -> bool {
+pub(crate) fn owns(id: &str, x: &str) -> bool {
     match id {
         "IRTIM" => x == "IR_OUT",
         "Debug" => ["SYS_SW", "SYS_JT", "SYS_NJ", "SYS_TRACE"]

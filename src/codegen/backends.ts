@@ -7,7 +7,7 @@ export type NativeSpl = {crc?:string; iwdg?:string; wwdg?:string;
   memory?: {header:string;source:string};
   lvConf?:string;
   tickChecked?:boolean;
-  tick?: {ticks:number;prescaler:number};
+  tick?: {ticks:number;prescaler:number;irq?:string};
 };
 
 export interface CodegenBackend {

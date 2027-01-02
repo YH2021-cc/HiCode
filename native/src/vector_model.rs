@@ -315,13 +315,17 @@ fn applies(profile: &crate::catalog::Profile, id: &str, cfg: &V, irq: &str) -> b
                 || (key == "HDMI_CEC" && x == "CEC")
         })
 }
-fn rtc(params: &mut V, chip: &str, irq: &str, row: &V) {
+pub(crate) fn f0_wakeup(chip: &str) -> bool {
     let small = chip.split("STM32F0").nth(1).unwrap_or_default();
-    let wake = ["71", "72", "78", "91", "98"]
+    ["71", "72", "78", "91", "98"]
         .iter()
         .any(|v| small.starts_with(v))
         || (small.starts_with("30") && small.as_bytes().get(3) == Some(&b'C'))
-        || (small.starts_with("70") && small.as_bytes().get(3) == Some(&b'B'));
+        || (small.starts_with("70") && small.as_bytes().get(3) == Some(&b'B'))
+}
+fn rtc(params: &mut V, chip: &str, irq: &str, row: &V) {
+    let small = chip.split("STM32F0").nth(1).unwrap_or_default();
+    let wake = f0_wakeup(chip);
     let (prefix, events): (&str, &[&str]) = match irq {
         "RTC_IRQn" if !small.is_empty() => (
             "alarm",

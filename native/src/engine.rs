@@ -616,6 +616,80 @@ mod tests {
         })
     }
     #[test]
+    #[ignore = "requires native/engine.mjs and the differential bundle"]
+    fn activation_matrix() -> Result<()> {
+        if env::var_os("HICODE_TEST_PORTABLE").is_some() {
+            return Ok(());
+        }
+        let tmp = tempfile::tempdir()?;
+        let catalog = catalog::load()?;
+        let devices = arr(&catalog["devices"]);
+        assert_eq!(devices.len(), 340);
+        thread::scope(|scope| -> Result<()> {
+            let mut jobs = vec![];
+            for (idx, group) in devices.chunks(85).enumerate() {
+                let path = tmp.path().join(idx.to_string());
+                jobs.push(scope.spawn(move||->Result<(usize,usize,usize,usize,usize)>{
+                    std::fs::create_dir(&path)?;
+                    let mut engine=Engine::start_in(path)?;
+                    let(mut passed,mut denied,mut bad,mut guards,mut ticks)=(0,0,0,0,0);
+                    for (pos,d) in group.iter().enumerate(){
+                        let id=&d["id"];
+                        engine.call("open-device",json!({"deviceId":id,"packId":d["packId"]}))?;
+                        let mut req=engine.call("activation-fixtures",Value::Null)?;
+                        for (timer,irq) in req["ticks"].as_object().unwrap(){
+                            let file=json!({"device":{"id":id},"middleware":{"freertos":{"enabled":true,"tickSource":timer}}});
+                            let result=crate::resource_owner::tick(&file);
+                            let expected=irq.as_str();
+                            anyhow::ensure!(result.as_ref().ok().and_then(|v|v.as_deref())==expected,"{id} {timer} {irq} {result:?}");
+                            ticks+=1;
+                        }
+                        let cases=req["cases"].take();
+                        anyhow::ensure!(!arr(&cases).is_empty(),"{id} empty fixture");
+                        for case in arr(&cases){
+                            req["change"]=case["change"].clone();
+                            req["supported"]=json!(true);
+                            req["project"]=case["project"].clone();
+                            req["shared"]=case["shared"].clone();
+                            req["prepared"]=json!({"memory":false,"pins":case["project"].get("pins").cloned().unwrap_or(json!({})),"peripherals":case["project"].get("peripherals").cloned().unwrap_or(json!({}))});
+                            match crate::peripheral_edit::apply(&req){
+                              Ok(mut actual) if actual==case["expected"]=>{
+                                passed+=1;
+                                if let Some(pin)=case["removal"]["pin"].as_str(){
+                                    let before=actual["pins"].clone();
+                                    actual["pins"].as_object_mut().unwrap().remove(pin);
+                                    let check=crate::activation::guard::check(&json!({"project":actual,"before":before}));
+                                    anyhow::ensure!(case["removal"]["blocked"]==check.is_err(),"{id} {} remove {pin} {check:?}",req["change"]);
+                                    guards+=1;
+                                }
+                              },
+                              Err(_) if case["error"].is_string()=>denied+=1,
+                              v=>{bad+=1;if bad<=4{eprintln!("DIFF {id} {} expected {} {} got {v:?}",req["change"],case["expected"],case["error"])}}
+                            }
+                        }
+                        if pos%40==0{eprintln!("ACT {idx} {pos} {id} {passed} {denied} {bad}");}
+                    }
+                    Ok((passed,denied,bad,guards,ticks))
+                }));
+            }
+            let (mut removals, mut timers) = (0, 0);
+            let (mut good, mut rejected, mut mismatches) = (0, 0, 0);
+            for job in jobs {
+                let (a, b, c, g, t) = job.join().unwrap()?;
+                removals += g;
+                timers += t;
+                good += a;
+                rejected += b;
+                mismatches += c;
+            }
+            eprintln!(
+                "Activation 340 devices {good} plans {rejected} rejected {mismatches} mismatches, {removals} removals, {timers} time bases"
+            );
+            anyhow::ensure!(mismatches == 0, "activation differences");
+            Ok(())
+        })
+    }
+    #[test]
     #[ignore = "requires native/engine.mjs"]
     fn timer_pin_matrix() -> Result<()> {
         let tmp = tempfile::tempdir()?;
@@ -691,6 +765,9 @@ mod tests {
             let id = &d["id"];
             let state = engine.call("open-device", json!({"deviceId":id,"packId":d["packId"]}))?;
             let max = state["clock"]["hclk"].as_u64().context("Missing HCLK")?;
+            engine.call("set-hse-frequency", json!({"freqHz":8000000}))?;
+            let reset = engine.call("set-clock", Value::Null)?;
+            assert_eq!(reset["clock"]["hclk"],max,"{id}");
             for hz in [max / 2, max] {
                 let changed = engine
                     .call("target-hclk", json!({"hz":hz}))

@@ -204,6 +204,10 @@ $env:HICODE_MIDDLEWARE='1'
 pwsh -NoProfile -File native/gnu.ps1 test --locked -j 5 '--' --include-ignored
 ```
 
+GPUI 通过 Rust 执行外设启停、引脚分配与释放保护、DMA 和中断联动、FreeRTOS 时基占用检查、HSE 频率限制及 F4 外部音频时钟引脚切换。工程解析、部分时钟编辑流程和生成数据准备仍调用 TypeScript 服务，便携版仍需要 Node 运行时。
+
+`activation_matrix` 使用开发版服务提供的参考输入，逐芯片比较外设配置成功时的工程内容、失败时的拒绝结果、移除引脚的限制和时基向量。拒绝分支不比较报错文案。便携版不包含此参考入口。`timer_pin_matrix` 单独检查 TIM3 分配与释放。`clock_edit_tests` 检查晶振与旁路频率边界，以及 I2S2、I2S3 和 SAI1 两个块切换外部音频时钟时的 PC9 冲突与释放。
+
 `core_matrix` 遍历 340 款芯片，对照主时钟求解结果、默认 HCLK 和半频配置，拒绝越界值。保存重开后，检查 CRC、看门狗和内存复制 DMA 生成文件。`middleware_matrix` 在 340 款芯片上启用 FreeRTOS 定时器时基与 LVGL，检查生成预览，要求本地存在对应中间件包。
 
 `peripheral_spl_matrix` 逐芯片选择各支持类别的首个实例，检查串口、SPI、I2C、CAN、ADC、DAC、TIM 配置与预览，并验证引脚占用拒绝、DMA 重复请求回滚、ADC 的 DMA 中断及优先级。测试模式会对照原生成器的输出。设置 HICODE_SPL_SAMPLE=1 可缩小到六款芯片。

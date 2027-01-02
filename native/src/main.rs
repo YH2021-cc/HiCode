@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod activation;
 mod adc;
 mod art;
 use art::icon;
@@ -18,6 +19,7 @@ mod dma_plan;
 mod linkage;
 mod memory;
 mod packages;
+mod peripheral_edit;
 mod peripherals;
 mod picker;
 mod project;
@@ -25,6 +27,7 @@ mod preview;
 mod properties;
 mod rtc;
 mod release;
+mod resource_owner;
 mod install;
 mod layout;
 mod generation;

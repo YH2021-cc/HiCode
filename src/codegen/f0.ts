@@ -659,7 +659,7 @@ function f0TimerTickSource(r: ResolvedProject, timer: string, tickRate: number, 
   const pclk = r.clock.pclk1;
   const divider = r.clock.apb1Div;
   const timerHz = divider > 1 ? pclk * 2 : pclk;
-  const irq = tickVector(r.device.id, timer);
+  const irq = plan?.irq ?? tickVector(r.device.id, timer);
   // The SPL F030x8 CMSIS header omits the TIM6 name at vector 17.
   const irqNumber = irq === 'TIM6_IRQn' && /STM32F030[CR]8/.test(r.device.id) ? '(IRQn_Type)17' : irq;
   if (tickRate * 2 > timerHz) throw new Error(timer + ' 时钟过低，请降低 FreeRTOS Tick Rate 或调整 APB 分频。');
